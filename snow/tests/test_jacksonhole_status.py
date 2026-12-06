@@ -59,7 +59,7 @@ def test_an_open_lift_and_one_on_hold_take_the_report_s_words():
 
 
 def test_a_report_whose_lifts_do_not_match_its_count_or_whose_levels_are_new_is_refused():
-    with pytest.raises(ValueError, match="counts 14 lifts but 13"):
+    with pytest.raises(ValueError, match="counts 14 lifts but lists 13"):
         jacksonhole.parse(changed(liftStatus__totalLifts=14), NOW)
     with pytest.raises(ValueError, match="counts 200 trails but only 145"):
         jacksonhole.parse(changed(trailStatus__totalTrails=200), NOW)
@@ -88,15 +88,34 @@ def test_a_trail_the_report_lists_with_no_status_yet_is_left_out_and_the_rest_is
     assert "Yeti or Not, Ballfield" in capsys.readouterr().out
 
 
-def test_a_lift_with_no_status_still_fails_the_page():
+def test_a_lift_with_no_status_yet_is_left_out_and_the_rest_is_read(capsys):
     report = json.loads(PAGE)
     del report["lifts"]["aerialTram"]["openingStatus"]
-    with pytest.raises(ValueError, match="no name or no status"):
+    report["lifts"]["bridgerGondola"]["openingStatus"] = "OPEN"
+    feed = jacksonhole.parse(json.dumps(report), NOW)
+    lifts = {lift["Name"]: lift["StatusEnglish"] for lift in feed["MountainAreas"][0]["Lifts"]}
+    assert len(lifts) == 12 and "Aerial Tram" not in lifts and lifts["Bridger Gondola"] == "open"
+    assert len(feed["MountainAreas"][0]["Trails"]) == 145          # the trails are read as before
+    assert "1 lift(s) with no status yet left out: Aerial Tram" in capsys.readouterr().out
+
+
+def test_a_lift_missing_from_the_list_still_fails_the_page():
+    report = json.loads(PAGE)
+    del report["lifts"]["aerialTram"]                               # the report counts 13 and lists 12
+    with pytest.raises(ValueError, match="counts 13 lifts"):
         jacksonhole.parse(json.dumps(report), NOW)
 
 
-def test_too_few_trails_left_still_fails_the_page():
+def test_no_lift_with_a_status_fails_the_page():
     report = json.loads(PAGE)
-    report["trailStatus"]["totalTrails"] = 146     # more named runs than the report lists with a status
+    for lift in report["lifts"].values():
+        lift.pop("openingStatus", None)
+    with pytest.raises(ValueError, match="0 have a status"):
+        jacksonhole.parse(json.dumps(report), NOW)
+
+
+def test_too_few_trails_listed_still_fails_the_page():
+    report = json.loads(PAGE)
+    report["trailStatus"]["totalTrails"] = 146     # more named runs than the report lists at all
     with pytest.raises(ValueError, match="trails"):
         jacksonhole.parse(json.dumps(report), NOW)
