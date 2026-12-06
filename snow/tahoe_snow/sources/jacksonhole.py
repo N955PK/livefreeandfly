@@ -6,7 +6,9 @@ so the collector does. It lists every lift and trail for the whole mountain, not
 area. A lift or trail closed for the season is given as "out of period", which is said here as closed; any other
 status is carried in the report's own word. The report's count of lifts is checked against what is read, so a
 change in its shape fails instead of showing wrong numbers; its count of trails is of named runs and is lower than
-the list it gives, so the list is only required to hold at least that many. The snow report is carried in the
+the list it gives, so the list is only required to hold at least that many. A trail the report lists with no
+status yet (new runs are added to it before they are opened or closed, with no length or altitude) is left out and
+said so, and costs nothing else; a lift with no status is a change in the report's shape and fails. The snow report is carried in the
 shape of the Ikon feed's: the resort measures at mid-mountain and at the top of the tram, and gives nothing for
 the base. A figure the resort leaves empty stays empty. Standard library only.
 """
@@ -73,7 +75,11 @@ def snow_report(report: dict) -> dict | None:
 def parse(page: str, now: datetime) -> dict:
     report = json.loads(page)
     lifts = [status_row(lift, None) for lift in (report.get("lifts") or {}).values()]
-    trails = [trail_row(trail) for trail in (report.get("trails") or {}).values()]
+    posted = [trail for trail in (report.get("trails") or {}).values() if trail.get("openingStatus") and trail.get("name")]
+    left_out = [trail.get("name") or trail.get("id") for trail in (report.get("trails") or {}).values() if trail not in posted]
+    if left_out:
+        print(f"Jackson Hole: {len(left_out)} trail(s) with no status yet left out: {', '.join(map(str, left_out))}")
+    trails = [trail_row(trail) for trail in posted]
     counted = (report.get("liftStatus") or {}).get("totalLifts")
     if not lifts or counted != len(lifts):
         raise ValueError(f"the report counts {counted} lifts but {len(lifts)} were read")

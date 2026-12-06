@@ -71,3 +71,32 @@ def test_a_snow_figure_not_in_inches_costs_the_snow_report_and_not_the_lifts(cap
     feed = jacksonhole.parse(changed(snow__midMountain__totalSnowDepth__unit="CENTIMETER"), NOW)
     assert "SnowReport" not in feed and len(feed["MountainAreas"][0]["Lifts"]) == 13
     assert "snow report" in capsys.readouterr().out
+
+
+def test_a_trail_the_report_lists_with_no_status_yet_is_left_out_and_the_rest_is_read(capsys):
+    # On 2026-12-06 the report added "Yeti or Not" and "Ballfield" with no status, length or altitude, and a reader
+    # that refused the whole page took Jackson Hole's lifts and every other trail off the app with them.
+    report = json.loads(PAGE)
+    report["trails"]["yetiOrNot"] = {"id": "14116", "trailLevel": "GREEN_CIRCLE", "name": "Yeti or Not", "trailType": "DOWNHILL_SKIING",
+                                     "type": "TRAIL", "message": ""}
+    report["trails"]["ballfield"] = {"id": "14117", "trailLevel": "GREEN_CIRCLE", "name": "Ballfield", "trailType": "DOWNHILL_SKIING",
+                                     "type": "TRAIL", "message": ""}
+    feed = jacksonhole.parse(json.dumps(report), NOW)
+    area = feed["MountainAreas"][0]
+    assert (len(area["Lifts"]), len(area["Trails"])) == (13, 145)
+    assert "Yeti or Not" not in {trail["Name"] for trail in area["Trails"]}
+    assert "Yeti or Not, Ballfield" in capsys.readouterr().out
+
+
+def test_a_lift_with_no_status_still_fails_the_page():
+    report = json.loads(PAGE)
+    del report["lifts"]["aerialTram"]["openingStatus"]
+    with pytest.raises(ValueError, match="no name or no status"):
+        jacksonhole.parse(json.dumps(report), NOW)
+
+
+def test_too_few_trails_left_still_fails_the_page():
+    report = json.loads(PAGE)
+    report["trailStatus"]["totalTrails"] = 146     # more named runs than the report lists with a status
+    with pytest.raises(ValueError, match="trails"):
+        jacksonhole.parse(json.dumps(report), NOW)
