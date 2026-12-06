@@ -565,9 +565,17 @@ async function doImport(files){
 }
 let dl=null;
 async function saveFile(name,data){
-  if(!dl){toast('Saving files is not available in this view. Open the logbook in a browser or the Claude app.');return}
-  try{await dl.save({filename:name,data});toast('Saved '+name)}
-  catch(e){if(e&&e.code==='declined')return;toast('Could not save the file ('+((e&&e.code)||'error')+').')}
+  if(dl){
+    try{await dl.save({filename:name,data});toast('Saved '+name);return}
+    catch(e){if(e&&e.code==='declined')return}
+  }
+  try{
+    const type=/\.json$/.test(name)?'application/json':/\.csv$/.test(name)?'text/csv':'application/xml';
+    const url=URL.createObjectURL(new Blob([data],{type:type+';charset=utf-8'}));
+    const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Saved '+name);
+  }catch(e){toast('Could not save the file.')}
 }
 const fileStamp=()=>new Date().toISOString().slice(0,10);
 function toCSV(){
@@ -1047,12 +1055,11 @@ function viewMore(){
 <div class="card"><h2>Your data</h2><p class="muted small" style="margin:4px 0 12px">Everything is stored in this browser on this device. Export a backup after big logging sessions.</p>
 <div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div><div class="muted small" style="margin:4px 0 14px">${(sz/1024).toFixed(0)} KB of roughly 5 MB used – ${S.dives.length} dives</div>
 <div class="stack" style="gap:10px"><button class="btn" data-act="import">Import UDDF, CSV or backup</button>
-<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-json" ${dl?'':'disabled'}>Backup (JSON)</button><button class="btn" data-act="export-uddf" ${dl?'':'disabled'}>Export UDDF</button><button class="btn" data-act="export-csv" ${dl?'':'disabled'}>Export CSV</button></div>
-${dl?'':'<p class="muted small">Saving files is only available when this logbook is opened inside Claude. You can still import.</p>'}
+<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-json">Backup (JSON)</button><button class="btn" data-act="export-uddf">Export UDDF</button><button class="btn" data-act="export-csv">Export CSV</button></div>
 ${memOnly?'<div class="note warn">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}
 <button class="btn" data-act="samples">Add sample dives</button>
 <button class="btn danger" data-act="wipe">Delete everything</button></div></div>
-<div class="card"><h2>About the numbers</h2><p class="muted small" style="margin-top:6px">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your Teric over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format. It saves with a .txt ending, so rename it to .uddf before importing it elsewhere.</p></div></div>`;
+<div class="card"><h2>About the numbers</h2><p class="muted small" style="margin-top:6px">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your Teric over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></div>`;
 }
 
 /* ----- edit dive sheet ----- */
@@ -1196,7 +1203,7 @@ const ACT={
   samples:()=>loadSamples(),
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();AC.clear();render()},
   'export-json':()=>saveFile('bottomtime-backup-'+fileStamp()+'.json',JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),...S},null,1)),
-  'export-uddf':()=>saveFile('bottomtime-dives-'+fileStamp()+'.uddf.txt',toUDDF()),
+  'export-uddf':()=>saveFile('bottomtime-dives-'+fileStamp()+'.uddf',toUDDF()),
   'export-csv':()=>saveFile('bottomtime-dives-'+fileStamp()+'.csv',toCSV()),
   wipe:()=>confirmBox('Delete everything?','All dives and gear in this browser will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];AC.clear();save();confirmBox.close();render();toast('Logbook cleared.')}),
   'new-gear':()=>{SH={gear:{}};openSheet(gearSheet({}))},
