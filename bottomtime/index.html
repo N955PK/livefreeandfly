@@ -207,18 +207,22 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC recreational','oc-tec':'OC technical','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
-let S={dives:[],gear:[],settings:{units:'metric',theme:'auto',gfLo:50,gfHi:80,startNum:0,diver:''}};
+let S={dives:[],gear:[],settings:{units:'metric',theme:'auto',gfLo:50,gfHi:80,startNum:0,diver:''},tomb:[],sync:{}};
 let memOnly=false;
 function load(){
   try{
     const r=localStorage.getItem(KEY);
-    if(r){const o=JSON.parse(r);S.dives=Array.isArray(o.dives)?o.dives:[];S.gear=Array.isArray(o.gear)?o.gear:[];S.settings={...S.settings,...(o.settings||{})};}
+    if(r){const o=JSON.parse(r);S.dives=Array.isArray(o.dives)?o.dives:[];S.gear=Array.isArray(o.gear)?o.gear:[];S.settings={...S.settings,...(o.settings||{})};S.tomb=Array.isArray(o.tomb)?o.tomb:[];S.sync=o.sync&&typeof o.sync==='object'?o.sync:{};}
   }catch(e){memOnly=true}
 }
-function save(){
+function persist(){
   try{localStorage.setItem(KEY,JSON.stringify(S));return true}
   catch(e){toast('Could not save. Browser storage is full or blocked. Export a backup.');return false}
 }
+function save(){const ok=persist();if(ok&&SBU&&!SY.busy)queueSync(1500);return ok}
+const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
+function tombstone(kind,id){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id));S.tomb.push({kind,id,u:Date.now()})}
+function untomb(kind,id){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id))}
 let toastH;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastH);toastH=setTimeout(()=>t.classList.remove('on'),3400)}
 
@@ -447,7 +451,7 @@ function diveNums(){const m=new Map();sorted().forEach((d,i)=>m.set(d.id,i+1+(+S
 function samePart(a,b){return a.start.slice(0,16)===b.start.slice(0,16)&&Math.abs((a.duration||0)-(b.duration||0))<1.5}
 function mergeDives(list){
   let add=0,skip=0;
-  list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{S.dives.push(d);add++}});
+  list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{d._u=d._u||Date.now();untomb('dive',d.id);S.dives.push(d);add++}});
   AC.clear();save();return{add,skip};
 }
 function parseUDDF(text){
@@ -554,7 +558,7 @@ async function doImport(files){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=arr.map(d=>({...d,id:d.id||uid()}));
-        if(o.gear&&Array.isArray(o.gear)){o.gear.forEach(g=>{if(!S.gear.some(x=>x.id===g.id))S.gear.push(g)})}
+        if(o.gear&&Array.isArray(o.gear)){o.gear.forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){g._u=g._u||Date.now();untomb('gear',g.id);S.gear.push(g)}})}
       }else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
       else list=csvToDives(t);
       const r=mergeDives(list);add+=r.add;skip+=r.skip;
@@ -1052,7 +1056,8 @@ function viewMore(){
 <label class="f">Default GF high<input type="number" inputmode="numeric" data-set="gfHi" value="${S.settings.gfHi}"></label>
 <label class="f">Dives before Bottom Time<input type="number" inputmode="numeric" data-set="startNum" value="${S.settings.startNum||0}"></label></div>
 <label class="f" style="margin-top:12px">Your name<input type="text" data-set="diver" value="${esc(S.settings.diver||'')}" placeholder="Optional"></label></div>
-<div class="card"><h2>Your data</h2><p class="muted small" style="margin:4px 0 12px">Everything is stored in this browser on this device. Export a backup after big logging sessions.</p>
+${syncCard()}
+<div class="card"><h2>Your data</h2><p class="muted small" style="margin:4px 0 12px">Dives are stored in this browser on this device, and in your private cloud logbook when you are signed in. Export a backup now and then.</p>
 <div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div><div class="muted small" style="margin:4px 0 14px">${(sz/1024).toFixed(0)} KB of roughly 5 MB used – ${S.dives.length} dives</div>
 <div class="stack" style="gap:10px"><button class="btn" data-act="import">Import UDDF, CSV or backup</button>
 <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="export-json">Backup (JSON)</button><button class="btn" data-act="export-uddf">Export UDDF</button><button class="btn" data-act="export-csv">Export CSV</button></div>
@@ -1167,6 +1172,102 @@ function confirmBox(title,msg,okLabel,onOk){
 }
 confirmBox.close=()=>{$('#modalRoot').innerHTML='';confirmBox.ok=null};
 
+/* ============ cloud sync (Supabase, Google sign-in, one private copy per account) ============ */
+const SB_CFG={url:'https://lzbvkrqdrizgnwpbname.supabase.co',key:'sb_publishable_AfcKk4cO5zTDNSsZThrRHA_kLq8YzYa'};
+const SB_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
+const SB_SRI='sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o';
+let SB=null,SBU=null,sbBoot=null,syncTimer=null;
+const SY={busy:false,msg:'',err:false,allowed:null};
+function loadSB(){
+  if(window.supabase&&window.supabase.createClient)return Promise.resolve();
+  return new Promise((ok,no)=>{const e=document.createElement('script');e.src=SB_JS;e.integrity=SB_SRI;e.crossOrigin='anonymous';
+    e.onload=()=>ok();e.onerror=()=>no(new Error('Could not load the sign-in library. Check your connection.'));document.head.appendChild(e)});
+}
+function sbInit(){
+  if(sbBoot)return sbBoot;
+  sbBoot=(async()=>{
+    await loadSB();
+    SB=window.supabase.createClient(SB_CFG.url,SB_CFG.key,{auth:{flowType:'pkce',detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
+    const{data}=await SB.auth.getSession();setUser(data&&data.session);
+    SB.auth.onAuthStateChange((ev,sess)=>{const was=SBU&&SBU.id;setUser(sess);if(SBU&&SBU.id!==was)queueSync(300)});
+  })().catch(e=>{sbBoot=null;throw e});
+  return sbBoot;
+}
+function setUser(sess){
+  SBU=sess&&sess.user?{id:sess.user.id,email:sess.user.email||''}:null;
+  if(SBU&&S.sync.uid&&S.sync.uid!==SBU.id){S.sync={};S.tomb=[]}   // a different account on this device starts clean
+  if(SBU)S.sync.uid=SBU.id;else SY.allowed=null;
+  paintSync();
+}
+function syncCard(){
+  const when=S.sync.last?new Date(S.sync.last).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  let body;
+  if(!SBU){
+    body=`<p class="muted small" style="margin:4px 0 12px">Keep your logbook private and the same on every device. Only approved Google accounts can save. Without signing in, dives stay on this device.</p>
+<button class="btn primary" data-act="sb-login">Sign in with Google</button>${SY.msg?`<div class="note warn" style="margin-top:10px">${esc(SY.msg)}</div>`:''}`;
+  }else{
+    const st=SY.busy?'Syncing…':SY.allowed===false?'':SY.err?'':(when?'Synced '+when:'Not synced yet');
+    body=`<p class="muted small" style="margin:4px 0 10px">Signed in as <b>${esc(SBU.email)}</b>${st?'. '+esc(st):''}</p>
+${SY.allowed===false?'<div class="note warn" style="margin-bottom:10px">This Google account is not on the list of accounts that can save here. Your dives stay on this device only.</div>':''}
+${SY.err&&SY.msg?`<div class="note warn" style="margin-bottom:10px">${esc(SY.msg)}</div>`:''}
+<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="sb-sync" ${SY.busy?'disabled':''}>Sync now</button><button class="btn" data-act="sb-logout">Sign out</button></div>`;
+  }
+  return `<div class="card" id="synccard"><h2>Cloud sync</h2>${body}</div>`;
+}
+function paintSync(){const c=$('#synccard');if(c)c.outerHTML=syncCard()}
+function queueSync(ms){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),ms==null?1500:ms)}
+async function syncNow(manual){
+  if(!SB||!SBU||SY.busy)return;
+  SY.busy=true;SY.err=false;SY.msg='';paintSync();
+  try{
+    if(SY.allowed==null||manual){const r=await SB.rpc('bottomtime_me');if(r.error)throw r.error;SY.allowed=r.data===true}
+    if(!SY.allowed)return;
+    const t0=Date.now(),first=S.sync.pushedAt==null,since=S.sync.pushedAt||0,items=[],sentTomb=[];
+    const have=new Set();
+    S.dives.forEach(d=>{if(first||(d._u||0)>since){items.push({kind:'dive',id:d.id,u:d._u||1,deleted:false,data:d});have.add('dive:'+d.id)}});
+    S.gear.forEach(g=>{if(first||(g._u||0)>since){items.push({kind:'gear',id:g.id,u:g._u||1,deleted:false,data:g});have.add('gear:'+g.id)}});
+    S.tomb.forEach(t=>{if(!have.has(t.kind+':'+t.id)){items.push({kind:t.kind,id:t.id,u:t.u,deleted:true});sentTomb.push(t)}});
+    for(let i=0;i<items.length;i+=15){const r=await SB.rpc('bottomtime_push',{p_items:items.slice(i,i+15)});if(r.error)throw r.error}
+    S.sync.pushedAt=t0;S.tomb=S.tomb.filter(t=>!sentTomb.includes(t));
+    const r=await SB.rpc('bottomtime_pull',{p_since:S.sync.cursor||null});if(r.error)throw r.error;
+    let changed=0,cur=S.sync.cursor;
+    for(const row of r.data||[]){
+      cur=row.synced_at;
+      const list=row.kind==='dive'?S.dives:S.gear,ix=list.findIndex(x=>x.id===row.id),local=ix>=0?list[ix]:null;
+      const tb=S.tomb.find(t=>t.kind===row.kind&&t.id===row.id);
+      if(tb&&tb.u>=row.u)continue;
+      if(local&&(local._u||1)>=row.u)continue;
+      if(row.deleted){if(local){list.splice(ix,1);changed++}}
+      else if(row.data){const it={...row.data,_u:row.u};if(ix>=0)list[ix]=it;else list.push(it);changed++}
+    }
+    S.sync.cursor=cur;S.sync.last=Date.now();
+    if(changed){AC.clear();if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
+    if(manual)toast(changed?`Synced. ${changed} change${changed===1?'':'s'} from the cloud.`:'Synced.');
+  }catch(e){
+    SY.err=true;
+    SY.msg=e&&e.code==='42501'?'This Google account is not on the list of accounts that can save here.':e&&e.code==='PGRST202'?'Cloud sync is not set up on the server yet. Your dives are safe on this device.':'Could not sync: '+((e&&e.message)||'network error')+'. Your dives are safe on this device.';
+    if(e&&e.code==='42501')SY.allowed=false;
+  }finally{SY.busy=false;persist();paintSync()}
+}
+async function sbLogin(){
+  try{
+    await sbInit();
+    const{error}=await SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname.replace(/index\.html$/,'')}});
+    if(error)throw error;
+  }catch(e){SY.msg='Sign-in did not start. '+((e&&e.message)||'');paintSync()}
+}
+async function sbLogout(){
+  try{if(SB)await SB.auth.signOut()}catch(e){}
+  SBU=null;SY.allowed=null;SY.err=false;SY.msg='';S.sync={};S.tomb=[];persist();paintSync();toast('Signed out. Dives stay on this device.');
+}
+function sbStartup(){
+  const hasKey=(()=>{try{return !!localStorage.getItem('sb-'+new URL(SB_CFG.url).hostname.split('.')[0]+'-auth-token')}catch(e){return false}})();
+  if(hasKey||/[?&]code=/.test(location.search)||(window.supabase&&window.supabase.createClient)){
+    sbInit().then(()=>{if(SBU)queueSync(200)}).catch(e=>{SY.err=true;SY.msg=e.message;paintSync()});
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SBU&&(!S.sync.last||Date.now()-S.sync.last>60000))queueSync(300)});
+}
+
 /* ============ actions ============ */
 const ACT={
   nav:el=>go(el.dataset.to),
@@ -1176,7 +1277,7 @@ const ACT={
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
   'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()},
   'dup-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id),c=JSON.parse(JSON.stringify(d));c.id=null;c.profile=null;c.src='manual';SH={draft:c};showDiveSheet();toast('Duplicated without the profile. Adjust and save.')},
-  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{S.dives=S.dives.filter(x=>x.id!==id);AC.clear();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
+  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{S.dives=S.dives.filter(x=>x.id!==id);tombstone('dive',id);AC.clear();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
   'close-sheet':()=>{const dirty=SH&&SH.draft;closeSheet()},
   'save-dive':()=>{
     collectForm();const d=SH.draft;
@@ -1187,7 +1288,7 @@ const ACT={
     if(d.profile&&!d.maxDepth)d.maxDepth=Math.max(...d.profile.map(s=>s[1]));
     const isNew=!d.id;if(isNew)d.id=uid();
     d.gases=d.gases.filter(g=>g.o2);
-    const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
+    touch(d);untomb('dive',d.id);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
     AC.clear();
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
     const id=d.id;closeSheet();location.hash='dive-'+id;render();toast(isNew?'Dive saved.':'Dive updated.');
@@ -1202,19 +1303,22 @@ const ACT={
   import:()=>$('#imp').click(),
   samples:()=>loadSamples(),
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();AC.clear();render()},
-  'export-json':()=>saveFile('bottomtime-backup-'+fileStamp()+'.json',JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),...S},null,1)),
+  'export-json':()=>saveFile('bottomtime-backup-'+fileStamp()+'.json',JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1)),
   'export-uddf':()=>saveFile('bottomtime-dives-'+fileStamp()+'.uddf',toUDDF()),
   'export-csv':()=>saveFile('bottomtime-dives-'+fileStamp()+'.csv',toCSV()),
-  wipe:()=>confirmBox('Delete everything?','All dives and gear in this browser will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];AC.clear();save();confirmBox.close();render();toast('Logbook cleared.')}),
+  wipe:()=>confirmBox('Delete everything?',SBU?'All dives and gear will be erased here and from your cloud logbook, and every device you are signed in on will follow. This cannot be undone.':'All dives and gear in this browser will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(d=>tombstone('dive',d.id));S.gear.forEach(g=>tombstone('gear',g.id));S.dives=[];S.gear=[];AC.clear();save();confirmBox.close();render();toast('Logbook cleared.')}),
   'new-gear':()=>{SH={gear:{}};openSheet(gearSheet({}))},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:g};openSheet(gearSheet(g))},
   'save-gear':()=>{
     const v=id=>$('#'+id).value,name=v('ge-n').trim();if(!name){toast('Give the item a name.');return}
     const g=SH.gear.id?SH.gear:{id:uid()};
     Object.assign(g,{name,type:v('ge-t'),serial:v('ge-s').trim(),purchased:v('ge-p'),lastService:v('ge-l'),everyMonths:num(v('ge-m')),everyDives:num(v('ge-d'))});
-    if(!S.gear.includes(g))S.gear.push(g);save();closeSheet();render();toast('Gear saved.');
+    touch(g);untomb('gear',g.id);if(!S.gear.includes(g))S.gear.push(g);save();closeSheet();render();toast('Gear saved.');
   },
-  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render()})},
+  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{S.gear=S.gear.filter(x=>x.id!==id);tombstone('gear',id);save();confirmBox.close();closeSheet();render()})},
+  'sb-login':()=>sbLogin(),
+  'sb-logout':()=>sbLogout(),
+  'sb-sync':()=>syncNow(true),
   'modal-cancel':()=>confirmBox.close(),
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
 };
@@ -1240,7 +1344,7 @@ $('#phin').addEventListener('change',async e=>{
 function applyTheme(){const t=S.settings.theme;if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme')}
 
 /* ============ boot ============ */
-load();applyTheme();lastRoute=location.hash;render();
+load();applyTheme();lastRoute=location.hash;render();sbStartup();
 (async()=>{try{if(window.claude&&window.claude.use){dl=await window.claude.use('downloads');if(route().name==='more')render()}}catch(e){dl=null}})();
 </script>
 </body>

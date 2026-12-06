@@ -1,0 +1,29 @@
+# bottom/time
+
+A dive logbook. One page, no build step. Dives live in the browser; sign in with Google to keep a private copy in
+the cloud that follows you between devices.
+
+## Cloud sync setup (once)
+
+The page uses the same Supabase project as ski/lease and the game room.
+
+1. In the Supabase SQL editor, run `sql/1_sync.sql`. It is safe to run again.
+2. In the same editor, run this with your own Google address. It is the only place the list of who may save is
+   written down; it is not in this repo.
+   `insert into bottomtime.allowed_emails (email) values ('you@example.com') on conflict do nothing;`
+3. Authentication, URL Configuration: add `https://livefreeandfly.org/bottomtime/` to the redirect URLs. The Google
+   provider is already on for ski/lease.
+
+Any Google account can sign in, but only addresses on the list can read or write anything. Rows are kept per
+account, and the tables have no direct access: the page talks to three functions (`bottomtime_me`,
+`bottomtime_pull`, `bottomtime_push`) that check who is signed in.
+
+Sync is last-edit-wins per dive. Deletions travel too. With no sign-in the logbook works as before, on this device.
+
+## Bringing dives in from a Shearwater Teric
+
+Export a database from Shearwater Cloud, then:
+
+    python3 tools/shearwater_db_to_bottomtime.py Shearwater_Cloud.db my-dives.json
+
+and import `my-dives.json` under More. Importing again skips dives already there.
