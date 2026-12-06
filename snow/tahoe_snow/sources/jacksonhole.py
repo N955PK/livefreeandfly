@@ -6,9 +6,10 @@ so the collector does. It lists every lift and trail for the whole mountain, not
 area. A lift or trail closed for the season is given as "out of period", which is said here as closed; any other
 status is carried in the report's own word. The report's count of lifts is checked against what is read, so a
 change in its shape fails instead of showing wrong numbers; its count of trails is of named runs and is lower than
-the list it gives, so the list is only required to hold at least that many. A trail the report lists with no
-status yet (new runs are added to it before they are opened or closed, with no length or altitude) is left out and
-said so, and costs nothing else; a lift with no status is a change in the report's shape and fails. The snow report is carried in the
+the list it gives, so the list is only required to hold at least that many. A lift or trail the report lists with
+no status yet (new ones are added to it before they are opened or closed, with no length or altitude) is left out
+and said so, and costs nothing else; the counts are of what the report lists, so a lift missing from the list, or
+none at all with a status, is still a change in its shape and fails. The snow report is carried in the
 shape of the Ikon feed's: the resort measures at mid-mountain and at the top of the tram, and gives nothing for
 the base. A figure the resort leaves empty stays empty. Standard library only.
 """
@@ -74,18 +75,20 @@ def snow_report(report: dict) -> dict | None:
 
 def parse(page: str, now: datetime) -> dict:
     report = json.loads(page)
-    lifts = [status_row(lift, None) for lift in (report.get("lifts") or {}).values()]
-    posted = [trail for trail in (report.get("trails") or {}).values() if trail.get("openingStatus") and trail.get("name")]
-    left_out = [trail.get("name") or trail.get("id") for trail in (report.get("trails") or {}).values() if trail not in posted]
-    if left_out:
-        print(f"Jackson Hole: {len(left_out)} trail(s) with no status yet left out: {', '.join(map(str, left_out))}")
-    trails = [trail_row(trail) for trail in posted]
+    listed = {kind: list((report.get(kind) or {}).values()) for kind in ("lifts", "trails")}
+    posted = {kind: [item for item in items if item.get("openingStatus") and item.get("name")] for kind, items in listed.items()}
+    for kind, items in listed.items():
+        left_out = [item.get("name") or item.get("id") for item in items if item not in posted[kind]]
+        if left_out:
+            print(f"Jackson Hole: {len(left_out)} {kind[:-1]}(s) with no status yet left out: {', '.join(map(str, left_out))}")
+    lifts = [status_row(lift, None) for lift in posted["lifts"]]
+    trails = [trail_row(trail) for trail in posted["trails"]]
     counted = (report.get("liftStatus") or {}).get("totalLifts")
-    if not lifts or counted != len(lifts):
-        raise ValueError(f"the report counts {counted} lifts but {len(lifts)} were read")
+    if not lifts or counted != len(listed["lifts"]):
+        raise ValueError(f"the report counts {counted} lifts but lists {len(listed['lifts'])} and {len(lifts)} have a status")
     named = (report.get("trailStatus") or {}).get("totalTrails") or 0
-    if len(trails) < named:
-        raise ValueError(f"the report counts {named} trails but only {len(trails)} were read")
+    if len(listed["trails"]) < named:
+        raise ValueError(f"the report counts {named} trails but only {len(listed['trails'])} were listed")
     feed = {"Name": "Jackson Hole", "LastUpdate": now.strftime(STAMP),
             "MountainAreas": [{"Name": "Jackson Hole", "Lifts": sorted(lifts, key=lambda row: row["Name"]),
                                "Trails": sorted(trails, key=lambda row: row["Name"])}]}
