@@ -549,6 +549,8 @@ button.ins{padding:9px 11px;gap:11px}
 @media (prefers-reduced-motion:reduce){.nthumb{transition:none}}
 #dlist .dive .mid b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25}
 #dlist .dive .rt .badge{display:block;width:fit-content;margin:3px 0 0 auto}
+#mappins,#maptrail{transition:opacity .25s}
+#mapwrap.wait #mappins,#mapwrap.wait #maptrail{opacity:0}
 </style>
 </head>
 <body>
@@ -1854,13 +1856,17 @@ function mapUnplaced(){
   el.innerHTML=`<div class="card"><h3>Not on the map yet</h3><p class="muted small" style="margin:4px 0 10px">These dives have no site I can place. Pick where each trip was and they join the map.</p>
 <div style="display:flex;flex-direction:column;gap:8px">${M.trips.map((t,i)=>`<div class="dive" style="cursor:default"><span class="mid"><b>${fDate(t[0].start)}${t.length>1&&t[0].start.slice(0,10)!==t[t.length-1].start.slice(0,10)?' – '+fDate(t[t.length-1].start):''}</b><span>${t.length} ${t.length===1?'dive':'dives'} · to ${fD(Math.max(...t.map(d=>d.maxDepth||0)))}</span></span><button class="btn sm" data-act="mp-open" data-t="${i}">Place</button></div>`).join('')}</div></div>`;
 }
+function landFetch(){
+  return MAPV.landP||(MAPV.landP=fetch('land.txt?v=3').then(r=>r.ok?r.text():Promise.reject()).then(d=>{MAPV.land=d;MAPV.landLoaded=true;return d}).catch(()=>{MAPV.landP=null;return null}));
+}
 function initMap(){
   const wrap=$('#mapwrap');if(!wrap)return;
   mapPanel();mapUnplaced();mapPaint();
   if(!MAPV.started){MAPV.started=true;mapFit(0)}else mapPaint();
-  const set=d=>{const l=$('#mapland');if(l)l.setAttribute('d',d)};
+  // Coastlines and pins appear together: pins wait for the land, but never longer than two seconds.
+  const set=d=>{const l=$('#mapland');if(l&&d)l.setAttribute('d',d);const w=$('#mapwrap');if(w)w.classList.remove('wait')};
   if(MAPV.landLoaded)set(MAPV.land);
-  else fetch('land.txt?v=3').then(r=>r.ok?r.text():Promise.reject()).then(d=>{MAPV.land=d;MAPV.landLoaded=true;set(d)}).catch(()=>{});
+  else{wrap.classList.add('wait');landFetch().then(set);setTimeout(()=>set(null),2000)}
   let pts=new Map(),last=null,pinch=0,moved=0;
   const pos=e=>{const r=wrap.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
   wrap.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl'))return;pts.set(e.pointerId,pos(e));moved=0;MAPV.t++;
@@ -2300,6 +2306,8 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
 
 /* ============ boot ============ */
 load();applyTheme();lastRoute=location.hash;render();sbStartup();
+// fetch the coastlines in the background once the app is up, so the map opens with them already there
+if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>landFetch())},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
   const sp=document.getElementById('splash');if(!sp)return;
   if((navigator.standalone||matchMedia('(display-mode: standalone)').matches)&&screen.height>screen.width&&innerHeight>innerWidth){const m=sp.querySelector('i');m.style.top=Math.round(screen.height*.43)+'px'}
