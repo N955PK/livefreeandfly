@@ -1817,28 +1817,18 @@ let lastTab='';
 const pinHeight=()=>{const t=$('#top');if(t)document.documentElement.style.setProperty('--pinh',t.offsetHeight+'px')};
 window.addEventListener('resize',pinHeight);
 /* section pills scroll to their section and follow you as you scroll */
-let JT=0;
+let JH=null;   // the pill just tapped; it stays lit until the reader scrolls for themselves
+['wheel','touchmove','keydown'].forEach(t=>window.addEventListener(t,()=>{JH=null},{passive:true}));
 function jumpSpy(){
-  const bar=$('#top [data-jump]');if(!bar||Date.now()-JT<800)return;
-  const pin=($('#top').getBoundingClientRect().bottom)+16;let cur=null;
-  bar.querySelectorAll('[data-act=jump]').forEach(b=>{const e=$('[data-sec="'+b.dataset.s+'"]');if(e&&e.getBoundingClientRect().top<=pin)cur=b});
-  const first=bar.querySelector('[data-act=jump]'),on=cur||first;
+  const bar=$('#top [data-jump]');if(!bar)return;
+  const btns=[...bar.querySelectorAll('[data-act=jump]')],pin=($('#top').getBoundingClientRect().bottom)+16;let cur=null;
+  btns.forEach(b=>{const e=$('[data-sec="'+b.dataset.s+'"]');if(e&&e.getBoundingClientRect().top<=pin)cur=b});
+  // At the foot of the page the last sections can never reach the top, so the last one counts as being read.
+  if(btns.length&&innerHeight+scrollY>=document.documentElement.scrollHeight-2)cur=btns[btns.length-1];
+  const held=JH&&btns.find(b=>b.dataset.s===JH);
+  const on=held||cur||btns[0];
   if(on&&!on.classList.contains('on')){bar.querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b===on));thumbs();bar.scrollTo({left:on.offsetLeft-16,behavior:'smooth'})}
 }
-/* Every section a pill points at can be scrolled to the same place under the header, including the last ones: room is
-   added after the page's end, only as much as the last section lacks. */
-function jumpPad(){
-  const app=$('#app');if(!app)return;let sp=$('#jpad');const bar=$('#top [data-jump]');
-  if(!bar){if(sp)sp.remove();return}
-  if(!sp){sp=document.createElement('div');sp.id='jpad';sp.setAttribute('aria-hidden','true');app.appendChild(sp)}
-  sp.style.height='0px';
-  const lv=document.createElement('div');lv.style.cssText='position:fixed;height:100lvh;width:0;visibility:hidden';document.body.appendChild(lv);const vh=Math.max(innerHeight,lv.offsetHeight);lv.remove();
-  const t=$('#top'),pin=(parseFloat(getComputedStyle(t).top)||0)+t.offsetHeight+10,docH=document.documentElement.scrollHeight;let need=0;
-  bar.querySelectorAll('[data-act=jump]').forEach(b=>{const e=$('[data-sec="'+b.dataset.s+'"]');if(!e)return;
-    const below=docH-(e.getBoundingClientRect().top+scrollY);need=Math.max(need,vh-pin-below)});
-  sp.style.height=Math.max(0,Math.ceil(need))+'px';
-}
-window.addEventListener('resize',jumpPad);
 let jsRaf=0;window.addEventListener('scroll',()=>{if(jsRaf)return;jsRaf=requestAnimationFrame(()=>{jsRaf=0;jumpSpy()})},{passive:true});
 function render(){
   if(TIS.raf){cancelAnimationFrame(TIS.raf);TIS.raf=0}
@@ -1862,7 +1852,7 @@ function render(){
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d)bindDive(d)}
   if(r.name==='map')initMap();
   if(r.name==='home')homeMapLand();
-  thumbs();jumpPad();setTimeout(jumpPad,500);
+  thumbs();
   if(lastTab!==r.name){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');lastTab=r.name;clearTimeout(render.et);render.et=setTimeout(()=>app.classList.remove('enter'),320)}
   if(r.name==='trends'&&TR.pending){const sc=TR.pending;TR.pending=null;setTimeout(()=>trScroll(sc),80)}
 }
@@ -2973,7 +2963,7 @@ const ACT={
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
   'back-home':()=>go('home'),
   disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
-  jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JT=Date.now();$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));{const bar=el.parentElement;if(bar&&bar.scrollWidth>bar.clientWidth)bar.scrollTo({left:el.offsetLeft-16,behavior:'smooth'})}e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
+  jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JH=el.dataset.s;$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));{const bar=el.parentElement;if(bar&&bar.scrollWidth>bar.clientWidth)bar.scrollTo({left:el.offsetLeft-16,behavior:'smooth'})}e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
   'gtog':el=>{const on=el.classList.toggle('on');el.setAttribute('aria-pressed',on)},
   'gear-backfill':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);if(!g)return;const since=g.purchased||'',suit=isSuit(g),ranged=suit&&hasRange(g);
     let ds=S.dives.filter(d=>!gearUsedOn(g,d)&&(!since||d.start.slice(0,10)>=since));
