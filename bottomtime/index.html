@@ -417,7 +417,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 #strip .mk{justify-self:start;display:flex;background:none;border:0;padding:4px;margin:-4px;min-width:44px;min-height:44px;align-items:center;justify-content:flex-start;color:inherit;font:inherit;cursor:pointer}
 #strip .tools{justify-self:end;display:flex;align-items:center;margin-right:-4px}
 #strip .sy{margin:0;padding:4px;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:var(--muted);cursor:pointer;position:relative}
-#strip .sy svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#strip .sy svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
 #strip .sy.ok,#strip .sy.cog{color:var(--accent)}
 #strip .sy i{position:absolute;right:5px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--coral);border:2px solid var(--bg);box-sizing:content-box}
 #strip .sy.busy svg{animation:sybeat 1.1s ease-in-out infinite}
@@ -2805,18 +2805,20 @@ function gearDesc(g){
 const gearDue=()=>S.gear.filter(g=>gearStatus(g).due);
 const gearLevels=()=>{const o={over:0,soon:0};S.gear.forEach(g=>{const l=gearStatus(g).level;if(o[l]!=null)o[l]++});return o};
 const LEVELRANK={over:0,soon:1,ok:2,none:3};
+const GPLURAL={'Dive computer':'Computers','Other':'Other'};
+const gtPlural=t=>GPLURAL[t]||(/s$/i.test(t)?t:t+'s');
 function viewGear(){
   const lv=gearLevels();
   // one section per type, in the order of the type list, then anything else; the pills jump to a section and never hide one
   const order=t=>{const k=GTYPES.indexOf(t);return k<0?GTYPES.length:k};
   const types=[...new Set(S.gear.map(g=>g.type||'Other'))].sort((a,b)=>order(a)-order(b)||a.localeCompare(b));
   if(S.gear.length)PGB={sub:`${S.gear.length} ${S.gear.length===1?'item':'items'}${lv.over?' · '+lv.over+' overdue':''}${lv.soon?' · '+lv.soon+' due soon':''}`,
-    pills:jumpPills(types.map((t,k)=>{const w=S.gear.filter(g=>(g.type||'Other')===t).reduce((m,g)=>{const l=gearStatus(g).level;return LEVELRANK[l]<LEVELRANK[m]?l:m},'none');return ['gt-'+k,esc(t)+(w==='over'||w==='soon'?`<i class="pdot ${w}" aria-label="${w==='over'?'overdue':'due soon'}"></i>`:'')]}),'Gear type')};
+    pills:jumpPills(types.map((t,k)=>{const w=S.gear.filter(g=>(g.type||'Other')===t).reduce((m,g)=>{const l=gearStatus(g).level;return LEVELRANK[l]<LEVELRANK[m]?l:m},'none');return ['gt-'+k,esc(gtPlural(t))+(w==='over'||w==='soon'?`<i class="pdot ${w}" aria-label="${w==='over'?'overdue':'due soon'}"></i>`:'')]}),'Gear type')};
   const card=g=>{const s=gearStatus(g),b=s.level==='over'?'<span class="badge bad">Overdue</span>':s.level==='soon'?'<span class="badge deco">Due soon</span>':s.level==='ok'?'<span class="badge ok">OK</span>':'';
     return `<button class="dive gcard ${s.level}" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${g.isDefault?'<span class="badge dflt">Default</span>':''}${b}</div>
 <div class="muted small">${gearDesc(g)}</div><div class="muted small">${gearUseText(g,s.dives)}</div>${s.items.map(x=>`<div class="svc ${x.state}"><div class="row"><span>${esc(x.label)}</span><b>${esc(x.text)}</b></div>${x.state==='none'?'':`<div class="meter"><i style="width:${Math.round(Math.min(1,Math.max(.03,x.frac))*100)}%"></i></div>`}</div>`).join('')}</button>`};
   const sections=types.map((t,k)=>{const items=S.gear.filter(g=>(g.type||'Other')===t).sort((a,b)=>LEVELRANK[gearStatus(a).level]-LEVELRANK[gearStatus(b).level]||String(a.name).localeCompare(String(b.name)));
-    return `<section class="gsec" data-sec="gt-${k}" aria-label="${esc(t)}"><h2 class="gh eyebrow">${esc(t)} <span>${items.length}</span></h2><div class="stack">${items.map(card).join('')}</div></section>`}).join('');
+    return `<section class="gsec" data-sec="gt-${k}" aria-label="${esc(gtPlural(t))}"><h2 class="gh eyebrow">${esc(gtPlural(t))} <span>${items.length}</span></h2><div class="stack">${items.map(card).join('')}</div></section>`}).join('');
   return `<div class="stack${types.length>1?' gjump':''}">
 ${S.gear.length?sections:
 `<div class="card empty"><h2>No gear yet</h2><p class="muted">Add your computer, regulators, and BCD to get service reminders by months and by dives.</p>
