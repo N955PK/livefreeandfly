@@ -8,6 +8,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="favicon.png?v=2">
 <link rel="apple-touch-icon" href="icon-180.png?v=2">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="preload" as="image" href="logo.png?v=2">
 <meta name="theme-color" content="#f4f6f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1014" media="(prefers-color-scheme: dark)">
 <style>
@@ -310,9 +311,28 @@ textarea{border-radius:18px;padding:12px 16px}
 .gloss dt.flash{animation:glflash 1.8s ease-out}
 @keyframes glflash{0%,40%{background:var(--accent-soft);box-shadow:0 0 0 6px var(--accent-soft)}100%{background:transparent;box-shadow:0 0 0 6px transparent}}
 #gl{scroll-margin-top:76px}
+/* Opening screen, as in Turbo Snow: the page's own colour at the top running down into the brand colour, a glow behind a white mark. */
+:root{--sp-mid:#0d8f89;--sp-low:#06404a;--sp-glow:rgba(150,240,230,.30)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--sp-mid:#0a3e47;--sp-low:#0d9a92;--sp-glow:rgba(53,214,196,.30)}}
+:root[data-theme="dark"]{--sp-mid:#0a3e47;--sp-low:#0d9a92;--sp-glow:rgba(53,214,196,.30)}
+#splash{position:fixed;inset:0;z-index:2147483000;overflow:hidden;
+  background:radial-gradient(circle at 50% 43%,var(--sp-glow),transparent 46%),
+    linear-gradient(var(--bg) 0,var(--bg) calc(env(safe-area-inset-top,0px) + 10px),var(--sp-mid) 44%,var(--sp-low));
+  transition:opacity .35s ease,visibility .35s}
+#splash.done{opacity:0;visibility:hidden;pointer-events:none}
+#splash,#splash *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;pointer-events:none}
+#splash i{position:absolute;left:50%;top:50vh;top:50svh;width:min(38vw,170px);aspect-ratio:489/512;background:#fff;
+  -webkit-mask:url(logo.png?v=2) center/contain no-repeat;mask:url(logo.png?v=2) center/contain no-repeat;
+  transform:translate(-50%,calc(-50% - 7vh));animation:spin-in .7s cubic-bezier(.2,.8,.2,1) both,sp-bob 3.2s ease-in-out .7s infinite}
+@keyframes spin-in{0%{opacity:0;transform:translate(-50%,calc(-50% - 7vh)) rotate(-90deg) scale(.7)}100%{opacity:1;transform:translate(-50%,calc(-50% - 7vh)) rotate(0) scale(1)}}
+@keyframes sp-bob{0%,100%{transform:translate(-50%,calc(-50% - 7vh))}50%{transform:translate(-50%,calc(-50% - 7vh - 7px))}}
+#splash .bub b{position:absolute;bottom:-30px;border-radius:50%;border:1.5px solid rgba(255,255,255,.55);background:rgba(255,255,255,.08);animation:sp-rise linear infinite;opacity:0}
+@keyframes sp-rise{0%{transform:translate(0,0);opacity:0}12%{opacity:.8}85%{opacity:.5}100%{transform:translate(14px,-108vh);opacity:0}}
+@media (prefers-reduced-motion:reduce){#splash i{animation:none}#splash .bub{display:none}}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><div class="bub"><b style="left:14%;width:18px;height:18px;animation-delay:0.0s;animation-duration:3.6s"></b><b style="left:26%;width:10px;height:10px;animation-delay:0.9s;animation-duration:4.4s"></b><b style="left:38%;width:22px;height:22px;animation-delay:1.7s;animation-duration:3.9s"></b><b style="left:52%;width:12px;height:12px;animation-delay:0.4s;animation-duration:4.8s"></b><b style="left:63%;width:16px;height:16px;animation-delay:2.3s;animation-duration:4.1s"></b><b style="left:76%;width:9px;height:9px;animation-delay:1.2s;animation-duration:5.0s"></b><b style="left:86%;width:20px;height:20px;animation-delay:2.9s;animation-duration:3.7s"></b></div><i></i></div>
 <div id="top"></div>
 <main id="app" class="page"></main>
 <nav class="nav" id="nav" aria-label="Main"></nav>
@@ -1700,6 +1720,14 @@ function applyTheme(){const t=S.settings.theme;if(t==='light'||t==='dark')docume
 
 /* ============ boot ============ */
 load();applyTheme();lastRoute=location.hash;render();sbStartup();
+(()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
+  const sp=document.getElementById('splash');if(!sp)return;
+  if((navigator.standalone||matchMedia('(display-mode: standalone)').matches)&&screen.height>screen.width&&innerHeight>innerWidth){const m=sp.querySelector('i');m.style.top=Math.round(screen.height*.43)+'px'}
+  let gone=false;const lift=()=>{if(gone)return;gone=true;sp.classList.add('done');setTimeout(()=>sp.remove(),500)};
+  const go=()=>setTimeout(lift,Math.max(0,1100-performance.now()));
+  if(document.readyState==='complete')go();else addEventListener('load',go,{once:true});
+  setTimeout(lift,4000);
+})();
 (async()=>{try{if(window.claude&&window.claude.use){dl=await window.claude.use('downloads');if(route().name==='more')render()}}catch(e){dl=null}})();
 </script>
 </body>
