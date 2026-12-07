@@ -487,6 +487,8 @@ details.fold2[open]>summary{margin-bottom:12px}
 .form fieldset .fgrid{margin-top:2px}
 details.fsec.fold2{background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 0}
 .form details.fsec+details.fsec{padding-top:14px}
+.signed{font-size:.7rem;font-weight:700;color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:1px}
+.fsec .sigimg{display:block;width:100%;max-height:140px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:12px}
 </style>
 </head>
 <body>
@@ -1977,8 +1979,13 @@ ${fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'')}
 <label class="f full">Notes<textarea id="f-notes">${esc(d.notes||'')}</textarea></label></div></section>
 <details class="fsec fold2" ${(d.photos||[]).length?'open':''}><summary>Photos${(d.photos||[]).length?' ('+d.photos.length+')':''}</summary><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><img src="${p}" alt="Dive photo ${i+1}"><button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
 <button class="btn sm" style="margin-top:8px" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.plus} Add photos</button><div class="muted small" style="margin-top:6px">Shrunk and kept on this device. Up to six per dive.</div></details>
-<details class="fsec fold2" ${d.sig||d.sigName?'open':''}><summary>Buddy sign-off</summary><canvas id="sig" class="sig" width="600" height="240" aria-label="Signature pad"></canvas>
-<div class="row" style="margin-top:8px;gap:8px"><input type="text" id="f-signame" value="${esc(d.sigName||'')}" placeholder="Name or cert number" style="flex:1"><button class="btn sm" data-act="sig-clear">Clear</button></div></details>
+<details class="fsec fold2" ${d.sig?'open':''}><summary>Buddy sign-off${d.sig?' <span class="signed">Signed</span>':''}</summary>
+${d.sig?`<img class="sigimg" src="${d.sig}" alt="Saved signature"><div class="muted small" style="margin:6px 0 10px">${esc(d.sigName||'')}</div>
+<div class="row" style="gap:8px"><button class="btn sm" data-act="sig-redo">Sign again</button><button class="btn sm danger" data-act="sig-remove">Remove</button></div>`
+:`<div class="muted small" style="margin-bottom:8px">Your buddy signs below with a finger or mouse, then saves it.</div>
+<canvas id="sig" class="sig" width="600" height="240" aria-label="Signature pad"></canvas>
+<input type="text" id="f-signame" value="${esc(d.sigName||'')}" placeholder="Name or cert number" style="margin-top:8px">
+<div class="row" style="margin-top:8px;gap:8px"><button class="btn sm" data-act="sig-clear">Clear</button><button class="btn sm primary" data-act="sig-save">Save signature</button></div>`}</details>
 <details class="fsec fold2"><summary>Dive computer</summary><div class="fgrid c4">${fld('f-gflo','GF low',d.gfLo)}${fld('f-gfhi','GF high',d.gfHi)}
 ${fld('f-bat0','Battery start %',c.bat0)}${fld('f-bat1','Battery end %',c.bat1)}
 <label class="f">Serial<input type="text" id="f-ser" value="${esc(c.serial||'')}"></label><label class="f">Firmware<input type="text" id="f-fw" value="${esc(c.fw||'')}"></label></div></details>
@@ -1999,7 +2006,7 @@ function collectForm(){
   d.gfLo=num(v('f-gflo'));d.gfHi=num(v('f-gfhi'));
   d.computer={...(d.computer||{}),model:(d.computer&&d.computer.model)||'',bat0:num(v('f-bat0')),bat1:num(v('f-bat1')),serial:v('f-ser').trim(),fw:v('f-fw').trim()};
   d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));d.buddy=v('f-buddy').trim();
-  d.tags=v('f-tags').split(',').map(x=>x.trim()).filter(x=>x);d.notes=v('f-notes');d.sigName=v('f-signame').trim();
+  d.tags=v('f-tags').split(',').map(x=>x.trim()).filter(x=>x);d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
   const sc=$('#sig');if(sc&&sc._dirty){d.sig=sc.toDataURL('image/png')}
 }
 function openSheet(html){$('#sheetRoot').innerHTML=html;document.body.style.overflow='hidden'}
@@ -2162,6 +2169,9 @@ const ACT={
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'add-photo':()=>$('#phin').click(),
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
+  'sig-save':()=>{const c=$('#sig');if(!c||!c._dirty){toast('Sign in the box first');return}collectForm();SH.draft.sig=c.toDataURL('image/png');showDiveSheet(true);toast('Signature saved. Save the dive to keep it.')},
+  'sig-redo':()=>{collectForm();SH.draft.sig=null;showDiveSheet(true)},
+  'sig-remove':()=>{collectForm();SH.draft.sig=null;SH.draft.sigName='';showDiveSheet(true)},
   'sig-clear':()=>{const c=$('#sig');if(!c)return;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);c._dirty=false;SH.draft.sig=null},
   photo:el=>{const r=route(),d=S.dives.find(x=>x.id===r.id);const lb=document.createElement('div');lb.className='lb';lb.innerHTML=`<img src="${d.photos[+el.dataset.i]}" alt="Dive photo">`;lb.addEventListener('click',()=>lb.remove());document.body.appendChild(lb)},
   import:()=>$('#imp').click(),
