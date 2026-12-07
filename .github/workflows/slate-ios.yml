@@ -1,12 +1,13 @@
 name: Slate iOS
 
-# Builds the Slate iPhone app and runs its tests on a Mac runner, so a change that breaks the Swift code or makes the
-# engine disagree with the web app's numbers shows as a failed check. Nothing is published.
+# Builds the iPhone app (the web app in bottomtime/ inside a native shell) on a Mac runner, so a change that breaks
+# the bundle or the Xcode project shows as a failed check. Nothing is published.
 on:
   push:
     branches: [main, "claude/**"]
     paths:
       - "slate-ios/**"
+      - "bottomtime/**"
       - ".github/workflows/slate-ios.yml"
   workflow_dispatch:
 
@@ -18,29 +19,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  build:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate the project
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bundle the web app
         working-directory: slate-ios
-        run: xcodegen generate
-      - name: Build and test
-        working-directory: slate-ios
+        run: |
+          npm install --no-audit --no-fund
+          bash scripts/build-web.sh
+          npx cap sync ios
+      - name: Build for the simulator
+        working-directory: slate-ios/ios/App
         run: |
           set -o pipefail
           DEST=$(xcrun simctl list devices available | grep -E "iPhone" | head -1 | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')
-          echo "Simulator: $DEST"
-          xcodebuild test -project Slate.xcodeproj -scheme Slate \
+          xcodebuild build -project App.xcodeproj -scheme App \
             -destination "platform=iOS Simulator,id=$DEST" \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: unre|Test Case|Executed|BUILD|\*\* " || true
-          grep -q "TEST SUCCEEDED" build.log
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|BUILD|\*\* " || true
+          grep -q "BUILD SUCCEEDED" build.log
       - name: Keep the log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: slate-ios/build.log
+          path: slate-ios/ios/App/build.log
