@@ -41,6 +41,7 @@ def build_profile(rows):
     """rows: (t_seconds, depth_m, temp_c, o2, he, psi). Returns profile, gases, p0, p1 (bar)."""
     gases, prof, last_temp, cur = [], [], None, None
     psis = []
+    last_p = None
     for t, depth, temp, o2, he, psi in rows:
         key = (round(o2), round(he))
         sw = None
@@ -55,9 +56,13 @@ def build_profile(rows):
         if temp is not None and r1(temp) != last_temp:
             last_temp = r1(temp)
             tt = last_temp
-        prof.append([int(t), r1(depth), tt, sw])
-        if psi:
+        pb = None
+        if psi and psi > 0:
             psis.append(psi)
+            v = round(psi * PSI_BAR, 1)
+            if v != last_p:  # store the tank pressure (bar) only when it changes, like temperature
+                last_p = pb = v
+        prof.append([int(t), r1(depth), tt, sw, pb])
     p0 = round(psis[0] * PSI_BAR, 1) if psis else None
     p1 = round(psis[-1] * PSI_BAR, 1) if psis else None
     if p0 is not None and not (p0 >= p1 > 0):
