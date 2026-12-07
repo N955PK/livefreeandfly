@@ -489,6 +489,13 @@ details.fsec.fold2{background:none;border:0;border-top:1px solid var(--line);bor
 .form details.fsec+details.fsec{padding-top:14px}
 .signed{font-size:.7rem;font-weight:700;color:var(--good);background:color-mix(in srgb,var(--good) 16%,transparent);padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:1px}
 .fsec .sigimg{display:block;width:100%;max-height:140px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:12px}
+.bchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.bchip{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:5px 12px;font-size:.85rem;font-weight:600;background:var(--accent-soft);color:var(--ink);border:0;min-height:32px}
+.bchip button{border:0;background:none;color:var(--ink2);font-size:1.1rem;line-height:1;padding:0 0 1px;margin-right:-4px}
+.bchip.s{background:var(--surface);border:1px solid var(--line);color:var(--ink2)}
+.bsug{margin-top:8px}.bsug small{font-size:.72rem;font-weight:600;color:var(--ink2)}
+div.f>span:first-child{display:block;font-size:.85rem;font-weight:600;color:var(--ink2)}
+.fgrid>.f.full:last-child{margin-top:0}
 </style>
 </head>
 <body>
@@ -1359,6 +1366,7 @@ function render(){
   if(r.name==='map')initMap();
 }
 let lastRoute='';
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}});
 window.addEventListener('hashchange',()=>{const h=location.hash;if(h!==lastRoute){window.scrollTo(0,0)}lastRoute=h;render()});
 
 function emptyBlock(){
@@ -1655,7 +1663,7 @@ ${d.src==='sample'?'<span class="badge">Sample</span>':''}</div></div>
 <div class="kv" style="margin-top:14px"><div>Max depth<b>${fD(d.maxDepth)}</b></div><div>Avg depth<b>${fD(an?an.avgDepth:d.avgDepth)}</b></div><div>Duration<b>${fMin(d.duration)}</b></div>
 <div>Water temp<b>${an&&an.tMin!=null?(an.tMin===an.tMax?fT(an.tMin):fT(an.tMin)+' to '+fT(an.tMax)):fT(d.tMin)}</b></div>
 <div>SAC<b>${sac?fSAC(sac.sac)+(sac.est?' est.':''):'–'}</b></div><div>Gas used<b>${sac?(imp()?(sac.used/CUFT).toFixed(0)+' cu ft':Math.round(sac.used)+' L'):'–'}</b></div>
-<div>Surface interval<b>${si!=null?fLong(si):'First logged'}</b></div><div>Buddy<b style="font-size:1rem">${esc(d.buddy||'–')}</b></div></div></div>
+<div>Surface interval<b>${si!=null?fLong(si):'First logged'}</b></div><div>${buddyList(d.buddy).length>1?'Buddies':'Buddy'}<b style="font-size:1rem">${esc(buddyList(d.buddy).join(', ')||'–')}</b></div></div></div>
 ${chart}
 ${gases.length?`<div class="card"><h3>Gas</h3><table class="t" style="margin-top:6px"><tr><th>Cylinder</th><th>Mix</th><th>Pressure</th><th>Used</th></tr>${gasRows}</table>${d.mode==='ccr'?`<p class="muted small" style="margin-top:8px">Setpoint ${(d.setpoint||1.3).toFixed(1)}. Diluent shown.</p>`:''}</div>`:''}
 ${analysisBox}
@@ -1940,10 +1948,21 @@ const TANKS=[['Aluminum 80',11.1,206.8],['Aluminum 63',8.9,206.8],['Aluminum 40'
   ['7 L, 232 bar',7,232],['10 L, 232 bar',10,232],['10 L, 200 bar',10,200],['12 L, 232 bar',12,232],['12 L, 200 bar',12,200],['15 L, 200 bar',15,200],['18 L, 200 bar',18,200],['Twinset 2 x 12 L',24,232]];
 const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(t[1]*t[2]/CUFT)+' cu ft)':' · '+Math.round(t[2]*PSI/50)*50+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
 const tankIdx=g=>g.vol?TANKS.findIndex(t=>Math.abs(t[1]-g.vol)<.16&&Math.abs(t[2]-(g.rated||200))<g.rated*.04+3):-1;
+const fval=id=>{const e=$('#'+id);return e?e.value:''};
+const buddyList=str=>[...new Set(String(str||'').split(/[,;]/).map(x=>x.trim()).filter(x=>x))];
+function knownBuddies(){const c={};S.dives.forEach(d=>buddyList(d.buddy).forEach(n=>c[n]=(c[n]||0)+1));return Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0])}
+function buddyField(d){
+  const sel=buddyList(d.buddy),sug=knownBuddies().filter(n=>!sel.includes(n));
+  return `<div class="f full"><span>Buddies</span>
+<input type="hidden" id="f-buddy" value="${esc(sel.join(', '))}">
+${sel.length?`<div class="bchips">${sel.map((n,i)=>`<span class="bchip">${esc(n)}<button type="button" data-act="bud-rm" data-i="${i}" aria-label="Remove ${esc(n)}">×</button></span>`).join('')}</div>`:''}
+${sug.length?`<div class="bsug"><small>${sel.length?'Also dived with':'Pick from your buddies'}</small><div class="bchips">${sug.slice(0,24).map(n=>`<button type="button" class="bchip s" data-act="bud-pick" data-n="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>`:''}
+<div class="row" style="gap:8px;margin-top:8px"><input type="text" id="f-bud-in" placeholder="Add a new buddy" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn sm" data-act="bud-add">Add</button></div></div>`;
+}
 function diveSheet(d){
   const isNew=!d.id;const gl=d.gases||[];
   const fld=(id,label,val,type,extra)=>`<label class="f">${label}<input type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
-  const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))],buddies=[...new Set(S.dives.map(x=>x.buddy).filter(x=>x))];
+  const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))];
   const gasHtml=gl.map((g,k)=>{
     const volDisp=g.vol?(imp()?r1(g.vol*(g.rated||206.8)/CUFT):g.vol):'';
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'Cylinder '+(k+1))}</legend><div class="fgrid c4">
@@ -1962,7 +1981,7 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
 <label class="f full">Place<input type="text" id="f-place" value="${esc(d.place||'')}" placeholder="Cozumel, Mexico"></label>
 <label class="f">Mode<select id="f-mode" data-change="mode">${Object.entries(MODES).map(([k,l])=>`<option value="${k}" ${d.mode===k?'selected':''}>${l}</option>`).join('')}</select></label>
 <label class="f">Water<select id="f-water"><option value="salt" ${d.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${d.water==='fresh'?'selected':''}>Fresh</option></select></label></div>
-<datalist id="dl-sites">${sites.map(s=>`<option value="${esc(s)}">`).join('')}</datalist><datalist id="dl-buddies">${buddies.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></section>
+<datalist id="dl-sites">${sites.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></section>
 <section class="fsec"><h3 class="fh">Numbers</h3><div class="fgrid c4">${fld('f-max','Max depth ('+du()+')',d.maxDepth!=null?r1(dv(d.maxDepth)):'')}${fld('f-avg','Avg depth ('+du()+')',d.avgDepth!=null?r1(dv(d.avgDepth)):'')}
 ${fld('f-dur','Duration (min)',d.duration!=null?d.duration:'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'')}</div>
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
@@ -1973,7 +1992,7 @@ ${d.mode==='ccr'?`<div class="fgrid" style="margin-top:8px">${fld('f-sp','CCR se
 <label class="f">Entry<select id="f-entry">${[['','—'],['shore','Shore'],['boat','Boat']].map(([v,l])=>`<option value="${v}" ${(d.entry||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
 ${fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'')}
 <label class="f">Suit<input type="text" id="f-suit" value="${esc(d.suit||'')}" placeholder="5 mm full"></label>
-<label class="f">Buddy<input type="text" id="f-buddy" list="dl-buddies" value="${esc(d.buddy||'')}"></label></div></section>
+</div>${buddyField(d)}</section>
 <section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
 <div class="fgrid"><label class="f full">Tags (comma separated)<input type="text" id="f-tags" value="${esc((d.tags||[]).join(', '))}" placeholder="wreck, drift, night"></label>
 <label class="f full">Notes<textarea id="f-notes">${esc(d.notes||'')}</textarea></label></div></section>
@@ -2005,7 +2024,7 @@ function collectForm(){
   });
   d.gfLo=num(v('f-gflo'));d.gfHi=num(v('f-gfhi'));
   d.computer={...(d.computer||{}),model:(d.computer&&d.computer.model)||'',bat0:num(v('f-bat0')),bat1:num(v('f-bat1')),serial:v('f-ser').trim(),fw:v('f-fw').trim()};
-  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));d.buddy=v('f-buddy').trim();
+  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
   d.tags=v('f-tags').split(',').map(x=>x.trim()).filter(x=>x);d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
   const sc=$('#sig');if(sc&&sc._dirty){d.sig=sc.toDataURL('image/png')}
 }
@@ -2169,6 +2188,9 @@ const ACT={
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'add-photo':()=>$('#phin').click(),
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
+  'bud-pick':el=>{const cur=buddyList(fval('f-buddy'));collectForm();SH.draft.buddy=buddyList(cur.concat(el.dataset.n).join(',')).join(', ');showDiveSheet(true)},
+  'bud-add':()=>{const cur=buddyList(fval('f-buddy')),add=buddyList($('#f-bud-in').value);collectForm();SH.draft.buddy=buddyList(cur.concat(add).join(',')).join(', ');showDiveSheet(true)},
+  'bud-rm':el=>{const cur=buddyList(fval('f-buddy'));cur.splice(+el.dataset.i,1);collectForm();SH.draft.buddy=cur.join(', ');showDiveSheet(true)},
   'sig-save':()=>{const c=$('#sig');if(!c||!c._dirty){toast('Sign in the box first');return}collectForm();SH.draft.sig=c.toDataURL('image/png');showDiveSheet(true);toast('Signature saved. Save the dive to keep it.')},
   'sig-redo':()=>{collectForm();SH.draft.sig=null;showDiveSheet(true)},
   'sig-remove':()=>{collectForm();SH.draft.sig=null;SH.draft.sigName='';showDiveSheet(true)},
