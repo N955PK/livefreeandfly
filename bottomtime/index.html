@@ -73,7 +73,8 @@ a{color:var(--accent)}
 .page{max-width:940px;margin:0 auto;padding:12px 16px 104px}
 #top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg)}
 /* The app's own header scrolls off the top with the page; only a page's own title bar stays pinned. A thin tint keeps the status-bar strip clean. */
-#top.scrolls{position:static}
+[data-sec]{scroll-margin-top:calc(var(--pinh,112px) + 10px)}
+.top2 .chips{margin:0}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:25;pointer-events:none}
 .top{display:flex;align-items:center;gap:10px;padding:0 16px;height:64px;max-width:940px;margin:0 auto}
 .top .brand{font-weight:700;font-size:1.2rem;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;flex:1;min-width:0}
@@ -1391,6 +1392,13 @@ function navThumb(snap){
   else{th.style.transition='none';put(r);requestAnimationFrame(()=>{th.style.transition=''})}
   NAVT=r;
 }
+let PGB=null;   // what the page being drawn wants in its pinned bar: {sub, actions, pills}
+const PAGETITLE={home:'Home',dives:'Dives',gear:'Gear',more:'More',map:'Map',trends:'Trends'};
+const jumpPills=(items,label)=>items.length<2?'':`<div class="sw dtabs jmp" role="group" aria-label="${label}" data-jump>${items.map(([k,l],i)=>`<button class="btn ${i===0?'on':''}" data-act="jump" data-s="${k}">${l}</button>`).join('')}</div>`;
+function pageBar(r){
+  const pb=PGB||{},back=r.name==='map'?'<button class="icon-btn" data-act="back-home" aria-label="Back">'+ICON.back+'</button>':r.name==='trends'?'<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">'+ICON.back+'</button>':'';
+  return `<div class="top">${back}<div class="ttl2"><b>${PAGETITLE[r.name]||''}</b>${pb.sub?`<span class="sub"><span class="pl">${pb.sub}</span></span>`:''}</div>${pb.actions||''}</div>`+(pb.pills?`<div class="top2">${pb.pills}</div>`:'');
+}
 const brandStrip=()=>`<div class="brand">${ICON.logo}<span>Bottom Time</span></div><button class="logbtn" data-act="new-dive">${ICON.plus}<span>Log dive</span></button>`;
 function topbar(r,title){
   if(r.name==='map')return `<button class="icon-btn" data-act="back-home" aria-label="Back">${ICON.back}</button><div class="ttl">Map</div>`;
@@ -1403,13 +1411,25 @@ const closeDmenu=()=>{const m=$('.dmenu');if(m&&!m.hidden){m.hidden=true;const b
 document.addEventListener('click',e=>{if(!e.target.closest('.dmenuwrap')||e.target.closest('.dmenu button'))closeDmenu()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDmenu()});
 let lastTab='';
+const pinHeight=()=>{const t=$('#top');if(t)document.documentElement.style.setProperty('--pinh',t.offsetHeight+'px')};
+window.addEventListener('resize',pinHeight);
+/* section pills scroll to their section and follow you as you scroll */
+let JT=0;
+function jumpSpy(){
+  const bar=$('#top [data-jump]');if(!bar||Date.now()-JT<800)return;
+  const pin=($('#top').getBoundingClientRect().bottom)+16;let cur=null;
+  bar.querySelectorAll('[data-act=jump]').forEach(b=>{const e=$('[data-sec="'+b.dataset.s+'"]');if(e&&e.getBoundingClientRect().top<=pin)cur=b});
+  const first=bar.querySelector('[data-act=jump]'),on=cur||first;
+  if(on&&!on.classList.contains('on')){bar.querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b===on));thumbs()}
+}
+let jsRaf=0;window.addEventListener('scroll',()=>{if(jsRaf)return;jsRaf=requestAnimationFrame(()=>{jsRaf=0;jumpSpy()})},{passive:true});
 function render(){
   if(TIS.raf){cancelAnimationFrame(TIS.raf);TIS.raf=0}
   if(MAPV.cleanup){MAPV.cleanup();MAPV.cleanup=null}
   const r=route();if(r.name==='dive'&&UI.dtId!==r.id){UI.dtId=r.id;UI.dt='overview'}
   if(r.name==='dive')UI.lastDive=r.id;
   renderNav(r);UI.tab=r.name;
-  let html='',title='';
+  let html='',title='';PGB=null;
   if(r.name==='home')html=viewHome();
   else if(r.name==='dives')html=viewDives();
   else if(r.name==='map')html=viewMap();
@@ -1418,8 +1438,8 @@ function render(){
   else if(r.name==='trends')html=viewTrends();
   else if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(!d){go('dives');return}title='Dive '+diveNums().get(d.id);html=viewDive(d)}
   $('#strip').innerHTML=`<div class="top">${brandStrip()}</div>`;
-  const bar=topbar(r,title);
-  $('#top').innerHTML=(bar?`<div class="top">${bar}</div>`:'')+(r.name==='dive'?`<div class="top2">${dtabsHtml(S.dives.find(x=>x.id===r.id))}</div>`:'');
+  $('#top').innerHTML=r.name==='dive'?`<div class="top">${topbar(r,title)}</div><div class="top2">${dtabsHtml(S.dives.find(x=>x.id===r.id))}</div>`:pageBar(r);
+  pinHeight();
   const app=$('#app');app.innerHTML=html;
   $$('.heatwrap',app).forEach(e=>{e.scrollLeft=e.scrollWidth});
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d)bindDive(d)}
@@ -1632,8 +1652,8 @@ function viewTrends(){
   const tband=[[-99,15,'under '+fT(15)],[15,20,fT(15)+'+'],[20,25,fT(20)+'+'],[25,99,fT(25)+'+']];
   const sites={};rows.forEach(r=>{const k=r.site||'Untitled dive';sites[k]=(sites[k]||0)+1});
   const ts=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,6),tsm=ts.length?ts[0][1]:1;
+  PGB={sub:`${rows.length} ${rows.length===1?'dive':'dives'}${yr?' in '+yr:''}`,pills:years.length?`<div class="chips seg" role="group" aria-label="Year">${['all',...years].map(y=>`<button class="chip ${String(TR.year)===String(y)?'on':''}" data-act="tr-year" data-y="${y}">${y==='all'?'All time':y}</button>`).join('')}</div>`:''};
   return `<div class="stack">
-<div class="chips seg" role="group" aria-label="Year">${['all',...years].map(y=>`<button class="chip ${String(TR.year)===String(y)?'on':''}" data-act="tr-year" data-y="${y}">${y==='all'?'All time':y}</button>`).join('')}</div>
 <div class="card insc"><h3>Highlights</h3><div class="inslist">${insightList(all).slice(0,10).map(insRow).join('')}</div></div>
 <div class="grid g4" id="tr-stats"><div class="stat"><b>${rows.length}</b><span>Dives</span></div><div class="stat"><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div class="stat"><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div><div class="stat"><b>${sa!=null?fSacR(sa):'–'}</b><span>Avg breathing rate</span></div></div>
 <div class="card"><h3>Personal bests${yr?' in '+yr:''}</h3><div class="recs">${recHtml}</div></div>
@@ -1659,7 +1679,7 @@ function homeMapCard(){
   const x=Math.min(Math.max((x0+x1)/2-w/2,0),MW-w),y=Math.min(Math.max((y0+y1)/2-h/2,0),MH-h),k=w/340;
   const pins=G.map(g=>{const n=g.dives.length,r=(3.4+1.1*Math.sqrt(n))*k;return `<circle class="hm-dot" cx="${mX(g.lon).toFixed(1)}" cy="${mY(g.lat).toFixed(1)}" r="${r.toFixed(1)}"/>`}).join('');
   const mapped=G.reduce((a,g)=>a+g.dives.length,0);
-  return `<button class="card hmap" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} places"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'place':'places'}</b> · ${mapped} ${mapped===1?'dive':'dives'}<i aria-hidden="true">Open map ›</i></span></button>`;
+  return `<button class="card hmap" data-sec="map" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} places"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'place':'places'}</b> · ${mapped} ${mapped===1?'dive':'dives'}<i aria-hidden="true">Open map ›</i></span></button>`;
 }
 function homeMapLand(){const l=$('#hmland');if(!l||MAPV.landLoaded)return;landFetch().then(d=>{const e=$('#hmland');if(e&&d)e.setAttribute('d',d)})}
 function viewHome(){
@@ -1679,15 +1699,17 @@ function viewHome(){
   const topSites=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const due=gearDue();
   const sacV=sac?(imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)):(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})(),sacL=sac?(imp()?'SAC cu ft/min':'SAC L/min'):'SAC '+pu()+'/min';
+  const mapCardHtml=homeMapCard(),insHtml=insightsCard();
+  PGB={sub:`${S.dives.length+(+S.settings.startNum||0)} dives · last ${fDate(last.start)}`,pills:jumpPills([['latest','Latest'],insHtml?['insights','Insights']:null,mapCardHtml?['map','Map']:null,['charts','Charts']].filter(Boolean),'Home sections')};
   const bl=(a,b)=>b>=999?`${Math.round(dv(a))}+`:`${Math.round(dv(a))}–${Math.round(dv(b))}`;
   HC.bodies={
    months:`<div class="bars" style="margin-top:4px">${mc.map((c,i)=>`<i class="${c?'':'z'}" style="height:${Math.max(3,c/mx*100)}%" title="${esc(fMonth(months[i]))}: ${c}"></i>`).join('')}</div><div class="barlbl">${months.map(m=>`<span>${new Date(m+'-01T00:00').toLocaleDateString(undefined,{month:'narrow'})}${m.slice(5)==='01'||m===months[0]?'<br>'+m.slice(2,4):''}</span>`).join('')}</div>`,
    depths:buckets.map(([a,b],i)=>`<div class="hbar"><span class="muted">${bl(a,b)} ${du()}</span><div class="tr"><i style="width:${bc[i]/bmx*100}%"></i></div><b>${bc[i]}</b></div>`).join(''),
    sites:topSites.map(([n,c])=>`<div class="row" style="margin-top:8px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n)}</span><b>${c}</b></div>`).join('')};
   const hk=UI.hc&&HC.bodies[UI.hc]!=null?UI.hc:'months';
-  const HC_CARD=`<div class="card"><h3>Your diving</h3><div class="sw hcsw" role="group" aria-label="Chart">${[['months','Months'],['depths','Depths'],['sites','Sites']].map(([k,l])=>`<button class="btn ${hk===k?'on':''}" data-act="hc" data-k="${k}">${l}</button>`).join('')}</div><div id="hcb">${HC.bodies[hk]}</div></div>`;
+  const HC_CARD=`<div class="card" data-sec="charts"><h3>Your diving</h3><div class="sw hcsw" role="group" aria-label="Chart">${[['months','Months'],['depths','Depths'],['sites','Sites']].map(([k,l])=>`<button class="btn ${hk===k?'on':''}" data-act="hc" data-k="${k}">${l}</button>`).join('')}</div><div id="hcb">${HC.bodies[hk]}</div></div>`;
   return `<div class="stack">
-<button class="card dive" style="display:block;margin:0;padding:16px" data-act="open" data-id="${esc(last.id)}">
+<button class="card dive" data-sec="latest" style="display:block;margin:0;padding:16px" data-act="open" data-id="${esc(last.id)}">
  <div class="row"><b style="font-size:1.05rem">Latest dive</b><span class="sp"></span><span class="muted small">${fDate(last.start)}</span></div>
  <div style="margin:6px 0 2px;font-size:1.25rem;font-weight:650;letter-spacing:-.01em">${esc(last.site||'Untitled dive')}</div>
  <div class="muted small">${esc(last.place||'')}</div>
@@ -1695,9 +1717,9 @@ function viewHome(){
  <div class="kv" style="grid-template-columns:repeat(4,1fr)"><div>Depth<b>${fD(last.maxDepth)}</b></div><div>Time<b>${fMin(last.duration)}</b></div><div>Temp<b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b></div><div>Gas<b>${esc((last.gases&&last.gases[0])?gname(last.gases[0]):'–')}</b></div></div>
 </button>
 <div class="card statrow"><div><b>${S.dives.length+(+S.settings.startNum||0)}</b><span>Dives</span></div><div><b>${(tot/60).toFixed(1)}</b><span>Hours</span></div><div><b>${fD(deepest)}</b><span>Deepest</span></div><div><b>${sacV}</b><span>${sacL}</span></div></div>
-${insightsCard()}
+${insHtml?`<div data-sec="insights">${insHtml}</div>`:''}
 ${due.length?`<div class="note warn"><b>Service due.</b> ${due.map(g=>esc(g.name)).join(', ')} ${due.length>1?'need':'needs'} attention. <a href="#gear">Open gear</a></div>`:''}
-${homeMapCard()}
+${mapCardHtml}
 ${HC_CARD}
 </div>`;
 }
@@ -1722,8 +1744,9 @@ function viewDives(){
   if(!S.dives.length)return emptyBlock();
   const have=new Set(S.dives.map(d=>d.mode||'oc-rec'));
   const chips=[['all','All'],...Object.entries(MODES).filter(([k])=>have.has(k)||UI.mode===k)];
-  return `<div class="stack"><div class="srow"><input type="text" id="q" placeholder="Search sites, buddies, notes" value="${esc(UI.q)}" aria-label="Search dives"><button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button></div>
-<div class="chips seg" role="group" aria-label="Dive type">${chips.map(([k,l])=>`<button class="chip ${UI.mode===k?'on':''}" data-act="mode" data-m="${k}">${l}</button>`).join('')}</div></div>
+  PGB={sub:`${S.dives.length+(+S.settings.startNum||0)} dives`,actions:`<button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button>`,
+    pills:chips.length>1?`<div class="chips seg" role="group" aria-label="Dive type">${chips.map(([k,l])=>`<button class="chip ${UI.mode===k?'on':''}" data-act="mode" data-m="${k}">${l}</button>`).join('')}</div>`:''};
+  return `<div class="stack"><div class="srow"><input type="text" id="q" placeholder="Search sites, buddies, notes" value="${esc(UI.q)}" aria-label="Search dives"></div></div>
 <div id="dlist">${diveRows()}</div>`;
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
@@ -1874,12 +1897,13 @@ function viewMap(){
   if(!S.dives.length)return emptyBlock();
   MAPV.trail=!!S.settings.mapTrail;const M=MAPV.M=mapData(),mapped=M.groups.reduce((a,g)=>a+g.dives.length,0);
   if(MAPV.sel&&!M.groups.some(g=>g.key===MAPV.sel))MAPV.sel=null;
+  PGB={sub:`${M.groups.length} ${M.groups.length===1?'place':'places'} · ${mapped} ${mapped===1?'dive':'dives'}`,pills:M.groups.length?'<div class="chips" id="mapchips"></div>':''};
   return `<div class="stack"><div class="mapstats"><div><b>${M.groups.length}</b><span>${M.groups.length===1?'place':'places'}</span></div><div><b>${mapped}</b><span>dives mapped</span></div><div><b>${S.dives.length-mapped}</b><span>not placed</span></div></div>
 <div class="mapwrap" id="mapwrap"><svg id="mapsvg" viewBox="0 0 ${MW} ${MH}" aria-hidden="true"><defs><linearGradient id="mo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs>
 <rect width="${MW}" height="${MH}" fill="url(#mo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="mapland" transform="scale(.1)" d=""/></svg>
 <svg id="mappins" role="group" aria-label="Dive locations"></svg>
 <div class="mapctl"><button data-act="map-zoom" data-z="1" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-act="map-zoom" data-z="-1" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button data-act="map-fit" aria-label="Home: show all places"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></button><button data-act="map-trail" id="mtrail" aria-label="Show trip trail" aria-pressed="${MAPV.trail}" class="${MAPV.trail?'on':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="1.8"/><circle cx="18.5" cy="6.5" r="1.8"/><path d="M7.3 17.5H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-5h6.7" stroke-dasharray="2 3"/></svg></button></div></div>
-<div class="chips" id="mapchips"></div><div id="mappanel"></div><div id="mapunplaced"></div></div>`;
+<div id="mappanel"></div><div id="mapunplaced"></div></div>`;
 }
 function mapGrat(){let d='';for(let lo=-150;lo<=150;lo+=30)d+=`M${mX(lo)} 0V${MH}`;for(let la=-30;la<=60;la+=30)d+=`M0 ${mY(la)}H${MW}`;return d}
 function mapClamp(){
@@ -2055,8 +2079,14 @@ function gearDesc(g){
 }
 const gearDue=()=>S.gear.filter(g=>gearStatus(g).due);
 function viewGear(){
-  return `<div class="stack"><div class="row"><h2 class="sp">Gear and service</h2><button class="btn primary sm" data-act="new-gear">${ICON.plus} Add item</button></div>
-${S.gear.length?S.gear.map(g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
+  const due=gearDue().length,types=[...new Set(S.gear.map(g=>g.type||'Other'))];
+  if(UI.gf&&UI.gf!=='all'&&UI.gf!=='due'&&!types.includes(UI.gf))UI.gf='all';
+  if(UI.gf==='due'&&!due)UI.gf='all';
+  const gf=UI.gf||'all',list=S.gear.filter(g=>gf==='all'||(gf==='due'?gearStatus(g).due:(g.type||'Other')===gf));
+  if(S.gear.length)PGB={sub:`${S.gear.length} ${S.gear.length===1?'item':'items'}${due?' · '+due+' need service':''}`,actions:`<button class="btn primary sm addbtn" data-act="new-gear">${ICON.plus}<span>Add</span></button>`,
+    pills:(types.length>1||due)?`<div class="chips seg" role="group" aria-label="Gear type">${[['all','All'],...(due?[['due','Service due']]:[]),...types.map(t=>[t,t])].map(([k,l])=>`<button class="chip ${gf===k?'on':''}" data-act="gf" data-k="${esc(k)}">${esc(l)}</button>`).join('')}</div>`:''};
+  return `<div class="stack">
+${S.gear.length?list.map(g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
 <div class="muted small">${gearDesc(g)}</div><div class="muted small">${gearUseText(g,s.dives)}${s.notes.length?' · '+s.notes.map(esc).join(', '):''}</div></button>`}).join(''):
 `<div class="card empty"><h2>No gear yet</h2><p class="muted">Add your computer, regulators and BCD to get service reminders by months and by dives.</p>
 <div class="actions"><button class="btn primary" data-act="new-gear" style="justify-content:center">Add your first item</button></div></div>`}</div>`;
@@ -2103,23 +2133,24 @@ function collectGear(){
 function viewMore(){
   const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100);
   const sw=(k,opts)=>`<div class="sw">${opts.map(([v,l])=>`<button class="btn ${S.settings[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  PGB={sub:'Settings, data and help',pills:jumpPills([['prefs','Preferences'],['sync','Sync'],['data','Data'],['help','Help']],'More sections')};
   return `<div class="stack compact">
-<div class="card"><h2>Preferences</h2>
+<div class="card" data-sec="prefs"><h2>Preferences</h2>
 <div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
 <div class="sr"><span>Accent</span><div class="swats" role="radiogroup" aria-label="Accent colour">${Object.entries(ACCENTS).map(([k,a])=>`<button class="swat ${(S.settings.accent||'teal')===k?'on':''}" role="radio" aria-checked="${(S.settings.accent||'teal')===k}" aria-label="${a[0]}" data-act="accent" data-v="${k}" style="--c:${a[1]?a[1][0]:'#087A75'}"></button>`).join('')}</div></div>
 <div class="sr"><span>Theme</span>${sw('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>
 <div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
 <div class="sr"><span>Reserve pressure</span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="Reserve pressure" data-set="reserve" value="${Math.round(pv(RES()))}"><span class="muted small">${pu()}</span></span></div>
 <div class="sr"><span>Dives before this app</span><input class="mini" type="number" inputmode="numeric" aria-label="Dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
-${syncCard()}
-<div class="card"><h2>Data</h2>
+<div data-sec="sync">${syncCard()}</div>
+<div class="card" data-sec="data"><h2>Data</h2>
 <div class="opt"><div class="ot"><b>Import dives</b><small>Shearwater UDDF, a Bottom Time backup, or a CSV file</small></div><button class="btn sm" data-act="import">Choose file</button></div>
 <div class="opt"><div class="ot"><b>Back up</b><small>One JSON file with every dive, gear item and setting</small></div><button class="btn sm" data-act="export-json">Download</button></div>
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${(sz/1024).toFixed(0)} KB of about 5 MB in this browser</small><div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' in this browser'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
 ${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook in this browser could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div>
-<details class="card fold" id="about"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
+<details class="card fold" id="about" data-sec="help"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
 <details class="card fold" id="about-tissue"><summary><h2>Reading tissue loading</h2></summary><div class="foldbody"><p class="muted small">Going down, your body soaks up nitrogen. Coming up, it lets it go. Bühlmann ZHL-16C tracks sixteen imaginary tissues: fast ones fill and empty within minutes, slow ones take hours. Each is shown as a share of the most it can safely hold.</p><ul class="howto" style="margin-top:8px">
 <li><b>Colour and bar height</b> show how full a tissue is. The darkest blue is a tissue holding only the gas it carries at rest. A bar above the surface-pressure line means it holds more than the surface can balance, and amber and red are closing in on the limit. A repeat dive starts higher than a first dive because earlier dives are still in the slow tissues.</li>
 <li><b>Fast tissues</b> are at the top of the grid and the left of the bars. They react within minutes and set your limit on short, deep dives. <b>Slow tissues</b> barely move on one dive, but build up over a week of diving, which is why repeat days count.</li>
@@ -2443,6 +2474,8 @@ const ACT={
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
   'back-home':()=>go('home'),
+  jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JT=Date.now();$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
+  gf:el=>{UI.gf=el.dataset.k;render()},
   'gtog':el=>{const on=el.classList.toggle('on');el.setAttribute('aria-pressed',on)},
   'gear-backfill':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);if(!g)return;const since=g.purchased||'';
     const ds=S.dives.filter(d=>!gearUsedOn(g,d)&&(!since||d.start.slice(0,10)>=since));
