@@ -713,6 +713,7 @@ button.ins{padding:9px 11px;gap:11px}
 .btn.textdanger:active{background:var(--wash)}
 /* swiping between the four main pages: the next page rides in beside the one you are on */
 html.dragging{overflow-x:hidden}
+#app,#top,#strip{touch-action:pan-y pinch-zoom}
 #pgin{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--bg);overflow:hidden;will-change:transform}
 .pgtop{background:var(--bg)}
 </style>
@@ -1923,8 +1924,8 @@ function pagerOpen(to){
   PG={from,to,sign,w,inn,out:[$('#top'),$('#app')],busy:false};pagerMove(0,true);return true}
 function pagerMove(dx,still){
   const {inn,out,sign,w,from,to}=PG;
-  for(const el of out){el.style.transition=still?'none':'transform .32s cubic-bezier(.22,.9,.3,1)';el.style.transform=`translate3d(${dx}px,0,0)`}
-  inn.style.transition=still?'none':'transform .32s cubic-bezier(.22,.9,.3,1)';inn.style.transform=`translate3d(${dx+sign*w}px,0,0)`;
+  for(const el of out){el.style.transition=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';el.style.transform=`translate3d(${dx}px,0,0)`}
+  inn.style.transition=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';inn.style.transform=`translate3d(${dx+sign*w}px,0,0)`;
   // the capsule in the bar keeps pace, as far between the two tabs as the pages are between themselves
   const a=document.querySelector(`#nav button:not(.brandrail)[data-to="${from}"]`),b=document.querySelector(`#nav button:not(.brandrail)[data-to="${to}"]`),th=$('#nav .nthumb');
   if(!a||!b||!th)return;const k=Math.max(0,Math.min(1,-dx*sign/w)),L=(x,y)=>x+(y-x)*k;
@@ -1935,34 +1936,36 @@ function pagerClose(go){
   for(const el of out){el.style.transition='';el.style.transform=''}
   document.documentElement.classList.remove('dragging');
   requestAnimationFrame(()=>{inn.remove();navThumb(true)})}
-function pagerSettle(go){if(!PG||PG.busy)return;PG.busy=true;pagerMove(go?-PG.sign*PG.w:0,false);setTimeout(()=>pagerClose(go),340)}
+function pagerSettle(go){if(!PG||PG.busy)return;PG.busy=true;PG.go=go;pagerMove(go?-PG.sign*PG.w:0,false);PG.timer=setTimeout(()=>pagerClose(go),250)}
 document.addEventListener('touchstart',e=>{
   const t=e.touches[0];
-  PD=!PG&&e.touches.length===1&&t.clientX>16&&t.clientX<innerWidth-16&&swipeOn()&&!takesDrag(e.target)?{x:t.clientX,y:t.clientY,on:false,lastX:t.clientX,lastAt:e.timeStamp,speed:0}:null},{passive:true});
+  if(PG){clearTimeout(PG.timer);pagerClose(PG.busy?PG.go:false)}
+  PD=!PG&&e.touches.length===1&&t.clientX>16&&t.clientX<innerWidth-16&&swipeOn()&&!takesDrag(e.target)?{x:t.clientX,y:t.clientY,on:false,lastX:t.clientX,lastAt:e.timeStamp,speed:0,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]}:null},{passive:true});
 document.addEventListener('touchmove',e=>{
   if(!PD)return;const t=e.touches[0],dx=t.clientX-PD.x,dy=t.clientY-PD.y;
   if(!PD.on){
-    if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){PD=null;return}   // up and down is the page scrolling
-    if(Math.abs(dx)<8||Math.abs(dx)<1.3*Math.abs(dy))return;
-    if(!e.cancelable){PD=null;return}
-    PD.on=true;PD.x=t.clientX}
-  e.preventDefault();
+    if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)*1.2){PD=null;return}   // up and down is the page scrolling
+    if(Math.abs(dx)<6||Math.abs(dx)<1.1*Math.abs(dy))return;
+    PD.on=true;PD.x=t.clientX-Math.sign(dx)*Math.min(Math.abs(dx),6)}
+  if(e.cancelable)e.preventDefault();
   const move=t.clientX-PD.x,here=TAB_ORDER.indexOf(route().name),want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
-  if(e.timeStamp>PD.lastAt)PD.speed=(t.clientX-PD.lastX)/(e.timeStamp-PD.lastAt);
-  PD.lastX=t.clientX;PD.lastAt=e.timeStamp;PD.move=move;
+  PD.h.push([t.clientX,e.timeStamp]);while(PD.h.length>2&&e.timeStamp-PD.h[0][1]>90)PD.h.shift();   // speed over about the last 90 ms
+  {const a=PD.h[0],z=PD.h[PD.h.length-1];PD.speed=PD0(PD.h)}
+  PD.move=move;
   if(PG&&PG.to!==want){PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}document.documentElement.classList.remove('dragging');PG=null}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
   if(!PG&&want)pagerOpen(want);
   if(PG)pagerMove(move,true);
   else{const g=[$('#top'),$('#app')];g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no page on that side: the page gives a little
 },{passive:false});
-function dragEnd(){
-  if(!PD||!PD.on){PD=null;return}
-  const {move=0,speed,give}=PD;PD=null;
+const PD0=h=>{const a=h[0],z=h[h.length-1];return z[1]>a[1]?(z[0]-a[0])/(z[1]-a[1]):0};
+function dragEnd(e){
+  if(!PD||!PD.on){PD=null;if(PG&&!PG.busy)pagerSettle(false);return}   // never leave a half-open page behind
+  const {move=0,give,h,t0}=PD;PD=null;const recent=e&&h&&e.timeStamp-h[h.length-1][1]>90?0:PD0(h),avg=Math.abs(move)/Math.max(1,(e?e.timeStamp:h[h.length-1][1])-t0),speed=Math.abs(recent)>avg?recent:Math.sign(move)*avg;
   if(give&&!PG){give.forEach(el=>{el.style.transition='transform .3s cubic-bezier(.22,.9,.3,1)';el.style.transform=''});setTimeout(()=>give.forEach(el=>{el.style.transition=''}),320)}
   if(!PG)return;
   // far enough across, or flicked that way, and the new page takes over; otherwise the old one comes back
-  const toward=-PG.sign,far=move*toward>PG.w*.33,flick=speed*toward>.35&&move*toward>24;
+  const toward=-PG.sign,far=move*toward>PG.w*.28,flick=speed*toward>.22&&move*toward>14;
   pagerSettle(far||flick)}
 document.addEventListener('touchend',dragEnd,{passive:true});
 document.addEventListener('touchcancel',dragEnd,{passive:true});
