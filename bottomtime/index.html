@@ -538,6 +538,12 @@ button.ins{padding:9px 11px;gap:11px}
 @keyframes vin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.thumb{transition:none}#app.enter>*{animation:none}.chip:active,.btn:active,.dive:active,.ins:active{transform:none}}
 *{-webkit-tap-highlight-color:transparent}
+/* accent swatches */
+.swats{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.swat{width:26px;height:26px;border-radius:50%;border:0;padding:0;background:var(--c);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12);position:relative;transition:transform .15s}
+.swat::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ink);opacity:0;transform:scale(.8);transition:opacity .18s,transform .18s}
+.swat.on::after{opacity:1;transform:none}
+.swat:active{transform:scale(.9)}
 </style>
 </head>
 <body>
@@ -1897,6 +1903,7 @@ function viewMore(){
   return `<div class="stack compact">
 <div class="card"><h2>Preferences</h2>
 <div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
+<div class="sr"><span>Accent</span><div class="swats" role="radiogroup" aria-label="Accent colour">${Object.entries(ACCENTS).map(([k,a])=>`<button class="swat ${(S.settings.accent||'teal')===k?'on':''}" role="radio" aria-checked="${(S.settings.accent||'teal')===k}" aria-label="${a[0]}" data-act="accent" data-v="${k}" style="--c:${a[1]?a[1][0]:'#0A8C86'}"></button>`).join('')}</div></div>
 <div class="sr"><span>Theme</span>${sw('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>
 <div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
 <div class="sr"><span>Dives before this app</span><input class="mini" type="number" inputmode="numeric" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
@@ -2180,6 +2187,7 @@ const ACT={
   'sig-clear':()=>{const c=$('#sig');if(!c)return;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);c._dirty=false;SH.draft.sig=null},
   photo:el=>{const r=route(),d=S.dives.find(x=>x.id===r.id);const lb=document.createElement('div');lb.className='lb';lb.innerHTML=`<img src="${d.photos[+el.dataset.i]}" alt="Dive photo">`;lb.addEventListener('click',()=>lb.remove());document.body.appendChild(lb)},
   import:()=>$('#imp').click(),
+  accent:el=>{S.settings.accent=el.dataset.v;applyTheme();save();render()},
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();AC.clear();render()},
   'export-json':()=>saveFile('bottomtime-backup-'+fileStamp()+'.json',JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1)),
   'export-uddf':()=>saveFile('bottomtime-dives-'+fileStamp()+'.uddf',toUDDF()),
@@ -2247,7 +2255,13 @@ $('#phin').addEventListener('change',async e=>{
   for(const f of fs){if(d.photos.length>=6)break;try{d.photos.push(await shrinkImage(f))}catch(err){toast('Could not read one of the photos.')}}
   showDiveSheet(true);
 });
-function applyTheme(){const t=S.settings.theme;if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);else document.documentElement.removeAttribute('data-theme')}
+const ACCENTS={teal:['Teal',null,null],blue:['Blue',['#2563EB','#fff','#dde7fd'],['#6AA2FF','#06152e','#16253f']],violet:['Violet',['#7C3AED','#fff','#ebe1fd'],['#A78BFA','#1a0f35','#272040']],pink:['Pink',['#DB2777','#fff','#fbdfeb'],['#F472B6','#3a0a20','#3a1a2b']],red:['Red',['#DC2626','#fff','#fbe0de'],['#FF7A70','#3a0a07','#3b1c1a']],orange:['Orange',['#D9640A','#fff','#fbe7d3'],['#FFA04D','#2e1500','#3a2614']],green:['Green',['#16833E','#fff','#dcf2e3'],['#4ADE80','#052410','#15321f']]};
+const ACC_DEF={teal:['#0A8C86','#35D6C4']};
+function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t==='light'||t==='dark')de.setAttribute('data-theme',t);else de.removeAttribute('data-theme');
+  const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches),a=ACCENTS[S.settings.accent||'teal']||ACCENTS.teal,c=a&&a[dark?2:1];
+  ['--accent','--accent-ink','--accent-soft'].forEach((k,i)=>c?de.style.setProperty(k,c[i]):de.style.removeProperty(k));
+  const th=document.querySelectorAll('meta[name=theme-color]');}
+matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>applyTheme());
 
 /* ============ boot ============ */
 load();applyTheme();lastRoute=location.hash;render();sbStartup();
