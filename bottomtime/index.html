@@ -576,11 +576,59 @@ const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
 let S={dives:[],gear:[],settings:{units:'metric',theme:'auto',gfLo:50,gfHi:80,startNum:0},tomb:[],sync:{}};
-let memOnly=false;
+let memOnly=false,corrupt=false;
+const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
+const safeId=v=>{v=String(v==null?'':v);return /^[A-Za-z0-9_.:-]{1,80}$/.test(v)?v:''};
+const nOr=(v,lo,hi)=>{v=typeof v==='string'&&v.trim()!==''?+v:v;return typeof v==='number'&&isFinite(v)&&v>=lo&&v<=hi?v:null};
+const sOr=(v,max)=>v==null?'':String(v).slice(0,max||500);
+// Returns a clean copy of a dive, or null when it has no usable start time.
+function cleanDive(d){
+  if(!d||typeof d!=='object')return null;
+  const start=typeof d.start==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d.start)?(d.start.length===10?d.start+'T00:00':d.start.slice(0,16).replace(' ','T')):null;
+  if(!start||isNaN(new Date(start)))return null;
+  const o={...d,id:safeId(d.id)||uid(),start};
+  ['site','place','buddy','suit','entry','current','sigName','src'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],200)});
+  if(o.notes!=null)o.notes=sOr(o.notes,20000);
+  o.mode=MODES[o.mode]?o.mode:'oc-rec';o.water=o.water==='fresh'?'fresh':'salt';
+  [['maxDepth',0,400],['avgDepth',0,400],['duration',0,2000],['tMin',-5,45],['vis',0,200],['weight',0,100],['gfLo',1,100],['gfHi',1,150],['setpoint',0.2,2],['rating',0,5],['surfP',0.5,1.1],['dens',990,1040],['lat',-90,90],['lon',-180,180],['_u',0,1e16]]
+    .forEach(([k,lo,hi])=>{if(o[k]!=null){const v=nOr(o[k],lo,hi);if(v==null)delete o[k];else o[k]=v}});
+  if(o.rating!=null)o.rating=Math.round(o.rating);
+  o.tags=Array.isArray(o.tags)?o.tags.map(t=>sOr(t,40)).filter(t=>t).slice(0,30):[];
+  o.photos=Array.isArray(o.photos)?o.photos.filter(isImg).slice(0,12):[];
+  if(!isImg(o.sig))delete o.sig;
+  o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60)};
+    ['vol','p0','p1','rated'].forEach(k=>{const v=nOr(g[k],0,k==='vol'?100:500);if(v==null)delete q[k];else q[k]=v});return q}).slice(0,12);
+  if(Array.isArray(o.profile)){o.profile=o.profile.filter(r=>Array.isArray(r)&&typeof r[0]==='number'&&isFinite(r[0])&&typeof r[1]==='number'&&isFinite(r[1])).map(r=>r.map(x=>typeof x==='number'&&isFinite(x)?x:null));if(o.profile.length<3)o.profile=null}
+  else o.profile=null;
+  o.computer=o.computer&&typeof o.computer==='object'?{...o.computer,model:sOr(o.computer.model,80),serial:sOr(o.computer.serial,80),fw:sOr(o.computer.fw,80)}:{model:''};
+  ['bat0','bat1','decoSec'].forEach(k=>{if(o.computer[k]!=null){const v=nOr(o.computer[k],0,k==='decoSec'?1e5:100);if(v==null)delete o.computer[k];else o.computer[k]=v}});
+  return o;
+}
+function cleanGear(g){
+  if(!g||typeof g!=='object')return null;
+  const o={...g,id:safeId(g.id)||uid(),name:sOr(g.name,120),type:sOr(g.type,60),serial:sOr(g.serial,80)};
+  ['purchased','lastService'].forEach(k=>{o[k]=typeof g[k]==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(g[k])?g[k]:''});
+  ['everyMonths','everyDives'].forEach(k=>{const v=nOr(g[k],1,1000);o[k]=v==null?null:Math.round(v)});
+  if(o._u!=null&&nOr(o._u,0,1e16)==null)delete o._u;
+  return o;
+}
+const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
+function cleanSettings(o){
+  const d={units:'metric',theme:'auto',gfLo:50,gfHi:80,startNum:0},x={...d,...(o&&typeof o==='object'?o:{})};
+  x.units=x.units==='imperial'?'imperial':'metric';x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
+  x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));
+  return x;
+}
 function load(){
   try{
     const r=localStorage.getItem(KEY);
-    if(r){const o=JSON.parse(r);S.dives=Array.isArray(o.dives)?o.dives:[];S.gear=Array.isArray(o.gear)?o.gear:[];S.settings={...S.settings,...(o.settings||{})};S.tomb=Array.isArray(o.tomb)?o.tomb:[];S.sync=o.sync&&typeof o.sync==='object'?o.sync:{};}
+    if(r){
+      let o;
+      try{o=JSON.parse(r)}catch(e){   // unreadable: keep the bytes aside under another name so the next save cannot erase them
+        corrupt=true;try{localStorage.setItem(KEY+'-unreadable-'+Date.now(),r)}catch(e2){}
+        return}
+      S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.settings=cleanSettings(o.settings);
+      S.tomb=Array.isArray(o.tomb)?o.tomb.filter(t=>t&&(t.kind==='dive'||t.kind==='gear')&&typeof t.id==='string'&&typeof t.u==='number'):[];S.sync=o.sync&&typeof o.sync==='object'?o.sync:{};SZ=r.length;}
   }catch(e){memOnly=true}
 }
 let SZ=0;
@@ -588,9 +636,9 @@ function persist(){
   try{const j=JSON.stringify(S);localStorage.setItem(KEY,j);SZ=j.length;return true}
   catch(e){toast('Could not save. Browser storage is full or blocked. Export a backup.');return false}
 }
-function save(){const ok=persist();if(ok&&SBU&&!SY.busy)queueSync(1500);return ok}
+function save(){const ok=persist();if(ok&&SBU){if(SY.busy)SY.again=true;else queueSync(1500)}return ok}
 const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
-function tombstone(kind,id){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id));S.tomb.push({kind,id,u:Date.now()})}
+function tombstone(kind,id,was){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id));if(SBU||S.sync.uid)S.tomb.push({kind,id,u:Math.max(Date.now(),((was&&was._u)||0)+1)})}
 function untomb(kind,id){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id))}
 let toastH;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastH);toastH=setTimeout(()=>t.classList.remove('on'),3400)}
@@ -616,7 +664,7 @@ function normDate(s){
   if(/T.*([zZ]|[+-]\d\d:?\d\d)$/.test(s)){const d=new Date(s);if(!isNaN(d)){const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}}
   return s.slice(0,16);
 }
-const dObj=s=>new Date(s);
+const dObj=s=>new Date(typeof s==='string'&&s.length===10?s+'T00:00':s);   // a bare date is local midnight, not UTC
 const fDay=s=>{const d=dObj(s);return isNaN(d)?'–':d.toLocaleDateString(undefined,{month:'short',day:'numeric'})};   // the dive list sits under month headings, so the year is not repeated
 const DFMT=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'}),DMEMO=new Map();
 const fDate=s=>{let v=DMEMO.get(s);if(v===undefined){const d=dObj(s);v=isNaN(d)?'–':DFMT.format(d);if(DMEMO.size>5000)DMEMO.clear();DMEMO.set(s,v)}return v};
@@ -852,11 +900,11 @@ const avgSAC=()=>{const v=S.dives.map(d=>{const s=sacInfo(d,analysisFor(d));retu
 function diveNums(){const m=new Map();sorted().forEach((d,i)=>m.set(d.id,i+1+(+S.settings.startNum||0)));return m}
 
 /* ============ import / export ============ */
-function samePart(a,b){return a.start.slice(0,16)===b.start.slice(0,16)&&Math.abs((a.duration||0)-(b.duration||0))<1.5}
+function samePart(a,b){return String(a.start).slice(0,16)===String(b.start).slice(0,16)&&Math.abs((a.duration||0)-(b.duration||0))<1.5}
 function mergeDives(list){
   let add=0,skip=0;
-  list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{d._u=d._u||Date.now();untomb('dive',d.id);S.dives.push(d);add++}});
-  clearAC();save();return{add,skip};
+  list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);untomb('dive',d.id);S.dives.push(d);add++}});
+  clearAC();const ok=save();return{add,skip,ok};
 }
 function parseUDDF(text){
   const doc=new DOMParser().parseFromString(text,'application/xml');
@@ -942,7 +990,7 @@ function csvToDives(text){
   const out=[];
   rows.slice(1).forEach(r=>{
     let ds=(r[iDate]||'').trim();if(iTime>=0&&r[iTime])ds+=' '+r[iTime].trim();
-    const dd=new Date(ds);if(isNaN(dd))return;
+    const dd=new Date(/^\d{4}-\d{2}-\d{2}$/.test(ds)?ds+'T00:00':ds);if(isNaN(dd))return;
     const p=n=>String(n).padStart(2,'0');
     const start=dd.getFullYear()+'-'+p(dd.getMonth()+1)+'-'+p(dd.getDate())+'T'+p(dd.getHours())+':'+p(dd.getMinutes());
     let md=iDepth>=0?num(r[iDepth]):null;if(md!=null&&ft)md=md/FT;
@@ -955,22 +1003,24 @@ function csvToDives(text){
   return out;
 }
 async function doImport(files){
-  let add=0,skip=0,err=[];
+  let add=0,skip=0,err=[],bad=0,failed=false;
   for(const file of files){
     try{
       const text=await file.text();const t=text.trim();let list;
       if(t[0]==='{'||t[0]==='['){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
-        list=arr.map(d=>({...d,id:d.id||uid()}));
-        if(o.gear&&Array.isArray(o.gear)){o.gear.forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){g._u=g._u||Date.now();untomb('gear',g.id);S.gear.push(g)}})}
+        list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
+        if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
+        if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);untomb('gear',g.id);S.gear.push(g)}})}
       }else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
       else list=csvToDives(t);
-      const r=mergeDives(list);add+=r.add;skip+=r.skip;
+      if(!(t[0]==='{'||t[0]==='[')){const n=list.length;list=cleanList(list,cleanDive);bad+=n-list.length}
+      const r=mergeDives(list);add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
-  toast(err.length?err[0]:`Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}.`);
+  toast(failed?'Imported, but could not save: browser storage is full or blocked. Export a backup now.':err.length?err[0]:`Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
 }
 let dl=null;
 async function saveFile(name,data){
@@ -990,7 +1040,7 @@ const fileStamp=()=>new Date().toISOString().slice(0,10);
 function toCSV(){
   const nums=diveNums();
   const head=['Dive #','Date','Time','Site','Place','Mode','Max depth (m)','Avg depth (m)','Duration (min)','Min temp (C)','Gas','Start (bar)','End (bar)','SAC (L/min)','Buddy','Rating','Notes'];
-  const q=v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const q=v=>{v=v==null?'':String(v);return /[",;\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const lines=[head.join(',')];
   sorted().forEach(d=>{
     const g=(d.gases||[])[0]||{},s=sacInfo(d,analysisFor(d));
@@ -1181,7 +1231,7 @@ function carryBlock(d,an,nums){
     chain.push({p,pa,si});cur=p;k--}
   const fr=computeAnalysis(d,true),dE=Math.round(an.endSGF-fr.endSGF),dDeco=Math.round((an.modelDecoSec-fr.modelDecoSec)/60);
   const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
-  const rows=chain.map(c=>`<button class="ins" data-act="open" data-id="${c.p.id}"><span class="ii">${icon('clock')}</span><span class="ib"><b>Dive ${nums.get(c.p.id)}${c.p.site?' · '+esc(c.p.site):''}</b><small>${fmtG(c.si)} before ${c===chain[0]?'this dive':'the next'} · ${fD(c.pa.maxDepth,1)} for ${fMin(c.pa.durMin)} · surfaced at ${Math.round(c.pa.endSGF)}%</small></span><span class="ic" aria-hidden="true">›</span></button>`).join('');
+  const rows=chain.map(c=>`<button class="ins" data-act="open" data-id="${esc(c.p.id)}"><span class="ii">${icon('clock')}</span><span class="ib"><b>Dive ${nums.get(c.p.id)}${c.p.site?' · '+esc(c.p.site):''}</b><small>${fmtG(c.si)} before ${c===chain[0]?'this dive':'the next'} · ${fD(c.pa.maxDepth,1)} for ${fMin(c.pa.durMin)} · surfaced at ${Math.round(c.pa.endSGF)}%</small></span><span class="ic" aria-hidden="true">›</span></button>`).join('');
   return `<div class="carry"><p><b>Repeat dive.</b> You started ${fmtG(chain[0].si)} after Dive ${nums.get(chain[0].p.id)}, so the slow tissues began already loaded (the left edge below). ${dE===0&&Math.abs(dDeco)<1?'It made no real difference to your exit surface GF.':`It moved your exit surface GF by <b>${sg(dE)} points</b>, from ${Math.round(fr.endSGF)}% to ${Math.round(an.endSGF)}%${Math.abs(dDeco)>=1?` and deco time by ${sg(dDeco)} min`:''}.`}</p>
 <details class="carryd"><summary>Earlier dives counted (${chain.length})</summary><div class="inslist">${rows}</div></details></div>`;
 }
@@ -1323,7 +1373,7 @@ const ICON={
   plus:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   logo:'<span class="logomark" role="img" aria-label="Bottom Time"></span>'
 };
-function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('dive-'))return{name:'dive',id:h.slice(5)};return{name:['home','dives','map','gear','more','trends'].includes(h)?h:'home'}}
+function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','gear','more','trends'].includes(h)?h:'home'}}
 const go=n=>{if(location.hash.slice(1)===n)render();else location.hash=n};
 function renderNav(r){
   const t=r.name==='dive'?'dives':r.name==='trends'?'home':r.name;
@@ -1393,7 +1443,12 @@ document.addEventListener('click',()=>setTimeout(()=>thumbs(),0));
 window.addEventListener('resize',()=>{thumbs(true);navThumb(true)});
 let lastRoute='';
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}});
-window.addEventListener('hashchange',()=>{const h=location.hash;if(h!==lastRoute){window.scrollTo(0,0)}lastRoute=h;render()});
+window.addEventListener('storage',e=>{
+  if(e.key!==KEY||e.newValue==null)return;
+  if($('#sheetRoot .sheet')){toast('This logbook changed in another tab. Close this form and reopen it before saving.');SH&&(SH.stale=true);return}
+  load();clearAC();applyTheme();render();
+});
+window.addEventListener('hashchange',()=>{const h=location.hash;if($('#sheetRoot .sheet')&&h!==lastRoute)closeSheet();if(h!==lastRoute){window.scrollTo(0,0)}lastRoute=h;render()});
 
 function emptyBlock(){
   return `<div class="card empty">${ICON.logo.replace('class="logomark"','class="logomark big"')}
@@ -1492,7 +1547,7 @@ function insightList(rows){
   add({cat:'tot',score:22,ic:'clock',tone:'info',title:`${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} hours underwater.`,text:`Across ${n} dives, about ${Math.round(mean(rows.filter(r=>r.dur).map(r=>r.dur))||0)} minutes each.`,go:'trends',sec:'tr-stats'});
   return out.sort((a,b)=>b.score-a.score);
 }
-const insRow=i=>`<button class="ins ${i.tone}" ${i.id?`data-act="open" data-id="${i.id}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
+const insRow=i=>`<button class="ins ${i.tone}" ${i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
 function insightsCard(){
   const list=insightList(trendRows());if(!list.length)return '';
   return `<div class="card insc"><div class="row"><h3>Insights</h3><span class="sp"></span><button class="lnk" data-act="trends">All trends ›</button></div><div class="inslist">${list.slice(0,3).map(insRow).join('')}</div></div>`;
@@ -1518,7 +1573,7 @@ function scatter(rows,o){
       g+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H-B}" opacity=".5"/><text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${m.toLocaleDateString(undefined,{month:'short'})}</text>`}}
   let thr='';(o.lines||[]).forEach(l=>{thr+=`<line class="thr ${l.cls}" x1="${L}" x2="${W-R}" y1="${Y(l.v).toFixed(1)}" y2="${Y(l.v).toFixed(1)}"/><text class="tl-t" x="${W-R}" y="${(Y(l.v)-3).toFixed(1)}" text-anchor="end">${l.lab}</text>`});
   const k=Math.max(2,Math.round(pts.length/9)),sm=pts.map((p,i)=>{const a=pts.slice(Math.max(0,i-k),i+k+1).map(q=>q.v);return X(p.r.t).toFixed(1)+','+Y(mean(a)).toFixed(1)}).join(' ');
-  const dots=pts.map(p=>`<g class="tp" data-act="open" data-id="${p.r.id}"><title>${esc(fDate(p.r.d.start))} · ${esc(p.r.site||'Dive')} · ${esc(o.fmt(p.v))}</title><circle r="13" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" fill="transparent"/><circle class="dot" r="3.3" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" style="fill:${o.col||'var(--accent)'}"/></g>`).join('');
+  const dots=pts.map(p=>`<g class="tp" data-act="open" data-id="${esc(p.r.id)}"><title>${esc(fDate(p.r.d.start))} · ${esc(p.r.site||'Dive')} · ${esc(o.fmt(p.v))}</title><circle r="13" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" fill="transparent"/><circle class="dot" r="3.3" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" style="fill:${o.col||'var(--accent)'}"/></g>`).join('');
   return `<div class="card" id="${o.id||''}"><div class="mc-h"><span><i style="background:${o.col||'var(--accent)'}"></i>${o.title} <em>${o.unit}</em></span><b>${o.sum}</b></div>
 <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title} over time"><g class="grid">${g}</g>${thr}${pts.length>=6?`<polyline class="trl" points="${sm}"/>`:''}${dots}</svg>
 ${o.note?`<div class="muted small" style="margin-top:4px">${o.note}</div>`:''}</div>`;
@@ -1546,7 +1601,7 @@ function viewTrends(){
   if(TR.year!=='all'&&!years.includes(+TR.year))TR.year='all';
   const yr=TR.year==='all'?null:+TR.year,rows=yr?all.filter(r=>new Date(r.t).getFullYear()===yr):all;
   const best=(f,dir)=>{let b=null;rows.forEach(r=>{const v=f(r);if(v!=null&&(b==null||dir*(v-f(b))>0))b=r});return b};
-  const rec=(lab,r,val)=>r?`<button class="recb" data-act="open" data-id="${r.id}"><span>${lab}</span><b>${val}</b><small>${esc(r.site||r.place||'Dive')} · ${esc(fDate(r.d.start))}</small></button>`:'';
+  const rec=(lab,r,val)=>r?`<button class="recb" data-act="open" data-id="${esc(r.id)}"><span>${lab}</span><b>${val}</b><small>${esc(r.site||r.place||'Dive')} · ${esc(fDate(r.d.start))}</small></button>`:'';
   const R={d:best(r=>r.depth,1),l:best(r=>r.dur,1),s:best(r=>r.sac,-1),c:best(r=>r.temp,-1),w:best(r=>r.temp,1),a:best(r=>r.asc,1)};
   const recHtml=[['Deepest',R.d,R.d&&fD(R.d.depth,1)],['Longest',R.l,R.l&&fMin(R.l.dur)],['Lowest breathing rate',R.s,R.s&&fSacR(R.s.sac)],['Coldest',R.c,R.c&&fT(R.c.temp)],['Warmest',R.w,R.w&&fT(R.w.temp)],['Fastest ascent',R.a,R.a&&fD(R.a.asc,1)+'/min']].filter(x=>x[1]).map(x=>rec(x[0],x[1],x[2])).join('');
   // activity bars
@@ -1600,7 +1655,7 @@ function viewHome(){
   const due=gearDue();
   const bl=(a,b)=>b>=999?`${Math.round(dv(a))}+`:`${Math.round(dv(a))}–${Math.round(dv(b))}`;
   return `<div class="stack">
-<button class="card dive" style="display:block;margin:0;padding:16px" data-act="open" data-id="${last.id}">
+<button class="card dive" style="display:block;margin:0;padding:16px" data-act="open" data-id="${esc(last.id)}">
  <div class="row"><b style="font-size:1.05rem">Latest dive</b><span class="sp"></span>${last.src==='sample'?'<span class="badge">Sample</span>':''}<span class="muted small">${fDate(last.start)}</span></div>
  <div style="margin:6px 0 2px;font-size:1.25rem;font-weight:650;letter-spacing:-.01em">${esc(last.site||'Untitled dive')}</div>
  <div class="muted small">${esc(last.place||'')}</div>
@@ -1623,7 +1678,7 @@ ${due.length?`<div class="note warn"><b>Service due.</b> ${due.map(g=>esc(g.name
 }
 function filtered(){
   const q=UI.q.trim().toLowerCase();
-  return sorted().reverse().filter(d=>(UI.mode==='all'||d.mode===UI.mode)&&(!q||[d.site,d.place,d.buddy,d.notes,(d.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
+  return sorted().reverse().filter(d=>(UI.mode==='all'||(d.mode||'oc-rec')===UI.mode)&&(!q||[d.site,d.place,d.buddy,d.notes,(d.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
 }
 function placeLabels(){const m=new Map();mapData().groups.forEach(g=>g.dives.forEach(d=>m.set(d.id,g.label)));return m}
 function diveRows(){
@@ -1632,7 +1687,7 @@ function diveRows(){
   list.forEach(d=>{
     const m=d.start.slice(0,7);if(m!==cur){cur=m;html+=`<div class="month">${esc(fMonth(m))}</div>`}
     const an=analysisFor(d);
-    html+=`<button class="dive" data-act="open" data-id="${d.id}"><span class="n">${nums.get(d.id)}</span>
+    html+=`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span>
 <span class="mid"><b${d.site||pl.get(d.id)?'':' class="un"'}>${esc(d.site||pl.get(d.id)||'Untitled dive')}</b><span title="${esc(fDate(d.start)+(d.place?' · '+d.place:''))}">${fDay(d.start)}${d.place?' · '+esc(d.place.split(',')[0].trim()):''}</span></span>
 ${sparkSvg(d.profile,d.maxDepth)}<span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}${an&&an.deco?' <span class="badge deco">Deco</span>':''}</span></button>`;
   });
@@ -1696,11 +1751,11 @@ ${analysisBox}
 ${(()=>{const cells=[...cond,['Computer',c.model],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial / firmware',[c.serial,c.fw].filter(x=>x).join(' / ')]].filter(x=>x[1]);
 return cells.length?`<div class="card"><h3>Details</h3><div class="kv" style="margin-top:10px">${cells.map(([k,v])=>`<div>${k}<b style="font-size:1rem">${esc(v)}</b></div>`).join('')}</div></div>`:''})()}
 ${d.notes?`<div class="card"><h3>Notes</h3><p style="margin-top:6px;white-space:pre-wrap">${esc(d.notes)}</p></div>`:''}
-${d.photos&&d.photos.length?`<div class="card"><h3>Photos</h3><div class="photos" style="margin-top:10px">${d.photos.map((p,i)=>`<img src="${p}" alt="Dive photo ${i+1}" data-act="photo" data-i="${i}" loading="lazy">`).join('')}</div></div>`:''}
-${d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${d.sig}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:''}
-<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="edit-dive" data-id="${d.id}">Edit</button>
-<button class="btn" data-act="dup-dive" data-id="${d.id}">Duplicate</button>
-<button class="btn danger" data-act="del-dive" data-id="${d.id}">Delete</button></div></div>`;
+${d.photos&&d.photos.length?`<div class="card"><h3>Photos</h3><div class="photos" style="margin-top:10px">${d.photos.map((p,i)=>`<img src="${esc(p)}" alt="Dive photo ${i+1}" data-act="photo" data-i="${i}" loading="lazy">`).join('')}</div></div>`:''}
+${d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:''}
+<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="edit-dive" data-id="${esc(d.id)}">Edit</button>
+<button class="btn" data-act="dup-dive" data-id="${esc(d.id)}">Duplicate</button>
+<button class="btn danger" data-act="del-dive" data-id="${esc(d.id)}">Delete</button></div></div>`;
 }
 
 /* ----- map ----- */
@@ -1848,7 +1903,7 @@ function mapPanel(){
 <div class="muted small" style="margin-top:2px">${fmtLL(g.lat,g.lon)} · ${ds.length} ${ds.length===1?'dive':'dives'} · ${fMin(min)} · deepest ${fD(deep)} · ${fDate(ds[0].start)}${ds.length>1?' – '+fDate(ds[ds.length-1].start):''}</div>
 ${g.inferred?`<div class="muted small" style="margin-top:2px">${g.inferred} of these had no site name, so I put them here because of the dives around them.</div>`:''}</div>
 <button class="btn sm" data-act="mp-open" data-g="${i}">Change place</button></div>
-<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().slice(0,MAPV.all?999:6).map(d=>`<button class="dive" data-act="open" data-id="${d.id}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}${ds.length>6&&!MAPV.all?`<button class="btn sm" data-act="map-all">Show all ${ds.length} dives</button>`:''}</div></div>`;
+<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().slice(0,MAPV.all?999:6).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}${ds.length>6&&!MAPV.all?`<button class="btn sm" data-act="map-all">Show all ${ds.length} dives</button>`:''}</div></div>`;
 }
 function mapUnplaced(){
   const M=MAPV.M,el=$('#mapunplaced');if(!el||!M)return;
@@ -1918,7 +1973,7 @@ function gearStatus(g){
 const gearDue=()=>S.gear.filter(g=>gearStatus(g).due);
 function viewGear(){
   return `<div class="stack"><div class="row"><h2 class="sp">Gear and service</h2><button class="btn primary sm" data-act="new-gear">${ICON.plus} Add item</button></div>
-${S.gear.length?S.gear.map(g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${g.id}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
+${S.gear.length?S.gear.map(g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
 <div class="muted small">${esc(g.type||'')}${g.serial?' – '+esc(g.serial):''}</div><div class="muted small">${s.dives} dives since ${g.lastService?'service':'purchase'}${s.notes.length?' – '+s.notes.map(esc).join(', '):''}</div></button>`}).join(''):
 `<div class="card empty"><h2>No gear yet</h2><p class="muted">Add your computer, regulators and BCD to get service reminders by months and by dives.</p>
 <div class="actions"><button class="btn primary" data-act="new-gear" style="justify-content:center">Add your first item</button></div></div>`}</div>`;
@@ -1931,9 +1986,9 @@ function gearSheet(g){
 <label class="f">Serial<input type="text" id="ge-s" value="${esc(g.serial||'')}"></label>
 <label class="f">Purchased<input type="date" id="ge-p" value="${esc(g.purchased||'')}"></label>
 <label class="f">Last serviced<input type="date" id="ge-l" value="${esc(g.lastService||'')}"></label>
-<label class="f">Service every (months)<input type="number" inputmode="numeric" id="ge-m" value="${g.everyMonths||''}"></label>
-<label class="f">Service every (dives)<input type="number" inputmode="numeric" id="ge-d" value="${g.everyDives||''}"></label></div>
-${isNew?'':`<div style="margin-top:24px"><button class="btn danger" data-act="del-gear" data-id="${g.id}">Delete this item</button></div>`}</div></div>`;
+<label class="f">Service every (months)<input type="number" inputmode="numeric" id="ge-m" value="${esc(g.everyMonths||'')}"></label>
+<label class="f">Service every (dives)<input type="number" inputmode="numeric" id="ge-d" value="${esc(g.everyDives||'')}"></label></div>
+${isNew?'':`<div style="margin-top:24px"><button class="btn danger" data-act="del-gear" data-id="${esc(g.id)}">Delete this item</button></div>`}</div></div>`;
 }
 
 /* ----- more ----- */
@@ -1954,7 +2009,7 @@ ${syncCard()}
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${(sz/1024).toFixed(0)} KB of about 5 MB in this browser</small><div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' in this browser'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
-${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}</div>
+${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook in this browser could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div>
 <details class="card fold" id="about"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
 <details class="card fold" id="about-tissue"><summary><h2>Reading tissue loading</h2></summary><div class="foldbody"><p class="muted small">Going down, your body soaks up nitrogen. Coming up, it lets it go. Bühlmann ZHL-16C tracks sixteen imaginary tissues: fast ones fill and empty within minutes, slow ones take hours. Each is shown as a share of the most it can safely hold.</p><ul class="howto" style="margin-top:8px">
 <li><b>Colour and bar height</b> show how full a tissue is. The darkest blue is a tissue holding only the gas it carries at rest. A bar above the surface-pressure line means it holds more than the surface can balance, and amber and red are closing in on the limit. A repeat dive starts higher than a first dive because earlier dives are still in the slow tissues.</li>
@@ -2019,16 +2074,16 @@ ${d.mode==='ccr'?`<div class="fgrid" style="margin-top:8px">${fld('f-sp','CCR se
 <label class="f">Current<select id="f-cur">${[['','—'],['none','None'],['light','Light'],['medium','Medium'],['strong','Strong']].map(([v,l])=>`<option value="${v}" ${(d.current||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
 <label class="f">Entry<select id="f-entry">${[['','—'],['shore','Shore'],['boat','Boat']].map(([v,l])=>`<option value="${v}" ${(d.entry||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
 ${fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'')}
-${fld('f-sp','Surface pressure (mbar)',d.surfP?Math.round(d.surfP*1000):'')}
+${fld('f-surf','Surface pressure (mbar)',d.surfP?Math.round(d.surfP*1000):'')}
 <label class="f">Suit<input type="text" id="f-suit" value="${esc(d.suit||'')}" placeholder="5 mm full"></label>
 </div>${buddyField(d)}</section>
 <section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
 <div class="fgrid"><label class="f full">Tags (comma separated)<input type="text" id="f-tags" value="${esc((d.tags||[]).join(', '))}" placeholder="wreck, drift, night"></label>
 <label class="f full">Notes<textarea id="f-notes">${esc(d.notes||'')}</textarea></label></div></section>
-<details class="fsec fold2" ${(d.photos||[]).length?'open':''}><summary>Photos${(d.photos||[]).length?' ('+d.photos.length+')':''}</summary><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><img src="${p}" alt="Dive photo ${i+1}"><button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
+<details class="fsec fold2" ${(d.photos||[]).length?'open':''}><summary>Photos${(d.photos||[]).length?' ('+d.photos.length+')':''}</summary><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><img src="${esc(p)}" alt="Dive photo ${i+1}"><button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
 <button class="btn sm" style="margin-top:8px" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.plus} Add photos</button><div class="muted small" style="margin-top:6px">Shrunk and kept on this device. Up to six per dive.</div></details>
 <details class="fsec fold2" ${d.sig?'open':''}><summary>Buddy sign-off${d.sig?' <span class="signed">Signed</span>':''}</summary>
-${d.sig?`<img class="sigimg" src="${d.sig}" alt="Saved signature"><div class="muted small" style="margin:6px 0 10px">${esc(d.sigName||'')}</div>
+${d.sig?`<img class="sigimg" src="${esc(d.sig)}" alt="Saved signature"><div class="muted small" style="margin:6px 0 10px">${esc(d.sigName||'')}</div>
 <div class="row" style="gap:8px"><button class="btn sm" data-act="sig-redo">Sign again</button><button class="btn sm danger" data-act="sig-remove">Remove</button></div>`
 :`<div class="muted small" style="margin-bottom:8px">Your buddy signs below with a finger or mouse, then saves it.</div>
 <canvas id="sig" class="sig" width="600" height="240" aria-label="Signature pad"></canvas>
@@ -2043,17 +2098,18 @@ function collectForm(){
   if(!SH||!$('#frm'))return;
   const d=SH.draft,v=id=>{const e=$('#'+id);return e?e.value:''};
   d.start=v('f-start')||d.start;d.site=v('f-site').trim();d.place=v('f-place').trim();d.mode=v('f-mode');d.water=v('f-water');
-  d.maxDepth=dIn(num(v('f-max')));d.avgDepth=dIn(num(v('f-avg')));d.duration=num(v('f-dur'));d.tMin=tIn(num(v('f-tmin')));
+  const rng=(x,lo,hi)=>x==null||!isFinite(x)?null:clamp(x,lo,hi);
+  d.maxDepth=rng(dIn(num(v('f-max'))),0,400);d.avgDepth=rng(dIn(num(v('f-avg'))),0,d.maxDepth||400);d.duration=rng(num(v('f-dur')),0,2000);d.tMin=rng(tIn(num(v('f-tmin'))),-5,45);
   if($('#f-sp'))d.setpoint=num(v('f-sp'))||1.3;
   d.gases=(d.gases||[]).map((g,k)=>{
-    const ng={name:v('g-n-'+k).trim()||('Cylinder '+(k+1)),o2:num(v('g-o-'+k))||21,he:num(v('g-h-'+k))||0};
+    const ng={name:v('g-n-'+k).trim()||('Cylinder '+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);
     const vol=num(v('g-v-'+k));
     if(imp()){const rp=pIn(num(v('g-r-'+k))||3000);ng.rated=rp;ng.vol=vol?Math.round(vol*CUFT*1.01325*zAir(rp)/rp*100)/100:null}else{ng.vol=vol;ng.rated=g.rated||200}
-    ng.p0=pIn(num(v('g-p0-'+k)));ng.p1=pIn(num(v('g-p1-'+k)));return ng;
+    ng.p0=rng(pIn(num(v('g-p0-'+k))),0,400);ng.p1=rng(pIn(num(v('g-p1-'+k))),0,400);return ng;
   });
-  d.gfLo=num(v('f-gflo'));d.gfHi=num(v('f-gfhi'));
+  d.gfLo=rng(num(v('f-gflo')),5,100);d.gfHi=rng(num(v('f-gfhi')),20,120);
   d.computer={...(d.computer||{}),model:(d.computer&&d.computer.model)||'',bat0:num(v('f-bat0')),bat1:num(v('f-bat1')),serial:v('f-ser').trim(),fw:v('f-fw').trim()};
-  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-sp'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
+  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-surf'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
   d.tags=v('f-tags').split(',').map(x=>x.trim()).filter(x=>x);d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
   const sc=$('#sig');if(sc&&sc._dirty){d.sig=sc.toDataURL('image/png')}
 }
@@ -2072,9 +2128,9 @@ function initSig(){
   else{ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);c.style.background='#fff'}
   let down=false;
   const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)/r.width*c.width,(e.clientY-r.top)/r.height*c.height]};
-  c.addEventListener('pointerdown',e=>{down=true;c.setPointerCapture(e.pointerId);const[x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.1,y+.1);ctx.stroke()});
+  c.addEventListener('pointerdown',e=>{down=true;c._dirty=true;c.setPointerCapture(e.pointerId);const[x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+.1,y+.1);ctx.stroke()});
   c.addEventListener('pointermove',e=>{if(!down)return;const[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke();c._dirty=true});
-  const up=()=>{down=false;c._dirty=true};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
+  const up=()=>{down=false};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
 }
 function shrinkImage(file){
   return new Promise((res,rej)=>{
@@ -2134,18 +2190,19 @@ function paintSync(){const c=$('#synccard');if(c)c.outerHTML=syncCard()}
 function queueSync(ms){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),ms==null?1500:ms)}
 async function syncNow(manual){
   if(!SB||!SBU||SY.busy)return;
-  SY.busy=true;SY.err=false;SY.msg='';paintSync();
+  SY.busy=true;SY.err=false;SY.msg='';SY.again=false;paintSync();
+  const me=SBU.id,mine=()=>SBU&&SBU.id===me;
   try{
     if(SY.allowed==null||manual){const r=await SB.rpc('bottomtime_me');if(r.error)throw r.error;SY.allowed=r.data===true}
-    if(!SY.allowed)return;
+    if(!mine()||!SY.allowed)return;
     const t0=Date.now(),first=S.sync.pushedAt==null,since=S.sync.pushedAt||0,items=[],sentTomb=[];
     const have=new Set();
     S.dives.forEach(d=>{if(first||(d._u||0)>since){items.push({kind:'dive',id:d.id,u:d._u||1,deleted:false,data:d});have.add('dive:'+d.id)}});
     S.gear.forEach(g=>{if(first||(g._u||0)>since){items.push({kind:'gear',id:g.id,u:g._u||1,deleted:false,data:g});have.add('gear:'+g.id)}});
     S.tomb.forEach(t=>{if(!have.has(t.kind+':'+t.id)){items.push({kind:t.kind,id:t.id,u:t.u,deleted:true});sentTomb.push(t)}});
-    for(let i=0;i<items.length;i+=15){const r=await SB.rpc('bottomtime_push',{p_items:items.slice(i,i+15)});if(r.error)throw r.error}
+    for(let i=0;i<items.length;i+=15){const r=await SB.rpc('bottomtime_push',{p_items:items.slice(i,i+15)});if(r.error)throw r.error;if(!mine())return}
     S.sync.pushedAt=t0;S.tomb=S.tomb.filter(t=>!sentTomb.includes(t));
-    const r=await SB.rpc('bottomtime_pull',{p_since:S.sync.cursor||null});if(r.error)throw r.error;
+    const r=await SB.rpc('bottomtime_pull',{p_since:S.sync.cursor||null});if(r.error)throw r.error;if(!mine())return;
     let changed=0,cur=S.sync.cursor;
     for(const row of r.data||[]){
       cur=row.synced_at;
@@ -2154,7 +2211,11 @@ async function syncNow(manual){
       if(tb&&tb.u>=row.u)continue;
       if(local&&(local._u||1)>=row.u)continue;
       if(row.deleted){if(local){list.splice(ix,1);changed++}}
-      else if(row.data){const it={...row.data,_u:row.u};if(ix>=0)list[ix]=it;else list.push(it);changed++}
+      else if(row.data){const it=(row.kind==='dive'?cleanDive:cleanGear)({...row.data,id:row.id,_u:row.u});if(!it||it.id!==row.id)continue;
+        // The same dive imported separately on two devices arrives under two ids. Both devices keep the lower id, so they agree.
+        if(ix<0&&row.kind==='dive'){const dj=list.findIndex(x=>x.id!==row.id&&samePart(x,it));
+          if(dj>=0){if(row.id<list[dj].id){tombstone('dive',list[dj].id,list[dj]);list.splice(dj,1);SY.again=true}else{tombstone('dive',row.id,{_u:row.u});SY.again=true;continue}}}
+        if(ix>=0)list[ix]=it;else list.push(it);changed++}
     }
     S.sync.cursor=cur;S.sync.last=Date.now();
     if(changed){clearAC();if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
@@ -2163,7 +2224,7 @@ async function syncNow(manual){
     SY.err=true;
     SY.msg=e&&e.code==='42501'?'This Google account is not on the list of accounts that can save here.':e&&e.code==='PGRST202'?'Cloud sync is not set up on the server yet. Your dives are safe on this device.':'Could not sync: '+((e&&e.message)||'network error')+'. Your dives are safe on this device.';
     if(e&&e.code==='42501')SY.allowed=false;
-  }finally{SY.busy=false;persist();paintSync()}
+  }finally{SY.busy=false;if(mine())persist();paintSync();if(SY.again&&mine())queueSync(800)}
 }
 async function sbLogin(){
   try{
@@ -2196,8 +2257,8 @@ const ACT={
   mode:el=>{UI.mode=el.dataset.m;$$('.chips.seg .chip').forEach(c=>c.classList.toggle('on',c===el));const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
   'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()},
-  'dup-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id),c=JSON.parse(JSON.stringify(d));c.id=null;c.profile=null;c.src='manual';SH={draft:c};showDiveSheet();toast('Duplicated without the profile. Adjust and save.')},
-  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{S.dives=S.dives.filter(x=>x.id!==id);tombstone('dive',id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
+  'dup-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id),c=JSON.parse(JSON.stringify(d));c.id=null;c.profile=null;c.src='manual';delete c.sig;delete c.sigName;delete c._u;c.photos=[];if(c.computer)delete c.computer.decoSec;SH={draft:c};showDiveSheet();toast('Duplicated without the profile. Adjust and save.')},
+  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const was=S.dives.find(x=>x.id===id);S.dives=S.dives.filter(x=>x.id!==id);tombstone('dive',id,was);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
   'close-sheet':()=>{const dirty=SH&&SH.draft;closeSheet()},
   'save-dive':()=>{
     collectForm();const d=SH.draft;
@@ -2226,23 +2287,23 @@ const ACT={
   'sig-redo':()=>{collectForm();SH.draft.sig=null;showDiveSheet(true)},
   'sig-remove':()=>{collectForm();SH.draft.sig=null;SH.draft.sigName='';showDiveSheet(true)},
   'sig-clear':()=>{const c=$('#sig');if(!c)return;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);c._dirty=false;SH.draft.sig=null},
-  photo:el=>{const r=route(),d=S.dives.find(x=>x.id===r.id);const lb=document.createElement('div');lb.className='lb';lb.innerHTML=`<img src="${d.photos[+el.dataset.i]}" alt="Dive photo">`;lb.addEventListener('click',()=>lb.remove());document.body.appendChild(lb)},
+  photo:el=>{const r=route(),d=S.dives.find(x=>x.id===r.id);const lb=document.createElement('div');lb.className='lb';lb.innerHTML=`<img src="${esc(d.photos[+el.dataset.i])}" alt="Dive photo">`;lb.addEventListener('click',()=>lb.remove());document.body.appendChild(lb)},
   import:()=>$('#imp').click(),
   accent:el=>{S.settings.accent=el.dataset.v;applyTheme();save();render()},
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();render()},
   'export-json':()=>saveFile('bottomtime-backup-'+fileStamp()+'.json',JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1)),
   'export-uddf':()=>saveFile('bottomtime-dives-'+fileStamp()+'.uddf',toUDDF()),
   'export-csv':()=>saveFile('bottomtime-dives-'+fileStamp()+'.csv',toCSV()),
-  wipe:()=>confirmBox('Delete everything?',SBU?'All dives and gear will be erased here and from your cloud logbook, and every device you are signed in on will follow. This cannot be undone.':'All dives and gear in this browser will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(d=>tombstone('dive',d.id));S.gear.forEach(g=>tombstone('gear',g.id));S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
+  wipe:()=>confirmBox('Delete everything?',SBU?'All dives and gear will be erased here and from your cloud logbook, and every device you are signed in on will follow. This cannot be undone.':'All dives and gear in this browser will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(d=>tombstone('dive',d.id,d));S.gear.forEach(g=>tombstone('gear',g.id,g));S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
   'new-gear':()=>{SH={gear:{}};openSheet(gearSheet({}))},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:g};openSheet(gearSheet(g))},
   'save-gear':()=>{
     const v=id=>$('#'+id).value,name=v('ge-n').trim();if(!name){toast('Give the item a name.');return}
     const g=SH.gear.id?SH.gear:{id:uid()};
     Object.assign(g,{name,type:v('ge-t'),serial:v('ge-s').trim(),purchased:v('ge-p'),lastService:v('ge-l'),everyMonths:num(v('ge-m')),everyDives:num(v('ge-d'))});
-    touch(g);untomb('gear',g.id);if(!S.gear.includes(g))S.gear.push(g);save();closeSheet();render();toast('Gear saved.');
+    touch(g);untomb('gear',g.id);{const ix=S.gear.findIndex(x=>x.id===g.id);if(ix>=0)S.gear[ix]=g;else S.gear.push(g)}save();closeSheet();render();toast('Gear saved.');
   },
-  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{S.gear=S.gear.filter(x=>x.id!==id);tombstone('gear',id);save();confirmBox.close();closeSheet();render()})},
+  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id);S.gear=S.gear.filter(x=>x.id!==id);tombstone('gear',id,was);save();confirmBox.close();closeSheet();render()})},
   'sb-login':()=>sbLogin(),
   'sb-logout':()=>sbLogout(),
   'sb-sync':()=>syncNow(true),
@@ -2282,7 +2343,7 @@ document.addEventListener('input',e=>{
   if(t.id==='mp-q'&&MP){const q=t.value.toLowerCase().trim();$('#mp-res').innerHTML=mpRes(GAZ.map((g,i)=>[g,i]).filter(([g])=>!q||g[0].toLowerCase().includes(q)).slice(0,14))}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}
   if(t.id==='q'){UI.q=t.value;clearTimeout(UI.qt);UI.qt=setTimeout(()=>{const l=$('#dlist');if(l)l.innerHTML=diveRows()},S.dives.length>150?140:0)}
-  if(t.dataset&&t.dataset.set){const k=t.dataset.set;S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo'||k==='gfHi'){clearAC(true)}save()}
+  if(t.dataset&&t.dataset.set){const k=t.dataset.set;S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo')S.settings.gfLo=clamp(S.settings.gfLo||50,5,100);if(k==='gfHi')S.settings.gfHi=clamp(S.settings.gfHi||80,20,120);if(k==='startNum')S.settings.startNum=Math.max(0,Math.round(S.settings.startNum));if(k==='gfLo'||k==='gfHi'){clearAC(true)}save()}
 });
 document.addEventListener('change',e=>{
   const t=e.target;
