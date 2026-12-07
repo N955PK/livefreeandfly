@@ -619,6 +619,20 @@ button.ins{padding:9px 11px;gap:11px}
 #dlist .dive .rt .badge{display:block;width:fit-content;margin:3px 0 0 auto}
 #mappins,#maptrail{transition:opacity .25s}
 #mapwrap.wait #mappins,#mapwrap.wait #maptrail{opacity:0}
+/* touch targets and smallest text */
+.btn.sm{min-height:36px}
+.hgut span,.haxis,.hlegl,.tbax,.tbcap,.hdl{font-size:.72rem}
+.chips.seg .chip,.chips .chip{min-height:38px}
+.sw .btn,.compact .sw .btn,.sw.dtabs .btn{min-height:36px}
+.discsw .btn{min-height:34px}
+.lnk{display:inline-flex;align-items:center;min-height:36px;padding:6px 4px}
+.sr .lnk{min-height:0;position:relative}.sr .lnk::after{content:"";position:absolute;inset:-12px}
+.note a,.note .lnk{padding:10px 4px;margin:-10px 0}
+.swat::after{content:"";position:absolute;inset:-6px}
+.barlbl span,.cols span,.cols em{font-size:.75rem}
+.tb-t{font-size:11.5px}.tb-v{font-size:12px}
+.pin .cnt{font-size:11.5px}.pin .lbl{font-size:12px}
+.chart text{font-size:12px}
 </style>
 </head>
 <body>
@@ -660,6 +674,9 @@ function cleanDive(d){
   if(!['wet','dry','other'].includes(o.suitType))delete o.suitType;
   if(o.suitMm!=null){const v=parseThk(o.suitMm);if(v==null)delete o.suitMm;else o.suitMm=v}
   if(o.suitGear!=null)o.suitGear=sOr(o.suitGear,64);
+  if(o.fdDisc!=null&&!FDISC.includes(o.fdDisc))delete o.fdDisc;
+  if(o.fdCount!=null){const v=nOr(o.fdCount,1,1000);if(v==null)delete o.fdCount;else o.fdCount=Math.round(v)}
+  if(o.fdHold!=null){const v=nOr(o.fdHold,0,3600);if(v==null)delete o.fdHold;else o.fdHold=v}
   if(o.gearIds!=null){if(Array.isArray(o.gearIds))o.gearIds=[...new Set(o.gearIds.map(x=>sOr(x,64)).filter(Boolean))].slice(0,60);else delete o.gearIds}
   if(o.suitSemi!=null)o.suitSemi=!!o.suitSemi;
   if(o.notes!=null)o.notes=sOr(o.notes,20000);
@@ -704,7 +721,7 @@ const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forE
 function cleanSettings(o){
   const d={units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
   x.units=x.units==='metric'?'metric':'imperial';x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
-  x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;
+  x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;
   return x;
 }
 function load(){
@@ -1064,12 +1081,12 @@ async function saveFile(name,data){
 const fileStamp=()=>new Date().toISOString().slice(0,10);
 function toCSV(){
   const nums=diveNums();
-  const head=['Dive #','Date','Time','Site','Place','Mode','Max depth (m)','Avg depth (m)','Duration (min)','Min temp (C)','Gas','Start (bar)','End (bar)','SAC (L/min)','Buddy','Rating','Notes'];
+  const head=['Dive #','Type','Date','Time','Site','Place','Latitude','Longitude','Mode','Max depth (m)','Avg depth (m)','Duration (min)','Min temp (C)','Water','Visibility (m)','Entry','Current','Suit','Weight (kg)','Gear','Gas','Start (bar)','End (bar)','SAC (L/min)','Computer','Buddy','Rating','Tags','Notes'];
   const q=v=>{v=v==null?'':String(v);return /[",;\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const lines=[head.join(',')];
   sorted().forEach(d=>{
     const g=(d.gases||[])[0]||{},s=sacInfo(d,analysisFor(d));
-    lines.push([nums.get(d.id),d.start.slice(0,10),d.start.slice(11,16),d.site,d.place,MODES[d.mode]||'',d.maxDepth,d.avgDepth,d.duration,d.tMin,g.o2?gname(g):'',g.p0,g.p1,s?r1(s.sac):'',d.buddy,d.rating,d.notes].map(q).join(','));
+    lines.push([nums.get(d.id),disc(d)==='free'?'Freedive':'Scuba',d.start.slice(0,10),d.start.slice(11,16),d.site,d.place,d.lat,d.lon,MODES[d.mode]||'',d.maxDepth,d.avgDepth,d.duration,d.tMin,d.water,d.vis,d.entry,d.current,d.suit,d.weight,gearOf(d).map(x=>x.name).join('; '),g.o2?gname(g):'',g.p0,g.p1,s?r1(s.sac):'',(d.computer&&d.computer.model)||'',d.buddy,d.rating,(d.tags||[]).join('; '),d.notes].map(q).join(','));
   });
   return lines.join('\n');
 }
@@ -1698,6 +1715,13 @@ function homeMapCard(){
   return `<button class="card hmap" data-sec="map" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} places"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'place':'places'}</b> · ${mapped} ${mapped===1?'dive':'dives'}<i aria-hidden="true">Open map ›</i></span></button>`;
 }
 function homeMapLand(){const l=$('#hmland');if(!l||MAPV.landLoaded)return;landFetch().then(d=>{const e=$('#hmland');if(e&&d)e.setAttribute('d',d)})}
+/* how long since a backup file was saved; the reminder only shows when the logbook lives on this device alone */
+const backupAge=()=>S.settings.lastBackup?Math.floor((Date.now()-Date.parse(S.settings.lastBackup))/864e5):null;
+const backupText=()=>{const a=backupAge();return a==null?'Never backed up':a<1?'Backed up today':a===1?'Backed up yesterday':'Backed up '+a+' days ago'};
+function backupNote(){
+  const a=backupAge();if(SBU||!S.dives.length||(a!=null&&a<30)||(S.settings.backupSnooze||0)>Date.now())return '';
+  return `<div class="note" role="status"><b>${a==null?'Back up your logbook.':'It has been '+a+' days since your last backup.'}</b> Your dives live on this device only. <button class="lnk" data-act="export-json">Back up now</button> <button class="lnk" data-act="backup-later">Later</button></div>`;
+}
 function viewHome(){
   const ds=sorted().filter(d=>disc(d)===discNow());if(!ds.length)return emptyBlock();
   const fr=discNow()==='free',startN=fr?0:(+S.settings.startNum||0),what=fr?'freedives':'dives';
@@ -1734,6 +1758,7 @@ function viewHome(){
  <div class="kv" style="grid-template-columns:repeat(4,1fr)"><div>Depth<b>${fD(last.maxDepth)}</b></div><div>Time<b>${fMin(last.duration)}</b></div><div>Temp<b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b></div><div>Gas<b>${esc((last.gases&&last.gases[0])?gname(last.gases[0]):'–')}</b></div></div>
 </button>
 <div class="card statrow"><div><b>${ds.length+startN}</b><span>${fr?'Freedives':'Dives'}</span></div><div><b>${(tot/60).toFixed(1)}</b><span>Hours</span></div><div><b>${fD(deepest)}</b><span>Deepest</span></div>${fr?`<div><b>${fMin(longest)}</b><span>Longest</span></div>`:`<div><b>${sacV}</b><span>${sacL}</span></div>`}</div>
+${backupNote()}
 ${insHtml?`<div data-sec="insights">${insHtml}</div>`:''}
 ${due.length?`<div class="note warn"><b>Service due.</b> ${due.map(g=>esc(g.name)).join(', ')} ${due.length>1?'need':'needs'} attention. <a href="#gear">Open gear</a></div>`:''}
 ${mapCardHtml}
@@ -1835,7 +1860,7 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
 <p class="muted small" style="margin-top:12px">Computed by Bottom Time from the logged samples with Bühlmann ZHL-16C. The ceiling and deco time use your GF high (${Math.round(an.gfHi)}), so a computer set to ${Math.round(d.gfLo||S.settings.gfLo)}/${Math.round(an.gfHi)} asks for deeper first stops.${an.surf<0.98?' Surface pressure '+Math.round(an.surf*1000)+' mbar.':''}${an.residual?' Residual loading from your previous dive is included.':' Tissues start at surface equilibrium.'} Figures can differ from what your dive computer showed live. Use them for review, not for planning. <button class="lnk" data-act="gloss" data-t="gl" style="padding:0">Terms explained</button></p></div></details>`:'';
 
   /* ---- details ---- */
-  const cond=[['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current&&d.current!=='none'?d.current:(d.current==='none'?'None':null)],['Entry',d.entry],['Suit',d.suit],['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null]].filter(x=>x[1]);
+  const cond=[['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current&&d.current!=='none'?d.current:(d.current==='none'?'None':null)],['Entry',d.entry],['Discipline',d.mode==='free'?d.fdDisc:null],['Dives in session',d.mode==='free'?d.fdCount:null],['Longest breath-hold',d.mode==='free'&&d.fdHold?holdText(d.fdHold):null],['Suit',d.suit],['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null]].filter(x=>x[1]);
   const cells=[...cond,['Computer',c.model],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial / firmware',[c.serial,c.fw].filter(x=>x).join(' / ')]].filter(x=>x[1]);
   const detailsCard=cells.length?`<div class="card"><h3>Conditions and computer</h3><div class="kv" style="margin-top:10px">${cells.map(([k,v])=>`<div>${k}<b style="font-size:1rem">${esc(v)}</b></div>`).join('')}</div></div>`:'';
   const sig=d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:'';
@@ -2162,7 +2187,7 @@ function viewMore(){
 <div data-sec="sync">${syncCard()}</div>
 <div class="card" data-sec="data"><h2>Data</h2>
 <div class="opt"><div class="ot"><b>Import dives</b><small>Shearwater UDDF, a Bottom Time backup, or a CSV file</small></div><button class="btn sm" data-act="import">Choose file</button></div>
-<div class="opt"><div class="ot"><b>Back up</b><small>One JSON file with every dive, gear item and setting</small></div><button class="btn sm" data-act="export-json">Download</button></div>
+<div class="opt"><div class="ot"><b>Back up</b><small>One file with every dive, gear item and setting · ${backupText()}</small></div><button class="btn sm" data-act="export-json">Download</button></div>
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${(sz/1024).toFixed(0)} KB of about 5 MB in this browser</small><div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' in this browser'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
@@ -2179,6 +2204,9 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blo
 
 /* ----- edit dive sheet ----- */
 let SH=null;
+const FDISC=['Constant weight','Constant weight, no fins','Free immersion','Variable weight','No limits','Static apnea','Dynamic, fins','Dynamic, no fins','Recreational'];
+const holdText=sec=>sec>0?Math.floor(sec/60)+':'+String(Math.round(sec%60)).padStart(2,'0'):'';
+const holdIn=x=>{const t=String(x||'').trim();if(!t)return null;const m=t.match(/^(\d+):([0-5]?\d)$/);if(m)return +m[1]*60+ +m[2];const n=parseFloat(t);return isFinite(n)&&n>=0&&n<=60?Math.round(n*60):null};
 const SUITSTYLES=['Full','Shorty','Two-piece','Skin'],DRYMATS=['Neoprene','Crushed neoprene','Trilaminate','Vulcanized rubber'],DRYUNDER=['None','Light','Medium','Heavy'];
 // Older dives only have a text description; read what we can from it so the form opens on the right type.
 function suitState(d){
@@ -2258,7 +2286,8 @@ ${su.type==='wet'?`<label class="f">Thickness (mm)<input type="text" inputmode="
 ${su.type==='dry'?`<label class="f">Material<select id="f-smat"><option value="">—</option>${DRYMATS.map(x=>`<option ${su.mat===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Undergarment<select id="f-sund"><option value="">—</option>${DRYUNDER.map(x=>`<option ${su.under===x?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
 ${su.type==='other'?`<label class="f full">Description<input type="text" id="f-suit" value="${esc(su.text)}" placeholder="Rash guard and shorts"></label>`:''}
 ${su.type==='wet'?fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):''):fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'').replace('<label class="f">','<label class="f full">')}</div></section>
-<section class="fsec"><h3 class="fh">Gas</h3>${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add cylinder</button>`:''}</section>
+${d.mode==='free'?`<section class="fsec"><h3 class="fh">Freediving</h3><div class="fgrid"><label class="f full">Discipline<select id="f-fdd"><option value="">—</option>${FDISC.map(x=>`<option ${d.fdDisc===x?'selected':''}>${x}</option>`).join('')}</select></label>
+${fld('f-fdn','Dives in session',d.fdCount||'')}<label class="f">Longest breath-hold<input type="text" id="f-fdh" inputmode="numeric" placeholder="m:ss" value="${esc(holdText(d.fdHold))}"></label></div></section>`:`<section class="fsec"><h3 class="fh">Gas</h3>${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add cylinder</button>`:''}</section>`}
 <section class="fsec"><h3 class="fh">Conditions</h3><div class="fgrid">${fld('f-vis','Visibility ('+du()+')',d.vis!=null?r1(dv(d.vis)):'')}
 <label class="f">Current<select id="f-cur">${[['','—'],['none','None'],['light','Light'],['medium','Medium'],['strong','Strong']].map(([v,l])=>`<option value="${v}" ${(d.current||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
 <label class="f">Entry<select id="f-entry">${[['','—'],['shore','Shore'],['boat','Boat']].map(([v,l])=>`<option value="${v}" ${(d.entry||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -2288,7 +2317,8 @@ function collectForm(){
   const rng=(x,lo,hi)=>x==null||!isFinite(x)?null:clamp(x,lo,hi);
   d.maxDepth=rng(dIn(num(v('f-max'))),0,400);d.avgDepth=rng(dIn(num(v('f-avg'))),0,d.maxDepth||400);d.duration=rng(num(v('f-dur')),0,2000);d.tMin=rng(tIn(num(v('f-tmin'))),-5,45);
   if($('#f-sp'))d.setpoint=num(v('f-sp'))||1.3;
-  d.gases=(d.gases||[]).map((g,k)=>{
+  if(d.mode==='free'){d.fdDisc=FDISC.includes(v('f-fdd'))?v('f-fdd'):null;const n=num(v('f-fdn'));d.fdCount=n>0?Math.min(1000,Math.round(n)):null;d.fdHold=holdIn(v('f-fdh'))}
+  else d.gases=(d.gases||[]).map((g,k)=>{
     const ng={name:v('g-n-'+k).trim()||('Cylinder '+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);
     const vol=num(v('g-v-'+k));
     if(imp()){const rp=pIn(num(v('g-r-'+k))||3000);ng.rated=rp;ng.vol=vol?Math.round(vol*CUFT*1.01325*zAir(rp)/rp*100)/100:null}else{ng.vol=vol;ng.rated=g.rated||200}
@@ -2516,7 +2546,8 @@ const ACT={
   import:()=>$('#imp').click(),
   accent:el=>{S.settings.accent=el.dataset.v;applyTheme();save();render()},
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();render()},
-  'export-json':()=>saveFile('bottomtime-backup-'+fileStamp()+'.json',JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1)),
+  'export-json':()=>{saveFile('bottomtime-backup-'+fileStamp()+'.json',JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1));S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
+  'backup-later':()=>{S.settings.backupSnooze=Date.now()+7*864e5;save();render()},
   'export-uddf':()=>saveFile('bottomtime-dives-'+fileStamp()+'.uddf',toUDDF()),
   'export-csv':()=>saveFile('bottomtime-dives-'+fileStamp()+'.csv',toCSV()),
   wipe:()=>confirmBox('Delete everything?',SBU?'All dives and gear will be erased here and from your cloud logbook, and every device you are signed in on will follow. This cannot be undone.':'All dives and gear in this browser will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(d=>tombstone('dive',d.id,d));S.gear.forEach(g=>tombstone('gear',g.id,g));S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
