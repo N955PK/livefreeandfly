@@ -514,6 +514,13 @@ button.ins{padding:9px 11px;gap:11px}
 .stat span{line-height:1.25}
 .dive{gap:10px}.dive .spark{width:44px}.dive .n{min-width:2.2rem}
 [id^=tr-]{scroll-margin-top:76px}
+/* review cleanup */
+.opt.stk{flex-wrap:wrap}
+.opt.stk .ot{flex:1 1 100%}
+.opt.stk .oa{flex:1 1 100%}
+.opt .ot b.em{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbhead .eyebrow{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;letter-spacing:.04em}
+.fgrid .f.full{grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -1172,7 +1179,6 @@ function rateCard(an){
   const pk=an.depth.indexOf(an.maxDepth);
   const cells=[['Avg descent',R.avgDesc?fD(R.avgDesc,1)+'/min':'–'],['Fastest descent',R.maxDesc>.5?fD(R.maxDesc,1)+'/min':'–'],['Avg ascent',R.avgAsc?fD(R.avgAsc,1)+'/min':'–'],['Fastest ascent',an.maxAsc?fD(an.maxAsc,1)+'/min':'–'],
     ['Over '+fD(10,0)+'/min',R.overSec>=1?mmss(R.overSec):'none'],['Average depth',fD(an.avgDepth,1)],['Time to max depth',pk>0?mmss(an.t[pk]):'–'],
-    ...(an.gasP?[['Tank pressure',fP(an.gasP.p0)+' → '+fP(an.gasP.p1)],['Gas used',an.vol?Math.round(an.gasP.used*an.vol)+' L':fP(an.gasP.used)],['Surface rate',an.gasP.rate==null?'–':sacU(an,an.gasP.rate).toFixed(1)+' '+sacL(an)]]:[]),
     R.maxDens!=null?['Peak gas density',R.maxDens.toFixed(1)+' g/L']:['Dive time',fMin(an.durMin)]];
   return `<div class="card"><h3>Rates and depth</h3>
 <div class="muted small" style="margin:10px 0 4px">Phases of the dive</div>
@@ -1196,7 +1202,7 @@ function carryBlock(d,an,nums){
   const fr=computeAnalysis(d,true),dE=Math.round(an.endSGF-fr.endSGF),dDeco=Math.round((an.decoSec-fr.decoSec)/60);
   const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
   const rows=chain.map(c=>`<button class="ins" data-act="open" data-id="${c.p.id}"><span class="ii">${icon('clock')}</span><span class="ib"><b>Dive ${nums.get(c.p.id)}${c.p.site?' · '+esc(c.p.site):''}</b><small>${fmtG(c.si)} before ${c===chain[0]?'this dive':'the next'} · ${fD(c.pa.maxDepth,1)} for ${fMin(c.pa.durMin)} · surfaced at ${Math.round(c.pa.endSGF)}%</small></span><span class="ic" aria-hidden="true">›</span></button>`).join('');
-  return `<div class="carry"><p><b>Repeat dive.</b> You started ${fmtG(chain[0].si)} after Dive ${nums.get(chain[0].p.id)}, so the slow tissues began already loaded (the left edge below). It moved your exit surface GF by <b>${sg(dE)} points</b>, from ${Math.round(fr.endSGF)}% to ${Math.round(an.endSGF)}%${Math.abs(dDeco)>=1?` and deco time by ${sg(dDeco)} min`:''}.</p>
+  return `<div class="carry"><p><b>Repeat dive.</b> You started ${fmtG(chain[0].si)} after Dive ${nums.get(chain[0].p.id)}, so the slow tissues began already loaded (the left edge below). ${dE===0&&Math.abs(dDeco)<1?'It made no real difference to your exit surface GF.':`It moved your exit surface GF by <b>${sg(dE)} points</b>, from ${Math.round(fr.endSGF)}% to ${Math.round(an.endSGF)}%${Math.abs(dDeco)>=1?` and deco time by ${sg(dDeco)} min`:''}.`}</p>
 <details class="carryd"><summary>Earlier dives counted (${chain.length})</summary><div class="inslist">${rows}</div></details></div>`;
 }
 function gfChart(an,d){
@@ -1632,7 +1638,7 @@ function viewDive(d){
 <div>Time<b data-k="t">–</b></div><div>Depth<b data-k="d">–</b></div><div>Temp<b data-k="tp">–</b></div><div>Gas<b data-k="g">–</b></div>
 <div>ppO₂<b data-k="po">–</b></div><div>Ceiling<b data-k="c">–</b></div><div>GF99<b data-k="g99">–</b></div><div>SurfGF<b data-k="sg">–</b></div></div>
 <div class="chartwrap">${pc}<div class="mgbar">${mgTabs(an)}</div><div id="mcharts">${metCharts(an)}</div></div>
-<div class="muted small" style="margin-top:8px">Touch or hover to read every chart at once. Amber shading is the decompression ceiling at your GF high. Red marks ppO₂ above 1.4 on your first gas or 1.6 on others. Orange on the depth line is an ascent faster than ${fD(10,0)}/min.</div></div>
+<div class="muted small" style="margin-top:8px">Touch a chart to read all of them at once. Amber is the deco ceiling, red is high ppO₂, orange is an ascent faster than ${fD(10,0)}/min.</div></div>
 ${rateCard(an)}
 ${tissueCard(an,carryBlock(d,an,nums))}`;
   }else{
@@ -1640,13 +1646,13 @@ ${tissueCard(an,carryBlock(d,an,nums))}`;
   }
   const gasRows=gases.map(g=>{
     const used=g.p0!=null&&g.p1!=null?g.p0-g.p1:null;
-    return `<tr><td>${esc(g.name||'Gas')}</td><td>${esc(gname(g))}</td><td>${g.p0!=null?fP(g.p0):'–'} → ${g.p1!=null?fP(g.p1):'–'}</td><td>${used!=null&&g.vol?Math.round(used*g.vol)+' L':'–'}</td></tr>`;
+    return `<tr><td>${esc(g.name||'Gas')}</td><td>${esc(gname(g))}</td><td>${g.p0!=null?fP(g.p0):'–'} → ${g.p1!=null?fP(g.p1):'–'}</td><td>${used!=null?(g.vol?Math.round(used*g.vol)+' L':fP(used)):'–'}</td></tr>`;
   }).join('');
   const c=d.computer||{};
   const analysisBox=an?`<div class="card"><h3>Analysis</h3><div class="kv" style="margin-top:10px">
 <div>CNS<b>${an.cns<1?'<1':Math.round(an.cns)}%</b></div><div>OTU<b>${Math.round(an.otu)}</b></div>
 <div>End SurfGF<b>${Math.round(an.endSGF)}%</b></div><div>Peak SurfGF<b>${Math.round(an.maxSGF)}%</b></div>
-<div>Max ascent<b>${an.maxAsc?fD(an.maxAsc,1)+'/min':'–'}</b></div><div>Safety stop<b>${an.safetySec==null?'n/a':fMin(an.safetySec/60)}</b></div>
+<div>Safety stop<b>${an.safetySec==null?'n/a':fMin(an.safetySec/60)}</b></div>
 <div>Deco time<b>${an.decoSec?fMin(an.decoSec/60):'none'}</b></div><div>Peak ppO₂<b>${an.maxPO.toFixed(2)}</b></div></div>
 <p class="muted small" style="margin-top:12px">Computed by Bottom Time from the logged samples with Bühlmann ZHL-16C and your gradient factors (${Math.round(d.gfLo||S.settings.gfLo)}/${Math.round(an.gfHi)}).${an.residual?' Residual loading from your previous dive is included.':' Tissues start at surface equilibrium.'} Figures can differ from what your dive computer showed live. Use them for review, not for planning. <button class="lnk" data-act="gloss" data-t="gl" style="padding:0">Terms explained</button></p>
 ${an.maxAsc>10?`<div class="note warn" style="margin-top:10px">Ascent rate went above ${fD(10,0)}/min (peak ${fD(an.maxAsc,1)}/min).</div>`:''}
@@ -1665,10 +1671,8 @@ ${d.src==='sample'?'<span class="badge">Sample</span>':''}</div></div>
 ${chart}
 ${gases.length?`<div class="card"><h3>Gas</h3><table class="t" style="margin-top:6px"><tr><th>Cylinder</th><th>Mix</th><th>Pressure</th><th>Used</th></tr>${gasRows}</table>${d.mode==='ccr'?`<p class="muted small" style="margin-top:8px">Setpoint ${(d.setpoint||1.3).toFixed(1)}. Diluent shown.</p>`:''}</div>`:''}
 ${analysisBox}
-${cond.length?`<div class="card"><h3>Conditions and kit</h3><div class="kv" style="margin-top:10px">${cond.map(([k,v])=>`<div>${k}<b style="font-size:1rem">${esc(v)}</b></div>`).join('')}</div></div>`:''}
-<div class="card"><h3>Dive computer</h3><div class="kv" style="margin-top:10px"><div>Computer<b style="font-size:1rem">${esc(c.model||'–')}</b></div>
-<div>Gradient factors<b>${d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):'–'}</b></div>
-<div>Battery<b>${c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):'–'}</b></div><div>Serial / firmware<b style="font-size:1rem">${esc([c.serial,c.fw].filter(x=>x).join(' / ')||'–')}</b></div></div></div>
+${(()=>{const cells=[...cond,['Computer',c.model],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial / firmware',[c.serial,c.fw].filter(x=>x).join(' / ')]].filter(x=>x[1]);
+return cells.length?`<div class="card"><h3>Details</h3><div class="kv" style="margin-top:10px">${cells.map(([k,v])=>`<div>${k}<b style="font-size:1rem">${esc(v)}</b></div>`).join('')}</div></div>`:''})()}
 ${d.notes?`<div class="card"><h3>Notes</h3><p style="margin-top:6px;white-space:pre-wrap">${esc(d.notes)}</p></div>`:''}
 ${d.photos&&d.photos.length?`<div class="card"><h3>Photos</h3><div class="photos" style="margin-top:10px">${d.photos.map((p,i)=>`<img src="${p}" alt="Dive photo ${i+1}" data-act="photo" data-i="${i}" loading="lazy">`).join('')}</div></div>`:''}
 ${d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${d.sig}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:''}
@@ -1822,7 +1826,7 @@ function mapPanel(){
 <div class="muted small" style="margin-top:2px">${fmtLL(g.lat,g.lon)} · ${ds.length} ${ds.length===1?'dive':'dives'} · ${fMin(min)} · deepest ${fD(deep)} · ${fDate(ds[0].start)}${ds.length>1?' – '+fDate(ds[ds.length-1].start):''}</div>
 ${g.inferred?`<div class="muted small" style="margin-top:2px">${g.inferred} of these had no site name, so I put them here because of the dives around them.</div>`:''}</div>
 <button class="btn sm" data-act="mp-open" data-g="${i}">Change place</button></div>
-<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().map(d=>`<button class="dive" data-act="open" data-id="${d.id}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div></div>`;
+<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().slice(0,MAPV.all?999:6).map(d=>`<button class="dive" data-act="open" data-id="${d.id}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}${ds.length>6&&!MAPV.all?`<button class="btn sm" data-act="map-all">Show all ${ds.length} dives</button>`:''}</div></div>`;
 }
 function mapUnplaced(){
   const M=MAPV.M,el=$('#mapunplaced');if(!el||!M)return;
@@ -1855,7 +1859,7 @@ function initMap(){
   wrap.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=pos(e);mapZoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)),x,y)},{passive:false});
 }
 window.addEventListener('resize',()=>{if($('#mapwrap'))mapPaint()});
-function mapSelect(i){
+function mapSelect(i){MAPV.all=false;
   const g=MAPV.M.groups[i];if(!g)return;MAPV.sel=g.key;mapPanel();
   const pw=($('#mapwrap')||{}).clientWidth||600;let near=1e9;
   MAPV.M.groups.forEach(o=>{if(o!==g)near=Math.min(near,Math.hypot(mX(o.lon)-mX(g.lon),mY(o.lat)-mY(g.lat)))});
@@ -1897,7 +1901,7 @@ function gearSheet(g){
   const isNew=!g.id;
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Add gear':'Edit gear'}"><div class="bar"><button class="btn ghost" data-act="close-sheet">Cancel</button><b class="sp" style="text-align:center">${isNew?'Add gear':'Edit gear'}</b><button class="btn primary" data-act="save-gear">Save</button></div>
 <div class="body"><div class="fgrid" id="gfrm"><label class="f full">Name<input type="text" id="ge-n" value="${esc(g.name||'')}" placeholder="Dive computer"></label>
-<label class="f">Type<select id="ge-t">${['Dive computer','Regulator','BCD','Cylinder','Wetsuit or drysuit','Light','Camera','Other'].map(t=>`<option ${g.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
+<label class="f full">Type<select id="ge-t">${['Dive computer','Regulator','BCD','Cylinder','Wetsuit or drysuit','Light','Camera','Other'].map(t=>`<option ${g.type===t?'selected':''}>${t}</option>`).join('')}</select></label>
 <label class="f">Serial<input type="text" id="ge-s" value="${esc(g.serial||'')}"></label>
 <label class="f">Purchased<input type="date" id="ge-p" value="${esc(g.purchased||'')}"></label>
 <label class="f">Last serviced<input type="date" id="ge-l" value="${esc(g.lastService||'')}"></label>
@@ -2093,7 +2097,7 @@ function syncCard(){
   const when=S.sync.last?new Date(S.sync.last).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
   const st=SY.busy?'Syncing…':SY.allowed===false?'Signed in, but not on the approved list':SY.err?'Last sync failed':(when?'Synced '+when:'Not synced yet');
   const row=SBU
-   ?`<div class="opt"><div class="ot"><b style="overflow-wrap:anywhere">${esc(SBU.email)}</b><small>${esc(st)}</small></div><span class="oa"><button class="btn sm" data-act="sb-sync" ${SY.busy?'disabled':''}>Sync</button><button class="btn sm" data-act="sb-logout">Sign out</button></span></div>`
+   ?`<div class="opt stk"><div class="ot"><b class="em">${esc(SBU.email)}</b><small>${esc(st)}</small></div><span class="oa"><button class="btn sm" data-act="sb-sync" ${SY.busy?'disabled':''}>Sync now</button><button class="btn sm" data-act="sb-logout">Sign out</button></span></div>`
    :`<div class="opt"><div class="ot"><b>Google account</b><small>Sign in to sync across devices. Approved accounts only. Until then, dives stay on this device.</small></div><button class="btn sm primary" data-act="sb-login">Sign in</button></div>`;
   const notes=(SBU&&SY.allowed===false?'<div class="note warn" style="margin-top:8px">This Google account is not on the list of accounts that can save here. Your dives stay on this device only.</div>':'')
     +((SBU?SY.err&&SY.msg:SY.msg)?`<div class="note warn" style="margin-top:8px">${esc(SY.msg)}</div>`:'');
@@ -2157,6 +2161,7 @@ function sbStartup(){
 const ACT={
   nav:el=>go(el.dataset.to),
   trends:()=>go('trends'),
+  'map-all':()=>{MAPV.all=true;mapPanel()},
   'tr-go':el=>{const sec=el.dataset.s;if(route().name==='trends')trScroll(sec);else{TR.pending=sec;go('trends')}},
   'tr-year':el=>{TR.year=el.dataset.y;render()},
   back:()=>go('dives'),
