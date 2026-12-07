@@ -721,7 +721,7 @@ a,button,[data-act],label,summary,.dive,.chip,.opt,.ins{touch-action:manipulatio
 .dive,.ins,.opt{transition:background .15s,transform .2s cubic-bezier(.32,.72,0,1),box-shadow .15s}
 .dive:active,.ins:active{transform:scale(.985);background:var(--wash)}
 .btn:active,.chip:active,.icon-btn:active{transition-duration:.05s}
-.dive{content-visibility:auto;contain-intrinsic-size:auto 64px}
+.dive{content-visibility:auto;contain-intrinsic-size:auto 86px}
 .nav button{transition:background .2s,color .2s,transform .2s cubic-bezier(.32,.72,0,1)}.nav button:active{transform:scale(.92)}
 @media (prefers-reduced-motion:reduce){.dive:active,.ins:active,.nav button:active{transform:none}}
 </style>
@@ -2066,10 +2066,10 @@ function pagerMove(dx,still){
   if(!still){if(g.raf){cancelAnimationFrame(g.raf);g.raf=0}paint(g,dx,false);return}
   g.dx=dx;if(!g.raf)g.raf=requestAnimationFrame(()=>{g.raf=0;if(PG===g)paint(g,g.dx,true)})   // one write per frame, however fast the finger reports
 }
-let FROM_PRE=null,PRE_USE='';
+let FROM_PRE=null,PRE_USE='',SWIPED=false;
 function pagerClose(go){
   if(!PG)return;const {inn,out,to}=PG;if(PG.raf)cancelAnimationFrame(PG.raf);PG=null;
-  if(go){lastTab=to;PRE_USE=to;location.hash=to}   // the page opens underneath the one that slid in, then that one goes
+  if(go){lastTab=to;PRE_USE=to;SWIPED=true;location.hash=to}   // the page opens underneath the one that slid in, then that one goes
   for(const el of out){el.style.transition='';el.style.transform=''}
   document.documentElement.classList.remove('dragging');
   requestAnimationFrame(()=>{inn.remove();navThumb(true)})}
@@ -2167,7 +2167,13 @@ window.addEventListener('storage',e=>{
   if(IDBONLY)idbGet().then(j=>{if(j)applyRaw(j,true);clearAC();applyTheme();render()});
   else{clearAC();applyTheme();render()}
 });
-window.addEventListener('hashchange',()=>{const h=location.hash;if($('#sheetRoot .sheet')&&h!==lastRoute)closeSheet();if(h!==lastRoute){window.scrollTo(0,0)}lastRoute=h;render()});
+const SCROLLAT={};   // where each of the four main pages was scrolled to, so coming back to one (from a dive, say) finds it where it was left
+const tabOf=h=>{const n=String(h||'').replace(/^#\/?/,'').split(/[\/?]/)[0]||'home';return TAB_ORDER.includes(n)?n:''};
+window.addEventListener('hashchange',()=>{const h=location.hash;if($('#sheetRoot .sheet')&&h!==lastRoute)closeSheet();
+  let back=0;
+  if(h!==lastRoute){const was=tabOf(lastRoute),now=tabOf(h);if(was)SCROLLAT[was]=scrollY;if(now&&!SWIPED&&SCROLLAT[now])back=SCROLLAT[now];window.scrollTo(0,0)}
+  SWIPED=false;lastRoute=h;render();
+  if(back){const to=back;let n=0;/* the page may still be settling its height, so it tries again for a few frames */const put=()=>{scrollTo(0,to);if(Math.abs(scrollY-to)>2&&++n<8)requestAnimationFrame(put)};put()}});
 
 function emptyBlock(){
   return `<div class="card empty">${ICON.logo.replace('class="logomark"','class="logomark big"')}
