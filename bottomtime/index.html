@@ -609,7 +609,9 @@ function cleanDive(d){
   const start=typeof d.start==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d.start)?(d.start.length===10?d.start+'T00:00':d.start.slice(0,16).replace(' ','T')):null;
   if(!start||isNaN(new Date(start)))return null;
   const o={...d,id:safeId(d.id)||uid(),start};
-  ['site','place','buddy','suit','entry','current','sigName','src'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],200)});
+  ['site','place','buddy','suit','entry','current','sigName','src','suitStyle','dryMat','dryUnder'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],200)});
+  if(!['wet','dry','other'].includes(o.suitType))delete o.suitType;
+  if(o.suitMm!=null){const v=nOr(o.suitMm,0,30);if(v==null)delete o.suitMm;else o.suitMm=v}
   if(o.notes!=null)o.notes=sOr(o.notes,20000);
   o.mode=MODES[o.mode]?o.mode:'oc-rec';o.water=o.water==='fresh'?'fresh':'salt';
   [['maxDepth',0,400],['avgDepth',0,400],['duration',0,2000],['tMin',-5,45],['vis',0,200],['weight',0,100],['gfLo',1,100],['gfHi',1,150],['setpoint',0.2,2],['rating',0,5],['surfP',0.5,1.1],['dens',990,1040],['lat',-90,90],['lon',-180,180],['_u',0,1e16]]
@@ -1719,7 +1721,7 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
 <p class="muted small" style="margin-top:12px">Computed by Bottom Time from the logged samples with Bühlmann ZHL-16C. The ceiling and deco time use your GF high (${Math.round(an.gfHi)}), so a computer set to ${Math.round(d.gfLo||S.settings.gfLo)}/${Math.round(an.gfHi)} asks for deeper first stops.${an.surf<0.98?' Surface pressure '+Math.round(an.surf*1000)+' mbar.':''}${an.residual?' Residual loading from your previous dive is included.':' Tissues start at surface equilibrium.'} Figures can differ from what your dive computer showed live. Use them for review, not for planning. <button class="lnk" data-act="gloss" data-t="gl" style="padding:0">Terms explained</button></p></div></details>`:'';
 
   /* ---- details ---- */
-  const cond=[['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current&&d.current!=='none'?d.current:(d.current==='none'?'None':null)],['Entry',d.entry],['Suit',d.suit],['Cylinder',kitTank((gases||[]).find(x=>x&&x.vol>0))],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null]].filter(x=>x[1]);
+  const cond=[['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current&&d.current!=='none'?d.current:(d.current==='none'?'None':null)],['Entry',d.entry],['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null]].filter(x=>x[1]);
   const cells=[...cond,['Computer',c.model],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial / firmware',[c.serial,c.fw].filter(x=>x).join(' / ')]].filter(x=>x[1]);
   const detailsCard=cells.length?`<div class="card"><h3>Conditions and computer</h3><div class="kv" style="margin-top:10px">${cells.map(([k,v])=>`<div>${k}<b style="font-size:1rem">${esc(v)}</b></div>`).join('')}</div></div>`:'';
   const sig=d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:'';
@@ -1951,8 +1953,7 @@ function viewGear(){
 ${S.gear.length?S.gear.map(g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
 <div class="muted small">${esc(g.type||'')}${g.serial?' · '+esc(g.serial):''}</div><div class="muted small">${s.dives} dives since ${g.lastService?'service':'purchase'}${s.notes.length?' · '+s.notes.map(esc).join(', '):''}</div></button>`}).join(''):
 `<div class="card empty"><h2>No gear yet</h2><p class="muted">Add your computer, regulators and BCD to get service reminders by months and by dives.</p>
-<div class="actions"><button class="btn primary" data-act="new-gear" style="justify-content:center">Add your first item</button></div></div>`}
-${kitsCard()}</div>`;
+<div class="actions"><button class="btn primary" data-act="new-gear" style="justify-content:center">Add your first item</button></div></div>`}</div>`;
 }
 function gearSheet(g){
   const isNew=!g.id;
@@ -1999,12 +2000,28 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blo
 
 /* ----- edit dive sheet ----- */
 let SH=null;
+const SUITSTYLES=['Full','Shorty','Two-piece','Skin'],DRYMATS=['Neoprene','Crushed neoprene','Trilaminate','Vulcanized rubber'],DRYUNDER=['None','Light','Medium','Heavy'];
+// Older dives only have a text description; read what we can from it so the form opens on the right type.
+function suitState(d){
+  let t=d.suitType||'';
+  if(!t&&d.suit){t=/dry/i.test(d.suit)?'dry':/\d\s*mm/i.test(d.suit)||/wet/i.test(d.suit)?'wet':'other'}
+  const mm=d.suitMm!=null?d.suitMm:(()=>{const m=String(d.suit||'').match(/(\d+(?:\.\d+)?)\s*mm/i);return m?+m[1]:null})();
+  const style=d.suitStyle||(SUITSTYLES.find(x=>new RegExp(x.split('-')[0],'i').test(String(d.suit||'')))||'');
+  return{type:t,mm,style,mat:d.dryMat||'',under:d.dryUnder||'',text:d.suit||''};
+}
+function suitText(o){
+  if(o.type==='wet')return (o.mm?o.mm+' mm ':'')+(o.style?o.style.toLowerCase():'wetsuit');
+  if(o.type==='dry')return 'Drysuit'+(o.mat?' · '+o.mat.toLowerCase():'')+(o.under&&o.under!=='None'?' · '+o.under.toLowerCase()+' undergarment':'');
+  return o.text||'';
+}
 function newDraft(){
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   return{id:null,start:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()),site:'',place:'',mode:'oc-rec',water:'salt',
-    gases:[{o2:32,he:0,name:'Back gas',vol:13.2,p0:PSI3K,p1:55,rated:PSI33K}],computer:{model:''},photos:[],tags:[],src:'manual'};
+    gases:[{o2:32,he:0,name:'Back gas',vol:13.2,p0:PSI3K,p1:55,rated:PSI33K}],computer:{model:''},photos:[],tags:[],src:'manual',...lastSuit()};
 }
-const newDraftKit=()=>{const d=newDraft(),k=kitList()[0];return k?applyKit(d,k):d};
+function lastSuit(){const l=[...S.dives].sort((a,b)=>a.start<b.start?1:a.start>b.start?-1:0).find(d=>d.suit||d.suitType||d.weight!=null);
+  if(!l)return {};const o={};['suit','suitType','suitMm','suitStyle','dryMat','dryUnder','weight'].forEach(k=>{if(l[k]!=null&&l[k]!=='')o[k]=l[k]});return o}
+
 const PSI3K=3000/PSI,PSI33K=3300/PSI;   // 3000 psi in bar, exactly
 const snapPsi=x=>{const n=Math.round(x/100)*100;return Math.abs(x-n)<=1.5?n:Math.round(x)};   // 2999.4 shows as 3000
 const TANKS=[['Aluminum 100',13.2,PSI33K],['Aluminum 80',11.1,PSI3K],['Aluminum 63',8.9,PSI3K],['Aluminum 40',5.7,PSI3K],['Steel HP80',9.5,237.3],['Steel HP100',11.8,237.3],['Steel HP120',14.2,237.3],['Steel LP85',13.2,182],['Steel LP95',14.7,182],
@@ -2012,17 +2029,6 @@ const TANKS=[['Aluminum 100',13.2,PSI33K],['Aluminum 80',11.1,PSI3K],['Aluminum 
 const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(freeL(t[1],t[2])/CUFT)+' cu ft)':' · '+snapPsi(t[2]*PSI)+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
 const tankIdx=g=>g.vol?TANKS.findIndex(t=>Math.abs(t[1]-g.vol)<.16&&Math.abs(t[2]-(g.rated||200))<g.rated*.04+3):-1;
 const fval=id=>{const e=$('#'+id);return e?e.value:''};
-/* Kits: the suit, weight and cylinder you dived with. They are read from your dives, newest first, so there is nothing extra to keep up. */
-function kitOf(d){const g=(d.gases||[]).find(x=>x&&x.vol>0)||null,suit=String(d.suit||'').trim(),w=d.weight!=null&&isFinite(d.weight)&&d.weight>0?Math.round(d.weight*10)/10:null;
-  if(!suit&&w==null)return null;return{suit,weight:w,vol:g?g.vol:null,rated:g?(g.rated||null):null}}
-const kitKey=k=>[k.suit.toLowerCase(),k.weight,k.vol,k.rated==null?'':Math.round(k.rated)].join('|');
-function kitList(){const m=new Map();[...S.dives].sort((a,b)=>a.start<b.start?1:a.start>b.start?-1:0).forEach(d=>{const k=kitOf(d);if(!k)return;const key=kitKey(k);let e=m.get(key);if(!e){e={...k,n:0,last:d.start};m.set(key,e)}e.n++});return[...m.values()]}
-function kitTank(g){if(!g||!(g.vol>0))return '';const r=g.rated||200,i=TANKS.findIndex(t=>Math.abs(t[1]-g.vol)<.16&&Math.abs(t[2]-r)<r*.04+3);
-  return i>=0?TANKS[i][0]:(imp()?Math.round(freeL(g.vol,g.rated||PSI3K)/CUFT)+' cu ft':g.vol+' L')}
-const kitLabel=k=>[k.suit||null,k.weight!=null?r1(wv(k.weight))+' '+wu():null,kitTank(k)||null].filter(Boolean).join(' · ');
-function applyKit(d,k){d.suit=k.suit;d.weight=k.weight;const g=d.gases&&d.gases[0];if(g&&k.vol){g.vol=k.vol;if(k.rated)g.rated=k.rated;if(g.p0!=null&&g.rated&&g.p0>g.rated)g.p0=g.rated}return d}
-function kitsCard(){const ks=kitList();if(!ks.length)return '';
-  return `<div class="card"><h3>Kits</h3><p class="muted small" style="margin:4px 0 10px">The suit, weight and tank you have dived with. Tap Use to start a new dive with one.</p><div style="display:flex;flex-direction:column;gap:8px">${ks.slice(0,12).map((k,i)=>`<div class="dive" style="cursor:default"><span class="mid"><b style="white-space:normal">${esc(kitLabel(k))}</b><span>${k.n} ${k.n===1?'dive':'dives'} · last ${fDate(k.last)}</span></span><button class="btn sm" data-act="kit-new" data-i="${i}">Use</button></div>`).join('')}</div></div>`}
 const buddyList=str=>[...new Set(String(str||'').split(/[,;]/).map(x=>x.trim()).filter(x=>x))];
 function knownBuddies(){const c={};S.dives.forEach(d=>buddyList(d.buddy).forEach(n=>c[n]=(c[n]||0)+1));return Object.entries(c).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(x=>x[0])}
 function buddyField(d){
@@ -2036,8 +2042,7 @@ ${sug.length?`<div class="bsug"><small>${sel.length?'Also dived with':'Pick from
 function diveSheet(d){
   const isNew=!d.id;const gl=d.gases||[];
   const fld=(id,label,val,type,extra)=>`<label class="f">${label}<input type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
-  const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))];
-  const kl=kitList(),kitPick=kl.length?`<label class="f full">Use a recent kit<select data-change="kit" aria-label="Use a recent kit"><option value="">Choose…</option>${kl.slice(0,10).map((k,i)=>`<option value="${i}">${esc(kitLabel(k))}</option>`).join('')}</select></label>`:'';
+  const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))],su=suitState(d);
   const gasHtml=gl.map((g,k)=>{
     const volDisp=g.vol?(imp()?r1(freeL(g.vol,g.rated||PSI3K)/CUFT):g.vol):'';
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'Cylinder '+(k+1))}</legend><div class="fgrid c4">
@@ -2061,7 +2066,12 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
 ${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'')}</div>
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
 ${d.mode==='ccr'?`<div class="fgrid" style="margin-top:8px">${fld('f-sp','CCR setpoint (ppO₂)',d.setpoint||1.3,'number','step="0.1"')}</div>`:''}</section>
-<section class="fsec"><h3 class="fh">Kit</h3><div class="fgrid">${kitPick}<label class="f">Suit<input type="text" id="f-suit" value="${esc(d.suit||'')}" placeholder="5 mm full"></label>${fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'')}</div><p class="muted small" style="margin:8px 0 0">The cylinder is chosen under Gas.</p></section>
+<section class="fsec"><h3 class="fh">Exposure protection and weight</h3><div class="fgrid">
+<label class="f full">Suit<select id="f-suit-t" data-change="suittype">${[['','Not recorded'],['wet','Wetsuit'],['dry','Drysuit'],['other','Other']].map(([v,l])=>`<option value="${v}" ${su.type===v?'selected':''}>${l}</option>`).join('')}</select></label>
+${su.type==='wet'?`${fld('f-smm','Thickness (mm)',su.mm!=null?su.mm:'','number','step="0.5" min="0"')}<label class="f">Style<select id="f-sstyle"><option value="">—</option>${SUITSTYLES.map(x=>`<option ${su.style===x?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
+${su.type==='dry'?`<label class="f">Material<select id="f-smat"><option value="">—</option>${DRYMATS.map(x=>`<option ${su.mat===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Undergarment<select id="f-sund"><option value="">—</option>${DRYUNDER.map(x=>`<option ${su.under===x?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
+${su.type==='other'?`<label class="f full">Description<input type="text" id="f-suit" value="${esc(su.text)}" placeholder="Rash guard and shorts"></label>`:''}
+${fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'')}</div></section>
 <section class="fsec"><h3 class="fh">Gas</h3>${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add cylinder</button>`:''}</section>
 <section class="fsec"><h3 class="fh">Conditions</h3><div class="fgrid">${fld('f-vis','Visibility ('+du()+')',d.vis!=null?r1(dv(d.vis)):'')}
 <label class="f">Current<select id="f-cur">${[['','—'],['none','None'],['light','Light'],['medium','Medium'],['strong','Strong']].map(([v,l])=>`<option value="${v}" ${(d.current||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -2100,7 +2110,7 @@ function collectForm(){
   });
   d.gfLo=rng(num(v('f-gflo')),5,100);d.gfHi=rng(num(v('f-gfhi')),20,120);
   d.computer={...(d.computer||{}),model:(d.computer&&d.computer.model)||'',bat0:num(v('f-bat0')),bat1:num(v('f-bat1')),serial:v('f-ser').trim(),fw:v('f-fw').trim()};
-  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-surf'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
+  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');{const o={type:v('f-suit-t'),mm:num(v('f-smm')),style:v('f-sstyle'),mat:v('f-smat'),under:v('f-sund'),text:v('f-suit').trim()};d.suitType=o.type||null;d.suitMm=o.type==='wet'&&o.mm>0?o.mm:null;d.suitStyle=o.type==='wet'&&o.style?o.style:null;d.dryMat=o.type==='dry'&&o.mat?o.mat:null;d.dryUnder=o.type==='dry'&&o.under?o.under:null;d.suit=o.type?suitText(o):'';}d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-surf'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
   d.tags=v('f-tags').split(',').map(x=>x.trim()).filter(x=>x);d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
   const sc=$('#sig');if(sc&&sc._dirty){d.sig=sc.toDataURL('image/png')}
 }
@@ -2268,8 +2278,7 @@ const ACT={
   back:()=>go('dives'),
   open:el=>{location.hash='dive-'+el.dataset.id},
   mode:el=>{UI.mode=el.dataset.m;$$('.chips.seg .chip').forEach(c=>c.classList.toggle('on',c===el));const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
-  'new-dive':()=>{SH={draft:newDraftKit()};showDiveSheet()},
-  'kit-new':el=>{const k=kitList()[+el.dataset.i];if(!k)return;SH={draft:applyKit(newDraft(),k)};showDiveSheet()},
+  'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
   'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;confirmBox('Edit this dive?','You can change any detail. Nothing is saved until you tap Save.','Edit',()=>{confirmBox.close();SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()})},
   'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const was=S.dives.find(x=>x.id===id);S.dives=S.dives.filter(x=>x.id!==id);tombstone('dive',id,was);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
   'close-sheet':()=>askClose(),
@@ -2365,9 +2374,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset&&t.dataset.change==='kit'&&t.value!==''){collectForm();const k=kitList()[+t.value];if(k){applyKit(SH.draft,k);showDiveSheet(true)}}
   if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
-  else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
+  else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'||t.dataset&&t.dataset.change==='suittype'){collectForm();showDiveSheet(true)}
 });
 $('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)doImport(fs)});
 $('#phin').addEventListener('change',async e=>{
