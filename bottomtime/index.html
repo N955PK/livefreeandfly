@@ -496,6 +496,7 @@ details.fsec.fold2{background:none;border:0;border-top:1px solid var(--line);bor
 .bsug{margin-top:8px}.bsug small{font-size:.72rem;font-weight:600;color:var(--ink2)}
 div.f>span:first-child{display:block;font-size:.85rem;font-weight:600;color:var(--ink2)}
 .fgrid>.f.full:last-child{margin-top:0}
+.tb-z{stroke:var(--ink2);stroke-width:1;stroke-dasharray:2 3;opacity:.7}
 </style>
 </head>
 <body>
@@ -1065,8 +1066,8 @@ const sacU=(a,v)=>a.vol?(imp()?v*a.vol/28.317:v*a.vol):pv(v);
 const sacL=a=>a.vol?(imp()?'cu ft/min':'L/min'):pu()+'/min';
 const METD={
  sgf:{name:'Surface gradient factor',short:'SurfGF',col:'var(--amber)',type:'line',dec:0,
-   arr:a=>a.sgf.map(v=>clamp(v,0,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100'},{v:a.gfHi,cls:'tl-a',lab:'GF high '+Math.round(a.gfHi)}],
-   range:(a,v)=>[0,Math.max(110,Math.ceil(a.maxSGF/10)*10+10)],txt:(a,i)=>Math.round(clamp(a.sgf[i],0,999))+'%'},
+   arr:a=>a.sgf.map(v=>clamp(v,TFL,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100'},{v:a.gfHi,cls:'tl-a',lab:'GF high '+Math.round(a.gfHi)}],
+   range:(a,v)=>[Math.min(0,Math.floor(Math.min(...v)/10)*10),Math.max(110,Math.ceil(a.maxSGF/10)*10+10)],txt:(a,i)=>Math.round(clamp(a.sgf[i],-99,999))+'%'},
  vs:{name:'Ascent and descent rate',short:'Rate',col:'var(--amber)',type:'div',dec:0,
    arr:a=>a.vs.map(v=>-dv(v)),unit:()=>du()+'/min',
    lines:a=>[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],
@@ -1080,8 +1081,8 @@ const METD={
    arr:a=>a.ppo2,unit:()=>'bar',lines:()=>[{v:1.4,cls:'tl-a',lab:'1.4'},{v:1.6,cls:'tl-r',lab:'1.6'}],
    range:(a,v)=>[0,Math.max(1.7,Math.max(...v)*1.08)],txt:(a,i)=>a.ppo2[i].toFixed(2)+' bar'},
  gf99:{name:'GF99 (loading now)',short:'GF99',col:'var(--coral)',type:'line',dec:0,
-   arr:a=>a.gf99.map(v=>clamp(v,0,300)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100'},{v:a.gfHi,cls:'tl-a',lab:'GF high '+Math.round(a.gfHi)}],
-   range:(a,v)=>[0,Math.max(110,Math.ceil(Math.max(...v)/10)*10+8)],txt:(a,i)=>Math.round(clamp(a.gf99[i],0,999))+'%'},
+   arr:a=>a.gf99.map(v=>clamp(v,TFL,300)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100'},{v:a.gfHi,cls:'tl-a',lab:'GF high '+Math.round(a.gfHi)}],
+   range:(a,v)=>[Math.min(0,Math.floor(Math.min(...v)/10)*10),Math.max(110,Math.ceil(Math.max(...v)/10)*10+8)],txt:(a,i)=>Math.round(clamp(a.gf99[i],-99,999))+'%'},
  dens:{name:'Gas density',short:'Density',col:'#3cc7a0',type:'line',dec:1,avail:a=>a.dens.some(v=>v!=null),
    arr:a=>a.dens,unit:()=>'g/L',lines:()=>[{v:5.2,cls:'tl-a',lab:'5.2'},{v:6.2,cls:'tl-r',lab:'6.2'}],
    range:(a,v)=>[0,Math.max(6.6,Math.max(...v.filter(x=>x!=null))*1.08)],txt:(a,i)=>a.dens[i]==null?'–':a.dens[i].toFixed(1)+' g/L'},
@@ -1114,7 +1115,7 @@ function metChart(an,k){
   const f=x=>(+x).toFixed(m.dec);
   let g=`<line x1="${PL}" x2="${PW-PR}" y1="${Y(mn)}" y2="${Y(mn)}"/><line x1="${PL}" x2="${PW-PR}" y1="${Y(mx)}" y2="${Y(mx)}" opacity=".35"/>`;
   g+=`<text x="${PL-6}" y="${Y(mx)+4}" text-anchor="end">${f(mx)}</text><text x="${PL-6}" y="${Y(mn)+4}" text-anchor="end">${f(mn)}</text>`;
-  if(m.type==='div')g+=`<line x1="${PL}" x2="${PW-PR}" y1="${Y(0)}" y2="${Y(0)}" class="zero"/><text x="${PL-6}" y="${Y(0)+4}" text-anchor="end">0</text>`;
+  if(m.type==='div'||(mn<0&&mx>0))g+=`<line x1="${PL}" x2="${PW-PR}" y1="${Y(0)}" y2="${Y(0)}" class="zero"/><text x="${PL-6}" y="${Y(0)+4}" text-anchor="end">0</text>`;
   let body='';
   if(m.type==='div'){
     const z=Y(0).toFixed(1);
@@ -1218,9 +1219,11 @@ function gfChart(an,d){
 <polyline class="gfl" points="${line}"/>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="4"/></g></svg>`;
 }
+const TFL=-60;
+const tnorm=(v,top)=>(clamp(v,TFL,top)-TFL)/(top-TFL);
 function heatColor(v){
-  const st=[[0,[16,56,92]],[35,[22,140,160]],[65,[255,181,71]],[100,[255,104,88]],[130,[255,50,90]]];
-  v=clamp(v,0,130);for(let i=1;i<st.length;i++)if(v<=st[i][0]){const a=st[i-1],b=st[i],f=(v-a[0])/(b[0]-a[0]);return 'rgb('+a[1].map((c,k)=>Math.round(c+(b[1][k]-c)*f)).join(',')+')'}
+  const st=[[TFL,[7,22,48]],[-25,[11,40,74]],[0,[16,62,98]],[35,[22,140,160]],[65,[255,181,71]],[100,[255,104,88]],[130,[255,50,90]]];
+  v=clamp(v,TFL,130);for(let i=1;i<st.length;i++)if(v<=st[i][0]){const a=st[i-1],b=st[i],f=(v-a[0])/(b[0]-a[0]);return 'rgb('+a[1].map((c,k)=>Math.round(c+(b[1][k]-c)*f)).join(',')+')'}
   return 'rgb(255,50,90)';
 }
 function drawHeat(an){
@@ -1245,17 +1248,17 @@ function tissueCard(an){
   const n=an.t.length,tm=an.t[n-1]||1,{pk,pi,pr}=tissuePeak(an),lim=an.gfHi,end=Math.max(0,an.endSGF),ok=end<=lim+0.5;
   const st=nice(tm/60,5);let ticks='';for(let v=0;v<=tm/60+1e-9;v+=st)ticks+=`<span style="left:${(v*60/tm*100).toFixed(2)}%">${v}</span>`;
   const rows=TK.map(r=>`<span style="top:${((r+.5)/16*100).toFixed(2)}%">${hshort(HT_N[r])}</span>`).join('');
-  const grad=[0,35,65,100,130].map(v=>heatColor(v)+' '+(v/130*100).toFixed(0)+'%').join(',');
+  const grad=[TFL,-25,0,35,65,100,130].map(v=>heatColor(v)+' '+(tnorm(v,130)*100).toFixed(0)+'%').join(',');
   const md=an.maxDepth||1,pts=an.t.map((t,i)=>(t/tm*100).toFixed(1)+','+(4+an.depth[i]/md*92).toFixed(1)).filter((_,i)=>i%Math.max(1,Math.floor(n/260))===0).join(' ');
-  const fm=`margin-left:${(PL/PW*100).toFixed(2)}%;margin-right:${(PR/PW*100).toFixed(2)}%`,lp=(Math.min(lim,130)/130*100).toFixed(1);
+  const fm=`margin-left:${(PL/PW*100).toFixed(2)}%;margin-right:${(PR/PW*100).toFixed(2)}%`,lp=(tnorm(lim,130)*100).toFixed(1),mp=(tnorm(100,130)*100).toFixed(1),zp=(tnorm(0,130)*100).toFixed(1);
   return `<div class="card" id="tissue"><div class="row"><h3 class="sp">Tissue loading</h3><button class="lnk" data-act="about-tissue">What is this?</button></div>
 <div class="tsum">${tissueRing(end,lim)}<div><b>${ok?'Surfaced inside your limit':'Surfaced past your limit'}</b><span>Limit ${Math.round(lim)}% (GF high)</span><span>Peak ${Math.round(pk)}% · ${hlab(HT_N[pr])} tissue · ${mmss(an.t[pi])}</span></div></div>
 <div class="hwrap"><div class="hgut" style="width:${(PL/PW*100).toFixed(2)}%" aria-hidden="true">${rows}</div>
 <div class="chartwrap"><div class="heatbox" style="${fm}"><canvas id="heat" role="img" aria-label="Tissue loading through the dive, fast tissues at the top"></canvas>
 <svg class="hdepth" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg> ${(()=>{const k=an.depth.indexOf(Math.max(...an.depth)),x=an.t[k]/tm*100;return `<span class="hdl" style="left:${x.toFixed(1)}%;top:${(4+an.depth[k]/md*92).toFixed(1)}%;${x>75?'transform:translate(calc(-100% - 6px),-50%)':'transform:translate(6px,-50%)'}">depth</span>`})()}<div class="hcur" id="hcur" style="left:${(an.t[pi]/tm*100).toFixed(2)}%"></div></div>
 <div class="haxis" style="${fm}" aria-hidden="true">${ticks}<em>min</em></div></div></div>
-<div class="hleg" style="background:linear-gradient(90deg,${grad})" aria-hidden="true"><i style="left:${lp}%"></i><i class="m" style="left:76.9%"></i></div>
-<div class="hlegl" aria-hidden="true"><span>Empty</span><span class="ya" style="left:${lp}%">Your limit</span><span class="yb" style="left:76.9%">Hard limit</span></div>
+<div class="hleg" style="background:linear-gradient(90deg,${grad})" aria-hidden="true"><i style="left:${lp}%"></i><i class="m" style="left:${mp}%"></i></div>
+<div class="hlegl" aria-hidden="true"><span>Below surface pressure</span><span class="ya" style="left:${lp}%">Your limit</span><span class="yb" style="left:${mp}%">Hard limit</span></div>
 <div class="row tbhead"><span class="eyebrow sp" id="tb-lbl">Fullest point · ${mmss(an.t[pi])} · ${fD(an.depth[pi])}</span><button class="btn sm" id="tis-play" data-act="tis-play" aria-label="Replay the dive">${PLAYI}<span>Replay</span></button></div>
 <div class="tbwrap"><div id="tbars">${tissueBars(an)}</div>
 <div class="tbax" aria-hidden="true">${TK.map(k=>`<span style="left:${((k+.5)/16*100).toFixed(2)}%">${hshort(HT_N[k])}</span>`).join('')}</div>
@@ -1263,19 +1266,19 @@ function tissueCard(an){
 }
 const PLAYI='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5v9l7.5-4.500z" fill="currentColor"/></svg>',PAUSEI='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.5h2.200v9H3zM6.800 1.500H9v9H6.800z" fill="currentColor"/></svg>';
 function tissueBars(an){
-  const lim=an.gfHi,W=320,T=18,H=100,bw=W/16,Y=v=>T+(1-clamp(v,0,125)/125)*H;
-  let g=`<rect x="0" y="${Y(125)}" width="${W}" height="${Y(100)-Y(125)}" class="tz-r"/><rect x="0" y="${Y(100)}" width="${W}" height="${Y(lim)-Y(100)}" class="tz-a"/><rect x="0" y="${Y(lim)}" width="${W}" height="${Y(0)-Y(lim)}" class="tz-g"/>`;
+  const lim=an.gfHi,W=320,T=18,H=100,bw=W/16,Y=v=>T+(1-tnorm(v,125))*H;
+  let g=`<rect x="0" y="${Y(125)}" width="${W}" height="${Y(100)-Y(125)}" class="tz-r"/><rect x="0" y="${Y(100)}" width="${W}" height="${Y(lim)-Y(100)}" class="tz-a"/><rect x="0" y="${Y(lim)}" width="${W}" height="${Y(TFL)-Y(lim)}" class="tz-g"/>`;
   for(let k=0;k<16;k++)g+=`<rect class="tbar" data-k="${k}" x="${(k*bw+3).toFixed(1)}" y="${T}" width="${(bw-6).toFixed(1)}" height="${H}" rx="3" style="--s:.01"/>`;
-  g+=`<line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" class="tb-m"/><line x1="0" x2="${W}" y1="${Y(lim)}" y2="${Y(lim)}" class="tb-l"/>`;
-  g+=`<text x="${W-3}" y="${Y(100)-3}" text-anchor="end" class="tb-t">hard limit</text><text x="${W-3}" y="${Y(lim)+9}" text-anchor="end" class="tb-t tb-a">your limit ${Math.round(lim)}%</text><text id="tb-val" class="tb-v" text-anchor="middle" x="0" y="0"></text>`;
+  g+=`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="tb-z"/><line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" class="tb-m"/><line x1="0" x2="${W}" y1="${Y(lim)}" y2="${Y(lim)}" class="tb-l"/>`;
+  g+=`<text x="3" y="${Y(0)-3}" class="tb-t">surface pressure</text><text x="${W-3}" y="${Y(100)-3}" text-anchor="end" class="tb-t">hard limit</text><text x="${W-3}" y="${Y(lim)+9}" text-anchor="end" class="tb-t tb-a">your limit ${Math.round(lim)}%</text><text id="tb-val" class="tb-v" text-anchor="middle" x="0" y="0"></text>`;
   return `<svg viewBox="0 0 ${W} ${T+H+4}" class="tbars" data-y0="${T}" data-h="${H}" role="img" aria-label="How full each of the sixteen tissues is">${g}</svg>`;
 }
 function tissueAt(an,i){
   const svg=$('svg.tbars');if(!svg)return;
   const row=an.tiss[i],T=+svg.dataset.y0,H=+svg.dataset.h,bw=320/16;let lk=0;
-  svg.querySelectorAll('.tbar').forEach((r,k)=>{const v=row[k];r.style.setProperty('--s',(clamp(v,0,125)/125).toFixed(3));r.style.fill=heatColor(v);r.classList.remove('lead');if(v>row[lk])lk=k});
+  svg.querySelectorAll('.tbar').forEach((r,k)=>{const v=row[k];r.style.setProperty('--s',tnorm(v,125).toFixed(3));r.style.fill=heatColor(v);r.classList.remove('lead');if(v>row[lk])lk=k});
   const lr=svg.querySelector('.tbar[data-k="'+lk+'"]');lr.classList.add('lead');
-  const v=$('#tb-val');if(v){const y=T+(1-clamp(row[lk],0,125)/125)*H;v.setAttribute('x',(lk===0?lk*bw+3:lk*bw+bw/2).toFixed(1));v.setAttribute('text-anchor',lk===0?'start':'middle');v.setAttribute('y',Math.max(11,y-5).toFixed(1));v.textContent=Math.round(Math.max(0,row[lk]))+'%'}
+  const v=$('#tb-val');if(v){const y=T+(1-tnorm(row[lk],125))*H;v.setAttribute('x',(lk===0?lk*bw+3:lk*bw+bw/2).toFixed(1));v.setAttribute('text-anchor',lk===0?'start':'middle');v.setAttribute('y',Math.max(11,y-5).toFixed(1));v.textContent=Math.round(row[lk])+'%'}
   $('#tb-lbl').textContent='At '+mmss(an.t[i])+' · '+fD(an.depth[i]);
   const h=$('#hcur');if(h)h.style.left=(an.t[i]/(an.t[an.t.length-1]||1)*100).toFixed(2)+'%';
 }
@@ -1311,7 +1314,7 @@ function bindProfile(an){
     set('t',Math.floor(an.t[i]/60)+':'+String(Math.round(an.t[i]%60)).padStart(2,'0'));
     set('d',fD(an.depth[i]));set('tp',an.temp[i]!=null?fT(an.temp[i]):'–');
     set('g',an.gnames[an.gi[i]]||'–');set('po',an.ppo2[i].toFixed(2));
-    set('c',an.ceil[i]>=1.5?fD(an.ceil[i],0):'none');set('g99',Math.round(clamp(an.gf99[i],0,999))+'%');set('sg',Math.round(clamp(an.sgf[i],0,999))+'%');
+    set('c',an.ceil[i]>=1.5?fD(an.ceil[i],0):'none');set('g99',Math.round(clamp(an.gf99[i],-99,999))+'%');set('sg',Math.round(clamp(an.sgf[i],-99,999))+'%');
   };
   SETAT=setAt;
   const move=ev=>{
@@ -1929,7 +1932,7 @@ ${syncCard()}
 ${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}</div>
 <details class="card fold" id="about"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
 <details class="card fold" id="about-tissue"><summary><h2>Reading tissue loading</h2></summary><div class="foldbody"><p class="muted small">Going down, your body soaks up nitrogen. Coming up, it lets it go. Bühlmann ZHL-16C tracks sixteen imaginary tissues: fast ones fill and empty within minutes, slow ones take hours. Each is shown as a share of the most it can safely hold.</p><ul class="howto" style="margin-top:8px">
-<li><b>Colour and bar height</b> show how full a tissue is. Dark blue is nearly empty, teal and amber are filling, red is at or past the hard limit.</li>
+<li><b>Colour and bar height</b> show how full a tissue is. The darkest blue is a tissue holding only the gas it carries at rest. A bar above the surface-pressure line means it holds more than the surface can balance, and amber and red are closing in on the limit. A repeat dive starts higher than a first dive because earlier dives are still in the slow tissues.</li>
 <li><b>Fast tissues</b> are at the top of the grid and the left of the bars. They react within minutes and set your limit on short, deep dives. <b>Slow tissues</b> barely move on one dive, but build up over a week of diving, which is why repeat days count.</li>
 <li><b>Hard limit</b> is the M-value: the most a tissue can hold at that depth. <b>Your limit</b> sits below it, set by the gradient factor you chose in Settings.</li>
 <li><b>The ring</b> is the figure that matters: how full your fullest tissue was when you reached the surface. Mid-dive the grid runs higher by design, because it shows how full each tissue would be if you shot to the surface at that moment. The decompression ceiling is what stops you doing that.</li>
