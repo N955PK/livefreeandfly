@@ -10,7 +10,8 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "theme", returnType: CAPPluginReturnPromise)
     ]
 
     private static var pending: [[String: String]] = []
@@ -61,6 +62,34 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Keeps the app's window in step with the theme chosen inside Slate, so the keyboard, the share sheet and the colour
+    /// behind the page when it is pulled past its end all match it.
+    @objc func theme(_ call: CAPPluginCall) {
+        let mode = call.getString("mode") ?? "auto"
+        let hex = call.getString("bg") ?? ""
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else { return }
+            let style: UIUserInterfaceStyle = mode == "dark" ? .dark : mode == "light" ? .light : .unspecified
+            vc.overrideUserInterfaceStyle = style
+            vc.view.window?.overrideUserInterfaceStyle = style
+            if let color = SlateInboxPlugin.color(hex) {
+                vc.view.backgroundColor = color
+                vc.view.window?.backgroundColor = color
+                self.bridge?.webView?.backgroundColor = color
+                self.bridge?.webView?.scrollView.backgroundColor = color
+            }
+        }
+        call.resolve()
+    }
+
+    private static func color(_ hex: String) -> UIColor? {
+        var text = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("#") { text.removeFirst() }
+        if text.count == 3 { text = text.map { "\($0)\($0)" }.joined() }
+        guard text.count == 6, let value = UInt32(text, radix: 16) else { return nil }
+        return UIColor(red: CGFloat((value >> 16) & 255) / 255, green: CGFloat((value >> 8) & 255) / 255, blue: CGFloat(value & 255) / 255, alpha: 1)
+    }
+
     /// Called when the system opens a file in Slate.
     static func receive(_ url: URL) {
         guard url.isFileURL else { return }
@@ -84,5 +113,7 @@ class SlateViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SlateInboxPlugin())
         bridge?.registerPluginInstance(SlateBLEPlugin())
+        // the page coasts after a flick the way lists in other iPhone apps do
+        webView?.scrollView.decelerationRate = .normal
     }
 }

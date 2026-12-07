@@ -606,8 +606,8 @@ button.ins{padding:9px 11px;gap:11px}
 .chips#mapchips{width:auto}
 .chip,.btn,.dive,.ins,.opt .btn{transition:background .15s,color .15s,border-color .15s,transform .12s,box-shadow .15s}
 .chip:active,.btn:active,.dive:active,.ins:active{transform:scale(.97)}
-#app.enter>*{animation:vin .26s cubic-bezier(.3,.8,.25,1) both}
-@keyframes vin{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#app.enter>*{animation:vin .16s ease-out both}
+@keyframes vin{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.thumb{transition:none}#app.enter>*{animation:none}.chip:active,.btn:active,.dive:active,.ins:active{transform:none}}
 *{-webkit-tap-highlight-color:transparent}
 /* accent swatches */
@@ -714,7 +714,11 @@ button.ins{padding:9px 11px;gap:11px}
 .btn.textdanger:active{background:var(--wash)}
 /* swiping between the four main pages: the next page rides in beside the one you are on */
 html{overflow-x:hidden}   /* fixed, not switched on during a drag: changing it mid-gesture makes the page re-lay itself out */
-#pgin{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--bg);overflow:hidden;will-change:transform}
+#stage,#stageUnder{position:fixed;inset:0;overflow:hidden;pointer-events:none;contain:layout paint}
+#stage{z-index:25}#stageUnder{z-index:-1}
+#stage>.over{z-index:3}
+body{overflow-x:clip}
+#pgin{position:absolute;inset:0;z-index:2;background:var(--bg);overflow:hidden;will-change:transform}
 .pgtop{background:var(--bg)}
 /* how it feels under a finger: taps act at once, rows light up as on iPhone, chrome cannot be selected by accident, long lists draw only what is on screen */
 body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -723,9 +727,29 @@ a,button,[data-act],label,summary,.dive,.chip,.opt,.ins{touch-action:manipulatio
 .dive,.ins,.opt{transition:background .15s,transform .2s cubic-bezier(.32,.72,0,1),box-shadow .15s}
 .dive:active,.ins:active{transform:scale(.985);background:var(--wash)}
 .btn:active,.chip:active,.icon-btn:active{transition-duration:.05s}
-.dive{content-visibility:auto;contain-intrinsic-size:auto 86px}
+.dive{content-visibility:auto;contain-intrinsic-size:auto 76px}
 .nav button{transition:background .2s,color .2s,transform .2s cubic-bezier(.32,.72,0,1)}.nav button:active{transform:scale(.92)}
 @media (prefers-reduced-motion:reduce){.dive:active,.ins:active,.nav button:active{transform:none}}
+/* Scrolling up and down belongs to the phone, which starts it at once; sideways drags come to the app. Saying so here means
+   the app never has to hold a touch back to decide, which is what delayed scrolling before. */
+html{touch-action:pan-y pinch-zoom}
+/* a page opened from a list slides in over it and slides back off it, as on iPhone */
+#pgold{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none;background:var(--bg);will-change:transform}
+#pgold.over{z-index:3;box-shadow:-12px 0 32px rgba(0,0,0,.12)}
+#pgold>*{position:absolute;left:0;right:0}
+#pgold>.doc{top:0}
+#pgold>.dim{inset:0;background:#000;opacity:0;z-index:40}
+/* a copy of a page, and a page being put back where it was left, lay out every row, so nothing sits on a guessed height */
+#pgold .dive,html.cvoff .dive{content-visibility:visible}
+#pgbg{position:absolute;inset:0;z-index:2;background:var(--bg);box-shadow:-12px 0 32px rgba(0,0,0,.12);pointer-events:none;will-change:transform}
+/* forms rise from the bottom and drop back */
+.sheet{animation:sheetup .46s cubic-bezier(.32,.72,0,1)}
+.sheet.still{animation:none}
+#sheetGhost .sheet{pointer-events:none}
+@keyframes sheetup{from{transform:translate3d(0,100%,0)}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+/* a row lights up a moment after the finger lands, so a scroll that starts on it does not flash it */
+.dive:active,.ins:active{transition-delay:.06s}
 </style>
 </head>
 <body>
@@ -1980,7 +2004,7 @@ function topbar(r,title){
   if(r.name==='map')return `<button class="icon-btn" data-act="back-home" aria-label="Back">${ICON.back}</button><div class="ttl">Map</div>`;
   if(r.name==='trends')return `<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">${ICON.back}</button><div class="ttl">Trends</div>`;
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(!d)return '';
-    return `<button class="icon-btn" data-act="back" aria-label="Back to dives">${ICON.back}</button><div class="ttl2"><b>${esc(d.site||'Untitled dive')}</b><span class="sub">${d.place?`<span class="pl">${esc(d.place)}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`}
+    return `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><div class="ttl2"><b>${esc(d.site||'Untitled dive')}</b><span class="sub">${d.place?`<span class="pl">${esc(d.place)}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`}
   return '';
 }
 const XICON='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
@@ -2028,7 +2052,7 @@ let jsRaf=0;window.addEventListener('scroll',()=>{if(jsRaf)return;jsRaf=requestA
 const TAB_ORDER=['home','dives','gear','more'];
 let PG=null,PD=null;
 const takesDrag=el=>{
-  if(el.closest('#sheetRoot,#modalRoot,#pop,#popback,input,select,textarea,canvas,.heatwrap,#map3d,.mapctl'))return true;
+  if(el.closest('#sheetRoot,#modalRoot,#pop,#popback,input,select,textarea,canvas,.heatwrap,#map3d,.mapctl,.mapwrap,.chartwrap,.tbars,.sig'))return true;
   for(let n=el;n&&n!==document.body;n=n.parentElement){if(n.scrollWidth>n.clientWidth+1&&/auto|scroll/.test(getComputedStyle(n).overflowX))return true}
   return false};
 const swipeOn=()=>TAB_ORDER.includes(route().name)&&!$('#sheetRoot .sheet')&&!$('#modalRoot .modal')&&!$('#pop');
@@ -2036,8 +2060,14 @@ const PRE={};let preT=0,saveV=0;
 const preDrop=()=>{for(const k in PRE)delete PRE[k]};
 function preSchedule(){clearTimeout(preT);preT=setTimeout(()=>{
   const here=TAB_ORDER.indexOf(route().name);if(here<0)return;
-  [here-1,here+1].filter(i=>i>=0&&i<TAB_ORDER.length).forEach((i,n)=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!PG&&!PD){const nm=TAB_ORDER[i];const b=buildPane(nm),el=document.createElement('div');el.id='pgin';el.setAttribute('aria-hidden','true');el.innerHTML=`<div class="pgtop">${b.bar}</div><main class="page">${b.html}</main>`;PRE[nm]=Object.assign(b,{v:saveV,el})}},{timeout:1500}),n*120))},400)}
+  [here-1,here+1].filter(i=>i>=0&&i<TAB_ORDER.length).forEach((i,n)=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!PG&&!PD){const nm=TAB_ORDER[i],b=buildPane(nm);PRE[nm]=Object.assign(b,{v:saveV,el:replica(b)})}},{timeout:1500}),n*120))},400)}
 function paneFor(name){const c=PRE[name];if(c&&c.v===saveV)return c;return buildPane(name)}
+function replica(p){   // a stand-in for a whole page (its strip, its bar, its content) laid out as the page itself is when scrolled to the top
+  const el=document.createElement('div');el.id='pgin';el.setAttribute('aria-hidden','true');
+  el.innerHTML=`<div class="doc"><div id="strip"><div class="top">${brandStrip()}</div></div><div class="pgtop">${p.bar}</div><main class="page">${p.html}</main></div>`;
+  return el}
+const LIVE=()=>[$('#strip'),$('#top'),$('#app')];
+const stage=under=>{const id=under?'stageUnder':'stage';let e=document.getElementById(id);if(!e){e=document.createElement('div');e.id=id;e.setAttribute('aria-hidden','true');document.body.appendChild(e)}return e};
 function buildPane(name){   // the page bar and the page, drawn for a page that is not open
   const keep=PGB;let html='',bar='';
   let pgb=null;
@@ -2046,16 +2076,15 @@ function buildPane(name){   // the page bar and the page, drawn for a page that 
 function pagerOpen(to){
   const from=route().name;if(PG||to===from)return false;
   // everything that needs measuring is measured first, before the page is placed, so the browser lays out once
-  const strip=$('#strip'),w=innerWidth,sign=TAB_ORDER.indexOf(to)>TAB_ORDER.indexOf(from)?1:-1;
-  const ttop=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ttop'))||0;
-  const y=Math.max(ttop,strip?strip.getBoundingClientRect().bottom:ttop);
+  const w=innerWidth,sign=TAB_ORDER.indexOf(to)>TAB_ORDER.indexOf(from)?1:-1;
+  const pad=$('#strip').getBoundingClientRect().top+scrollY;
   const na=document.querySelector(`#nav button:not(.brandrail)[data-to="${from}"]`),nb=document.querySelector(`#nav button:not(.brandrail)[data-to="${to}"]`),th=$('#nav .nthumb');
   const cap=th&&na&&nb?{th,aw:na.offsetWidth,bw:nb.offsetWidth,al:na.offsetLeft,bl:nb.offsetLeft,at:na.offsetTop}:null;
   const p=paneFor(to);let inn=p.el;
-  if(inn)delete p.el;else{inn=document.createElement('div');inn.id='pgin';inn.setAttribute('aria-hidden','true');inn.innerHTML=`<div class="pgtop">${p.bar}</div><main class="page">${p.html}</main>`}
-  inn.style.top=y+'px';
-  document.body.appendChild(inn);
-  PG={from,to,sign,w,inn,out:[$('#top'),$('#app')],busy:false,cap,dx:0,raf:0};paint(PG,0,true);return true}
+  if(inn)delete p.el;else inn=replica(p);
+  inn.firstChild.style.paddingTop=pad+'px';
+  stage().appendChild(inn);
+  PG={from,to,sign,w,inn,out:LIVE(),busy:false,cap,dx:0,raf:0};paint(PG,0,true);return true}
 function paint(g,dx,still){   // writes only; nothing here reads the layout back
   const {inn,out,sign,w,cap}=g,tr=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';
   for(const el of out){el.style.transition=tr;el.style.transform=`translate3d(${dx}px,0,0)`}
@@ -2068,39 +2097,100 @@ function pagerMove(dx,still){
   if(!still){if(g.raf){cancelAnimationFrame(g.raf);g.raf=0}paint(g,dx,false);return}
   g.dx=dx;if(!g.raf)g.raf=requestAnimationFrame(()=>{g.raf=0;if(PG===g)paint(g,g.dx,true)})   // one write per frame, however fast the finger reports
 }
-let FROM_PRE=null,PRE_USE='',SWIPED=false;
+let FROM_PRE=null,PRE_USE='',SWIPED=false,NOTRANS=false,NOENTER=false;
 function pagerClose(go){
   if(!PG)return;const {inn,out,to}=PG;if(PG.raf)cancelAnimationFrame(PG.raf);PG=null;
-  if(go){lastTab=to;PRE_USE=to;SWIPED=true;location.hash=to}   // the page opens underneath the one that slid in, then that one goes
+  if(go){lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to}   // the page opens underneath the one that slid in, then that one goes
   for(const el of out){el.style.transition='';el.style.transform=''}
-  document.documentElement.classList.remove('dragging');
   requestAnimationFrame(()=>{inn.remove();navThumb(true)})}
-function pagerSettle(go){if(!PG||PG.busy)return;PG.busy=true;PG.go=go;pagerMove(go?-PG.sign*PG.w:0,false);PG.timer=setTimeout(()=>pagerClose(go),250)}
+function pagerSettle(go){if(!PG||PG.busy)return;PG.busy=true;PG.go=go;if(go)buzz('select');pagerMove(go?-PG.sign*PG.w:0,false);PG.timer=setTimeout(()=>pagerClose(go),250)}
+
+/* ---- a page opened from another (a dive from the list, the map from Home) slides in over it, and slides back off it:
+   by the back button, or by dragging it away to the right, with the page it came from waiting underneath, as on iPhone */
+const LEVEL={home:0,dives:0,gear:0,more:0,map:1,trends:1,dive:2},PARENT={};
+const nameOf=h=>{const x=String(h||'').replace(/^#/,'')||'home';return x.startsWith('dive-')?'dive':(x in LEVEL?x:'home')};
+const parentOf=n=>PARENT[n]||(n==='dive'?'dives':'home');
+const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!!document.body.animate;
+let SHOT=null,TRN=null,BK=null;
+function goBack(){const n=route().name;if(n==='dive')UI.lastDive=null;go(parentOf(n))}
+function snap(){   // the page as it stands, copied where it stands
+  const live=LIVE(),rects=live.map(e=>e.getBoundingClientRect()),el=document.createElement('div');el.id='pgold';el.setAttribute('aria-hidden','true');
+  live.forEach((src,i)=>{const c=src.cloneNode(true);c.classList.remove('enter');c.style.top=rects[i].top+'px';
+    const a=src.querySelectorAll('canvas'),b=c.querySelectorAll('canvas');a.forEach((cv,k)=>{try{if(cv.width&&cv.height)b[k].getContext('2d').drawImage(cv,0,0)}catch(e){}});
+    el.appendChild(c)});
+  const dim=document.createElement('div');dim.className='dim';el.appendChild(dim);return el}
+function runTrans(kind,shot,from){
+  const live=LIVE(),w=innerWidth,opt={duration:420,easing:'cubic-bezier(.32,.72,0,1)'},anims=[];
+  const X=(el,a,b)=>anims.push(el.animate([{transform:`translate3d(${a}px,0,0)`},{transform:`translate3d(${b}px,0,0)`}],opt));
+  let bg=null;
+  if(kind==='push'){bg=document.createElement('div');bg.id='pgbg';shot.classList.remove('over');stage(true).append(shot,bg);
+    live.forEach(el=>X(el,w,0));X(bg,w,0);X(shot,0,-w*.3);const dim=shot.querySelector('.dim');if(dim)anims.push(dim.animate([{opacity:0},{opacity:.08}],opt))}
+  else{shot.classList.add('over');stage().appendChild(shot);live.forEach(el=>X(el,-w*.3,0));X(shot,0,w)}
+  shot.querySelectorAll('.heatwrap').forEach(e=>{e.scrollLeft=e.scrollWidth});
+  let done=false;
+  const finish=()=>{if(done)return;done=true;TRN=null;anims.forEach(x=>{try{x.cancel()}catch(e){}});shot.remove();if(bg)bg.remove();
+    SHOT=kind==='push'?{el:shot,name:from,v:saveV}:null};
+  TRN={finish};anims[0].finished.then(finish,finish)}
+function backUnder(parent){   // what lies beneath the page being dragged away: the page it was opened from, as it was left
+  if(SHOT&&SHOT.name===parent&&SHOT.v===saveV){SHOT.el.classList.remove('over');return SHOT.el}
+  const el=TAB_ORDER.includes(parent)?replica(buildPane(parent)):document.createElement('div');el.id='pgold';el.setAttribute('aria-hidden','true');
+  const doc=el.firstChild;
+  if(doc){const strip=$('#strip'),sy=SCROLLAT[parent]||0,pad=strip.getBoundingClientRect().top+scrollY,stick=parseFloat(getComputedStyle($('#top')).top)||0,nat=pad+strip.offsetHeight-sy;
+    doc.style.paddingTop=pad+'px';doc.style.top=(-sy)+'px';
+    if(nat<stick){const pg=doc.querySelector('.pgtop');pg.style.position='relative';pg.style.top=(stick-nat)+'px';pg.style.zIndex=20}}
+  const dim=document.createElement('div');dim.className='dim';el.appendChild(dim);return el}
+function backOpen(){
+  const parent=parentOf(route().name),under=backUnder(parent),bg=document.createElement('div');bg.id='pgbg';
+  stage(true).append(under,bg);
+  BK={parent,under,bg,live:[...LIVE(),bg],w:innerWidth,dim:under.querySelector('.dim'),dx:0,raf:0,busy:false};backPaint(BK,0,true)}
+function backPaint(b,dx,still){
+  const k=Math.max(0,Math.min(1,dx/b.w)),tr=still?'none':'transform .3s cubic-bezier(.32,.72,0,1)';
+  for(const el of b.live){el.style.transition=tr;el.style.transform=`translate3d(${dx}px,0,0)`}
+  b.under.style.transition=tr;b.under.style.transform=`translate3d(${-b.w*.3*(1-k)}px,0,0)`;
+  if(b.dim){b.dim.style.transition=still?'none':'opacity .3s';b.dim.style.opacity=.08*(1-k)}}
+function backMove(dx){const b=BK;if(!b||b.busy)return;b.dx=dx;if(!b.raf)b.raf=requestAnimationFrame(()=>{b.raf=0;if(BK===b&&!b.busy)backPaint(b,b.dx,true)})}
+function backSettle(goes){
+  const b=BK;if(!b||b.busy)return;b.busy=true;if(b.raf){cancelAnimationFrame(b.raf);b.raf=0}
+  backPaint(b,goes?b.w:0,false);
+  b.timer=setTimeout(()=>{if(!goes){backClear();return}
+    buzz('select');const n=route().name;if(n==='dive')UI.lastDive=null;
+    if(location.hash.slice(1)===b.parent){backClear();return}
+    SWIPED='back';location.hash=b.parent},310)}
+function backClear(){
+  const b=BK;if(!b)return;BK=null;clearTimeout(b.timer);if(b.raf)cancelAnimationFrame(b.raf);
+  for(const el of b.live){el.style.transition='';el.style.transform=''}
+  b.bg.remove();b.under.style.transition='';b.under.style.transform='';if(b.dim){b.dim.style.transition='';b.dim.style.opacity=''}
+  requestAnimationFrame(()=>b.under.remove())}
+
+const PD0=h=>{const a=h[0],z=h[h.length-1];return z[1]>a[1]?(z[0]-a[0])/(z[1]-a[1]):0};
 document.addEventListener('touchstart',e=>{
   const t=e.touches[0];
   if(PG){clearTimeout(PG.timer);pagerClose(PG.busy?PG.go:false)}
-  PD=!PG&&e.touches.length===1&&t.clientX>16&&t.clientX<innerWidth-16&&swipeOn()&&!takesDrag(e.target)?{here:TAB_ORDER.indexOf(route().name),x:t.clientX,y:t.clientY,on:false,lastX:t.clientX,lastAt:e.timeStamp,speed:0,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]}:null},{passive:true});
+  PD=null;if(BK||e.touches.length!==1||$('#sheetRoot .sheet')||$('#modalRoot .modal')||$('#pop'))return;
+  const n=route().name,base={x:t.clientX,y:t.clientY,on:false,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]};
+  if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n)}}
+  else if(LEVEL[n]>0&&!TRN&&motionOK()&&(t.clientX<=28||!takesDrag(e.target)))PD={...base,back:true}   // from the screen's edge it always works; elsewhere it leaves charts and maps their own drags
+},{passive:true});
 document.addEventListener('touchmove',e=>{
   if(!PD)return;const t=e.touches[0],dx=t.clientX-PD.x,dy=t.clientY-PD.y;
   if(!PD.on){
     if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)*1.2){PD=null;return}   // up and down is the page scrolling
-    if(Math.abs(dx)<6||Math.abs(dx)<1.1*Math.abs(dy))return;
-    PD.on=true;PD.x=t.clientX-Math.sign(dx)*Math.min(Math.abs(dx),6)}
-  if(e.cancelable)e.preventDefault();
-  const move=t.clientX-PD.x,here=PD.here,want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
+    if(PD.back?(dx<6||dx<1.1*Math.abs(dy)):(Math.abs(dx)<6||Math.abs(dx)<1.1*Math.abs(dy))){if(PD.back&&dx<-12)PD=null;return}
+    PD.on=true;PD.x=t.clientX-Math.sign(dx)*Math.min(Math.abs(dx),6);if(PD.back)backOpen()}
   PD.h.push([t.clientX,e.timeStamp]);while(PD.h.length>2&&e.timeStamp-PD.h[0][1]>90)PD.h.shift();   // speed over about the last 90 ms
-  {const a=PD.h[0],z=PD.h[PD.h.length-1];PD.speed=PD0(PD.h)}
-  PD.move=move;
-  if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}document.documentElement.classList.remove('dragging');PG=null}
+  const move=t.clientX-PD.x;PD.move=move;
+  if(PD.back){backMove(Math.max(0,move));return}
+  const here=PD.here,want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
+  if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}PG=null}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
   if(!PG&&want)pagerOpen(want);
   if(PG)pagerMove(move,true);
-  else{const g=[$('#top'),$('#app')];g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no page on that side: the page gives a little
-},{passive:false});
-const PD0=h=>{const a=h[0],z=h[h.length-1];return z[1]>a[1]?(z[0]-a[0])/(z[1]-a[1]):0};
+  else{const g=LIVE();g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no page on that side: the page gives a little
+},{passive:true});
 function dragEnd(e){
-  if(!PD||!PD.on){PD=null;if(PG&&!PG.busy)pagerSettle(false);return}   // never leave a half-open page behind
-  const {move=0,give,h,t0}=PD;PD=null;const recent=e&&h&&e.timeStamp-h[h.length-1][1]>90?0:PD0(h),avg=Math.abs(move)/Math.max(1,(e?e.timeStamp:h[h.length-1][1])-t0),speed=Math.abs(recent)>avg?recent:Math.sign(move)*avg;
+  if(!PD||!PD.on){PD=null;if(PG&&!PG.busy)pagerSettle(false);if(BK&&!BK.busy)backSettle(false);return}   // never leave a half-open page behind
+  const {move=0,give,h,t0,back}=PD;PD=null;const recent=e&&h&&e.timeStamp-h[h.length-1][1]>90?0:PD0(h),avg=Math.abs(move)/Math.max(1,(e?e.timeStamp:h[h.length-1][1])-t0),speed=Math.abs(recent)>avg?recent:Math.sign(move)*avg;
+  if(back){if(BK)backSettle(move>BK.w*.35||(speed>.3&&move>20));return}
   if(give&&!PG){give.forEach(el=>{el.style.transition='transform .3s cubic-bezier(.22,.9,.3,1)';el.style.transform=''});setTimeout(()=>give.forEach(el=>{el.style.transition=''}),320)}
   if(!PG)return;
   // far enough across, or flicked that way, and the new page takes over; otherwise the old one comes back
@@ -2132,7 +2222,7 @@ function render(){
   if(r.name==='map')initMap();
   if(r.name==='home')homeMapLand();
   thumbs();
-  if(lastTab!==r.name){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');lastTab=r.name;clearTimeout(render.et);render.et=setTimeout(()=>app.classList.remove('enter'),320)}
+  if(lastTab!==r.name){if(!NOENTER){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');clearTimeout(render.et);render.et=setTimeout(()=>app.classList.remove('enter'),220)}lastTab=r.name}
   if(r.name==='trends'&&TR.pending){const sc=TR.pending;TR.pending=null;setTimeout(()=>trScroll(sc),80)}
 }
 
@@ -2171,11 +2261,23 @@ window.addEventListener('storage',e=>{
 });
 const SCROLLAT={};   // where each of the four main pages was scrolled to, so coming back to one (from a dive, say) finds it where it was left
 const tabOf=h=>{const n=String(h||'').replace(/^#\/?/,'').split(/[\/?]/)[0]||'home';return TAB_ORDER.includes(n)?n:''};
-window.addEventListener('hashchange',()=>{const h=location.hash;if($('#sheetRoot .sheet')&&h!==lastRoute)closeSheet();
-  let back=0;
-  if(h!==lastRoute){const was=tabOf(lastRoute),now=tabOf(h);if(was)SCROLLAT[was]=scrollY;if(now&&!SWIPED&&SCROLLAT[now])back=SCROLLAT[now];window.scrollTo(0,0)}
-  SWIPED=false;lastRoute=h;render();
-  if(back){const to=back;let n=0;/* the page may still be settling its height, so it tries again for a few frames */const put=()=>{scrollTo(0,to);if(Math.abs(scrollY-to)>2&&++n<8)requestAnimationFrame(put)};put()}});
+window.addEventListener('hashchange',()=>{const h=location.hash;
+  if(TRN)TRN.finish();
+  const sw=SWIPED,nt=NOTRANS;SWIPED=false;NOTRANS=false;
+  if(BK&&sw!=='back')backClear();
+  const hadSheet=!!$('#sheetRoot .sheet');if(hadSheet&&h!==lastRoute)closeSheet();
+  let back=0,kind=null,shot=null;const a=nameOf(lastRoute),b=nameOf(h);
+  if(h!==lastRoute){
+    if(LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':'home'):a;
+    if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
+    if(kind)shot=snap();
+    if(LEVEL[b]<LEVEL[a]&&sw!=='back')SHOT=null;
+    const was=tabOf(lastRoute),now=tabOf(h);if(was)SCROLLAT[was]=scrollY;if(now&&sw!=='tab'&&SCROLLAT[now])back=SCROLLAT[now];window.scrollTo(0,0)}
+  const de=document.documentElement;if(back)de.classList.add('cvoff');
+  lastRoute=h;NOENTER=!!(kind||sw);try{render()}finally{NOENTER=false}
+  if(back){const to=back;let n=0;/* the page may still be settling its height, so it holds the place for a few frames, unless a finger arrives */const put=()=>{if(PD||n&&!de.classList.contains('cvoff'))return;if(Math.abs(scrollY-to)>1)scrollTo(0,to);if(++n<6)requestAnimationFrame(put);else de.classList.remove('cvoff')};put()}
+  if(sw==='back'){backClear();SHOT=null}
+  if(kind)runTrans(kind,shot,a)});
 
 function emptyBlock(){
   return `<div class="card empty">${ICON.logo.replace('class="logomark"','class="logomark big"')}
@@ -3056,9 +3158,17 @@ const focusables=root=>[...root.querySelectorAll('button,[href],input,select,tex
 function openSheet(html){
   const was=$('#sheetRoot .sheet');if(!was)BACKTO=document.activeElement;
   $('#sheetRoot').innerHTML=html;document.body.style.overflow='hidden';
-  if(!was){const sh=$('#sheetRoot .sheet');if(sh){sh.tabIndex=-1;sh.focus({preventScroll:true})}}
+  const sh=$('#sheetRoot .sheet');
+  if(was&&sh)sh.classList.add('still');   // only the first appearance rises; redrawing the form in place does not
+  if(!was&&sh){sh.tabIndex=-1;sh.focus({preventScroll:true})}
 }
 function closeSheet(){
+  const el=$('#sheetRoot .sheet');
+  if(el&&el.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){   // the form drops away while the page beneath is already in use
+    let g=$('#sheetGhost');if(!g){g=document.createElement('div');g.id='sheetGhost';g.setAttribute('aria-hidden','true');document.body.appendChild(g)}
+    const y=el.scrollTop;g.textContent='';el.classList.add('still');el.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));g.appendChild(el);el.scrollTop=y;
+    const an=el.animate([{transform:'none'},{transform:'translate3d(0,100%,0)'}],{duration:280,easing:'cubic-bezier(.4,0,.9,.6)',fill:'forwards'}),gone=()=>el.remove();
+    an.finished.then(gone,gone)}
   $('#sheetRoot').innerHTML='';document.body.style.overflow='';SH=null;
   if(BACKTO&&document.contains(BACKTO))BACKTO.focus({preventScroll:true});BACKTO=null;
 }
@@ -3221,15 +3331,18 @@ function sbStartup(){
 /* ============ actions ============ */
 const ACT={
   nav:el=>{const to=el.dataset.to,r=route();
+    if(to===r.name&&scrollY>4){scrollTo({top:0,behavior:'smooth'});return}   // the tab you are on takes you to the top, as on iPhone
+    NOTRANS=!(LEVEL[r.name]>0&&to===parentOf(r.name));   // changing tabs is immediate; only going back to where a page was opened from slides
     // leaving a dive for another tab and coming back to Dives returns to that dive
     if(to==='dives'&&r.name!=='dive'&&r.name!=='dives'&&UI.lastDive&&S.dives.some(d=>d.id===UI.lastDive)){location.hash='dive-'+UI.lastDive;return}
+    if(location.hash.slice(1)===to)NOTRANS=false;
     if(to==='dives')UI.lastDive=null;
     go(to)},
   trends:()=>go('trends'),
   'map-all':()=>{MAPV.all=true;mapPanel()},
   'tr-go':el=>{const sec=el.dataset.s;if(route().name==='trends')trScroll(sec);else{TR.pending=sec;go('trends')}},
   'tr-year':el=>{TR.year=el.dataset.y;render()},
-  back:()=>{UI.lastDive=null;go('dives')},
+  back:()=>goBack(),
   open:el=>{location.hash='dive-'+el.dataset.id},
   mode:el=>{UI.mode=el.dataset.m;$$('.chips.seg .chip').forEach(c=>c.classList.toggle('on',c===el));const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
@@ -3269,7 +3382,7 @@ const ACT={
   },
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
-  'back-home':()=>go('home'),
+  'back-home':()=>goBack(),
   disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
   jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JH=el.dataset.s;$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));{const bar=el.parentElement;if(bar&&bar.scrollWidth>bar.clientWidth)bar.scrollTo({left:el.offsetLeft-16,behavior:'smooth'})}e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
   'gtog':el=>{const on=el.classList.toggle('on');el.setAttribute('aria-pressed',on)},
@@ -3402,7 +3515,8 @@ function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t=
   const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches),a=ACCENTS[S.settings.accent||'teal']||ACCENTS.teal,c=a&&a[dark?2:1];
   ['--accent','--accent-ink','--accent-soft'].forEach((k,i)=>c?de.style.setProperty(k,c[i]):de.style.removeProperty(k));
   /* the phone takes the color of its top strip from the page's theme color, so keep it equal to the page color the strip paints */
-  const bg=getComputedStyle(de).getPropertyValue('--bg').trim();if(bg)document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',bg));}
+  const bg=getComputedStyle(de).getPropertyValue('--bg').trim();if(bg)document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',bg));
+  try{const np=typeof nativePlugin==='function'&&nativePlugin('SlateInbox');if(np&&np.theme)Promise.resolve(np.theme({mode:t==='light'||t==='dark'?t:'auto',bg})).catch(()=>{})}catch(e){}}
 matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>applyTheme());
 
 /* ============ files shared into the iPhone app ("Open in Slate") ============ */
