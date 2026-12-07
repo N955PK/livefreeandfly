@@ -957,7 +957,7 @@ function parseUDDF(text){
   const mixes={};
   $$('mix',doc).forEach(m=>{const id=m.getAttribute('id');mixes[id]={o2:Math.round((num(tx(m,'o2'))||0.21)*1000)/10,he:Math.round((num(tx(m,'he'))||0)*1000)/10,name:tx(m,'name')}});
   const sites={};
-  $$('site',doc).forEach(s=>{const id=s.getAttribute('id');if(id)sites[id]={name:tx(s,'name'),place:tx(s,'location')||tx(s,'country')}});
+  $$('site',doc).forEach(s=>{const id=s.getAttribute('id');if(id)sites[id]={name:tx(s,'name'),place:tx(s,'location')||tx(s,'country'),lat:num(tx(s,'latitude')),lon:num(tx(s,'longitude'))}});
   const buddies={};
   $$('buddy',doc).forEach(b=>{const id=b.getAttribute('id');if(id){const n=[tx(b,'firstname'),tx(b,'lastname')].filter(x=>x).join(' ');buddies[id]=n||tx(b,'name')}});
   const out=[];
@@ -966,7 +966,7 @@ function parseUDDF(text){
     const before=dv0.getElementsByTagName('informationbeforedive')[0]||dv0,after=dv0.getElementsByTagName('informationafterdive')[0]||dv0;
     const start=normDate(tx(before,'datetime'));if(!start)return;
     const d={id:uid(),start,site:'',place:'',mode:'oc-rec',water:'salt',gases:[],profile:null,src:'uddf',computer:{model:''}};
-    $$('link',before).forEach(l=>{const r=l.getAttribute('ref');if(sites[r]){d.site=sites[r].name||'';d.place=sites[r].place||''}else if(buddies[r]){d.buddy=(d.buddy?d.buddy+', ':'')+buddies[r]}});
+    $$('link',before).forEach(l=>{const r=l.getAttribute('ref');if(sites[r]){d.site=sites[r].name||'';d.place=sites[r].place||'';if(sites[r].lat!=null&&sites[r].lon!=null){d.lat=sites[r].lat;d.lon=sites[r].lon}}else if(buddies[r]){d.buddy=(d.buddy?d.buddy+', ':'')+buddies[r]}});
     const mixIdx={};
     const addMix=(ref,extra)=>{
       if(!mixes[ref])return -1;
@@ -988,8 +988,9 @@ function parseUDDF(text){
       if(sm){const ref=sm.getAttribute('ref');gi=mixIdx[ref]!=null?mixIdx[ref]:addMix(ref);if(gi<0)gi=null}
       if(gi!=null||t-lastT>=4.5||i===wps.length-1||i===0){
         const tr=tp==null?null:r1(tp);
-        let tpr=num(tx(w,'tankpressure'));tpr=tpr!=null&&tpr>0?r1(tpr/1e5):null;
-        prof.push([Math.round(t),r1(dep),tr!=null&&tr!==lastTemp?tr:null,gi,tpr!=null&&tpr!==lastPr?tpr:null]);if(tpr!=null)lastPr=tpr;if(tr!=null)lastTemp=tr;lastT=t;
+        const tps=w.getElementsByTagName('tankpressure');let tpr=tps[0]?num(tps[0].textContent):null;tpr=tpr!=null&&tpr>0?r1(tpr/1e5):null;
+        let tq=tps[1]?num(tps[1].textContent):null;tq=tq!=null&&tq>0?r1(tq/1e5):null;
+        const row=[Math.round(t),r1(dep),tr!=null&&tr!==lastTemp?tr:null,gi,tpr!=null&&tpr!==lastPr?tpr:null];if(tq!=null)row.push(tq);prof.push(row);if(tpr!=null)lastPr=tpr;if(tr!=null)lastTemp=tr;lastT=t;
       }
     }
     if(prof.length>2){prof.sort((a,b)=>a[0]-b[0]);d.profile=prof}
@@ -1001,12 +1002,22 @@ function parseUDDF(text){
     const ad=num(tx(after,'averagedepth'));if(ad!=null)d.avgDepth=r1(ad);
     let lt=num(tx(after,'lowesttemperature'));if(lt!=null){if(lt>100)lt-=273.15;d.tMin=r1(lt)}
     const vis=num(tx(after,'visibility'));if(vis)d.vis=vis;
+    const lq=num(tx(before,'leadquantity'));if(lq!=null)d.weight=lq;
     const notes=tx(after,'notes');if(notes)d.notes=notes;
     const rt=num(tx(after,'rating'));if(rt)d.rating=clamp(Math.round(rt),1,5);
     const hay=((tx(dv0,'divemode')||'')+(tx(dv0,'type')||'')).toLowerCase();
     if(/ccr|rebreather|closed/.test(hay))d.mode='ccr';else if(/gauge/.test(hay))d.mode='gauge';else if(/free/.test(hay))d.mode='free';
     else if(d.gases.some(g=>g.he>0)||new Set(d.gases.map(g=>g.o2)).size>1)d.mode='oc-tec';
     if(!d.site)d.site='Imported dive';
+    const ext=tx(dv0,'bottomtime');
+    if(ext){try{
+      const o=JSON.parse(ext),gn=o.gearNames;delete o.gearNames;if(o.noSite){d.site='';delete o.noSite}
+      const gs=Array.isArray(o.gases)?o.gases:[];delete o.gases;
+      Object.keys(o).forEach(k=>{if(d[k]==null||d[k]===''||k==='mode'||k==='water'||k==='computer')d[k]=o[k]});
+      gs.forEach((g,i)=>{if(d.gases[i]&&g&&g.o2===d.gases[i].o2&&(g.he||0)===(d.gases[i].he||0))Object.assign(d.gases[i],g)});
+      if(Array.isArray(gn)){const ids=gn.map(n=>S.gear.find(g=>g.name===n)).filter(Boolean).map(g=>g.id);if(ids.length)d.gearIds=ids}
+      d.src='uddf';
+    }catch(e){}}
     out.push(d);
   });
   if(!out.length)throw new Error('No dives found in that UDDF file.');
@@ -1092,6 +1103,15 @@ function toCSV(){
   });
   return lines.join('\n');
 }
+/* Everything UDDF has no place for travels in one private block per dive, so a Bottom Time export imports back whole.
+   Photos and signatures stay in the JSON backup only. */
+const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','vis','rating','weight','site'];
+function uddfExtra(d){
+  const o={};Object.keys(d).forEach(k=>{if(!UDDF_SKIP.includes(k)&&d[k]!=null&&d[k]!==''&&!(Array.isArray(d[k])&&!d[k].length))o[k]=d[k]});
+  o.gearNames=gearOf(d).map(g=>g.name);
+  if(!d.site)o.noSite=1;
+  return `<applicationdata><bottomtime version="1"><![CDATA[${JSON.stringify(o).replace(/]]>/g,']]\\u003e')}]]></bottomtime></applicationdata>\n`;
+}
 function toUDDF(){
   const ds=sorted(),nums=diveNums(),mixes={},siteIds={};
   const mk=g=>{const k=Math.round(g.o2*10)+'_'+Math.round((g.he||0)*10);if(!mixes[k])mixes[k]={id:'m'+k,o2:g.o2,he:g.he||0,name:gname(g)};return mixes[k].id};
@@ -1099,20 +1119,25 @@ function toUDDF(){
   ds.forEach(d=>{if(d.site&&!siteIds[d.site])siteIds[d.site]='s'+(Object.keys(siteIds).length+1)});
   let x='<?xml version="1.0" encoding="UTF-8"?>\n<uddf version="3.2.1" xmlns="http://www.streit.cc/uddf/3.2/">\n<generator><name>Bottom Time</name><type>logbook</type></generator>\n<gasdefinitions>\n';
   Object.values(mixes).forEach(m=>{x+=`<mix id="${m.id}"><name>${esc(m.name)}</name><o2>${(m.o2/100).toFixed(3)}</o2><n2>${((100-m.o2-m.he)/100).toFixed(3)}</n2><he>${(m.he/100).toFixed(3)}</he></mix>\n`});
-  x+='</gasdefinitions>\n<divesite>\n';
-  Object.keys(siteIds).forEach(n=>{x+=`<site id="${siteIds[n]}"><name>${esc(n)}</name></site>\n`});
+  x+='</gasdefinitions>\n';
+  const buds={},bid=n=>{if(!buds[n])buds[n]='b'+(Object.keys(buds).length+1);return buds[n]},splitB=d=>String(d.buddy||'').split(/\s*,\s*/).filter(Boolean);
+  ds.forEach(d=>splitB(d).forEach(bid));
+  if(Object.keys(buds).length){x+='<diver>\n';Object.keys(buds).forEach(n=>{x+=`<buddy id="${buds[n]}"><personal><firstname>${esc(n)}</firstname></personal></buddy>\n`});x+='</diver>\n'}
+  x+='<divesite>\n';
+  const siteOf={};ds.forEach(d=>{if(d.site&&!siteOf[d.site])siteOf[d.site]=d});
+  Object.keys(siteIds).forEach(n=>{const f=siteOf[n]||{};x+=`<site id="${siteIds[n]}"><name>${esc(n)}</name>${f.place||f.lat!=null?`<geography>${f.place?`<location>${esc(f.place)}</location>`:''}${f.lat!=null&&f.lon!=null?`<latitude>${f.lat}</latitude><longitude>${f.lon}</longitude>`:''}</geography>`:''}</site>\n`});
   x+='</divesite>\n<profiledata>\n<repetitiongroup id="rg1">\n';
   ds.forEach(d=>{
-    x+=`<dive id="${esc(d.id)}">\n<informationbeforedive><divenumber>${nums.get(d.id)}</divenumber><datetime>${d.start}:00</datetime>${d.site?`<link ref="${siteIds[d.site]}"/>`:''}</informationbeforedive>\n`;
+    x+=`<dive id="${esc(d.id)}">\n<informationbeforedive><divenumber>${nums.get(d.id)}</divenumber><datetime>${d.start}:00</datetime>${d.site?`<link ref="${siteIds[d.site]}"/>`:''}${splitB(d).map(n=>`<link ref="${buds[n]}"/>`).join('')}${d.weight!=null?`<equipmentused><leadquantity>${d.weight}</leadquantity></equipmentused>`:''}</informationbeforedive>\n`;
     (d.gases||[]).forEach(g=>{
       x+=`<tankdata><link ref="${mk(g)}"/>${g.vol?`<tankvolume>${(g.vol/1000).toFixed(5)}</tankvolume>`:''}${g.p0!=null?`<tankpressurebegin>${Math.round(g.p0*1e5)}</tankpressurebegin>`:''}${g.p1!=null?`<tankpressureend>${Math.round(g.p1*1e5)}</tankpressureend>`:''}</tankdata>\n`;
     });
     if(d.profile&&d.profile.length){
       x+='<samples>\n';let lt=null;
-      d.profile.forEach(s=>{if(s[2]!=null)lt=s[2];x+=`<waypoint><depth>${s[1]}</depth><divetime>${s[0]}</divetime>${lt!=null?`<temperature>${(lt+273.15).toFixed(2)}</temperature>`:''}${s[4]!=null?`<tankpressure>${Math.round(s[4]*1e5)}</tankpressure>`:''}${s[3]!=null&&d.gases[s[3]]?`<switchmix ref="${mk(d.gases[s[3]])}"/>`:''}</waypoint>\n`});
+      d.profile.forEach(s=>{if(s[2]!=null)lt=s[2];x+=`<waypoint><depth>${s[1]}</depth><divetime>${s[0]}</divetime>${lt!=null?`<temperature>${(lt+273.15).toFixed(2)}</temperature>`:''}${s[4]!=null?`<tankpressure>${Math.round(s[4]*1e5)}</tankpressure>`:''}${s[5]!=null?`<tankpressure>${Math.round(s[5]*1e5)}</tankpressure>`:''}${s[3]!=null&&d.gases[s[3]]?`<switchmix ref="${mk(d.gases[s[3]])}"/>`:''}</waypoint>\n`});
       x+='</samples>\n';
     }
-    x+=`<informationafterdive>${d.maxDepth!=null?`<greatestdepth>${d.maxDepth}</greatestdepth>`:''}${d.avgDepth!=null?`<averagedepth>${d.avgDepth}</averagedepth>`:''}${d.duration!=null?`<diveduration>${Math.round(d.duration*60)}</diveduration>`:''}${d.tMin!=null?`<lowesttemperature>${(d.tMin+273.15).toFixed(2)}</lowesttemperature>`:''}${d.notes?`<notes><para>${esc(d.notes)}</para></notes>`:''}</informationafterdive>\n</dive>\n`;
+    x+=`<informationafterdive>${d.maxDepth!=null?`<greatestdepth>${d.maxDepth}</greatestdepth>`:''}${d.avgDepth!=null?`<averagedepth>${d.avgDepth}</averagedepth>`:''}${d.duration!=null?`<diveduration>${Math.round(d.duration*60)}</diveduration>`:''}${d.tMin!=null?`<lowesttemperature>${(d.tMin+273.15).toFixed(2)}</lowesttemperature>`:''}${d.vis!=null?`<visibility>${d.vis}</visibility>`:''}${d.rating?`<rating><ratingvalue>${d.rating}</ratingvalue></rating>`:''}${d.notes?`<notes><para>${esc(d.notes)}</para></notes>`:''}</informationafterdive>\n${uddfExtra(d)}</dive>\n`;
   });
   return x+'</repetitiongroup>\n</profiledata>\n</uddf>\n';
 }
