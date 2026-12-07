@@ -513,6 +513,7 @@ button.ins{padding:9px 11px;gap:11px}
 .ins .ib b{font-size:.9rem}
 .stat span{line-height:1.25}
 .dive{gap:10px}.dive .spark{width:44px}.dive .n{min-width:2.2rem}
+[id^=tr-]{scroll-margin-top:76px}
 </style>
 </head>
 <body>
@@ -1360,6 +1361,7 @@ function render(){
   const app=$('#app');app.innerHTML=html;
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id),an=analysisFor(d);if(an){bindProfile(an);drawHeat(an);if(SETAT)SETAT(an.depth.indexOf(an.maxDepth));tissueAt(an,tissuePeak(an).pi);$('#tb-lbl').textContent='Fullest point · '+mmss(an.t[tissuePeak(an).pi])+' · '+fD(an.depth[tissuePeak(an).pi])}}
   if(r.name==='map')initMap();
+  if(r.name==='trends'&&TR.pending){const sc=TR.pending;TR.pending=null;setTimeout(()=>trScroll(sc),80)}
 }
 let lastRoute='';
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}});
@@ -1424,27 +1426,27 @@ function insightList(rows){
   const sr=rows.filter(r=>r.sac!=null);
   if(sr.length>=14){
     const rc=mean(sr.slice(-10).map(r=>r.sac)),pr=mean(sr.slice(0,-10).map(r=>r.sac)),p=pctd(rc,pr);
-    if(Math.abs(p)>=5)add({cat:'sac',score:70,ic:'wind',tone:p<0?'good':'info',title:`Your breathing rate is ${p<0?'down':'up'} ${Math.abs(p)}% lately.`,text:`The last 10 dives averaged ${fSacR(rc)}, against ${fSacR(pr)} before that.`,go:'trends'});
-    else add({cat:'sac',score:35,ic:'wind',tone:'info',title:'Your breathing rate is steady.',text:`About ${fSacR(mean(sr.map(r=>r.sac)))} at the surface across ${sr.length} dives.`,go:'trends'});
-  }else if(sr.length>=3)add({cat:'sac',score:35,ic:'wind',tone:'info',title:`You breathe about ${fSacR(mean(sr.map(r=>r.sac)))}.`,text:`Corrected to surface pressure, across ${sr.length} dives.`,go:'trends'});
+    if(Math.abs(p)>=5)add({cat:'sac',score:70,ic:'wind',tone:p<0?'good':'info',title:`Your breathing rate is ${p<0?'down':'up'} ${Math.abs(p)}% lately.`,text:`The last 10 dives averaged ${fSacR(rc)}, against ${fSacR(pr)} before that.`,go:'trends',sec:'tr-sac'});
+    else add({cat:'sac',score:35,ic:'wind',tone:'info',title:'Your breathing rate is steady.',text:`About ${fSacR(mean(sr.map(r=>r.sac)))} at the surface across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
+  }else if(sr.length>=3)add({cat:'sac',score:35,ic:'wind',tone:'info',title:`You breathe about ${fSacR(mean(sr.map(r=>r.sac)))}.`,text:`Corrected to surface pressure, across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
   const cold=sr.filter(r=>r.temp!=null&&r.temp<20),warm=sr.filter(r=>r.temp!=null&&r.temp>=20);
   if(cold.length>=5&&warm.length>=5){const c=mean(cold.map(r=>r.sac)),w=mean(warm.map(r=>r.sac)),p=pctd(c,w);
-    if(Math.abs(p)>=8)add({cat:'sactemp',score:55,ic:'thermo',tone:'info',title:`You breathe ${Math.abs(p)}% ${p>0?'faster':'slower'} in cold water.`,text:`${fSacR(c)} below ${fT(20)} against ${fSacR(w)} in warmer water (${cold.length} and ${warm.length} dives).`,go:'trends'})}
+    if(Math.abs(p)>=8)add({cat:'sactemp',score:55,ic:'thermo',tone:'info',title:`You breathe ${Math.abs(p)}% ${p>0?'faster':'slower'} in cold water.`,text:`${fSacR(c)} below ${fT(20)} against ${fSacR(w)} in warmer water (${cold.length} and ${warm.length} dives).`,go:'trends',sec:'tr-sacT'})}
   // ascents
   const ar=rows.filter(r=>r.asc!=null);
   if(ar.length>=5){const bad=ar.filter(r=>r.asc>10),worst=best(r=>r.asc,1);
-    if(!bad.length)add({cat:'asc',score:60,ic:'up',tone:'good',title:`Every ascent stayed under ${fD(10,0)}/min.`,text:`${ar.length} dives checked. Your fastest was ${fD(worst.asc,1)}/min.`,go:'trends'});
+    if(!bad.length)add({cat:'asc',score:60,ic:'up',tone:'good',title:`Every ascent stayed under ${fD(10,0)}/min.`,text:`${ar.length} dives checked. Your fastest was ${fD(worst.asc,1)}/min.`,go:'trends',sec:'tr-asc'});
     else add({cat:'asc',score:66,ic:'up',tone:'warn',title:`${bad.length} of ${ar.length} dives had a fast ascent.`,text:`Faster than ${fD(10,0)}/min. The worst was ${fD(worst.asc,1)}/min at ${where(worst)}.`,id:worst.id})}
   // safety stops
   const el=rows.filter(r=>r.ss!=null);
   if(el.length>=5){const dn=el.filter(r=>r.ss>=120).length,p=Math.round(dn/el.length*100);
-    add({cat:'ss',score:p>=90?45:64,ic:'timer',tone:p>=90?'good':'warn',title:`A safety stop on ${dn} of ${el.length} dives past 9 m.`,text:p>=90?'A strong habit. Stops count when you spend at least two minutes at 3 to 6.5 m.':'Counted when you spend at least two minutes at 3 to 6.5 m before surfacing.',go:'trends'})}
+    add({cat:'ss',score:p>=90?45:64,ic:'timer',tone:p>=90?'good':'warn',title:`A safety stop on ${dn} of ${el.length} dives past 9 m.`,text:p>=90?'A strong habit. Stops count when you spend at least two minutes at 3 to 6.5 m.':'Counted when you spend at least two minutes at 3 to 6.5 m before surfacing.',go:'trends',sec:'tr-asc'})}
   // surfacing
   const sg=rows.filter(r=>r.sgf!=null);
   if(sg.length>=5){const w=sg.filter(r=>r.sgf<=r.gfHi).length;
-    add({cat:'gf',score:40,ic:'shield',tone:'info',title:`You surface at about ${Math.round(mean(sg.map(r=>r.sgf)))}% of the limit.`,text:`Average surface gradient factor over ${sg.length} dives. ${w} ended inside your GF high.`,go:'trends'})}
+    add({cat:'gf',score:40,ic:'shield',tone:'info',title:`You surface at about ${Math.round(mean(sg.map(r=>r.sgf)))}% of the limit.`,text:`Average surface gradient factor over ${sg.length} dives. ${w} ended inside your GF high.`,go:'trends',sec:'tr-gf'})}
   const dc=rows.filter(r=>r.deco).length;
-  if(dc)add({cat:'deco',score:38,ic:'deco',tone:'info',title:`${dc} ${dc>1?'dives':'dive'} went into decompression.`,text:'Your ceiling rose above 1.5 m at some point.',go:'trends'});
+  if(dc)add({cat:'deco',score:38,ic:'deco',tone:'info',title:`${dc} ${dc>1?'dives':'dive'} went into decompression.`,text:'Your ceiling rose above 1.5 m at some point.',go:'trends',sec:'tr-gf'});
   // records
   const dp=best(r=>r.depth,1);if(dp&&dp.depth)add({cat:'deep',score:42,ic:'trophy',tone:'info',title:`Your deepest dive was ${fD(dp.depth,1)}.`,text:`${where(dp)} · ${fDate(dp.d.start)}`,id:dp.id});
   const lg=best(r=>r.dur,1);if(lg&&lg.dur)add({cat:'long',score:32,ic:'clock',tone:'info',title:`Your longest dive was ${fMin(lg.dur)}.`,text:`${where(lg)} · ${fDate(lg.d.start)}`,id:lg.id});
@@ -1454,16 +1456,16 @@ function insightList(rows){
   if(ago>=30)add({cat:'gap',score:58,ic:'cal',tone:'info',title:`It has been ${ago} days since your last dive.`,text:'After a long break, start shallow and check your gear service dates.',go:'gear'});
   const yc={};rows.forEach(r=>{const y=new Date(r.t).getFullYear();(yc[y]=yc[y]||{n:0,m:0}).n++;yc[y].m+=r.dur||0});
   const ys=Object.entries(yc).sort((a,b)=>b[1].n-a[1].n);
-  if(ys.length>1)add({cat:'yr',score:30,ic:'cal',tone:'info',title:`${ys[0][0]} was your biggest year: ${ys[0][1].n} dives.`,text:`${(ys[0][1].m/60).toFixed(1)} hours underwater that year.`,go:'trends'});
+  if(ys.length>1)add({cat:'yr',score:30,ic:'cal',tone:'info',title:`${ys[0][0]} was your biggest year: ${ys[0][1].n} dives.`,text:`${(ys[0][1].m/60).toFixed(1)} hours underwater that year.`,go:'trends',sec:'tr-act'});
   const named=rows.filter(r=>r.site),sites={};named.forEach(r=>sites[r.site]=(sites[r.site]||0)+1);
   const top=Object.entries(sites).sort((a,b)=>b[1]-a[1])[0],places=new Set(rows.map(r=>r.place).filter(x=>x));
   if(top)add({cat:'where',score:25,ic:'pin',tone:'info',title:`${Object.keys(sites).length} sites${places.size?` across ${places.size} places`:''}.`,text:`Most visited: ${top[0]} (${top[1]} dives).`,go:'map'});
   const un=rows.filter(r=>!r.site).length;
   if(un>=5&&un/n>.2)add({cat:'tip',score:62,ic:'pin',tone:'info',title:`${un} dives have no site name.`,text:'Naming them puts them on the map and unlocks site comparisons.',go:'dives'});
-  add({cat:'tot',score:22,ic:'clock',tone:'info',title:`${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} hours underwater.`,text:`Across ${n} dives, about ${Math.round(mean(rows.filter(r=>r.dur).map(r=>r.dur))||0)} minutes each.`,go:'trends'});
+  add({cat:'tot',score:22,ic:'clock',tone:'info',title:`${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} hours underwater.`,text:`Across ${n} dives, about ${Math.round(mean(rows.filter(r=>r.dur).map(r=>r.dur))||0)} minutes each.`,go:'trends',sec:'tr-stats'});
   return out.sort((a,b)=>b.score-a.score);
 }
-const insRow=i=>`<button class="ins ${i.tone}" ${i.id?`data-act="open" data-id="${i.id}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
+const insRow=i=>`<button class="ins ${i.tone}" ${i.id?`data-act="open" data-id="${i.id}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
 function insightsCard(){
   const list=insightList(trendRows());if(!list.length)return '';
   return `<div class="card insc"><div class="row"><h3>Insights</h3><span class="sp"></span><button class="lnk" data-act="trends">All trends ›</button></div><div class="inslist">${list.slice(0,3).map(insRow).join('')}</div></div>`;
@@ -1490,7 +1492,7 @@ function scatter(rows,o){
   let thr='';(o.lines||[]).forEach(l=>{thr+=`<line class="thr ${l.cls}" x1="${L}" x2="${W-R}" y1="${Y(l.v).toFixed(1)}" y2="${Y(l.v).toFixed(1)}"/><text class="tl-t" x="${W-R}" y="${(Y(l.v)-3).toFixed(1)}" text-anchor="end">${l.lab}</text>`});
   const k=Math.max(2,Math.round(pts.length/9)),sm=pts.map((p,i)=>{const a=pts.slice(Math.max(0,i-k),i+k+1).map(q=>q.v);return X(p.r.t).toFixed(1)+','+Y(mean(a)).toFixed(1)}).join(' ');
   const dots=pts.map(p=>`<g class="tp" data-act="open" data-id="${p.r.id}"><title>${esc(fDate(p.r.d.start))} · ${esc(p.r.site||'Dive')} · ${esc(o.fmt(p.v))}</title><circle r="13" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" fill="transparent"/><circle class="dot" r="3.3" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" style="fill:${o.col||'var(--accent)'}"/></g>`).join('');
-  return `<div class="card"><div class="mc-h"><span><i style="background:${o.col||'var(--accent)'}"></i>${o.title} <em>${o.unit}</em></span><b>${o.sum}</b></div>
+  return `<div class="card" id="${o.id||''}"><div class="mc-h"><span><i style="background:${o.col||'var(--accent)'}"></i>${o.title} <em>${o.unit}</em></span><b>${o.sum}</b></div>
 <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title} over time"><g class="grid">${g}</g>${thr}${pts.length>=6?`<polyline class="trl" points="${sm}"/>`:''}${dots}</svg>
 ${o.note?`<div class="muted small" style="margin-top:4px">${o.note}</div>`:''}</div>`;
 }
@@ -1509,6 +1511,7 @@ function heatCal(rows,yr){
     cells+=`<rect x="${w*(C+G)}" y="${top+d*(C+G)}" width="${C}" height="${C}" rx="3" class="hc${c>=2?' h2':c?' h1':''}"><title>${esc(fDate(k+'T00:00'))}: ${c} ${c===1?'dive':'dives'}</title></rect>`}
   return `<div class="card"><div class="mc-h"><span>Dive days</span><b>${Object.keys(cnt).length} days</b></div><div class="heatwrap"><svg class="chart heat2" viewBox="0 0 ${weeks*(C+G)} ${top+7*(C+G)}" role="img" aria-label="Calendar of dive days" style="min-width:${Math.min(weeks*14,740)}px">${lab}${cells}</svg></div></div>`;
 }
+function trScroll(id){const e=document.getElementById(id)||document.getElementById('tr-sac');if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}
 function viewTrends(){
   PW=chartW();
   const all=trendRows();if(!all.length)return emptyBlock();
@@ -1527,9 +1530,9 @@ function viewTrends(){
     cols=years.map((y,i)=>`<div title="${yc[i]}"><em>${yc[i]}</em><i style="height:${Math.max(3,yc[i]/mx*80)}px"></i><span>${String(y).slice(-2)==='00'?y:"'"+String(y).slice(-2)}</span></div>`).join('')}
   const avg=f=>{const v=rows.map(f).filter(x=>x!=null);return v.length?mean(v):null};
   const dm=avg(r=>r.depth),du_=avg(r=>r.dur),sa=avg(r=>r.sac),te=avg(r=>r.temp);
-  const sacBands=(lab,defs,key)=>{const items=defs.map(([a,b,l])=>{const v=rows.filter(r=>r.sac!=null&&key(r)!=null&&key(r)>=a&&key(r)<b);return{l,n:v.length,m:v.length?mean(v.map(r=>r.sac)):null}}).filter(x=>x.n>=2);
+  const sacBands=(lab,defs,key,sid)=>{const items=defs.map(([a,b,l])=>{const v=rows.filter(r=>r.sac!=null&&key(r)!=null&&key(r)>=a&&key(r)<b);return{l,n:v.length,m:v.length?mean(v.map(r=>r.sac)):null}}).filter(x=>x.n>=2);
     if(items.length<2)return '';const mx=Math.max(...items.map(x=>x.m));
-    return `<div class="card"><div class="mc-h"><span>${lab}</span><b>surface pressure rate</b></div><div class="hist" style="margin-top:8px">${items.map(x=>`<div class="hb"><span>${x.l}</span><i><u style="width:${(x.m/mx*100).toFixed(1)}%"></u></i><b>${fSacR(x.m)}</b><em>${x.n}</em></div>`).join('')}</div></div>`};
+    return `<div class="card" id="${sid}"><div class="mc-h"><span>${lab}</span><b>surface pressure rate</b></div><div class="hist" style="margin-top:8px">${items.map(x=>`<div class="hb"><span>${x.l}</span><i><u style="width:${(x.m/mx*100).toFixed(1)}%"></u></i><b>${fSacR(x.m)}</b><em>${x.n}</em></div>`).join('')}</div></div>`};
   const dband=[[0,10],[10,20],[20,30],[30,40],[40,999]].map(([a,b])=>[a,b,b>=999?Math.round(dv(a))+'+ '+du():Math.round(dv(a))+'–'+Math.round(dv(b))+' '+du()]);
   const tband=[[-99,15,'under '+fT(15)],[15,20,fT(15)+'+'],[20,25,fT(20)+'+'],[25,99,fT(25)+'+']];
   const sites={};rows.forEach(r=>{const k=r.site||'Unnamed';sites[k]=(sites[k]||0)+1});
@@ -1537,18 +1540,18 @@ function viewTrends(){
   return `<div class="stack">
 <div class="chips" role="group" aria-label="Year">${['all',...years].map(y=>`<button class="chip ${String(TR.year)===String(y)?'on':''}" data-act="tr-year" data-y="${y}">${y==='all'?'All time':y}</button>`).join('')}</div>
 <div class="card insc"><h3>Highlights</h3><div class="inslist">${insightList(all).slice(0,10).map(insRow).join('')}</div></div>
-<div class="grid g4"><div class="stat"><b>${rows.length}</b><span>Dives</span></div><div class="stat"><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div class="stat"><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div><div class="stat"><b>${sa!=null?fSacR(sa):'–'}</b><span>Avg breathing rate</span></div></div>
+<div class="grid g4" id="tr-stats"><div class="stat"><b>${rows.length}</b><span>Dives</span></div><div class="stat"><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div class="stat"><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div><div class="stat"><b>${sa!=null?fSacR(sa):'–'}</b><span>Avg breathing rate</span></div></div>
 <div class="card"><h3>Personal bests${yr?' in '+yr:''}</h3><div class="recs">${recHtml}</div></div>
-<div class="card"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>
+<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>
 ${heatCal(rows,yr)}
-${scatter(rows,{title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),note:'Each dot is a dive; tap one to open it. The line is a moving average.'})}
-${scatter(rows,{title:'Dive time',unit:'min',col:'#7a8cff',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)})}
-${scatter(rows,{title:'Breathing rate',unit:pu()+'/min',col:'#f08a4b',get:r=>r.sac==null?null:pv(r.sac),dec:imp()?0:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?0:1)+' '+pu()+'/min',note:'Pressure used per minute, corrected for depth. Lower means you are breathing more calmly or diving shallower.'})}
-${scatter(rows,{title:'Water temperature',unit:tu(),col:'#4aa3ff',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()})}
-${scatter(rows,{title:'Fastest ascent',unit:du()+'/min',col:'var(--amber)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'})}
-${scatter(rows,{title:'Surface gradient factor on exit',unit:'%',col:'var(--coral)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',note:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'})}
-${sacBands('Breathing rate by depth',dband,r=>dv(r.depth)==null?null:r.depth)}
-${sacBands('Breathing rate by water temperature',tband,r=>r.temp)}
+${scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),note:'Each dot is a dive; tap one to open it. The line is a moving average.'})}
+${scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'#7a8cff',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)})}
+${scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:pu()+'/min',col:'#f08a4b',get:r=>r.sac==null?null:pv(r.sac),dec:imp()?0:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?0:1)+' '+pu()+'/min',note:'Pressure used per minute, corrected for depth. Lower means you are breathing more calmly or diving shallower.'})}
+${scatter(rows,{id:'tr-temp',title:'Water temperature',unit:tu(),col:'#4aa3ff',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()})}
+${scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',col:'var(--amber)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'})}
+${scatter(rows,{id:'tr-gf',title:'Surface gradient factor on exit',unit:'%',col:'var(--coral)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',note:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'})}
+${sacBands('Breathing rate by depth',dband,r=>dv(r.depth)==null?null:r.depth,'tr-sacD')}
+${sacBands('Breathing rate by water temperature',tband,r=>r.temp,'tr-sacT')}
 <div class="card"><h3>Where you dive</h3>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>
 </div>`;
 }
@@ -2154,6 +2157,7 @@ function sbStartup(){
 const ACT={
   nav:el=>go(el.dataset.to),
   trends:()=>go('trends'),
+  'tr-go':el=>{const sec=el.dataset.s;if(route().name==='trends')trScroll(sec);else{TR.pending=sec;go('trends')}},
   'tr-year':el=>{TR.year=el.dataset.y;render()},
   back:()=>go('dives'),
   open:el=>{location.hash='dive-'+el.dataset.id},
