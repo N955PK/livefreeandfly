@@ -75,6 +75,7 @@ a{color:var(--accent)}
 /* The app's own header scrolls off the top with the page; only a page's own title bar stays pinned. A thin tint keeps the status-bar strip clean. */
 [data-sec]{scroll-margin-top:calc(var(--pinh,112px) + 10px)}
 .top2 .chips{margin:0}
+.discsw{flex:none;width:auto;padding:2px}.discsw .btn{min-height:30px;padding:3px 12px;font-size:.82rem}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:25;pointer-events:none}
 .top{display:flex;align-items:center;gap:10px;padding:0 16px;height:64px;max-width:940px;margin:0 auto}
 .top .brand{font-weight:700;font-size:1.2rem;letter-spacing:-.02em;display:flex;align-items:center;gap:8px;flex:1;min-width:0}
@@ -804,9 +805,15 @@ const cnsRate=p=>p<=0.5?0:100/cnsLimit(p);
 const otuRate=p=>p<=0.5?0:Math.pow((p-0.5)/0.5,5/6);
 
 /* ============ analysis of logged dives ============ */
+/* Scuba and freediving are kept apart everywhere there is a total, a count, a number or a trend. */
+const disc=d=>d.mode==='free'?'free':'scuba';
+const discBoth=()=>S.dives.some(d=>d.mode==='free')&&S.dives.some(d=>d.mode!=='free');
+const discNow=()=>{const f=S.dives.some(d=>d.mode==='free'),c=S.dives.some(d=>d.mode!=='free');return f&&c?(UI.disc==='free'?'free':'scuba'):(f?'free':'scuba')};
+const scoped=()=>S.dives.filter(d=>disc(d)===discNow());
+const discSwitch=()=>discBoth()?`<div class="sw discsw" role="group" aria-label="Dive discipline">${[['scuba','Scuba'],['free','Freedive']].map(([k,l])=>`<button class="btn ${discNow()===k?'on':''}" data-act="disc" data-k="${k}">${l}</button>`).join('')}</div>`:'';
 const sorted=()=>[...S.dives].sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
 let PREV=null;   // dive id -> the dive before it, rebuilt after any change to the logbook
-const prevOf=d=>{if(!PREV){PREV=new Map();const ds=sorted();for(let i=1;i<ds.length;i++)PREV.set(ds[i].id,ds[i-1])}return PREV.get(d.id)||null};
+const prevOf=d=>{if(!PREV){PREV=new Map();const last={};sorted().forEach(x=>{const k=disc(x);if(last[k])PREV.set(x.id,last[k]);last[k]=x})}return PREV.get(d.id)||null};
 function clearAC(gfOnly){AC.clear();TR.key=null;if(!gfOnly)PREV=null}
 let AC=new Map();
 function analysisFor(d){if(AC.has(d.id))return AC.get(d.id);const a=computeAnalysis(d);AC.set(d.id,a);return a}
@@ -901,12 +908,12 @@ function sacInfo(d,an){
   return{used,sac:used/(dur*amb/1.01325),est};
 }
 function surfaceInterval(d){
-  const ds=sorted(),i=ds.findIndex(x=>x.id===d.id);if(i<=0)return null;
+  const ds=sorted().filter(x=>disc(x)===disc(d)),i=ds.findIndex(x=>x.id===d.id);if(i<=0)return null;
   const pr=ds[i-1],end=dObj(pr.start).getTime()+(pr.duration||0)*60000,si=(dObj(d.start)-end)/60000;
   return si>=0?si:null;
 }
-const avgSAC=()=>{const v=S.dives.map(d=>{const s=sacInfo(d,analysisFor(d));return s&&!s.est?s.sac:null}).filter(x=>x);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
-function diveNums(){const m=new Map();sorted().forEach((d,i)=>m.set(d.id,i+1+(+S.settings.startNum||0)));return m}
+const avgSAC=()=>{const v=scoped().map(d=>{const s=sacInfo(d,analysisFor(d));return s&&!s.est?s.sac:null}).filter(x=>x);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+function diveNums(){const m=new Map(),c={scuba:+S.settings.startNum||0,free:0};sorted().forEach(d=>m.set(d.id,++c[disc(d)]));return m}
 
 /* ============ import / export ============ */
 function samePart(a,b){return String(a.start).slice(0,16)===String(b.start).slice(0,16)&&Math.abs((a.duration||0)-(b.duration||0))<1.5}
@@ -1230,7 +1237,7 @@ function rateCard(an){
 
 /* A short note inside the tissue card when earlier dives are still carrying gas into this one */
 function carryBlock(d,an,nums){
-  const ds=sorted(),ix=ds.findIndex(x=>x.id===d.id),pi=an.prevInfo;if(!pi)return '';
+  const ds=sorted().filter(x=>disc(x)===disc(d)),ix=ds.findIndex(x=>x.id===d.id),pi=an.prevInfo;if(!pi)return '';
   const pr=ds[ix-1],gapH=(dObj(d.start)-dObj(pr.start))/36e5;
   if(pi.noProfile)return gapH>=24?'':`<p class="carry">The dive before this one has no depth profile, so what it left in your tissues can’t be included.</p>`;
   if(!an.residual)return '';
@@ -1512,9 +1519,9 @@ const IC={
 const icon=n=>`<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;
 
 function trendRows(){
-  const key=S.dives.length+':'+S.dives.reduce((a,d)=>a+(d._u||0)+(d.profile?d.profile.length:0),0);
+  const key=discNow()+S.dives.length+':'+S.dives.reduce((a,d)=>a+(d._u||0)+(d.profile?d.profile.length:0),0);
   if(TR.key===key)return TR.rows;
-  const rows=sorted().map(d=>{
+  const rows=sorted().filter(d=>disc(d)===discNow()).map(d=>{
     const an=analysisFor(d);let sac=null;
     if(an&&an.gasP&&an.gasP.rate!=null)sac=an.gasP.rate;
     else{const g=d.gases&&d.gases[0],ad=d.avgDepth||(d.maxDepth?d.maxDepth*.6:null);
@@ -1652,7 +1659,7 @@ function viewTrends(){
   const tband=[[-99,15,'under '+fT(15)],[15,20,fT(15)+'+'],[20,25,fT(20)+'+'],[25,99,fT(25)+'+']];
   const sites={};rows.forEach(r=>{const k=r.site||'Untitled dive';sites[k]=(sites[k]||0)+1});
   const ts=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,6),tsm=ts.length?ts[0][1]:1;
-  PGB={sub:`${rows.length} ${rows.length===1?'dive':'dives'}${yr?' in '+yr:''}`,pills:years.length?`<div class="chips seg" role="group" aria-label="Year">${['all',...years].map(y=>`<button class="chip ${String(TR.year)===String(y)?'on':''}" data-act="tr-year" data-y="${y}">${y==='all'?'All time':y}</button>`).join('')}</div>`:''};
+  PGB={sub:`${rows.length} ${discNow()==='free'?(rows.length===1?'freedive':'freedives'):(rows.length===1?'dive':'dives')}${yr?' in '+yr:''}`,actions:discSwitch(),pills:years.length?`<div class="chips seg" role="group" aria-label="Year">${['all',...years].map(y=>`<button class="chip ${String(TR.year)===String(y)?'on':''}" data-act="tr-year" data-y="${y}">${y==='all'?'All time':y}</button>`).join('')}</div>`:''};
   return `<div class="stack">
 <div class="card insc"><h3>Highlights</h3><div class="inslist">${insightList(all).slice(0,10).map(insRow).join('')}</div></div>
 <div class="grid g4" id="tr-stats"><div class="stat"><b>${rows.length}</b><span>Dives</span></div><div class="stat"><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div class="stat"><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div><div class="stat"><b>${sa!=null?fSacR(sa):'–'}</b><span>Avg breathing rate</span></div></div>
@@ -1683,24 +1690,25 @@ function homeMapCard(){
 }
 function homeMapLand(){const l=$('#hmland');if(!l||MAPV.landLoaded)return;landFetch().then(d=>{const e=$('#hmland');if(e&&d)e.setAttribute('d',d)})}
 function viewHome(){
-  const ds=sorted();if(!ds.length)return emptyBlock();
+  const ds=sorted().filter(d=>disc(d)===discNow());if(!ds.length)return emptyBlock();
+  const fr=discNow()==='free',startN=fr?0:(+S.settings.startNum||0),what=fr?'freedives':'dives';
   const nums=diveNums(),last=ds[ds.length-1];
-  const tot=S.dives.reduce((a,d)=>a+(d.duration||0),0);
-  const deepest=S.dives.reduce((a,d)=>Math.max(a,d.maxDepth||0),0);
+  const tot=ds.reduce((a,d)=>a+(d.duration||0),0),longest=ds.reduce((a,d)=>Math.max(a,d.duration||0),0);
+  const deepest=ds.reduce((a,d)=>Math.max(a,d.maxDepth||0),0);
   const sac=avgSAC();
   const lan=analysisFor(last);
   const pf=last.profile;
   const now=new Date(),months=[];
   for(let i=11;i>=0;i--){const d=new Date(now.getFullYear(),now.getMonth()-i,1);months.push(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))}
-  const mc=months.map(m=>S.dives.filter(d=>d.start.slice(0,7)===m).length),mx=Math.max(1,...mc);
+  const mc=months.map(m=>ds.filter(d=>d.start.slice(0,7)===m).length),mx=Math.max(1,...mc);
   const buckets=[[0,10],[10,20],[20,30],[30,40],[40,60],[60,999]];
-  const bc=buckets.map(([a,b])=>S.dives.filter(d=>(d.maxDepth||0)>=a&&(d.maxDepth||0)<b).length),bmx=Math.max(1,...bc);
-  const sites={};S.dives.forEach(d=>{const k=d.site||'Untitled dive';sites[k]=(sites[k]||0)+1});
+  const bc=buckets.map(([a,b])=>ds.filter(d=>(d.maxDepth||0)>=a&&(d.maxDepth||0)<b).length),bmx=Math.max(1,...bc);
+  const sites={};ds.forEach(d=>{const k=d.site||'Untitled dive';sites[k]=(sites[k]||0)+1});
   const topSites=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const due=gearDue();
   const sacV=sac?(imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)):(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})(),sacL=sac?(imp()?'SAC cu ft/min':'SAC L/min'):'SAC '+pu()+'/min';
   const mapCardHtml=homeMapCard(),insHtml=insightsCard();
-  PGB={sub:`${S.dives.length+(+S.settings.startNum||0)} dives · last ${fDate(last.start)}`,pills:jumpPills([['latest','Latest'],insHtml?['insights','Insights']:null,mapCardHtml?['map','Map']:null,['charts','Charts']].filter(Boolean),'Home sections')};
+  PGB={sub:`${ds.length+startN} ${what} · last ${fDate(last.start)}`,actions:discSwitch(),pills:jumpPills([['latest','Latest'],insHtml?['insights','Insights']:null,mapCardHtml?['map','Map']:null,['charts','Charts']].filter(Boolean),'Home sections')};
   const bl=(a,b)=>b>=999?`${Math.round(dv(a))}+`:`${Math.round(dv(a))}–${Math.round(dv(b))}`;
   HC.bodies={
    months:`<div class="bars" style="margin-top:4px">${mc.map((c,i)=>`<i class="${c?'':'z'}" style="height:${Math.max(3,c/mx*100)}%" title="${esc(fMonth(months[i]))}: ${c}"></i>`).join('')}</div><div class="barlbl">${months.map(m=>`<span>${new Date(m+'-01T00:00').toLocaleDateString(undefined,{month:'narrow'})}${m.slice(5)==='01'||m===months[0]?'<br>'+m.slice(2,4):''}</span>`).join('')}</div>`,
@@ -1710,13 +1718,13 @@ function viewHome(){
   const HC_CARD=`<div class="card" data-sec="charts"><h3>Your diving</h3><div class="sw hcsw" role="group" aria-label="Chart">${[['months','Months'],['depths','Depths'],['sites','Sites']].map(([k,l])=>`<button class="btn ${hk===k?'on':''}" data-act="hc" data-k="${k}">${l}</button>`).join('')}</div><div id="hcb">${HC.bodies[hk]}</div></div>`;
   return `<div class="stack">
 <button class="card dive" data-sec="latest" style="display:block;margin:0;padding:16px" data-act="open" data-id="${esc(last.id)}">
- <div class="row"><b style="font-size:1.05rem">Latest dive</b><span class="sp"></span><span class="muted small">${fDate(last.start)}</span></div>
+ <div class="row"><b style="font-size:1.05rem">${fr?'Latest freedive':'Latest dive'}</b><span class="sp"></span><span class="muted small">${fDate(last.start)}</span></div>
  <div style="margin:6px 0 2px;font-size:1.25rem;font-weight:650;letter-spacing:-.01em">${esc(last.site||'Untitled dive')}</div>
  <div class="muted small">${esc(last.place||'')}</div>
  <div style="margin:10px 0 6px">${pf?sparkSvg(pf,last.maxDepth,600,70).replace('class="spark"','class="spark" style="width:100%;height:70px"'):''}</div>
  <div class="kv" style="grid-template-columns:repeat(4,1fr)"><div>Depth<b>${fD(last.maxDepth)}</b></div><div>Time<b>${fMin(last.duration)}</b></div><div>Temp<b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b></div><div>Gas<b>${esc((last.gases&&last.gases[0])?gname(last.gases[0]):'–')}</b></div></div>
 </button>
-<div class="card statrow"><div><b>${S.dives.length+(+S.settings.startNum||0)}</b><span>Dives</span></div><div><b>${(tot/60).toFixed(1)}</b><span>Hours</span></div><div><b>${fD(deepest)}</b><span>Deepest</span></div><div><b>${sacV}</b><span>${sacL}</span></div></div>
+<div class="card statrow"><div><b>${ds.length+startN}</b><span>${fr?'Freedives':'Dives'}</span></div><div><b>${(tot/60).toFixed(1)}</b><span>Hours</span></div><div><b>${fD(deepest)}</b><span>Deepest</span></div>${fr?`<div><b>${fMin(longest)}</b><span>Longest</span></div>`:`<div><b>${sacV}</b><span>${sacL}</span></div>`}</div>
 ${insHtml?`<div data-sec="insights">${insHtml}</div>`:''}
 ${due.length?`<div class="note warn"><b>Service due.</b> ${due.map(g=>esc(g.name)).join(', ')} ${due.length>1?'need':'needs'} attention. <a href="#gear">Open gear</a></div>`:''}
 ${mapCardHtml}
@@ -1725,7 +1733,7 @@ ${HC_CARD}
 }
 function filtered(){
   const q=UI.q.trim().toLowerCase();
-  return sorted().reverse().filter(d=>(UI.mode==='all'||(d.mode||'oc-rec')===UI.mode)&&(!q||[d.site,d.place,d.buddy,d.notes,(d.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
+  return sorted().reverse().filter(d=>disc(d)===discNow()&&(UI.mode==='all'||(d.mode||'oc-rec')===UI.mode)&&(!q||[d.site,d.place,d.buddy,d.notes,(d.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
 }
 function placeLabels(){const m=new Map();mapData().groups.forEach(g=>g.dives.forEach(d=>m.set(d.id,g.label)));return m}
 function diveRows(){
@@ -1742,11 +1750,11 @@ ${sparkSvg(d.profile,d.maxDepth)}<span class="rt"><b>${fD(d.maxDepth)}</b>${fMin
 }
 function viewDives(){
   if(!S.dives.length)return emptyBlock();
-  const have=new Set(S.dives.map(d=>d.mode||'oc-rec'));
+  const have=new Set(scoped().map(d=>d.mode||'oc-rec'));
   const chips=[['all','All'],...Object.entries(MODES).filter(([k])=>have.has(k)||UI.mode===k)];
-  PGB={sub:`${S.dives.length+(+S.settings.startNum||0)} dives`,actions:`<button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button>`,
+  PGB={sub:`${scoped().length+(discNow()==='scuba'?(+S.settings.startNum||0):0)} ${discNow()==='free'?'freedives':'dives'}`,actions:discSwitch(),
     pills:chips.length>1?`<div class="chips seg" role="group" aria-label="Dive type">${chips.map(([k,l])=>`<button class="chip ${UI.mode===k?'on':''}" data-act="mode" data-m="${k}">${l}</button>`).join('')}</div>`:''};
-  return `<div class="stack"><div class="srow"><input type="text" id="q" placeholder="Search sites, buddies, notes" value="${esc(UI.q)}" aria-label="Search dives"></div></div>
+  return `<div class="stack"><div class="srow"><input type="text" id="q" placeholder="Search sites, buddies, notes" value="${esc(UI.q)}" aria-label="Search dives"><button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button></div></div>
 <div id="dlist">${diveRows()}</div>`;
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
@@ -1873,7 +1881,7 @@ function siteGeo(d){
   return null;
 }
 function mapData(){
-  const ds=sorted(),T=d=>dObj(d.start).getTime(),DAY=864e5;
+  const ds=sorted().filter(d=>disc(d)===discNow()),T=d=>dObj(d.start).getTime(),DAY=864e5;
   const direct=ds.map(siteGeo),gm=new Map(),groups=[],lost=[];
   ds.forEach((d,i)=>{
     let g=direct[i],inf=false;
@@ -1897,8 +1905,8 @@ function viewMap(){
   if(!S.dives.length)return emptyBlock();
   MAPV.trail=!!S.settings.mapTrail;const M=MAPV.M=mapData(),mapped=M.groups.reduce((a,g)=>a+g.dives.length,0);
   if(MAPV.sel&&!M.groups.some(g=>g.key===MAPV.sel))MAPV.sel=null;
-  PGB={sub:`${M.groups.length} ${M.groups.length===1?'place':'places'} · ${mapped} ${mapped===1?'dive':'dives'}`,pills:M.groups.length?'<div class="chips" id="mapchips"></div>':''};
-  return `<div class="stack"><div class="mapstats"><div><b>${M.groups.length}</b><span>${M.groups.length===1?'place':'places'}</span></div><div><b>${mapped}</b><span>dives mapped</span></div><div><b>${S.dives.length-mapped}</b><span>not placed</span></div></div>
+  PGB={sub:`${M.groups.length} ${M.groups.length===1?'place':'places'} · ${mapped} ${mapped===1?'dive':'dives'}`,actions:discSwitch(),pills:M.groups.length?'<div class="chips" id="mapchips"></div>':''};
+  return `<div class="stack"><div class="mapstats"><div><b>${M.groups.length}</b><span>${M.groups.length===1?'place':'places'}</span></div><div><b>${mapped}</b><span>${discNow()==='free'?'freedives':'dives'} mapped</span></div><div><b>${scoped().length-mapped}</b><span>not placed</span></div></div>
 <div class="mapwrap" id="mapwrap"><svg id="mapsvg" viewBox="0 0 ${MW} ${MH}" aria-hidden="true"><defs><linearGradient id="mo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs>
 <rect width="${MW}" height="${MH}" fill="url(#mo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="mapland" transform="scale(.1)" d=""/></svg>
 <svg id="mappins" role="group" aria-label="Dive locations"></svg>
@@ -2141,7 +2149,7 @@ function viewMore(){
 <div class="sr"><span>Theme</span>${sw('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>
 <div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
 <div class="sr"><span>Reserve pressure</span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="Reserve pressure" data-set="reserve" value="${Math.round(pv(RES()))}"><span class="muted small">${pu()}</span></span></div>
-<div class="sr"><span>Dives before this app</span><input class="mini" type="number" inputmode="numeric" aria-label="Dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
+<div class="sr"><span>Scuba dives before this app</span><input class="mini" type="number" inputmode="numeric" aria-label="Scuba dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
 <div data-sec="sync">${syncCard()}</div>
 <div class="card" data-sec="data"><h2>Data</h2>
 <div class="opt"><div class="ot"><b>Import dives</b><small>Shearwater UDDF, a Bottom Time backup, or a CSV file</small></div><button class="btn sm" data-act="import">Choose file</button></div>
@@ -2474,6 +2482,7 @@ const ACT={
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
   'back-home':()=>go('home'),
+  disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
   jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JT=Date.now();$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
   gf:el=>{UI.gf=el.dataset.k;render()},
   'gtog':el=>{const on=el.classList.toggle('on');el.setAttribute('aria-pressed',on)},
