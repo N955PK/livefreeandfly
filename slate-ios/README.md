@@ -57,3 +57,7 @@ ios/App/                                the Xcode project (iPhone only, portrait
 5. TestFlight, then the App Store: privacy policy and the "not for planning dives" statement.
 
 The CI workflow `.github/workflows/slate-ios.yml` builds this on a Mac runner for every change.
+
+## Shearwater Teric (Bluetooth)
+
+More > Data > Shearwater Teric downloads new dives over Bluetooth LE. `bottomtime/teric.js` holds the protocol (framing, logbook, compressed downloads, log parsing) and has no Bluetooth code of its own; `ios/App/App/SlateBLE.swift` moves bytes for it. Written from libdivecomputer's documented behaviour and tested against a simulated watch only; the first run against a real Teric may need adjustment (the dialog's Details and Copy details show the packet log).

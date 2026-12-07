@@ -2844,6 +2844,7 @@ function viewMore(){
 <div data-sec="sync">${syncCard()}</div>
 <div class="card" data-sec="data"><h2>Data</h2>
 <div class="opt"><div class="ot"><b>Import dives</b><small>UDDF, Subsurface, Garmin FIT, CSV, or a Slate backup</small></div><button class="btn sm" data-act="import">Choose file</button></div>
+${BT.on?`<div class="opt"><div class="ot"><b>Shearwater Teric</b><small>Download new dives over Bluetooth</small></div><button class="btn sm" data-act="teric">Download</button></div>`:''}
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename a site, or join two spellings of the same place</small></div><button class="btn sm" data-act="sites">Tidy up</button></div>
 <div class="opt"><div class="ot"><b>Back up</b><small>One file with every dive, gear item, and setting · ${backupText()}</small></div><button class="btn sm" data-act="export-json">Download</button></div>
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
@@ -3174,7 +3175,7 @@ const ACT={
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
   'add-menu':el=>{if($('#pop')){closePop();return}
     const ic=n=>ICON[n];
-    openPop('Add',`<button role="menuitem" data-act="new-dive">${ICON.dives}<span>Log a dive</span></button><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg><span>Import dives</span></button>`,el)},
+    openPop('Add',`<button role="menuitem" data-act="new-dive">${ICON.dives}<span>Log a dive</span></button><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg><span>Import dives</span></button>${BT.on?`<button role="menuitem" data-act="teric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg><span>From Teric</span></button>`:''}`,el)},
   'pop-close':()=>closePop(),
   'sync-menu':el=>syncMenu(el),
   'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;confirmBox('Edit this dive?','You can change any detail. Nothing is saved until you tap Save.','Edit',()=>{confirmBox.close();SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()})},
@@ -3290,6 +3291,7 @@ const ACT={
     if(!save())return;
     closeSheet();MAPV.sel=label+'|'+lat.toFixed(2)+'|'+lon.toFixed(2);render();toast('Placed on the map.')
   },
+  teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),
   'modal-cancel':()=>confirmBox.close(),
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
 };
@@ -3359,6 +3361,111 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)take()});
   setTimeout(take,800);   // a file that opened the app is waiting from the start
 })();
+
+/* ============ Shearwater Teric over Bluetooth (iPhone app) ============ */
+const BT={on:false,ble:null,link:null,devs:{},open:false,busy:false,log:[],subs:[]};
+(function(){const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin){BT.on=true;BT.ble=C.registerPlugin('SlateBLE')}})();
+const trSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('slate-teric-seen')||'[]'))}catch(e){return new Set()}};
+const trLog=m=>{BT.log.push(m);if(BT.log.length>120)BT.log.shift()};
+const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('');
+function tericLoad(){
+  if(window.Teric)return Promise.resolve();
+  return new Promise((ok,no)=>{const e=document.createElement('script');e.src='teric.js';e.onload=()=>ok();e.onerror=()=>no(new Error('Could not load the dive computer reader.'));document.head.appendChild(e)});
+}
+function tericDlg(title,body){
+  setPopB();
+  const side=popSide(TAPPED&&document.contains(TAPPED)&&Date.now()-TAPPEDAT<1500?TAPPED:document.activeElement);
+  const m=$('#modalRoot .modal');
+  if(m){$('#modalRoot .grab b').textContent=title;$('#modalRoot .popbody').innerHTML=body;return}
+  $('#modalRoot').innerHTML=`<div class="modal${side==='top'?' fromtop':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="pcard"><div class="grab"><b>${esc(title)}</b><button data-act="modal-cancel" aria-label="Close">${XICON}</button></div><div class="popbody">${body}</div></div></div>`;
+}
+const trBody=(msg,extra='')=>`<p class="muted">${esc(msg)}</p>${extra}`;
+async function tericOpen(){
+  if(BT.busy)return;
+  BT.open=true;BT.log=[];BT.devs={};
+  tericDlg('Shearwater Teric',trBody('Wake your Teric and turn Bluetooth on. It appears here when Slate finds it.','<div id="trlist"></div>'));
+  try{
+    await tericLoad();
+    BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
+    BT.subs.push(await BT.ble.addListener('device',d=>{
+      if(!BT.open||BT.busy||(!d.shearwater&&!/teric|perdix|petrel|peregrine|tern|nerd|shearwater/i.test(d.name||'')))return;
+      BT.devs[d.id]=d;const l=$('#trlist');if(!l)return;
+      l.innerHTML=Object.values(BT.devs).map(x=>`<div class="opt"><div class="ot"><b>${esc(x.name||'Dive computer')}</b></div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`).join('')}));
+    await BT.ble.scan();
+  }catch(e){tericFail(e)}
+}
+function tericFail(e){
+  BT.busy=false;
+  const msg=(e&&e.message)||String(e);trLog('error: '+msg);
+  tericDlg('Shearwater Teric',trBody(msg,`<details class="small muted"><summary>Details</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:.72rem;max-height:30vh;overflow:auto">${esc(BT.log.join('\n'))}</pre></details>
+<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" data-act="teric-copy">Copy details</button><button class="btn primary" data-act="teric-again">Try again</button></div>`));
+}
+function tericCopy(){try{navigator.clipboard.writeText(BT.log.join('\n'));toast('Copied.')}catch(e){toast('Could not copy.')}}
+function tericAbort(){
+  BT.open=false;
+  if(BT.link)BT.link.fail(new Error('Cancelled.'));
+  if(BT.ble){BT.ble.stopScan().catch(()=>{});BT.ble.disconnect().catch(()=>{})}
+  BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
+}
+const trClose=confirmBox.close;confirmBox.close=()=>{if(BT.open)tericAbort();trClose()};
+const b64e=a=>btoa(String.fromCharCode(...a)),b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+function tericDive(p,info){
+  if(!p.start||p.rows.length<3)return null;
+  const {prof,gases,p0,p1}=swProfile(p.rows);
+  const depths=p.rows.map(r=>r[1]),temps=p.rows.map(r=>r[2]).filter(x=>x!=null);
+  const d={id:'swb'+p.ticks,start:p.start,site:'',place:'',mode:SW_MODE[p.mode]||'oc-rec',water:p.sal&&p.sal<=1005?'fresh':'salt',
+    maxDepth:r1(Math.max(...depths)),avgDepth:r1(depths.reduce((a,b)=>a+b,0)/depths.length),duration:r1(p.rows.length*p.interval/60),
+    tMin:temps.length?r1(Math.min(...temps)):null,
+    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null?{p0,p1}:{})})),
+    profile:prof,gfLo:p.gf[0],gfHi:p.gf[1],computer:{model:'Shearwater '+(info.modelName||'Teric'),decoSec:p.decoSec||0},src:'shearwater'};
+  if(p.surf&&p.surf>=500&&p.surf<=1100)d.surfP=Math.round(p.surf)/1000;
+  if(p.sal&&p.sal>=990&&p.sal<=1040)d.dens=p.sal;
+  return d;
+}
+async function tericGo(id){
+  if(BT.busy)return;BT.busy=true;BT.log=[];
+  const step=(t,sub)=>{if(BT.open)tericDlg('Shearwater Teric',trBody(t,sub||''))};
+  const got=[];let info=null,seenNow=[],failed=0,total=0;
+  try{
+    BT.ble.stopScan().catch(()=>{});
+    step('Connecting…');
+    BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
+    const link=BT.link=new Teric.TericLink({write:c=>{trLog('> '+hex(c));return BT.ble.write({data:b64e(c)})}},{timeout:8000});
+    BT.subs.push(await BT.ble.addListener('data',e=>{const p=b64d(e.data);trLog('< '+hex(p));link.feed(p)}));
+    BT.subs.push(await BT.ble.addListener('disconnected',()=>link.fail(new Error('The Teric disconnected.'))));
+    await BT.ble.connect({id});trLog('connected');
+    step('Reading the logbook…');
+    info=await link.identify();trLog('device '+JSON.stringify(info));
+    const man=await link.manifest();trLog('manifest '+man.length);
+    const seen=trSeen(),todo=man.filter(m=>!seen.has(m.ticks)&&!S.dives.some(x=>x.id==='swb'+m.ticks));
+    total=todo.length;
+    if(!total){await tericDone(link,0,0,man.length);return}
+    for(let i=0;i<todo.length;i++){
+      step(`Downloading dive ${i+1} of ${total}…`);
+      try{
+        const raw=await link.dive(info.base,todo[i].address);
+        const d=tericDive(Teric.parseDive(raw),info);
+        if(d){got.push(d);seenNow.push(todo[i].ticks)}else failed++;
+      }catch(e){if(/disconnected|stopped|Cancelled/.test(e.message))throw e;failed++;trLog('dive '+i+': '+e.message)}
+    }
+    await tericDone(link,got.length,failed,man.length,got,seenNow);
+  }catch(e){
+    if(got.length){const r=mergeDives(cleanList(got,cleanDive));const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render();
+      BT.busy=false;tericDlg('Shearwater Teric',trBody(`The connection dropped after ${got.length} dive${got.length===1?'':'s'}. Those are saved. Try again for the rest.`,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="teric-again">Try again</button></div>`));trTidy();return}
+    if(BT.open)tericFail(e);trTidy();
+  }
+}
+function trTidy(){BT.link=null;BT.busy=false;BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];BT.ble.disconnect().catch(()=>{})}
+async function tericDone(link,n,failed,all,got,seenNow){
+  await link.close();
+  let add=0,skip=0;
+  if(got&&got.length){const r=mergeDives(cleanList(got,cleanDive));add=r.add;skip=r.skip;
+    const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render()}
+  const open=BT.open;trTidy();
+  if(!open)return;
+  const msg=!n&&!failed?'No new dives on the Teric.':`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.`;
+  tericDlg('Shearwater Teric',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
+}
 
 /* ============ boot ============ */
 load();

@@ -43,9 +43,10 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// The web view, with the sharing plugin added.
+/// The web view, with the sharing and Bluetooth plugins added.
 class SlateViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SlateInboxPlugin())
+        bridge?.registerPluginInstance(SlateBLEPlugin())
     }
 }
