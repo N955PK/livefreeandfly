@@ -849,7 +849,7 @@ const idbGet=()=>new Promise(res=>{if(!IDBX.db)return res(null);try{const q=IDBX
 function idbPut(j){
   IDBX.pending=j;if(IDBX.busy||!IDBX.db)return;
   IDBX.busy=true;const w=IDBX.pending;IDBX.pending=null;
-  const fail=()=>{IDBX.busy=false;if(IDBONLY)toast('Could not save. Browser storage is full or blocked. Export a backup.')};
+  const fail=()=>{IDBX.busy=false;if(IDBONLY)toast('Could not save. Storage is full or blocked. Save a backup.')};
   try{const tx=IDBX.db.transaction('kv','readwrite');tx.objectStore('kv').put(w,KEY);
     tx.oncomplete=()=>{IDBX.busy=false;if(IDBX.pending)idbPut(IDBX.pending)};tx.onerror=tx.onabort=fail}catch(e){fail()}
 }
@@ -861,7 +861,7 @@ async function bootStore(){
   if(!IDBX.ok){if(IDBONLY){corrupt=true}return}
   const j=await idbGet();
   if(IDBONLY){if(!(j&&applyRaw(j,true)))corrupt=true;return}
-  if(!LSHAD&&j&&!memOnly){if(applyRaw(j,true))setTimeout(()=>toast('Restored your logbook from this browser’s backup copy.'),600)}
+  if(!LSHAD&&j&&!memOnly){if(applyRaw(j,true))setTimeout(()=>toast('Restored your logbook from the backup copy.'),600)}
   else if(LSHAD&&!j)idbPut(JSON.stringify(S));
 }
 function persist(){
@@ -872,7 +872,7 @@ function persist(){
   if(IDBX.ok)idbPut(j);
   if(lsOk||(IDBX.ok&&IDBONLY))return true;
   if(IDBX.ok)return true;   // marker could not be written, but the copy in IndexedDB is the logbook
-  toast('Could not save. Browser storage is full or blocked. Export a backup.');return false;
+  toast('Could not save. Storage is full or blocked. Save a backup.');return false;
 }
 function save(){saveV++;const ok=persist();if(ok&&SBU){if(SY.busy)SY.again=true;else queueSync(1500)}return ok}
 const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
@@ -1557,7 +1557,7 @@ async function doImport(files){
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
-  toast(failed?'Imported, but could not save: browser storage is full or blocked. Export a backup now.':err.length&&!add?err[0]:`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
+  toast(failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add?err[0]:`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
 }
 let dl=null;
 async function saveFile(name,data){
@@ -2881,9 +2881,9 @@ ${BT.on?`<div class="opt"><div class="ot"><b>Shearwater Teric</b><small>Download
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename a site, or join two spellings of the same place</small></div><button class="btn sm" data-act="sites">Tidy up</button></div>
 <div class="opt"><div class="ot"><b>Back up</b><small>One file with every dive, gear item, and setting · ${backupText()}</small></div><button class="btn sm" data-act="export-json">Save</button></div>
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
-<div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} · ${IDBX.ok?'kept in the browser’s database, with no practical size limit':'limited to about 5 MB in this browser'}</small>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
-<div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' in this browser'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
-${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook in this browser could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div>
+<div class="opt"><div class="ot"><b>Storage</b><small>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</small>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
+<div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' on this device'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
+${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook on this device could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div>
 <details class="card fold" id="about" data-sec="help"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Slate rebuilds ceiling, gradient factors, tissue loading, CNS, and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
 <details class="card fold" id="about-tissue"><summary><h2>Reading tissue loading</h2></summary><div class="foldbody"><p class="muted small">Going down, your body soaks up nitrogen. Coming up, it lets it go. Bühlmann ZHL-16C tracks sixteen imaginary tissues: fast ones fill and empty within minutes, slow ones take hours. Each is shown as a share of the most it can safely hold.</p><ul class="howto" style="margin-top:8px">
 <li><b>Colour and bar height</b> show how full a tissue is. The darkest blue is a tissue holding only the gas it carries at rest. A bar above the surface-pressure line means it holds more than the surface can balance, and amber and red are closing in on the limit. A repeat dive starts higher than a first dive because earlier dives are still in the slow tissues.</li>
@@ -3282,7 +3282,7 @@ const ACT={
   'backup-later':()=>{S.settings.backupSnooze=Date.now()+7*864e5;save();render()},
   'export-uddf':()=>saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF()),
   'export-csv':()=>saveFile('slate-dives-'+fileStamp()+'.csv',toCSV()),
-  wipe:()=>confirmBox('Delete everything?',SBU?'All dives and gear will be erased here and from your cloud logbook, and every device you are signed in on will follow. This cannot be undone.':'All dives and gear in this browser will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(d=>tombstone('dive',d.id,d));S.gear.forEach(g=>tombstone('gear',g.id,g));S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
+  wipe:()=>confirmBox('Delete everything?',SBU?'All dives and gear will be erased here and from your cloud logbook, and every device you are signed in on will follow. This cannot be undone.':'All dives and gear on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(d=>tombstone('dive',d.id,d));S.gear.forEach(g=>tombstone('gear',g.id,g));S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:{...g}};openSheet(gearSheet(SH.gear))},
