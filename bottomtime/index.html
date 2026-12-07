@@ -1345,7 +1345,7 @@ function navThumb(snap){
 function topbar(r,title){
   if(r.name==='trends')return `<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">${ICON.back}</button><div class="ttl">Trends</div>`;
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(!d)return '';
-    return `<button class="icon-btn" data-act="back" aria-label="Back to dives">${ICON.back}</button><div class="ttl2"><b>${esc(d.site||'Untitled dive')}</b><span class="sub">${d.place?`<span class="pl">${esc(d.place)}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><button class="btn sm" data-act="edit-dive" data-id="${esc(d.id)}">Edit</button>`}
+    return `<button class="icon-btn" data-act="back" aria-label="Back to dives">${ICON.back}</button><div class="ttl2"><b>${esc(d.site||'Untitled dive')}</b><span class="sub">${d.place?`<span class="pl">${esc(d.place)}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><button class="icon-btn" data-act="edit-dive" data-id="${esc(d.id)}" aria-label="Edit this dive"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg></button><button class="icon-btn" data-act="del-dive" data-id="${esc(d.id)}" aria-label="Delete this dive" style="color:var(--coral)"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg></button>`}
   return `<div class="brand">${ICON.logo}<span>Bottom Time</span></div><button class="btn primary" data-act="new-dive">${ICON.plus}<span>Log a dive</span></button>`;
 }
 let lastTab='';
@@ -1729,15 +1729,12 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
   const cells=[...cond,['Computer',c.model],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial / firmware',[c.serial,c.fw].filter(x=>x).join(' / ')]].filter(x=>x[1]);
   const detailsCard=cells.length?`<div class="card"><h3>Conditions and computer</h3><div class="kv" style="margin-top:10px">${cells.map(([k,v])=>`<div>${k}<b style="font-size:1rem">${esc(v)}</b></div>`).join('')}</div></div>`:'';
   const sig=d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:'';
-  const actions=`<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="edit-dive" data-id="${esc(d.id)}">Edit</button>
-<button class="btn" data-act="dup-dive" data-id="${esc(d.id)}">Duplicate</button>
-<button class="btn danger" data-act="del-dive" data-id="${esc(d.id)}">Delete</button></div>`;
 
   let body;
   if(tab==='deco')body=tissueCard(an,carryBlock(d,an,nums))+chartCard(an,'Gradient factors',['sgf','gf99'],'Surface GF is how loaded you would be if you surfaced at that moment. GF99 is how loaded you are at the current depth. Shaded zones are past your limit and past 100%.')+calc;
   else if(tab==='gas')body=gasCard+(an?chartCard(an,'Gas over time',['pres','sac','dens'])+chartCard(an,'Oxygen',['ppo2','cns'],'Amber starts at ppO₂ 1.4 and red at 1.6. The oxygen clock fills toward 100%.'):'');
   else if(tab==='rates')body=rateCard(an)+chartCard(an,'Speed and temperature',['vs','avgd','tmp']);
-  else if(tab==='details')body=detailsCard+sig+actions;
+  else if(tab==='details')body=detailsCard+sig;
   else body=hero+profile+tiles+notes+photos;
   return `<div class="stack">${dtabsHtml(d)}${body}</div>`;
 }
@@ -2263,8 +2260,7 @@ const ACT={
   open:el=>{location.hash='dive-'+el.dataset.id},
   mode:el=>{UI.mode=el.dataset.m;$$('.chips.seg .chip').forEach(c=>c.classList.toggle('on',c===el));const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
-  'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()},
-  'dup-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id),c=JSON.parse(JSON.stringify(d));c.id=null;c.profile=null;c.src='manual';delete c.sig;delete c.sigName;delete c._u;c.photos=[];if(c.computer)delete c.computer.decoSec;SH={draft:c};showDiveSheet();toast('Duplicated without the profile. Adjust and save.')},
+  'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;confirmBox('Edit this dive?','You can change any detail. Nothing is saved until you tap Save.','Edit',()=>{confirmBox.close();SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()})},
   'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const was=S.dives.find(x=>x.id===id);S.dives=S.dives.filter(x=>x.id!==id);tombstone('dive',id,was);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
   'close-sheet':()=>askClose(),
   'save-dive':()=>{
