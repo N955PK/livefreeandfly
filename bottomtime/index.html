@@ -544,6 +544,10 @@ button.ins{padding:9px 11px;gap:11px}
 .swat::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ink);opacity:0;transform:scale(.8);transition:opacity .18s,transform .18s}
 .swat.on::after{opacity:1;transform:none}
 .swat:active{transform:scale(.9)}
+.nthumb{position:absolute;left:0;top:0;border-radius:999px;background:var(--accent-soft);z-index:0;pointer-events:none;transition:transform .34s cubic-bezier(.3,.8,.25,1),width .34s,height .34s}
+.nav.hasnt button{position:relative;z-index:1;transition:color .2s}
+.nav.hasnt button.on{background:none}
+@media (prefers-reduced-motion:reduce){.nthumb{transition:none}}
 </style>
 </head>
 <body>
@@ -1304,6 +1308,17 @@ function renderNav(r){
   const t=r.name==='dive'?'dives':r.name==='trends'?'home':r.name;
   const items=[['home','Home'],['dives','Dives'],['map','Map'],['gear','Gear'],['more','More']];
   $('#nav').innerHTML=`<div class="brandrail">${ICON.logo} Bottom Time</div>`+items.map(([k,l])=>`<button data-act="nav" data-to="${k}" class="${t===k?'on':''}" ${t===k?'aria-current="page"':''}>${ICON[k]}<span>${l}</span></button>`).join('');
+  navThumb();
+}
+let NAVT=null;
+function navThumb(snap){
+  const nav=$('#nav'),on=nav&&nav.querySelector('button.on');if(!on)return;
+  let th=nav.querySelector('.nthumb');const fresh=!th;
+  if(fresh){th=document.createElement('i');th.className='nthumb';th.setAttribute('aria-hidden','true');nav.prepend(th);nav.classList.add('hasnt')}
+  const r={l:on.offsetLeft,t:on.offsetTop,w:on.offsetWidth,h:on.offsetHeight},put=q=>{th.style.width=q.w+'px';th.style.height=q.h+'px';th.style.transform='translate('+q.l+'px,'+q.t+'px)'};
+  if(fresh&&NAVT&&!snap){th.style.transition='none';put(NAVT);void th.offsetWidth;th.style.transition='';put(r)}
+  else{th.style.transition='none';put(r);requestAnimationFrame(()=>{th.style.transition=''})}
+  NAVT=r;
 }
 function topbar(r,title){
   if(r.name==='trends')return `<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">${ICON.back}</button><div class="ttl">Trends</div>`;
@@ -1354,7 +1369,7 @@ function thumbs(snap){
   });
 }
 document.addEventListener('click',()=>setTimeout(()=>thumbs(),0));
-window.addEventListener('resize',()=>thumbs(true));
+window.addEventListener('resize',()=>{thumbs(true);navThumb(true)});
 let lastRoute='';
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}});
 window.addEventListener('hashchange',()=>{const h=location.hash;if(h!==lastRoute){window.scrollTo(0,0)}lastRoute=h;render()});
