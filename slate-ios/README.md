@@ -13,11 +13,22 @@ npm run sync            # copies ../bottomtime into the app and updates the Xcod
 npm run open            # opens ios/App/App.xcworkspace or App.xcodeproj in Xcode
 ```
 
-Pick your phone or a simulator and press Run. Signing is Automatic under team `R6P52BJ2K9`, the same as WingRock.
-Every time the web app changes, run `npm run sync` again before running in Xcode.
+Pick your phone or a simulator and press Run. Every time the web app changes, run `npm run sync` again before running in Xcode.
 
 If you already made an empty project in Xcode and want to use it, it is easier to use this one: it already has the
 icon, launch screen, portrait-only iPhone settings, and the Swift package set up. Delete the empty one.
+
+## Signing with your own account
+
+No team is saved in the project, so each Mac uses its own. The simplest way:
+
+1. Xcode, Settings, Accounts: add your Apple ID (your Personal Team appears).
+2. Run `bash scripts/set-team.sh YOURTEAMID`. The ten-character Team ID is shown in Xcode under Signing & Capabilities
+   once you pick the team once, or in the Accounts list. It is saved only on this Mac (`ios/signing.local.xcconfig`).
+
+Or just open the project, choose your Personal Team under Signing & Capabilities, and Xcode fills it in (that edits
+`project.pbxproj`; do not commit that change). A free Personal Team installs on your own phone and lasts seven days
+before it needs to be run again; the paid Developer Program gives year-long installs and TestFlight.
 
 ## What is here
 
