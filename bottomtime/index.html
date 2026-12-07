@@ -2001,11 +2001,13 @@ let SH=null;
 function newDraft(){
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   return{id:null,start:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()),site:'',place:'',mode:'oc-rec',water:'salt',
-    gases:[{o2:32,he:0,name:'Back gas',vol:12,p0:200,p1:60,rated:200}],computer:{model:''},photos:[],tags:[],src:'manual'};
+    gases:[{o2:32,he:0,name:'Back gas',vol:13.2,p0:PSI3K,p1:55,rated:PSI33K}],computer:{model:''},photos:[],tags:[],src:'manual'};
 }
-const TANKS=[['Aluminum 80',11.1,206.8],['Aluminum 63',8.9,206.8],['Aluminum 40',5.7,206.8],['Aluminum 100',13.9,206.8],['Steel HP80',9.5,237.3],['Steel HP100',11.8,237.3],['Steel HP120',14.2,237.3],['Steel LP85',13.2,182],['Steel LP95',14.7,182],
+const PSI3K=3000/PSI,PSI33K=3300/PSI;   // 3000 psi in bar, exactly
+const snapPsi=x=>{const n=Math.round(x/100)*100;return Math.abs(x-n)<=1.5?n:Math.round(x)};   // 2999.4 shows as 3000
+const TANKS=[['Aluminum 100',13.2,PSI33K],['Aluminum 80',11.1,PSI3K],['Aluminum 63',8.9,PSI3K],['Aluminum 40',5.7,PSI3K],['Steel HP80',9.5,237.3],['Steel HP100',11.8,237.3],['Steel HP120',14.2,237.3],['Steel LP85',13.2,182],['Steel LP95',14.7,182],
   ['7 L, 232 bar',7,232],['10 L, 232 bar',10,232],['10 L, 200 bar',10,200],['12 L, 232 bar',12,232],['12 L, 200 bar',12,200],['15 L, 200 bar',15,200],['18 L, 200 bar',18,200],['Twinset 2 x 12 L',24,232]];
-const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(freeL(t[1],t[2])/CUFT)+' cu ft)':' · '+Math.round(t[2]*PSI/50)*50+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
+const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(freeL(t[1],t[2])/CUFT)+' cu ft)':' · '+snapPsi(t[2]*PSI)+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
 const tankIdx=g=>g.vol?TANKS.findIndex(t=>Math.abs(t[1]-g.vol)<.16&&Math.abs(t[2]-(g.rated||200))<g.rated*.04+3):-1;
 const fval=id=>{const e=$('#'+id);return e?e.value:''};
 const buddyList=str=>[...new Set(String(str||'').split(/[,;]/).map(x=>x.trim()).filter(x=>x))];
@@ -2023,12 +2025,12 @@ function diveSheet(d){
   const fld=(id,label,val,type,extra)=>`<label class="f">${label}<input type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
   const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))];
   const gasHtml=gl.map((g,k)=>{
-    const volDisp=g.vol?(imp()?r1(freeL(g.vol,g.rated||206.8)/CUFT):g.vol):'';
+    const volDisp=g.vol?(imp()?r1(freeL(g.vol,g.rated||PSI3K)/CUFT):g.vol):'';
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'Cylinder '+(k+1))}</legend><div class="fgrid c4">
 <label class="f full">Tank<select id="g-t-${k}" data-change="tank" data-k="${k}"><option value="">${g.vol&&tankIdx(g)<0?'Custom size':'Choose a tank…'}</option>${TANKS.map((t,i)=>`<option value="${i}" ${tankIdx(g)===i?'selected':''}>${esc(tankLabel(t))}</option>`).join('')}</select></label>
 <label class="f full">Label<input type="text" id="g-n-${k}" value="${esc(g.name||'')}"></label>
 ${fld('g-o-'+k,'O₂ %',g.o2)}${fld('g-h-'+k,'He %',g.he||0)}
-${fld('g-v-'+k,imp()?'Size (cu ft)':'Size (L)',volDisp)}${imp()?fld('g-r-'+k,'Rated (psi)',g.rated?Math.round(pv(g.rated)):3000):''}
+${fld('g-v-'+k,imp()?'Size (cu ft)':'Size (L)',volDisp)}${imp()?fld('g-r-'+k,'Rated (psi)',g.rated?snapPsi(pv(g.rated)):3000):''}
 ${fld('g-p0-'+k,'Start ('+pu()+')',g.p0!=null?Math.round(pv(g.p0)):'')}${fld('g-p1-'+k,'End ('+pu()+')',g.p1!=null?Math.round(pv(g.p1)):'')}</div>
 ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm-gas" data-k="${k}">Remove</button>`:''}</fieldset>`;
   }).join('');
@@ -2272,7 +2274,7 @@ const ACT={
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
     const id=d.id;closeSheet();location.hash='dive-'+id;render();toast(isNew?'Dive saved.':'Dive updated.');
   },
-  'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:200,p1:150,rated:200});showDiveSheet(true)},
+  'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
   dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    $('#app').innerHTML=viewDive(d);bindDive(d);document.documentElement.scrollTop=0},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
