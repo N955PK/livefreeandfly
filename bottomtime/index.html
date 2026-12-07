@@ -2067,6 +2067,11 @@ function replica(p){   // a stand-in for a whole page (its strip, its bar, its c
   el.innerHTML=`<div class="doc"><div id="strip"><div class="top">${brandStrip()}</div></div><div class="pgtop">${p.bar}</div><main class="page">${p.html}</main></div>`;
   return el}
 const LIVE=()=>[$('#strip'),$('#top'),$('#app')];
+/* The strip with the name and the cog is the same on every page. When it is in view on both the page being left and the page arriving,
+   it stays where it is and only what is under it moves; when one of them has it scrolled away, it has to travel with its page. */
+const moving=still=>still?[$('#top'),$('#app')]:LIVE();
+function stripHold(on){const e=$('#strip');if(!e)return;e.style.position=on?'relative':'';e.style.zIndex=on?'26':'';e.style.background=on?'var(--bg)':''}
+const stripCopy=(el,still)=>{const c=el.querySelector('#strip');if(c)c.style.visibility=still?'hidden':''};
 const stage=under=>{const id=under?'stageUnder':'stage';let e=document.getElementById(id);if(!e){e=document.createElement('div');e.id=id;e.setAttribute('aria-hidden','true');document.body.appendChild(e)}return e};
 function buildPane(name){   // the page bar and the page, drawn for a page that is not open
   const keep=PGB;let html='',bar='';
@@ -2082,9 +2087,10 @@ function pagerOpen(to){
   const cap=th&&na&&nb?{th,aw:na.offsetWidth,bw:nb.offsetWidth,al:na.offsetLeft,bl:nb.offsetLeft,at:na.offsetTop}:null;
   const p=paneFor(to);let inn=p.el;
   if(inn)delete p.el;else inn=replica(p);
-  inn.firstChild.style.paddingTop=pad+'px';
+  const still=scrollY<1;
+  inn.firstChild.style.paddingTop=pad+'px';stripCopy(inn,still);stripHold(still);
   stage().appendChild(inn);
-  PG={from,to,sign,w,inn,out:LIVE(),busy:false,cap,dx:0,raf:0};paint(PG,0,true);return true}
+  PG={from,to,sign,w,inn,out:moving(still),busy:false,cap,dx:0,raf:0};paint(PG,0,true);return true}
 function paint(g,dx,still){   // writes only; nothing here reads the layout back
   const {inn,out,sign,w,cap}=g,tr=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';
   for(const el of out){el.style.transition=tr;el.style.transform=`translate3d(${dx}px,0,0)`}
@@ -2102,7 +2108,7 @@ function pagerClose(go){
   if(!PG)return;const {inn,out,to}=PG;if(PG.raf)cancelAnimationFrame(PG.raf);PG=null;
   if(go){lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to}   // the page opens underneath the one that slid in, then that one goes
   for(const el of out){el.style.transition='';el.style.transform=''}
-  requestAnimationFrame(()=>{inn.remove();navThumb(true)})}
+  requestAnimationFrame(()=>{inn.remove();stripHold(false);navThumb(true)})}
 function pagerSettle(go){if(!PG||PG.busy)return;PG.busy=true;PG.go=go;if(go)buzz('select');pagerMove(go?-PG.sign*PG.w:0,false);PG.timer=setTimeout(()=>pagerClose(go),250)}
 
 /* ---- a page opened from another (a dive from the list, the map from Home) slides in over it, and slides back off it:
@@ -2119,8 +2125,9 @@ function snap(){   // the page as it stands, copied where it stands
     const a=src.querySelectorAll('canvas'),b=c.querySelectorAll('canvas');a.forEach((cv,k)=>{try{if(cv.width&&cv.height)b[k].getContext('2d').drawImage(cv,0,0)}catch(e){}});
     el.appendChild(c)});
   const dim=document.createElement('div');dim.className='dim';el.appendChild(dim);return el}
-function runTrans(kind,shot,from){
-  const live=LIVE(),w=innerWidth,opt={duration:420,easing:'cubic-bezier(.32,.72,0,1)'},anims=[];
+function runTrans(kind,shot,from,still,y0){
+  stripCopy(shot,still);stripHold(still);
+  const live=moving(still),w=innerWidth,opt={duration:420,easing:'cubic-bezier(.32,.72,0,1)'},anims=[];
   const X=(el,a,b)=>anims.push(el.animate([{transform:`translate3d(${a}px,0,0)`},{transform:`translate3d(${b}px,0,0)`}],opt));
   let bg=null;
   if(kind==='push'){bg=document.createElement('div');bg.id='pgbg';shot.classList.remove('over');stage(true).append(shot,bg);
@@ -2128,21 +2135,23 @@ function runTrans(kind,shot,from){
   else{shot.classList.add('over');stage().appendChild(shot);live.forEach(el=>X(el,-w*.3,0));X(shot,0,w)}
   shot.querySelectorAll('.heatwrap').forEach(e=>{e.scrollLeft=e.scrollWidth});
   let done=false;
-  const finish=()=>{if(done)return;done=true;TRN=null;anims.forEach(x=>{try{x.cancel()}catch(e){}});shot.remove();if(bg)bg.remove();
-    SHOT=kind==='push'?{el:shot,name:from,v:saveV}:null};
+  const finish=()=>{if(done)return;done=true;TRN=null;anims.forEach(x=>{try{x.cancel()}catch(e){}});shot.remove();if(bg)bg.remove();stripHold(false);
+    SHOT=kind==='push'?{el:shot,name:from,v:saveV,y:y0}:null};
   TRN={finish};anims[0].finished.then(finish,finish)}
 function backUnder(parent){   // what lies beneath the page being dragged away: the page it was opened from, as it was left
-  if(SHOT&&SHOT.name===parent&&SHOT.v===saveV){SHOT.el.classList.remove('over');return SHOT.el}
+  if(SHOT&&SHOT.name===parent&&SHOT.v===saveV){SHOT.el.classList.remove('over');SHOT.el._y=SHOT.y||0;return SHOT.el}
   const el=TAB_ORDER.includes(parent)?replica(buildPane(parent)):document.createElement('div');el.id='pgold';el.setAttribute('aria-hidden','true');
   const doc=el.firstChild;
   if(doc){const strip=$('#strip'),sy=SCROLLAT[parent]||0,pad=strip.getBoundingClientRect().top+scrollY,stick=parseFloat(getComputedStyle($('#top')).top)||0,nat=pad+strip.offsetHeight-sy;
     doc.style.paddingTop=pad+'px';doc.style.top=(-sy)+'px';
     if(nat<stick){const pg=doc.querySelector('.pgtop');pg.style.position='relative';pg.style.top=(stick-nat)+'px';pg.style.zIndex=20}}
+  el._y=SCROLLAT[parent]||0;
   const dim=document.createElement('div');dim.className='dim';el.appendChild(dim);return el}
 function backOpen(){
   const parent=parentOf(route().name),under=backUnder(parent),bg=document.createElement('div');bg.id='pgbg';
+  const still=scrollY<1&&(under._y||0)<1;stripCopy(under,still);stripHold(still);
   stage(true).append(under,bg);
-  BK={parent,under,bg,live:[...LIVE(),bg],w:innerWidth,dim:under.querySelector('.dim'),dx:0,raf:0,busy:false};backPaint(BK,0,true)}
+  BK={parent,under,bg,live:[...moving(still),bg],w:innerWidth,dim:under.querySelector('.dim'),dx:0,raf:0,busy:false};backPaint(BK,0,true)}
 function backPaint(b,dx,still){
   const k=Math.max(0,Math.min(1,dx/b.w)),tr=still?'none':'transform .3s cubic-bezier(.32,.72,0,1)';
   for(const el of b.live){el.style.transition=tr;el.style.transform=`translate3d(${dx}px,0,0)`}
@@ -2160,7 +2169,7 @@ function backClear(){
   const b=BK;if(!b)return;BK=null;clearTimeout(b.timer);if(b.raf)cancelAnimationFrame(b.raf);
   for(const el of b.live){el.style.transition='';el.style.transform=''}
   b.bg.remove();b.under.style.transition='';b.under.style.transform='';if(b.dim){b.dim.style.transition='';b.dim.style.opacity=''}
-  requestAnimationFrame(()=>b.under.remove())}
+  requestAnimationFrame(()=>{b.under.remove();stripHold(false)})}
 
 const PD0=h=>{const a=h[0],z=h[h.length-1];return z[1]>a[1]?(z[0]-a[0])/(z[1]-a[1]):0};
 document.addEventListener('touchstart',e=>{
@@ -2181,11 +2190,11 @@ document.addEventListener('touchmove',e=>{
   const move=t.clientX-PD.x;PD.move=move;
   if(PD.back){backMove(Math.max(0,move));return}
   const here=PD.here,want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
-  if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}PG=null}
+  if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}stripHold(false);PG=null}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
   if(!PG&&want)pagerOpen(want);
   if(PG)pagerMove(move,true);
-  else{const g=LIVE();g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no page on that side: the page gives a little
+  else{const g=moving(scrollY<1);g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no page on that side: the page gives a little
 },{passive:true});
 function dragEnd(e){
   if(!PD||!PD.on){PD=null;if(PG&&!PG.busy)pagerSettle(false);if(BK&&!BK.busy)backSettle(false);return}   // never leave a half-open page behind
@@ -2266,7 +2275,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash;
   const sw=SWIPED,nt=NOTRANS;SWIPED=false;NOTRANS=false;
   if(BK&&sw!=='back')backClear();
   const hadSheet=!!$('#sheetRoot .sheet');if(hadSheet&&h!==lastRoute)closeSheet();
-  let back=0,kind=null,shot=null;const a=nameOf(lastRoute),b=nameOf(h);
+  let back=0,kind=null,shot=null;const a=nameOf(lastRoute),b=nameOf(h),y0=scrollY;
   if(h!==lastRoute){
     if(LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':'home'):a;
     if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
@@ -2277,7 +2286,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash;
   lastRoute=h;NOENTER=!!(kind||sw);try{render()}finally{NOENTER=false}
   if(back){const to=back;let n=0;/* the page may still be settling its height, so it holds the place for a few frames, unless a finger arrives */const put=()=>{if(PD||n&&!de.classList.contains('cvoff'))return;if(Math.abs(scrollY-to)>1)scrollTo(0,to);if(++n<6)requestAnimationFrame(put);else de.classList.remove('cvoff')};put()}
   if(sw==='back'){backClear();SHOT=null}
-  if(kind)runTrans(kind,shot,a)});
+  if(kind)runTrans(kind,shot,a,y0<1&&back<1,y0)});
 
 function emptyBlock(){
   return `<div class="card empty">${ICON.logo.replace('class="logomark"','class="logomark big"')}
