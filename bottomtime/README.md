@@ -27,3 +27,7 @@ Export a database from Shearwater Cloud, then:
     python3 tools/shearwater_db_to_bottomtime.py Shearwater_Cloud.db my-dives.json
 
 and import `my-dives.json` under More. Importing again skips dives already there.
+
+## Map
+
+The Map tab plots your dives on a world map (`land.txt` holds the coastlines, drawn from Natural Earth, public domain). Shearwater exports carry no GPS, so places come from site names (a built-in list of dive destinations), from nearby dives on the same trip, or from you: dives it cannot place are listed under the map, and "Place" lets you pick a destination or type coordinates. The place is saved on the dives (`lat`, `lon`, `loc`) and syncs like everything else. Nothing is sent to a map service.
