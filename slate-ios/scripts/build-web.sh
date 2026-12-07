@@ -21,6 +21,8 @@ if [ -f node_modules/@capacitor/core/dist/capacitor.js ]; then
 p = "www/index.html"
 s = open(p, encoding="utf-8").read()
 tag = '<script src="capacitor.js"></script>'
+# an app does not pinch-zoom or zoom into a field the way a web page does
+s = s.replace("viewport-fit=cover", "viewport-fit=cover, maximum-scale=1, user-scalable=no", 1)
 assert "<head>" in s
 if tag not in s:
     s = s.replace("<head>", "<head>" + tag, 1)

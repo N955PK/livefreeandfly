@@ -614,7 +614,7 @@ button.ins{padding:9px 11px;gap:11px}
 .swat::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ink);opacity:0;transform:scale(.8);transition:opacity .18s,transform .18s}
 .swat.on::after{opacity:1;transform:none}
 .swat:active{transform:scale(.9)}
-.nthumb{position:absolute;left:0;top:0;border-radius:999px;background:var(--accent-soft);z-index:0;pointer-events:none;transition:transform .34s cubic-bezier(.3,.8,.25,1),width .34s,height .34s}
+.nthumb{position:absolute;left:0;top:0;border-radius:999px;background:var(--accent-soft);z-index:0;pointer-events:none;transition:transform .42s cubic-bezier(.32,.72,0,1),width .42s cubic-bezier(.32,.72,0,1),height .42s}
 .nav.hasnt button{position:relative;z-index:1;transition:color .2s}
 .nav.hasnt button.on{background:none}
 @media (prefers-reduced-motion:reduce){.nthumb{transition:none}}
@@ -677,12 +677,12 @@ button.ins{padding:9px 11px;gap:11px}
    left and a round close button at the top right. A touch outside it puts it away. */
 #popback,.modal{position:fixed;inset:0;z-index:69;background:rgba(15,23,32,.28)}
 #pop,.modal .pcard{box-sizing:border-box;width:calc(100vw - 8px);max-width:520px;max-height:calc(100dvh - var(--popb,96px) - 28px - env(safe-area-inset-top,0px));display:flex;flex-direction:column;overflow:hidden;
-  border-radius:26px;background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 2px 14px rgba(15,23,32,.24);color:var(--ink);animation:popup .22s ease}
+  border-radius:26px;background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 2px 14px rgba(15,23,32,.24);color:var(--ink);animation:popup .38s cubic-bezier(.32,.72,0,1)}
 #pop{position:fixed;z-index:70;left:50%;bottom:var(--popb,96px);margin-left:calc(-1*min(100vw - 8px,520px)/2)}
 .modal{z-index:70;display:flex;align-items:flex-end;justify-content:center;padding:0 4px var(--popb,96px)}
 .modal .pcard{margin:0}
-@keyframes popup{from{transform:translateY(24px);opacity:0}}
-@keyframes popdown{from{transform:translateY(-24px);opacity:0}}
+@keyframes popup{from{transform:translateY(28px) scale(.97);opacity:0}}
+@keyframes popdown{from{transform:translateY(-28px) scale(.97);opacity:0}}
 /* opened from something at the top of the screen, a popup drops from under the header instead, and stops short of the bar */
 #pop.fromtop{bottom:auto;top:var(--popt,70px);max-height:calc(100dvh - var(--popt,70px) - var(--popb,96px));animation-name:popdown}
 .modal.fromtop{align-items:flex-start;padding:var(--popt,70px) 4px 0}
@@ -711,7 +711,7 @@ button.ins{padding:9px 11px;gap:11px}
 .btn.textdanger{border:0;background:none;box-shadow:none;color:var(--coral);font-weight:600;font-size:.95rem;min-height:44px;padding:8px 16px}
 .btn.textdanger:active{background:var(--wash)}
 /* swiping between the four main pages: the next page rides in beside the one you are on */
-html.dragging{overflow-x:hidden}
+html{overflow-x:hidden}   /* fixed, not switched on during a drag: changing it mid-gesture makes the page re-lay itself out */
 #pgin{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--bg);overflow:hidden;will-change:transform}
 .pgtop{background:var(--bg)}
 /* how it feels under a finger: taps act at once, rows light up as on iPhone, chrome cannot be selected by accident, long lists draw only what is on screen */
@@ -2034,32 +2034,42 @@ const PRE={};let preT=0,saveV=0;
 const preDrop=()=>{for(const k in PRE)delete PRE[k]};
 function preSchedule(){clearTimeout(preT);preT=setTimeout(()=>{
   const here=TAB_ORDER.indexOf(route().name);if(here<0)return;
-  [here-1,here+1].filter(i=>i>=0&&i<TAB_ORDER.length).forEach((i,n)=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!PG&&!PD){const nm=TAB_ORDER[i];PRE[nm]=Object.assign(buildPane(nm),{v:saveV})}},{timeout:1500}),n*120))},400)}
+  [here-1,here+1].filter(i=>i>=0&&i<TAB_ORDER.length).forEach((i,n)=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!PG&&!PD){const nm=TAB_ORDER[i];const b=buildPane(nm),el=document.createElement('div');el.id='pgin';el.setAttribute('aria-hidden','true');el.innerHTML=`<div class="pgtop">${b.bar}</div><main class="page">${b.html}</main>`;PRE[nm]=Object.assign(b,{v:saveV,el})}},{timeout:1500}),n*120))},400)}
 function paneFor(name){const c=PRE[name];if(c&&c.v===saveV)return c;return buildPane(name)}
 function buildPane(name){   // the page bar and the page, drawn for a page that is not open
   const keep=PGB;let html='',bar='';
-  try{PGB=null;html=({home:viewHome,dives:viewDives,gear:viewGear,more:viewMore})[name]();bar=pageBar({name})}catch(e){html='';bar=''}
-  PGB=keep;return{html,bar}}
+  let pgb=null;
+  try{PGB=null;html=({home:viewHome,dives:viewDives,gear:viewGear,more:viewMore})[name]();pgb=PGB;bar=pageBar({name})}catch(e){html='';bar=''}
+  PGB=keep;return{html,bar,pgb,name}}
 function pagerOpen(to){
   const from=route().name;if(PG||to===from)return false;
+  // everything that needs measuring is measured first, before the page is placed, so the browser lays out once
   const strip=$('#strip'),w=innerWidth,sign=TAB_ORDER.indexOf(to)>TAB_ORDER.indexOf(from)?1:-1;
   const ttop=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ttop'))||0;
   const y=Math.max(ttop,strip?strip.getBoundingClientRect().bottom:ttop);
-  const p=paneFor(to),inn=document.createElement('div');inn.id='pgin';inn.setAttribute('aria-hidden','true');inn.style.top=y+'px';
-  inn.innerHTML=`<div class="pgtop">${p.bar}</div><main class="page">${p.html}</main>`;
-  document.body.appendChild(inn);document.documentElement.classList.add('dragging');
-  PG={from,to,sign,w,inn,out:[$('#top'),$('#app')],busy:false};pagerMove(0,true);return true}
+  const na=document.querySelector(`#nav button:not(.brandrail)[data-to="${from}"]`),nb=document.querySelector(`#nav button:not(.brandrail)[data-to="${to}"]`),th=$('#nav .nthumb');
+  const cap=th&&na&&nb?{th,aw:na.offsetWidth,bw:nb.offsetWidth,al:na.offsetLeft,bl:nb.offsetLeft,at:na.offsetTop}:null;
+  const p=paneFor(to);let inn=p.el;
+  if(inn)delete p.el;else{inn=document.createElement('div');inn.id='pgin';inn.setAttribute('aria-hidden','true');inn.innerHTML=`<div class="pgtop">${p.bar}</div><main class="page">${p.html}</main>`}
+  inn.style.top=y+'px';
+  document.body.appendChild(inn);
+  PG={from,to,sign,w,inn,out:[$('#top'),$('#app')],busy:false,cap,dx:0,raf:0};paint(PG,0,true);return true}
+function paint(g,dx,still){   // writes only; nothing here reads the layout back
+  const {inn,out,sign,w,cap}=g,tr=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';
+  for(const el of out){el.style.transition=tr;el.style.transform=`translate3d(${dx}px,0,0)`}
+  inn.style.transition=tr;inn.style.transform=`translate3d(${dx+sign*w}px,0,0)`;
+  if(!cap)return;   // the capsule in the bar keeps pace, as far between the two tabs as the pages are between themselves
+  const k=Math.max(0,Math.min(1,-dx*sign/w)),L=(x,y)=>x+(y-x)*k;
+  cap.th.style.transition=still?'none':'';cap.th.style.width=L(cap.aw,cap.bw)+'px';cap.th.style.transform=`translate(${L(cap.al,cap.bl)}px,${cap.at}px)`}
 function pagerMove(dx,still){
-  const {inn,out,sign,w,from,to}=PG;
-  for(const el of out){el.style.transition=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';el.style.transform=`translate3d(${dx}px,0,0)`}
-  inn.style.transition=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';inn.style.transform=`translate3d(${dx+sign*w}px,0,0)`;
-  // the capsule in the bar keeps pace, as far between the two tabs as the pages are between themselves
-  const a=document.querySelector(`#nav button:not(.brandrail)[data-to="${from}"]`),b=document.querySelector(`#nav button:not(.brandrail)[data-to="${to}"]`),th=$('#nav .nthumb');
-  if(!a||!b||!th)return;const k=Math.max(0,Math.min(1,-dx*sign/w)),L=(x,y)=>x+(y-x)*k;
-  th.style.transition=still?'none':'';th.style.width=L(a.offsetWidth,b.offsetWidth)+'px';th.style.transform=`translate(${L(a.offsetLeft,b.offsetLeft)}px,${a.offsetTop}px)`}
+  const g=PG;if(!g)return;
+  if(!still){if(g.raf){cancelAnimationFrame(g.raf);g.raf=0}paint(g,dx,false);return}
+  g.dx=dx;if(!g.raf)g.raf=requestAnimationFrame(()=>{g.raf=0;if(PG===g)paint(g,g.dx,true)})   // one write per frame, however fast the finger reports
+}
+let FROM_PRE=null,PRE_USE='';
 function pagerClose(go){
-  if(!PG)return;const {inn,out,to}=PG;PG=null;
-  if(go){lastTab=to;location.hash=to}   // the page opens underneath the one that slid in, then that one goes
+  if(!PG)return;const {inn,out,to}=PG;if(PG.raf)cancelAnimationFrame(PG.raf);PG=null;
+  if(go){lastTab=to;PRE_USE=to;location.hash=to}   // the page opens underneath the one that slid in, then that one goes
   for(const el of out){el.style.transition='';el.style.transform=''}
   document.documentElement.classList.remove('dragging');
   requestAnimationFrame(()=>{inn.remove();navThumb(true)})}
@@ -2067,7 +2077,7 @@ function pagerSettle(go){if(!PG||PG.busy)return;PG.busy=true;PG.go=go;pagerMove(
 document.addEventListener('touchstart',e=>{
   const t=e.touches[0];
   if(PG){clearTimeout(PG.timer);pagerClose(PG.busy?PG.go:false)}
-  PD=!PG&&e.touches.length===1&&t.clientX>16&&t.clientX<innerWidth-16&&swipeOn()&&!takesDrag(e.target)?{x:t.clientX,y:t.clientY,on:false,lastX:t.clientX,lastAt:e.timeStamp,speed:0,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]}:null},{passive:true});
+  PD=!PG&&e.touches.length===1&&t.clientX>16&&t.clientX<innerWidth-16&&swipeOn()&&!takesDrag(e.target)?{here:TAB_ORDER.indexOf(route().name),x:t.clientX,y:t.clientY,on:false,lastX:t.clientX,lastAt:e.timeStamp,speed:0,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]}:null},{passive:true});
 document.addEventListener('touchmove',e=>{
   if(!PD)return;const t=e.touches[0],dx=t.clientX-PD.x,dy=t.clientY-PD.y;
   if(!PD.on){
@@ -2075,11 +2085,11 @@ document.addEventListener('touchmove',e=>{
     if(Math.abs(dx)<6||Math.abs(dx)<1.1*Math.abs(dy))return;
     PD.on=true;PD.x=t.clientX-Math.sign(dx)*Math.min(Math.abs(dx),6)}
   if(e.cancelable)e.preventDefault();
-  const move=t.clientX-PD.x,here=TAB_ORDER.indexOf(route().name),want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
+  const move=t.clientX-PD.x,here=PD.here,want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
   PD.h.push([t.clientX,e.timeStamp]);while(PD.h.length>2&&e.timeStamp-PD.h[0][1]>90)PD.h.shift();   // speed over about the last 90 ms
   {const a=PD.h[0],z=PD.h[PD.h.length-1];PD.speed=PD0(PD.h)}
   PD.move=move;
-  if(PG&&PG.to!==want){PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}document.documentElement.classList.remove('dragging');PG=null}
+  if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}document.documentElement.classList.remove('dragging');PG=null}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
   if(!PG&&want)pagerOpen(want);
   if(PG)pagerMove(move,true);
@@ -2103,7 +2113,8 @@ function render(){
   if(r.name==='dive')UI.lastDive=r.id;
   renderNav(r);UI.tab=r.name;
   let html='',title='';PGB=null;
-  if(r.name==='home')html=viewHome();
+  if(FROM_PRE&&FROM_PRE.name===r.name&&FROM_PRE.html){html=FROM_PRE.html;PGB=FROM_PRE.pgb}   // the page that was just swiped in is already drawn
+  else if(r.name==='home')html=viewHome();
   else if(r.name==='dives')html=viewDives();
   else if(r.name==='map')html=viewMap();
   else if(r.name==='gear')html=viewGear();
@@ -3507,7 +3518,7 @@ async function tericDone(link,n,failed,all,got,seenNow){
   tericDlg('Shearwater Teric',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
 
-{const r0=render;render=function(){preDrop();const x=r0.apply(this,arguments);preSchedule();return x}}
+{const r0=render;render=function(){const c=PRE_USE&&PRE[PRE_USE];FROM_PRE=c&&c.v===saveV&&route().name===PRE_USE?c:null;PRE_USE='';preDrop();let x;try{x=r0.apply(this,arguments)}finally{FROM_PRE=null}preSchedule();return x}}
 /* a light tap under the finger in the iPhone app, as the system controls give */
 const buzz=(()=>{const P=nativePlugin('SlateInbox');if(!P)return()=>{};return k=>{try{P.tap({kind:k||'light'}).catch(()=>{})}catch(e){}}})();
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.nav button,.sw .btn,.chip,.swat');if(b)buzz('select')},{passive:true});
