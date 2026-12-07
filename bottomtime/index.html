@@ -2459,6 +2459,9 @@ function gearStatus(g){
     if(left<=0){res.due=true;res.notes.push('Service overdue by '+Math.ceil(-left)+' mo')}else if(left<2){res.due=true;res.notes.push('Service due in '+Math.ceil(left*30)+' days')}else res.notes.push(Math.floor(left)+' months until service')}
   if(g.everyDives){const n=gearUses(g);const left=g.everyDives-n;
     if(left<=0){res.due=true;res.notes.push('Over by '+(-left)+' dives')}else if(left<=5){res.due=true;res.notes.push(left+' dives to go')}else res.notes.push(left+' dives until service')}
+  /* a cylinder's hydrostatic test is due five years after the last one (the US rule; some countries test sooner, so the stamp on the cylinder rules) */
+  if(g.type==='Cylinder'&&g.gHydro){const left=60-(Date.now()-dObj(g.gHydro+'T00:00'))/(30.44*864e5);
+    if(left<=0){res.due=true;res.notes.push('Hydro test overdue by '+Math.ceil(-left)+' mo')}else if(left<2){res.due=true;res.notes.push('Hydro test due in '+Math.ceil(left*30)+' days')}else if(left<12)res.notes.push(Math.floor(left)+' months until hydro test');else res.notes.push('Hydro test due '+fMonth((+g.gHydro.slice(0,4)+5)+g.gHydro.slice(4,7)))}
   res.dives=gearUses(g);
   return res;
 }
@@ -2469,7 +2472,7 @@ const GCFG=()=>({
   'Dive computer':{ser:1,svc:1,f:[]},
   'Regulator':{ser:1,svc:1,f:[['gConn','Connection','sel',['Yoke','DIN']]]},
   'BCD':{ser:1,svc:1,f:[['gStyle','Style','sel',BCDSTYLES],['gSize','Size','txt']]},
-  'Cylinder':{ser:1,svc:1,svcLabel:'Last visual inspection',f:[['gModel','Cylinder','sel',TANKS.map(t=>t[0])],['gValve','Valve','sel',['Yoke','DIN','Convertible']],['gHydro','Last hydro test','date']]},
+  'Cylinder':{ser:1,svc:1,svcLabel:'Last visual inspection',f:[['gModel','Cylinder','sel',TANKS.map(t=>t[0])],['gValve','Valve','sel',['Yoke','DIN','Convertible']],['gHydro','Last hydro test (every 5 years)','date']]},
   'Wetsuit':{ser:0,svc:0,f:[['gMm','Thickness (mm)','thk'],['gStyle','Style','sel',SUITSTYLES],['gSemi','Seals','semi'],['gSize','Size','txt']]},
   'Drysuit':{ser:1,svc:1,f:[['gMat','Material','sel',DRYMATS],['gSeal','Neck and wrist seals','sel',GSEALS],['gZip','Zip','sel',GZIPS],['gSize','Size','txt']]},
   'Light':{ser:1,svc:0,f:[]},
@@ -2487,7 +2490,7 @@ function gearDesc(g){
   const c=gcfg(g.type),p=[g.type||''];
   if(g.type==='Wetsuit')p.push([g.gMm?g.gMm+' mm':'',g.gStyle?g.gStyle.toLowerCase():'',g.gSemi?'semi-dry':'',g.gSize?'size '+g.gSize:''].filter(Boolean).join(' '));
   else if(g.type==='Drysuit')p.push([g.gMat?g.gMat.toLowerCase():'',g.gSeal?g.gSeal.toLowerCase()+' seals':'',g.gZip?g.gZip.toLowerCase()+' zip':'',g.gSize?'size '+g.gSize:''].filter(Boolean).join(', '));
-  else p.push(c.f.map(([k,l,kind])=>g[k]?(kind==='date'?l.toLowerCase()+' '+g[k]:k==='gSize'?'size '+g[k]:g[k]):'').filter(Boolean).join(', '));
+  else p.push(c.f.map(([k,l,kind])=>g[k]?(kind==='date'?l.replace(/ \(.*\)$/,'').toLowerCase()+' '+g[k]:k==='gSize'?'size '+g[k]:g[k]):'').filter(Boolean).join(', '));
   if(g.serial&&c.ser)p.push(g.serial);
   return p.filter(Boolean).map(esc).join(' · ');
 }
