@@ -1,0 +1,51 @@
+import UIKit
+import Capacitor
+
+/// Files shared into Slate from Files, iCloud Drive, Mail, or any share sheet ("Open in Slate"). The file is copied
+/// into the app's temporary folder and handed to the web app, which imports it the same way as the Import button.
+@objc(SlateInboxPlugin)
+public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "SlateInboxPlugin"
+    public let jsName = "SlateInbox"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise)
+    ]
+
+    private static var pending: [[String: String]] = []
+    private static weak var current: SlateInboxPlugin?
+
+    override public func load() {
+        SlateInboxPlugin.current = self
+    }
+
+    /// Hands the web app the files waiting for it, and forgets them.
+    @objc func take(_ call: CAPPluginCall) {
+        let files = SlateInboxPlugin.pending
+        SlateInboxPlugin.pending = []
+        call.resolve(["files": files])
+    }
+
+    /// Called when the system opens a file in Slate.
+    static func receive(_ url: URL) {
+        guard url.isFileURL else { return }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("slate-inbox", isDirectory: true)
+        let dest = folder.appendingPathComponent(UUID().uuidString, isDirectory: true).appendingPathComponent(url.lastPathComponent)
+        do {
+            try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: url, to: dest)
+        } catch {
+            return
+        }
+        pending.append(["name": url.lastPathComponent, "path": dest.path])
+        current?.notifyListeners("fileOpened", data: [:])
+    }
+}
+
+/// The web view, with the sharing plugin added.
+class SlateViewController: CAPBridgeViewController {
+    override func capacitorDidLoad() {
+        bridge?.registerPluginInstance(SlateInboxPlugin())
+    }
+}

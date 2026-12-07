@@ -3343,6 +3343,23 @@ function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t=
   const bg=getComputedStyle(de).getPropertyValue('--bg').trim();if(bg)document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',bg));}
 matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>applyTheme());
 
+/* ============ files shared into the iPhone app ("Open in Slate") ============ */
+(function(){
+  const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin))return;
+  const P=C.registerPlugin('SlateInbox');let busy=false;
+  async function take(){
+    if(busy)return;busy=true;
+    try{
+      const r=await P.take(),files=[];
+      for(const f of (r&&r.files)||[]){try{const res=await fetch(C.convertFileSrc(f.path));files.push(new File([await res.arrayBuffer()],f.name))}catch(e){}}
+      if(files.length)await doImport(files);
+    }catch(e){}finally{busy=false}
+  }
+  P.addListener('fileOpened',take);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)take()});
+  setTimeout(take,800);   // a file that opened the app is waiting from the start
+})();
+
 /* ============ boot ============ */
 load();
 bootStore().catch(()=>{}).then(()=>{applyTheme();lastRoute=location.hash;render();sbStartup()});
