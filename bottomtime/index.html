@@ -386,6 +386,19 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .top .ttl2 .pl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .top .ttl2 .dt{flex:none;white-space:nowrap}
 .dtabs-wrap{padding:0}
+.statrow{display:grid;grid-template-columns:repeat(4,1fr);padding:12px 4px}
+.statrow>div{text-align:center;min-width:0;padding:0 4px}
+.statrow>div+div{border-left:1px solid var(--line)}
+.statrow b{display:block;font-size:1.3rem;font-weight:700;letter-spacing:-.02em;line-height:1.15;white-space:nowrap}
+.statrow span{display:block;font-size:.72rem;font-weight:550;color:var(--ink2);margin-top:2px;white-space:nowrap}
+.hmap{position:relative;display:block;width:100%;padding:0;overflow:hidden;text-align:left}
+.hmap svg{display:block;width:100%;aspect-ratio:2/1;background:var(--oc2)}
+.hm-dot{fill:var(--accent);stroke:var(--surface);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.hmcap{display:flex;align-items:center;gap:4px;font-size:.85rem;color:var(--ink);padding:10px 14px;border-top:1px solid var(--line)}
+.hmcap i{font-style:normal;color:var(--accent);font-weight:650;margin-left:auto}
+.hcsw{margin:10px 0 14px;width:100%}.hcsw .btn{flex:1}
+.srow{display:flex;gap:8px;align-items:center}.srow input{flex:1;min-width:0}
+.mapbtn{flex:none;min-height:42px}
 .top2{max-width:940px;margin:0 auto;padding:0 16px 8px}
 .dmenuwrap{position:relative;flex:none}
 .dmenu{position:absolute;right:0;top:calc(100% + 4px);min-width:176px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 8px 28px rgba(0,0,0,.18);z-index:30}
@@ -1340,8 +1353,8 @@ const ICON={
 function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','gear','more','trends'].includes(h)?h:'home'}}
 const go=n=>{if(location.hash.slice(1)===n)render();else location.hash=n};
 function renderNav(r){
-  const t=r.name==='dive'?'dives':r.name==='trends'?'home':r.name;
-  const items=[['home','Home'],['dives','Dives'],['map','Map'],['gear','Gear'],['more','More']];
+  const t=r.name==='dive'?'dives':(r.name==='trends'||r.name==='map')?'home':r.name;
+  const items=[['home','Home'],['dives','Dives'],['gear','Gear'],['more','More']];
   $('#nav').innerHTML=`<div class="brandrail">${ICON.logo} Bottom Time</div>`+items.map(([k,l])=>`<button data-act="nav" data-to="${k}" class="${t===k?'on':''}" ${t===k?'aria-current="page"':''}>${ICON[k]}<span>${l}</span></button>`).join('');
   navThumb();
 }
@@ -1356,6 +1369,7 @@ function navThumb(snap){
   NAVT=r;
 }
 function topbar(r,title){
+  if(r.name==='map')return `<button class="icon-btn" data-act="back-home" aria-label="Back">${ICON.back}</button><div class="ttl">Map</div>`;
   if(r.name==='trends')return `<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">${ICON.back}</button><div class="ttl">Trends</div>`;
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(!d)return '';
     return `<button class="icon-btn" data-act="back" aria-label="Back to dives">${ICON.back}</button><div class="ttl2"><b>${esc(d.site||'Untitled dive')}</b><span class="sub">${d.place?`<span class="pl">${esc(d.place)}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button><button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`}
@@ -1383,6 +1397,7 @@ function render(){
   $$('.heatwrap',app).forEach(e=>{e.scrollLeft=e.scrollWidth});
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d)bindDive(d)}
   if(r.name==='map')initMap();
+  if(r.name==='home')homeMapLand();
   thumbs();
   if(lastTab!==r.name){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');lastTab=r.name;clearTimeout(render.et);render.et=setTimeout(()=>app.classList.remove('enter'),320)}
   if(r.name==='trends'&&TR.pending){const sc=TR.pending;TR.pending=null;setTimeout(()=>trScroll(sc),80)}
@@ -1608,6 +1623,18 @@ ${sacBands('Breathing rate by water temperature',tband,r=>r.temp,'tr-sacT')}
 <div class="card"><h3>Where you dive</h3>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>
 </div>`;
 }
+const HC={bodies:null};
+/* a small, still map of every place you have dived; tap it for the full map */
+function homeMapCard(){
+  const M=mapData();if(!M.groups.length)return '';
+  const G=M.groups,xs=G.map(g=>mX(g.lon)),ys=G.map(g=>mY(g.lat)),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),ar=.5;
+  const w=Math.min(Math.max((x1-x0)*1.45+260,((y1-y0)*1.45+260)/ar,300),MW,MH/ar),h=w*ar;
+  const x=Math.min(Math.max((x0+x1)/2-w/2,0),MW-w),y=Math.min(Math.max((y0+y1)/2-h/2,0),MH-h),k=w/340;
+  const pins=G.map(g=>{const n=g.dives.length,r=(3.4+1.1*Math.sqrt(n))*k;return `<circle class="hm-dot" cx="${mX(g.lon).toFixed(1)}" cy="${mY(g.lat).toFixed(1)}" r="${r.toFixed(1)}"/>`}).join('');
+  const mapped=G.reduce((a,g)=>a+g.dives.length,0);
+  return `<button class="card hmap" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} places"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'place':'places'}</b> · ${mapped} ${mapped===1?'dive':'dives'}<i aria-hidden="true">Open map ›</i></span></button>`;
+}
+function homeMapLand(){const l=$('#hmland');if(!l||MAPV.landLoaded)return;landFetch().then(d=>{const e=$('#hmland');if(e&&d)e.setAttribute('d',d)})}
 function viewHome(){
   const ds=sorted();if(!ds.length)return emptyBlock();
   const nums=diveNums(),last=ds[ds.length-1];
@@ -1624,7 +1651,14 @@ function viewHome(){
   const sites={};S.dives.forEach(d=>{const k=d.site||'Untitled dive';sites[k]=(sites[k]||0)+1});
   const topSites=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const due=gearDue();
+  const sacV=sac?(imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)):(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})(),sacL=sac?(imp()?'SAC cu ft/min':'SAC L/min'):'SAC '+pu()+'/min';
   const bl=(a,b)=>b>=999?`${Math.round(dv(a))}+`:`${Math.round(dv(a))}–${Math.round(dv(b))}`;
+  HC.bodies={
+   months:`<div class="bars" style="margin-top:4px">${mc.map((c,i)=>`<i class="${c?'':'z'}" style="height:${Math.max(3,c/mx*100)}%" title="${esc(fMonth(months[i]))}: ${c}"></i>`).join('')}</div><div class="barlbl">${months.map(m=>`<span>${new Date(m+'-01T00:00').toLocaleDateString(undefined,{month:'narrow'})}${m.slice(5)==='01'||m===months[0]?'<br>'+m.slice(2,4):''}</span>`).join('')}</div>`,
+   depths:buckets.map(([a,b],i)=>`<div class="hbar"><span class="muted">${bl(a,b)} ${du()}</span><div class="tr"><i style="width:${bc[i]/bmx*100}%"></i></div><b>${bc[i]}</b></div>`).join(''),
+   sites:topSites.map(([n,c])=>`<div class="row" style="margin-top:8px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n)}</span><b>${c}</b></div>`).join('')};
+  const hk=UI.hc&&HC.bodies[UI.hc]!=null?UI.hc:'months';
+  const HC_CARD=`<div class="card"><h3>Your diving</h3><div class="sw hcsw" role="group" aria-label="Chart">${[['months','Months'],['depths','Depths'],['sites','Sites']].map(([k,l])=>`<button class="btn ${hk===k?'on':''}" data-act="hc" data-k="${k}">${l}</button>`).join('')}</div><div id="hcb">${HC.bodies[hk]}</div></div>`;
   return `<div class="stack">
 <button class="card dive" style="display:block;margin:0;padding:16px" data-act="open" data-id="${esc(last.id)}">
  <div class="row"><b style="font-size:1.05rem">Latest dive</b><span class="sp"></span><span class="muted small">${fDate(last.start)}</span></div>
@@ -1633,18 +1667,11 @@ function viewHome(){
  <div style="margin:10px 0 6px">${pf?sparkSvg(pf,last.maxDepth,600,70).replace('class="spark"','class="spark" style="width:100%;height:70px"'):''}</div>
  <div class="kv" style="grid-template-columns:repeat(4,1fr)"><div>Depth<b>${fD(last.maxDepth)}</b></div><div>Time<b>${fMin(last.duration)}</b></div><div>Temp<b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b></div><div>Gas<b>${esc((last.gases&&last.gases[0])?gname(last.gases[0]):'–')}</b></div></div>
 </button>
-<div class="grid g4">
- <div class="stat"><b>${S.dives.length+(+S.settings.startNum||0)}</b><span>Dives logged</span></div>
- <div class="stat"><b>${(tot/60).toFixed(1)} h</b><span>Underwater</span></div>
- <div class="stat"><b>${fD(deepest)}</b><span>Deepest</span></div>
- ${sac?`<div class="stat"><b>${imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)}</b><span>Avg SAC ${imp()?'cu ft/min':'L/min'}</span></div>`:`<div class="stat"><b>${(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})()}</b><span>Avg SAC · ${pu()}/min</span></div>`}
-</div>
+<div class="card statrow"><div><b>${S.dives.length+(+S.settings.startNum||0)}</b><span>Dives</span></div><div><b>${(tot/60).toFixed(1)}</b><span>Hours</span></div><div><b>${fD(deepest)}</b><span>Deepest</span></div><div><b>${sacV}</b><span>${sacL}</span></div></div>
 ${insightsCard()}
 ${due.length?`<div class="note warn"><b>Service due.</b> ${due.map(g=>esc(g.name)).join(', ')} ${due.length>1?'need':'needs'} attention. <a href="#gear">Open gear</a></div>`:''}
-<div class="card"><h3>Dives per month</h3><div class="bars" style="margin-top:12px">${mc.map((c,i)=>`<i class="${c?'':'z'}" style="height:${Math.max(3,c/mx*100)}%" title="${esc(fMonth(months[i]))}: ${c}"></i>`).join('')}</div>
- <div class="barlbl">${months.map(m=>`<span>${new Date(m+'-01T00:00').toLocaleDateString(undefined,{month:'narrow'})}${m.slice(5)==='01'||m===months[0]?'<br>'+m.slice(2,4):''}</span>`).join('')}</div></div>
-<div class="card"><h3>Depth ranges</h3>${buckets.map(([a,b],i)=>`<div class="hbar"><span class="muted">${bl(a,b)} ${du()}</span><div class="tr"><i style="width:${bc[i]/bmx*100}%"></i></div><b>${bc[i]}</b></div>`).join('')}</div>
-<div class="card"><h3>Most visited sites</h3>${topSites.map(([n,c])=>`<div class="row" style="margin-top:8px"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(n)}</span><b>${c}</b></div>`).join('')}</div>
+${homeMapCard()}
+${HC_CARD}
 </div>`;
 }
 function filtered(){
@@ -1668,7 +1695,7 @@ function viewDives(){
   if(!S.dives.length)return emptyBlock();
   const have=new Set(S.dives.map(d=>d.mode||'oc-rec'));
   const chips=[['all','All'],...Object.entries(MODES).filter(([k])=>have.has(k)||UI.mode===k)];
-  return `<div class="stack"><input type="text" id="q" placeholder="Search sites, buddies, notes" value="${esc(UI.q)}" aria-label="Search dives">
+  return `<div class="stack"><div class="srow"><input type="text" id="q" placeholder="Search sites, buddies, notes" value="${esc(UI.q)}" aria-label="Search dives"><button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button></div>
 <div class="chips seg" role="group" aria-label="Dive type">${chips.map(([k,l])=>`<button class="chip ${UI.mode===k?'on':''}" data-act="mode" data-m="${k}">${l}</button>`).join('')}</div></div>
 <div id="dlist">${diveRows()}</div>`;
 }
@@ -2364,6 +2391,8 @@ const ACT={
   },
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
+  'back-home':()=>go('home'),
+  'hc':el=>{UI.hc=el.dataset.k;$$('.sw[aria-label="Chart"] .btn').forEach(b=>b.classList.toggle('on',b===el));const h=$('#hcb');if(h&&HC.bodies)h.innerHTML=HC.bodies[UI.hc]||''},
   'dive-menu':el=>{const m=$('.dmenu');if(!m)return;const open=m.hidden;m.hidden=!open;el.setAttribute('aria-expanded',open);if(open){const f=m.querySelector('button');f&&f.focus()}},
   dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);bindDive(d);document.documentElement.scrollTop=0},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
