@@ -724,22 +724,60 @@ function cleanSettings(o){
   x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;
   return x;
 }
+let LSHAD=false,IDBONLY=false,SZ=0,QUOTA=0;
+const IDBX={db:null,ok:false,busy:false,pending:null};
+/* The logbook is kept in localStorage while it is small, and always copied to IndexedDB, which has no practical size
+   limit. Past about 1.5 MB, or when localStorage refuses a write, only a short marker stays in localStorage and
+   IndexedDB holds the logbook. If localStorage is ever cleared, the copy in IndexedDB restores it. */
+const LS_MAX=1.5e6;
+function applyRaw(r,fromIdb){
+  let o;
+  try{o=JSON.parse(r)}catch(e){   // unreadable: keep the bytes aside under another name so the next save cannot erase them
+    corrupt=true;if(!fromIdb)try{localStorage.setItem(KEY+'-unreadable-'+Date.now(),r)}catch(e2){}
+    return false}
+  if(!o||typeof o!=='object'){corrupt=true;return false}
+  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.settings=cleanSettings(o.settings);
+  S.tomb=Array.isArray(o.tomb)?o.tomb.filter(t=>t&&(t.kind==='dive'||t.kind==='gear')&&typeof t.id==='string'&&typeof t.u==='number'):[];S.sync=o.sync&&typeof o.sync==='object'?o.sync:{};SZ=r.length;
+  return true;
+}
 function load(){
   try{
     const r=localStorage.getItem(KEY);
-    if(r){
-      let o;
-      try{o=JSON.parse(r)}catch(e){   // unreadable: keep the bytes aside under another name so the next save cannot erase them
-        corrupt=true;try{localStorage.setItem(KEY+'-unreadable-'+Date.now(),r)}catch(e2){}
-        return}
-      S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.settings=cleanSettings(o.settings);
-      S.tomb=Array.isArray(o.tomb)?o.tomb.filter(t=>t&&(t.kind==='dive'||t.kind==='gear')&&typeof t.id==='string'&&typeof t.u==='number'):[];S.sync=o.sync&&typeof o.sync==='object'?o.sync:{};SZ=r.length;}
+    if(r){LSHAD=true;
+      if(r.startsWith('{"idbOnly"')){IDBONLY=true;return}
+      IDBONLY=false;applyRaw(r)}
   }catch(e){memOnly=true}
 }
-let SZ=0;
+const idbOpen=()=>new Promise(res=>{try{const r=indexedDB.open('bottomtime',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');
+  r.onsuccess=()=>{IDBX.db=r.result;IDBX.ok=true;res(true)};r.onerror=r.onblocked=()=>res(false)}catch(e){res(false)}});
+const idbGet=()=>new Promise(res=>{if(!IDBX.db)return res(null);try{const q=IDBX.db.transaction('kv').objectStore('kv').get(KEY);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}catch(e){res(null)}});
+function idbPut(j){
+  IDBX.pending=j;if(IDBX.busy||!IDBX.db)return;
+  IDBX.busy=true;const w=IDBX.pending;IDBX.pending=null;
+  const fail=()=>{IDBX.busy=false;if(IDBONLY)toast('Could not save. Browser storage is full or blocked. Export a backup.')};
+  try{const tx=IDBX.db.transaction('kv','readwrite');tx.objectStore('kv').put(w,KEY);
+    tx.oncomplete=()=>{IDBX.busy=false;if(IDBX.pending)idbPut(IDBX.pending)};tx.onerror=tx.onabort=fail}catch(e){fail()}
+}
+/* Runs once before the first screen: opens IndexedDB and reads the logbook from it when localStorage only holds the marker or has been cleared. */
+async function bootStore(){
+  await idbOpen();
+  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+  try{if(navigator.storage&&navigator.storage.estimate)navigator.storage.estimate().then(e=>{QUOTA=e.quota||0}).catch(()=>{})}catch(e){}
+  if(!IDBX.ok){if(IDBONLY){corrupt=true}return}
+  const j=await idbGet();
+  if(IDBONLY){if(!(j&&applyRaw(j,true)))corrupt=true;return}
+  if(!LSHAD&&j&&!memOnly){if(applyRaw(j,true))setTimeout(()=>toast('Restored your logbook from this browser’s backup copy.'),600)}
+  else if(LSHAD&&!j)idbPut(JSON.stringify(S));
+}
 function persist(){
-  try{const j=JSON.stringify(S);localStorage.setItem(KEY,j);SZ=j.length;return true}
-  catch(e){toast('Could not save. Browser storage is full or blocked. Export a backup.');return false}
+  let j;try{j=JSON.stringify(S)}catch(e){toast('Could not save.');return false}
+  SZ=j.length;let lsOk=false;
+  if(j.length<LS_MAX){try{localStorage.setItem(KEY,j);lsOk=true;IDBONLY=false}catch(e){}}
+  if(!lsOk&&IDBX.ok){try{localStorage.setItem(KEY,'{"idbOnly":true,"at":'+Date.now()+'}');IDBONLY=true}catch(e){IDBONLY=false}}
+  if(IDBX.ok)idbPut(j);
+  if(lsOk||(IDBX.ok&&IDBONLY))return true;
+  if(IDBX.ok)return true;   // marker could not be written, but the copy in IndexedDB is the logbook
+  toast('Could not save. Browser storage is full or blocked. Export a backup.');return false;
 }
 function save(){const ok=persist();if(ok&&SBU){if(SY.busy)SY.again=true;else queueSync(1500)}return ok}
 const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
@@ -1728,7 +1766,9 @@ document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e
 window.addEventListener('storage',e=>{
   if(e.key!==KEY||e.newValue==null)return;
   if($('#sheetRoot .sheet')){toast('This logbook changed in another tab. Close this form and reopen it before saving.');SH&&(SH.stale=true);return}
-  load();clearAC();applyTheme();render();
+  load();
+  if(IDBONLY)idbGet().then(j=>{if(j)applyRaw(j,true);clearAC();applyTheme();render()});
+  else{clearAC();applyTheme();render()}
 });
 window.addEventListener('hashchange',()=>{const h=location.hash;if($('#sheetRoot .sheet')&&h!==lastRoute)closeSheet();if(h!==lastRoute){window.scrollTo(0,0)}lastRoute=h;render()});
 
@@ -2389,7 +2429,7 @@ function collectGear(){
 
 /* ----- more ----- */
 function viewMore(){
-  const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100);
+  const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
   const sw=(k,opts)=>`<div class="sw">${opts.map(([v,l])=>`<button class="btn ${S.settings[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   PGB={sub:'Settings, data and help',pills:jumpPills([['prefs','Preferences'],['sync','Sync'],['data','Data'],['help','Help']],'More sections')};
   return `<div class="stack compact">
@@ -2405,7 +2445,7 @@ function viewMore(){
 <div class="opt"><div class="ot"><b>Import dives</b><small>UDDF, Subsurface, Garmin FIT, CSV, or a Bottom Time backup</small></div><button class="btn sm" data-act="import">Choose file</button></div>
 <div class="opt"><div class="ot"><b>Back up</b><small>One file with every dive, gear item and setting · ${backupText()}</small></div><button class="btn sm" data-act="export-json">Download</button></div>
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
-<div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${(sz/1024).toFixed(0)} KB of about 5 MB in this browser</small><div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
+<div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} · ${IDBX.ok?'kept in the browser’s database, with no practical size limit':'limited to about 5 MB in this browser'}</small>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' in this browser'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
 ${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook in this browser could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div>
 <details class="card fold" id="about" data-sec="help"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
@@ -2845,7 +2885,8 @@ function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t=
 matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>applyTheme());
 
 /* ============ boot ============ */
-load();applyTheme();lastRoute=location.hash;render();sbStartup();
+load();
+bootStore().catch(()=>{}).then(()=>{applyTheme();lastRoute=location.hash;render();sbStartup()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>landFetch())},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
