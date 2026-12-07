@@ -726,7 +726,7 @@ html.dragging{overflow-x:hidden}
 <div id="sheetRoot"></div>
 <div id="modalRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<input type="file" id="imp" accept=".uddf,.xml,.ssrf,.fit,.csv,.json,.txt" multiple hidden>
+<input type="file" id="imp" accept=".uddf,.xml,.ssrf,.fit,.csv,.json,.txt,.db,.sqlite" multiple hidden>
 <input type="file" id="phin" accept="image/*" multiple hidden>
 
 <script>
@@ -1435,11 +1435,98 @@ function parseFIT(buf){
   if(d.mode==='oc-rec'&&(d.gases.some(g=>g.he>0)||d.gases.length>1||sub===54))d.mode='oc-tec';
   return[d];
 }
+/* ----- Shearwater Cloud database (.db): the export holds each dive in one of two log formats ----- */
+const isSqlite=b=>b.byteLength>16&&new TextDecoder().decode(new Uint8Array(b,0,15))==='SQLite format 3';
+let SQLJS=null;
+function loadSql(){
+  if(SQLJS)return SQLJS;
+  return SQLJS=new Promise((ok,no)=>{const e=document.createElement('script');e.src='vendor/sql-wasm.js';
+    e.onload=()=>initSqlJs({locateFile:f=>'vendor/'+f}).then(ok,no);e.onerror=()=>no(new Error('Could not load the database reader.'));document.head.appendChild(e)}).catch(e=>{SQLJS=null;throw e});
+}
+async function gunzip(bytes){   // a four-byte length, then a gzip stream
+  const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(bytes.subarray(4));w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+}
+const SW_MODE={0:'ccr',5:'ccr',1:'oc-tec',4:'oc-tec',2:'gauge',6:'oc-rec',7:'free'},SW_FT=0.3048,SW_PSI=0.0689476;
+function swProfile(rows){   // rows: [seconds, depth m, temp C, o2, he, psi]
+  const gases=[],prof=[],psis=[];let lastTemp=null,cur=null,lastP=null;
+  for(const [t,depth,temp,o2,he,psi] of rows){
+    const key=Math.round(o2)+'/'+Math.round(he);let sw=null;
+    if(key!==cur){let k=gases.findIndex(g=>g.key===key);if(k<0){gases.push({key,o2:Math.round(o2),he:Math.round(he)});k=gases.length-1}sw=cur==null?null:k;cur=key}
+    let tt=null;if(temp!=null&&r1(temp)!==lastTemp){lastTemp=r1(temp);tt=lastTemp}
+    let pb=null;if(psi&&psi>0){psis.push(psi);const v=Math.round(psi*SW_PSI*10)/10;if(v!==lastP){lastP=pb=v}}
+    prof.push([Math.trunc(t),r1(depth),tt,sw,pb]);
+  }
+  let p0=psis.length?Math.round(psis[0]*SW_PSI*10)/10:null,p1=psis.length?Math.round(psis[psis.length-1]*SW_PSI*10)/10:null;
+  if(p0!=null&&!(p0>=p1&&p1>0))p0=p1=null;
+  return{prof,gases,p0,p1};
+}
+async function swPnf(b1,b3){
+  const meta=JSON.parse(new TextDecoder().decode(b3)),imperial=meta.UnitSystem===1,data=await gunzip(b1),recs=[];
+  for(let i=0;i+32<=data.length;i+=32)recs.push(data.subarray(i,i+32));
+  const dv=r=>new DataView(r.buffer,r.byteOffset,r.byteLength);
+  const o0=recs.find(r=>r[0]===0x10),o3=recs.find(r=>r[0]===0x13),o1=recs.find(r=>r[0]===0x11);
+  const gf=o0?[o0[4],o0[5]]:[null,null],sal=o3?dv(o3).getUint16(3):null;
+  if(o1)meta.startSurfacePressure=dv(o1).getUint16(16);
+  const rows=[];
+  for(const r of recs){if(r[0]!==0x01)continue;const v=dv(r);
+    let depth=v.getUint16(1)/10,temp=v.getInt8(14);const raw=v.getUint16(28),psi=(raw>>12)===0?(raw&0x0FFF)*2:null;
+    if(imperial){depth*=SW_FT;temp=(temp-32)*5/9}
+    rows.push([rows.length*10,depth,temp,r[8],r[9],psi]);
+  }
+  meta.decoSec=10*recs.filter(r=>r[0]===0x01&&dv(r).getUint16(3)>0).length;
+  return{meta,gf,sal,rows};
+}
+async function swCloud(b1,b2){
+  const dec=new TextDecoder(),head=JSON.parse(dec.decode(await gunzip(b1)));let samples=JSON.parse(dec.decode(await gunzip(b2)));
+  const imperial=head.imperialUnits===1;
+  samples=samples.filter(x=>(x.currentTime||0)>0);   // older logs interleave real samples with zero-filled rows
+  const rows=samples.map(x=>{let depth=x.currentDepth,temp=x.waterTemp==null?null:x.waterTemp;
+    if(imperial){depth*=SW_FT;temp=temp==null?null:(temp-32)*5/9}
+    return[x.currentTime/3000,depth,temp,x.fractionO2||21,x.fractionHe||0,x.aiSensor0_PressurePSI||null]});
+  head.decoSec=10*samples.filter(x=>(x.firstStopDepth||0)>0).length;
+  if(rows.length)rows.unshift([0,0,null,rows[0][3],rows[0][4],null]);   // the log starts at the surface at time zero
+  return{meta:head,gf:[head.gfMin==null?null:head.gfMin,head.gfMax==null?null:head.gfMax],sal:head.HeaderSalinity==null?null:head.HeaderSalinity,rows};
+}
+async function parseShearwaterDb(buf){
+  const SQL=await loadSql(),db=new SQL.Database(new Uint8Array(buf));
+  const all=sql=>{const r=db.exec(sql);if(!r.length)return[];const c=r[0].columns;return r[0].values.map(v=>Object.fromEntries(c.map((k,i)=>[k,v[i]])))};
+  try{
+    const deleted={};try{all('select DiveID, DeletedAsOf from DeletedLogs').forEach(r=>{deleted[r.DiveID]=r.DeletedAsOf})}catch(e){}
+    const rowsDb=all('select d.*, l.format, l.data_bytes_1, l.data_bytes_2, l.data_bytes_3, l.calculated_values_from_samples as calc from dive_details d join log_data l on l.log_id = d.DiveId order by d.DiveDate');
+    if(!rowsDb.length)throw new Error('No Shearwater dives found in that database.');
+    const out=[];
+    for(const d of rowsDb){
+      if(d.DiveId in deleted&&(deleted[d.DiveId]||'')>=(d.LastModified||''))continue;
+      let m;
+      try{m=d.format==='sw-pnf'?await swPnf(d.data_bytes_1,d.data_bytes_3):await swCloud(d.data_bytes_1,d.data_bytes_2)}catch(e){continue}
+      const meta=m.meta,mode=SW_MODE[d.format==='sw-pnf'?meta.Mode:meta.HeaderMode]||'oc-rec',length=+d.DiveLengthTime||null;
+      let rows=m.rows;if(length)rows=rows.filter(r=>r[0]<=length+30);
+      if(rows.length<3)continue;
+      const {prof,gases,p0,p1}=swProfile(rows);
+      let calc={};try{calc=d.calc?JSON.parse(d.calc):{}}catch(e){}
+      const imperial=meta.UnitSystem===1||meta.imperialUnits===1;
+      let avg=calc.AverageDepth!=null?+calc.AverageDepth:null,tmin=calc.MinTemp!=null?+calc.MinTemp:null;
+      if(imperial){avg=avg?avg*SW_FT:null;tmin=tmin?(tmin-32)*5/9:null}
+      const site=(d.Site||'').trim(),place=(d.Location||'').trim(),sal=m.sal;
+      const dive={id:'sw'+d.DiveId,start:String(d.DiveDate).slice(0,16).replace(' ','T'),site:site||place,place:site?place:'',mode,
+        water:sal&&sal<=1005?'fresh':'salt',maxDepth:r1(+d.Depth),avgDepth:avg==null?null:r1(avg),duration:length?r1(length/60):null,tMin:tmin==null?null:r1(tmin),
+        gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null?{p0,p1}:{})})),
+        profile:prof,gfLo:m.gf[0],gfHi:m.gf[1],computer:{model:'Shearwater Teric',decoSec:meta.decoSec||0},src:'shearwater'};
+      const surf=+meta.startSurfacePressure;if(surf&&surf>=500&&surf<=1100)dive.surfP=Math.round(surf)/1000;
+      if(sal&&sal>=990&&sal<=1040)dive.dens=sal;
+      if(d.Buddy)dive.buddy=String(d.Buddy).trim();if(d.Notes)dive.notes=String(d.Notes).trim();if(d.Dress)dive.suit=String(d.Dress).trim();
+      out.push(dive);
+    }
+    return out;
+  }finally{db.close()}
+}
 async function doImport(files){
   let add=0,skip=0,err=[],bad=0,failed=false;
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
+      if(isSqlite(buf)){const r=mergeDives(cleanList(await parseShearwaterDb(buf),cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
       if(isFit(buf)){const r=mergeDives(cleanList(parseFIT(buf),cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
       const text=new TextDecoder().decode(buf);const t=text.trim();let list;
       if(t[0]==='{'||t[0]==='['){
