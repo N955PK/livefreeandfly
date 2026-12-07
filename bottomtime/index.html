@@ -674,6 +674,11 @@ button.ins{padding:9px 11px;gap:11px}
 .modal{z-index:70;display:flex;align-items:flex-end;justify-content:center;padding:0 4px var(--popb,96px)}
 .modal .pcard{margin:0}
 @keyframes popup{from{transform:translateY(24px);opacity:0}}
+@keyframes popdown{from{transform:translateY(-24px);opacity:0}}
+/* opened from something at the top of the screen, a popup drops from under the header instead, and stops short of the bar */
+#pop.fromtop{bottom:auto;top:var(--popt,70px);max-height:calc(100dvh - var(--popt,70px) - var(--popb,96px));animation-name:popdown}
+.modal.fromtop{align-items:flex-start;padding:var(--popt,70px) 4px 0}
+.modal.fromtop .pcard{max-height:calc(100dvh - var(--popt,70px) - var(--popb,96px));animation-name:popdown}
 @media (prefers-reduced-motion:reduce){#pop,.modal .pcard{animation:none}}
 @media (min-width:860px){#pop{left:calc(50% + var(--nav-w)/2)}.modal{padding-left:calc(var(--nav-w) + 4px)}}
 .grab{flex:none;display:flex;align-items:center;justify-content:space-between;padding:6px 6px 4px 18px;font-size:1rem}
@@ -1830,11 +1835,19 @@ function topbar(r,title){
   return '';
 }
 const XICON='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+/* A popup opens from the side of the screen its trigger is on: below the header for something up top, above the bar otherwise. */
+function popSide(from){
+  if(!from||!document.contains(from))return 'bottom';
+  const r=from.getBoundingClientRect();
+  if(r.top+r.height/2>=innerHeight*.45)return 'bottom';
+  const h=from.closest('.sheet .bar')||$('#top'),hb=h?h.getBoundingClientRect().bottom:0;
+  document.documentElement.style.setProperty('--popt',Math.round(Math.max(hb,r.bottom)+14)+'px');return 'top'}
 function setPopB(){const n=$('#nav'),wide=matchMedia('(min-width:860px)').matches;
   document.documentElement.style.setProperty('--popb',(wide||!n?24:Math.round(innerHeight-n.getBoundingClientRect().top+14))+'px')}
 function openPop(title,html,from){closePop();setPopB();
   const b=document.createElement('div');b.id='popback';
   const m=document.createElement('div');m.id='pop';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',title);
+  if(popSide(from)==='top')m.classList.add('fromtop');
   m.innerHTML=`<div class="grab"><b>${esc(title)}</b><button data-act="pop-close" aria-label="Close">${XICON}</button></div><div class="popbody" role="menu">${html}</div>`;
   document.body.appendChild(b);document.body.appendChild(m);
   openPop.from=from||null;if(from)from.setAttribute('aria-expanded','true');
@@ -2844,7 +2857,8 @@ function shrinkImage(file){
 }
 function confirmBox(title,msg,okLabel,onOk){
   setPopB();
-  $('#modalRoot').innerHTML=`<div class="modal" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="pcard"><div class="grab"><b>${esc(title)}</b><button data-act="modal-cancel" aria-label="Close">${XICON}</button></div><div class="popbody"><p class="muted">${esc(msg)}</p>
+  const side=popSide(document.activeElement);
+  $('#modalRoot').innerHTML=`<div class="modal${side==='top'?' fromtop':''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="pcard"><div class="grab"><b>${esc(title)}</b><button data-act="modal-cancel" aria-label="Close">${XICON}</button></div><div class="popbody"><p class="muted">${esc(msg)}</p>
 <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="modal-cancel">Cancel</button><button class="btn danger" data-act="modal-ok">${esc(okLabel)}</button></div></div></div></div>`;
   confirmBox.ok=onOk;confirmBox.back=document.activeElement;
   const c=$('#modalRoot [data-act="modal-cancel"]');if(c)c.focus({preventScroll:true});
