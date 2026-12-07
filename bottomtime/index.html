@@ -1437,15 +1437,18 @@ function parseFIT(buf){
 }
 /* ----- Shearwater Cloud database (.db): the export holds each dive in one of two log formats ----- */
 const isSqlite=b=>b.byteLength>16&&new TextDecoder().decode(new Uint8Array(b,0,15))==='SQLite format 3';
-let SQLJS=null;
+let SQLJS=null,SWSKIP=[];
 function loadSql(){
   if(SQLJS)return SQLJS;
   return SQLJS=new Promise((ok,no)=>{const e=document.createElement('script');e.src='vendor/sql-wasm.js';
     e.onload=()=>initSqlJs({locateFile:f=>'vendor/'+f}).then(ok,no);e.onerror=()=>no(new Error('Could not load the database reader.'));document.head.appendChild(e)}).catch(e=>{SQLJS=null;throw e});
 }
 async function gunzip(bytes){   // a four-byte length, then a gzip stream
-  const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter();w.write(bytes.subarray(4));w.close();
-  return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  const ds=new DecompressionStream('gzip'),w=ds.writable.getWriter(),rd=ds.readable.getReader(),parts=[];
+  w.write(bytes.subarray(4)).catch(()=>{});w.close().catch(()=>{});
+  try{for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value)}}
+  catch(e){if(!parts.length)throw e}   // bytes after the end of the stream are ignored, as the converter did
+  let n=0;parts.forEach(p=>{n+=p.length});const out=new Uint8Array(n);let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length});return out;
 }
 const SW_MODE={0:'ccr',5:'ccr',1:'oc-tec',4:'oc-tec',2:'gauge',6:'oc-rec',7:'free'},SW_FT=0.3048,SW_PSI=0.0689476;
 function swProfile(rows){   // rows: [seconds, depth m, temp C, o2, he, psi]
@@ -1495,14 +1498,14 @@ async function parseShearwaterDb(buf){
     const deleted={};try{all('select DiveID, DeletedAsOf from DeletedLogs').forEach(r=>{deleted[r.DiveID]=r.DeletedAsOf})}catch(e){}
     let rowsDb;try{rowsDb=all('select d.*, l.format, l.data_bytes_1, l.data_bytes_2, l.data_bytes_3, l.calculated_values_from_samples as calc from dive_details d join log_data l on l.log_id = d.DiveId order by d.DiveDate')}catch(e){throw new Error('That database is not a Shearwater Cloud export.')}
     if(!rowsDb.length)throw new Error('No Shearwater dives found in that database.');
-    const out=[];
+    const out=[];SWSKIP=[];
     for(const d of rowsDb){
-      if(d.DiveId in deleted&&(deleted[d.DiveId]||'')>=(d.LastModified||''))continue;
+      if(d.DiveId in deleted&&(deleted[d.DiveId]||'')>=(d.LastModified||'')){SWSKIP.push('deleted');continue}
       let m;
-      try{m=d.format==='sw-pnf'?await swPnf(d.data_bytes_1,d.data_bytes_3):await swCloud(d.data_bytes_1,d.data_bytes_2)}catch(e){continue}
+      try{m=d.format==='sw-pnf'?await swPnf(d.data_bytes_1,d.data_bytes_3):await swCloud(d.data_bytes_1,d.data_bytes_2)}catch(e){SWSKIP.push('unreadable ('+d.format+'): '+e.message);continue}
       const meta=m.meta,mode=SW_MODE[d.format==='sw-pnf'?meta.Mode:meta.HeaderMode]||'oc-rec',length=+d.DiveLengthTime||null;
       let rows=m.rows;if(length)rows=rows.filter(r=>r[0]<=length+30);
-      if(rows.length<3)continue;
+      if(rows.length<3){SWSKIP.push('no profile');continue}
       const {prof,gases,p0,p1}=swProfile(rows);
       let calc={};try{calc=d.calc?JSON.parse(d.calc):{}}catch(e){}
       const imperial=meta.UnitSystem===1||meta.imperialUnits===1;
@@ -1526,7 +1529,8 @@ async function doImport(files){
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
-      if(isSqlite(buf)){const r=mergeDives(cleanList(await parseShearwaterDb(buf),cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
+      if(isSqlite(buf)){const list=await parseShearwaterDb(buf),r=mergeDives(cleanList(list,cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
+        const bad2=SWSKIP.filter(x=>x!=='deleted');if(bad2.length){const why=[...new Set(bad2.map(x=>x.replace(/^unreadable \(.*?\): /,'')))].slice(0,2).join('; ');err.push(file.name+': '+bad2.length+' of '+(list.length+SWSKIP.length)+' dives could not be read ('+why+')')}continue}
       if(isFit(buf)){const r=mergeDives(cleanList(parseFIT(buf),cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
       const text=new TextDecoder().decode(buf);const t=text.trim();let list;
       if(t[0]==='{'||t[0]==='['){
@@ -1543,7 +1547,7 @@ async function doImport(files){
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
-  toast(failed?'Imported, but could not save: browser storage is full or blocked. Export a backup now.':err.length?err[0]:`Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
+  toast(failed?'Imported, but could not save: browser storage is full or blocked. Export a backup now.':err.length&&!add?err[0]:`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
 }
 let dl=null;
 async function saveFile(name,data){
