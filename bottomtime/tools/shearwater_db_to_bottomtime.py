@@ -79,6 +79,9 @@ def parse_pnf(b1, b3):
     opening3 = next((r for r in recs if r[0] == 0x13), None)
     gf = (opening0[4], opening0[5]) if opening0 else (None, None)
     salinity = struct.unpack('>H', opening3[3:5])[0] if opening3 else None
+    opening1 = next((r for r in recs if r[0] == 0x11), None)
+    if opening1:  # surface pressure when the dive began, in millibar
+        meta['startSurfacePressure'] = struct.unpack('>H', opening1[16:18])[0]
     rows = []
     for r in (x for x in recs if x[0] == 0x01):
         depth = struct.unpack('>H', r[1:3])[0] / 10.0
@@ -89,6 +92,8 @@ def parse_pnf(b1, b3):
             depth *= FT
             temp = (temp - 32) * 5 / 9
         rows.append([len(rows) * 10, depth, temp, r[8], r[9], psi])
+    # seconds the computer itself showed a decompression stop (samples are 10 s apart)
+    meta['decoSec'] = 10 * sum(1 for x in recs if x[0] == 0x01 and struct.unpack('>H', x[3:5])[0] > 0)
     return meta, gf, salinity, rows
 
 
@@ -107,6 +112,7 @@ def parse_clouddb(b1, b2):
             temp = None if temp is None else (temp - 32) * 5 / 9
         rows.append([s['currentTime'] / 3000.0, depth, temp, s.get('fractionO2') or 21,
                      s.get('fractionHe') or 0, s.get('aiSensor0_PressurePSI') or None])
+    head['decoSec'] = 10 * sum(1 for s in samples if (s.get('firstStopDepth') or 0) > 0)
     if rows:  # the log starts at the surface at time zero
         rows.insert(0, [0, 0.0, None, rows[0][3], rows[0][4], None])
     return head, (head.get('gfMin'), head.get('gfMax')), head.get('HeaderSalinity'), rows
@@ -167,9 +173,14 @@ def convert(db_path):
                       for i, (o2, he) in enumerate(gases)],
             'profile': profile,
             'gfLo': gf[0], 'gfHi': gf[1],
-            'computer': {'model': 'Shearwater Teric'},
+            'computer': {'model': 'Shearwater Teric', 'decoSec': meta.get('decoSec', 0)},
             'src': 'shearwater',
         }
+        surf = num(meta.get('startSurfacePressure'))
+        if surf and 500 <= surf <= 1100:  # lets the app handle altitude dives
+            dive['surfP'] = round(surf / 1000, 3)
+        if sal and 990 <= sal <= 1040:  # the water density the computer used to turn pressure into depth
+            dive['dens'] = sal
         if d['Buddy']:
             dive['buddy'] = d['Buddy'].strip()
         if d['Notes']:

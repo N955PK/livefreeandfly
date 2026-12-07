@@ -603,6 +603,8 @@ const fD=(m,dec)=>m==null?'–':(imp()?String(Math.round(m*FT)):(+m).toFixed(dec
 const fT=c=>c==null?'–':(imp()?Math.round(tv(c)):r1(c))+' '+tu();
 const fP=b=>b==null?'–':Math.round(pv(b))+' '+pu();
 const fMin=m=>{if(m==null)return '–';const t=Math.round(m),h=Math.floor(t/60),mm=t%60;return h?h+'h '+String(mm).padStart(2,'0')+'m':mm+' min'};
+const zAir=p=>1-1.567e-4*p+1.633e-6*p*p;   // compressibility of air near 20 °C, fitted to about 1.035 at 207 bar and 1.10 at 300 bar
+const freeL=(vol,p)=>p>0?vol*p/1.01325/zAir(p):0;   // litres of gas at the surface held by a cylinder of `vol` litres at `p` bar
 const fSAC=l=>l==null?'–':imp()?(l/CUFT).toFixed(2)+' cu ft/min':(+l).toFixed(1)+' L/min';
 const fLong=m=>{if(m==null)return '–';const t=Math.round(m);const d=Math.floor(t/1440),h=Math.floor(t%1440/60),mm=t%60;return d?d+'d '+h+'h':h?h+'h '+mm+'m':mm+' min'};
 function normDate(s){
@@ -617,7 +619,7 @@ const fMonth=s=>{const d=dObj(s+'-01T00:00');return isNaN(d)?s:d.toLocaleDateStr
 const gname=g=>{const o=Math.round(g.o2),h=Math.round(g.he||0);return h>0?o+'/'+h:o===21?'Air':o===100?'Oxygen':'EAN'+o};
 
 /* ============ Bühlmann ZHL-16C engine ============ */
-const SURF=1.01325,WV=0.0627;
+const SURF=1.01325,WV=0.0627,DECO_MIN=1;
 const HT_N=[5,8,12.5,18.5,27,38.3,54.3,77,109,146,187,239,305,390,498,635];
 const A_N=[1.1696,1.0,0.8618,0.7562,0.62,0.5043,0.441,0.4,0.375,0.35,0.3295,0.3065,0.2835,0.261,0.248,0.2327];
 const B_N=[0.5578,0.6514,0.7222,0.7825,0.8126,0.8434,0.8693,0.891,0.9092,0.9222,0.9319,0.9403,0.9477,0.9544,0.9602,0.9653];
@@ -626,8 +628,9 @@ const A_H=[1.6189,1.383,1.1919,1.0458,0.922,0.8205,0.7305,0.6502,0.595,0.5545,0.
 const B_H=[0.477,0.5747,0.6527,0.7223,0.7582,0.7957,0.8279,0.8553,0.8757,0.8903,0.8997,0.9073,0.9122,0.9171,0.9217,0.9267];
 const K_N=HT_N.map(h=>Math.LN2/h),K_H=HT_H.map(h=>Math.LN2/h);
 const rho=w=>w==='fresh'?0.0980665:0.10051;
-const ambP=(d,w)=>SURF+d*rho(w);
-const newT=()=>{const t={n:new Float64Array(16),h:new Float64Array(16)};t.n.fill((SURF-WV)*0.7902);return t};
+const ambP=(d,w,sf)=>(sf||SURF)+d*rho(w);
+const surfOf=d=>d&&d.surfP>0.5&&d.surfP<1.1?d.surfP:SURF;
+const newT=sf=>{const t={n:new Float64Array(16),h:new Float64Array(16)};t.n.fill(((sf||SURF)-WV)*0.7902);return t};
 const cloneT=t=>({n:Float64Array.from(t.n),h:Float64Array.from(t.h)});
 function step(T,pamb,g,mode,sp,dtMin){
   const fO=g.o2/100,fH=(g.he||0)/100,fN=Math.max(0,1-fO-fH);let pN,pH;
@@ -659,7 +662,7 @@ function ceilBar(T,gf){
 const ppO2=(pa,g,mode,sp)=>mode==='ccr'?Math.min(sp,pa):pa*g.o2/100;
 const CNS_T=[[0.5,1000],[0.6,720],[0.7,570],[0.8,450],[0.9,360],[1.0,300],[1.1,240],[1.2,210],[1.3,180],[1.4,150],[1.5,120],[1.6,45]];
 function cnsLimit(p){
-  if(p<=0.5)return Infinity;if(p>=1.6)return Math.max(5,45-(p-1.6)*100);
+  if(p<=0.5)return Infinity;if(p>=1.6)return Math.max(1,45-(p-1.6)*750);
   for(let i=1;i<CNS_T.length;i++)if(p<=CNS_T[i][0]){const a=CNS_T[i-1],b=CNS_T[i];return a[1]+(b[1]-a[1])*(p-a[0])/(b[0]-a[0])}
   return 45;
 }
@@ -743,24 +746,24 @@ let AC=new Map();
 function analysisFor(d){if(AC.has(d.id))return AC.get(d.id);const a=computeAnalysis(d);AC.set(d.id,a);return a}
 function computeAnalysis(d,fresh){
   const p=d.profile;if(!p||p.length<3)return null;
-  const water=d.water||'salt',mode=d.mode==='ccr'?'ccr':'oc',sp=d.setpoint||1.3;
+  const water=d.water||'salt',mode=d.mode==='ccr'?'ccr':'oc',sp=d.setpoint||1.3,sf=surfOf(d);
   const gases=d.gases&&d.gases.length?d.gases:[{o2:21,he:0}];
   const gfHi=(d.gfHi||S.settings.gfHi)/100;
-  let T=newT(),residual=false,prevInfo=null;
+  let T=newT(sf),residual=false,prevInfo=null;
   const ds=sorted(),ix=ds.findIndex(x=>x.id===d.id);
   if(ix>0&&!fresh){
     const pr=ds[ix-1];
     if(pr.profile&&pr.profile.length>2){
       const pa=analysisFor(pr);
-      if(pa){const si=(dObj(d.start)-(dObj(pr.start).getTime()+pa.durMin*60000))/60000;
+      if(pa){let si=(dObj(d.start)-(dObj(pr.start).getTime()+pa.durMin*60000))/60000;if(si<0&&si>-10)si=0;
         prevInfo={id:pr.id,si,endSGF:pa.endSGF};
-        if(si>=0&&si<1440){T=cloneT(pa.endT);step(T,SURF,{o2:21,he:0},'oc',0,si);residual=true}}
+        if(si>=0&&si<1440){T=cloneT(pa.endT);step(T,sf,{o2:21,he:0},'oc',0,si);residual=true}}
     }else prevInfo={id:pr.id,si:null,noProfile:true};
   }
-  const n=p.length,r=rho(water);
+  const n=p.length,r=d.dens>=990&&d.dens<=1040?d.dens*9.80665e-5:rho(water);   // bar per metre, from the density the computer used when known
   const A={t:new Array(n),depth:new Array(n),temp:new Array(n),ceil:new Array(n),gf99:new Array(n),sgf:new Array(n),ppo2:new Array(n),gi:new Array(n),tiss:new Array(n),cnsA:new Array(n),dens:new Array(n),pres:new Array(n),amb:new Array(n)};
   let lastP=null;
-  const noDens=mode==='ccr'||mode==='free'||mode==='gauge';
+  const noDens=mode==='ccr'||d.mode==='free'||d.mode==='gauge';
   let gi=0,cns=0,otu=0,maxCeil=0,maxSGF=-100,ampTime=0,ambSum=0,lastTemp=null,tMin=null,tMax=null,maxDepth=0;
   for(let i=0;i<n;i++){
     const s=p[i];const t=s[0],dep=s[1];
@@ -768,32 +771,32 @@ function computeAnalysis(d,fresh){
     if(s[2]!=null){lastTemp=s[2];tMin=tMin==null?s[2]:Math.min(tMin,s[2]);tMax=tMax==null?s[2]:Math.max(tMax,s[2])}
     const g=gases[gi];
     if(i>0){
-      const dt=(t-p[i-1][0])/60,pa=ambP((dep+p[i-1][1])/2,water);
+      const dt=(t-p[i-1][0])/60,pa=sf+(dep+p[i-1][1])/2*r;
       step(T,pa,g,mode,sp,dt);
       const po=ppO2(pa,g,mode,sp);cns+=cnsRate(po)*dt;otu+=otuRate(po)*dt;
       ambSum+=pa*dt;ampTime+=dt;
     }
-    const pa=ambP(dep,water);
+    const pa=sf+dep*r;
     if(s[4]!=null&&s[4]>0)lastP=s[4];
     A.t[i]=t;A.depth[i]=dep;A.temp[i]=lastTemp;A.gi[i]=gi;A.pres[i]=lastP;A.amb[i]=pa;
-    A.ceil[i]=Math.max(0,(ceilBar(T,gfHi)-SURF)/r);
+    A.ceil[i]=Math.max(0,(ceilBar(T,gfHi)-sf)/r);
     A.gf99[i]=gfAt(T,pa);
-    const row=new Float32Array(16);A.sgf[i]=gfAt(T,SURF,row);A.tiss[i]=row;
+    const row=new Float32Array(16);A.sgf[i]=gfAt(T,sf,row);A.tiss[i]=row;
     A.ppo2[i]=ppO2(pa,g,mode,sp);A.cnsA[i]=cns;
-    {const fo=(g.o2==null?21:g.o2)/100,fh=(g.he||0)/100;A.dens[i]=noDens?null:pa*(fo*1.429+fh*0.1786+Math.max(0,1-fo-fh)*1.251)}
+    {const fo=(g.o2==null?21:g.o2)/100,fh=(g.he||0)/100;A.dens[i]=noDens?null:pa/1.01325*(fo*1.429+fh*0.1786+Math.max(0,1-fo-fh)*1.251)}
     if(A.ceil[i]>maxCeil)maxCeil=A.ceil[i];if(A.sgf[i]>maxSGF)maxSGF=A.sgf[i];if(dep>maxDepth)maxDepth=dep;
   }
   let dsum=0;for(let i=1;i<n;i++)dsum+=(A.depth[i]+A.depth[i-1])/2*(A.t[i]-A.t[i-1]);
   const total=A.t[n-1]-A.t[0];
-  // vertical speed over a window of about twelve seconds, positive going down
+  // vertical speed over a centred window of about twenty seconds, positive going down
   A.vs=new Array(n).fill(0);
-  {let lo=0,hi=0;for(let i=0;i<n;i++){while(lo<i&&A.t[lo]<A.t[i]-6)lo++;if(hi<i)hi=i;while(hi<n-1&&A.t[hi]<A.t[i]+6)hi++;
+  {let lo=0,hi=0;for(let i=0;i<n;i++){while(lo<i&&A.t[lo]<A.t[i]-10)lo++;if(hi<i)hi=i;while(hi<n-1&&A.t[hi]<A.t[i]+10)hi++;
     const dt=A.t[hi]-A.t[lo];A.vs[i]=dt>0?(A.depth[hi]-A.depth[lo])/(dt/60):0}}
   A.avgd=new Array(n);{let ar=0;for(let i=0;i<n;i++){if(i>0)ar+=(A.depth[i]+A.depth[i-1])/2*(A.t[i]-A.t[i-1]);A.avgd[i]=A.t[i]>0?ar/A.t[i]:A.depth[i]}}
   // breathing rate from the tank pressure: bar used per minute at surface pressure, over about a minute and a half
   A.sacR=new Array(n).fill(null);
   if(A.pres.some(v=>v!=null)&&!(mode==='ccr')){let lo=0,hi=0;for(let i=0;i<n;i++){while(lo<i&&A.t[lo]<A.t[i]-45)lo++;if(hi<i)hi=i;while(hi<n-1&&A.t[hi]<A.t[i]+45)hi++;
-    const dt=(A.t[hi]-A.t[lo])/60;if(dt>=.5&&A.pres[lo]!=null&&A.pres[hi]!=null){const am=(A.amb[lo]+A.amb[hi])/2;A.sacR[i]=Math.max(0,(A.pres[lo]-A.pres[hi])/dt/am)}}}
+    const dt=(A.t[hi]-A.t[lo])/60;if(dt>=.5&&A.pres[lo]!=null&&A.pres[hi]!=null){const am=(A.amb[lo]+A.amb[hi])/2/1.01325;A.sacR[i]=Math.max(0,(A.pres[lo]-A.pres[hi])/dt/am)}}}
   A.vol=(gases[0]&&gases[0].vol>0)?gases[0].vol:null;
   {const pv0=A.pres.find(v=>v!=null),pv1=[...A.pres].reverse().find(v=>v!=null);A.gasP=pv0!=null?{p0:pv0,p1:pv1,used:Math.max(0,pv0-pv1)}:null}
   let maxDesc=0,dS=0,dT=0,aS=0,aT=0,overSec=0,maxDens=0;
@@ -809,22 +812,26 @@ function computeAnalysis(d,fresh){
   let last8=-1;for(let i=0;i<n;i++)if(A.depth[i]>8)last8=i;
   let ss=null;
   if(maxDepth>9&&last8>=0){ss=0;for(let i=last8+1;i<n;i++)if(A.depth[i]>=3&&A.depth[i]<=6.5)ss+=A.t[i]-A.t[i-1]}
-  let decoSec=0;for(let i=1;i<n;i++)if(A.ceil[i]>=1.5)decoSec+=A.t[i]-A.t[i-1];
+  // Deco: trust the dive computer's own record when the log carries it. Otherwise use the rebuilt ceiling with a
+  // margin, because a ceiling rebuilt from 10 s samples sits up to about half a metre off what the computer saw.
+  let decoSec=0;for(let i=1;i<n;i++)if(A.ceil[i]>=DECO_MIN)decoSec+=A.t[i]-A.t[i-1];
+  const dcDeco=d.computer&&d.computer.decoSec!=null?d.computer.decoSec:null;
+  A.modelDecoSec=decoSec;if(dcDeco!=null)decoSec=dcDeco;A.decoSrc=dcDeco!=null?'computer':'model';A.deco=decoSec>0;A.surf=sf;
   Object.assign(A,{maxDepth,avgDepth:total>0?dsum/total:null,durMin:total/60,cns,otu,maxCeil,maxSGF:Math.max(0,maxSGF),
     endSGF:Math.max(0,A.sgf[n-1]),endT:T,maxAsc,safetySec:ss,decoSec,avgAmb:ampTime>0?ambSum/ampTime:null,tMin,tMax,residual,prevInfo,gfHi:gfHi*100,
     maxPO:Math.max(...A.ppo2)});
-  if(A.gasP&&A.durMin>0&&A.avgAmb)A.gasP.rate=A.gasP.used/(A.durMin*A.avgAmb);
+  if(A.gasP&&A.durMin>0&&A.avgAmb)A.gasP.rate=A.gasP.used/(A.durMin*A.avgAmb/1.01325);
   return A;
 }
 function sacInfo(d,an){
   if(d.mode==='ccr'||d.mode==='free'||d.mode==='gauge')return null;
   let used=0,any=false;
-  (d.gases||[]).forEach(g=>{if(g.p0!=null&&g.p1!=null&&g.vol>0&&g.p0>=g.p1){used+=(g.p0-g.p1)*g.vol;any=true}});
+  (d.gases||[]).forEach(g=>{if(g.p0!=null&&g.p1!=null&&g.vol>0&&g.p0>=g.p1){used+=freeL(g.vol,g.p0)-freeL(g.vol,g.p1);any=true}});
   if(!any)return null;
   const dur=an?an.durMin:d.duration;if(!dur)return null;
   let amb=an&&an.avgAmb?an.avgAmb:null,est=false;
-  if(!amb){const ad=d.avgDepth||(d.maxDepth?d.maxDepth*0.6:null);if(ad==null)return null;amb=ambP(ad,d.water);est=!d.avgDepth}
-  return{used,sac:used/(dur*amb),est};
+  if(!amb){const ad=d.avgDepth||(d.maxDepth?d.maxDepth*0.6:null);if(ad==null)return null;amb=ambP(ad,d.water,surfOf(d));est=!d.avgDepth}
+  return{used,sac:used/(dur*amb/1.01325),est};
 }
 function surfaceInterval(d){
   const ds=sorted(),i=ds.findIndex(x=>x.id===d.id);if(i<=0)return null;
@@ -1033,7 +1040,7 @@ function profChart(an){
   const pt=(i,ar)=>X(an.t[i]/60).toFixed(1)+','+Y(ar[i]).toFixed(1);
   const line=idx.map(i=>pt(i,an.depth)).join(' ');
   const area=`${X(0)},${Y(0)} ${line} ${X(tm).toFixed(1)},${Y(0)}`;
-  let ceil='';if(an.maxCeil>=1.5)ceil=`<polygon class="ceil" points="${X(0)},${Y(0)} ${idx.map(i=>pt(i,an.ceil)).join(' ')} ${X(tm).toFixed(1)},${Y(0)}"/>`;
+  let ceil='';if(an.deco)ceil=`<polygon class="ceil" points="${X(0)},${Y(0)} ${idx.map(i=>pt(i,an.ceil)).join(' ')} ${X(tm).toFixed(1)},${Y(0)}"/>`;
   let hi='',run=[];
   const flush=()=>{if(run.length>1)hi+=`<polyline class="hi" points="${run.join(' ')}"/>`;run=[]};
   for(let i=0;i<n;i++){if(an.ppo2[i]>(an.gi[i]===0?1.4:1.6))run.push(pt(i,an.depth));else flush()}flush();
@@ -1162,7 +1169,7 @@ function carryBlock(d,an,nums){
   while(k>0&&chain.length<5){const p=ds[k-1],pa=p.profile&&p.profile.length>2?analysisFor(p):null;if(!pa)break;
     const si=(dObj(cur.start)-(dObj(p.start).getTime()+pa.durMin*60000))/60000;if(si<0||si>=1440)break;
     chain.push({p,pa,si});cur=p;k--}
-  const fr=computeAnalysis(d,true),dE=Math.round(an.endSGF-fr.endSGF),dDeco=Math.round((an.decoSec-fr.decoSec)/60);
+  const fr=computeAnalysis(d,true),dE=Math.round(an.endSGF-fr.endSGF),dDeco=Math.round((an.modelDecoSec-fr.modelDecoSec)/60);
   const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
   const rows=chain.map(c=>`<button class="ins" data-act="open" data-id="${c.p.id}"><span class="ii">${icon('clock')}</span><span class="ib"><b>Dive ${nums.get(c.p.id)}${c.p.site?' · '+esc(c.p.site):''}</b><small>${fmtG(c.si)} before ${c===chain[0]?'this dive':'the next'} · ${fD(c.pa.maxDepth,1)} for ${fMin(c.pa.durMin)} · surfaced at ${Math.round(c.pa.endSGF)}%</small></span><span class="ic" aria-hidden="true">›</span></button>`).join('');
   return `<div class="carry"><p><b>Repeat dive.</b> You started ${fmtG(chain[0].si)} after Dive ${nums.get(chain[0].p.id)}, so the slow tissues began already loaded (the left edge below). ${dE===0&&Math.abs(dDeco)<1?'It made no real difference to your exit surface GF.':`It moved your exit surface GF by <b>${sg(dE)} points</b>, from ${Math.round(fr.endSGF)}% to ${Math.round(an.endSGF)}%${Math.abs(dDeco)>=1?` and deco time by ${sg(dDeco)} min`:''}.`}</p>
@@ -1414,7 +1421,7 @@ function trendRows(){
     return{d,id:d.id,t:dObj(d.start).getTime(),site:d.site||'',place:d.place||'',depth:d.maxDepth,dur:d.duration,
       temp:an&&an.tMin!=null?an.tMin:(d.tMin!=null?d.tMin:null),sac,
       asc:an?an.maxAsc:null,ss:an?an.safetySec:null,sgf:an?an.endSGF:null,gfHi:an?an.gfHi:(d.gfHi||S.settings.gfHi),
-      deco:!!(an&&an.decoSec>0),cns:an?an.cns:null};
+      deco:!!(an&&an.deco),cns:an?an.cns:null};
   }).filter(r=>!isNaN(r.t));
   TR.key=key;TR.rows=rows;return rows;
 }
@@ -1446,13 +1453,13 @@ function insightList(rows){
   // safety stops
   const el=rows.filter(r=>r.ss!=null);
   if(el.length>=5){const dn=el.filter(r=>r.ss>=120).length,p=Math.round(dn/el.length*100);
-    add({cat:'ss',score:p>=90?45:64,ic:'timer',tone:p>=90?'good':'warn',title:`A safety stop on ${dn} of ${el.length} dives past 9 m.`,text:p>=90?'A strong habit. Stops count when you spend at least two minutes at 3 to 6.5 m.':'Counted when you spend at least two minutes at 3 to 6.5 m before surfacing.',go:'trends',sec:'tr-asc'})}
+    add({cat:'ss',score:p>=90?45:64,ic:'timer',tone:p>=90?'good':'warn',title:`A safety stop on ${dn} of ${el.length} dives past ${fD(9,0)}.`,text:p>=90?`A strong habit. Stops count when you spend at least two minutes between ${fD(3,0)} and ${fD(6.5,0)}.`:`Counted when you spend at least two minutes between ${fD(3,0)} and ${fD(6.5,0)} before surfacing.`,go:'trends',sec:'tr-asc'})}
   // surfacing
   const sg=rows.filter(r=>r.sgf!=null);
   if(sg.length>=5){const w=sg.filter(r=>r.sgf<=r.gfHi).length;
     add({cat:'gf',score:40,ic:'shield',tone:'info',title:`You surface at about ${Math.round(mean(sg.map(r=>r.sgf)))}% of the limit.`,text:`Average surface gradient factor over ${sg.length} dives. ${w} ended inside your GF high.`,go:'trends',sec:'tr-gf'})}
   const dc=rows.filter(r=>r.deco).length;
-  if(dc)add({cat:'deco',score:38,ic:'deco',tone:'info',title:`${dc} ${dc>1?'dives':'dive'} went into decompression.`,text:'Your ceiling rose above 1.5 m at some point.',go:'trends',sec:'tr-gf'});
+  if(dc)add({cat:'deco',score:38,ic:'deco',tone:'info',title:`${dc} ${dc>1?'dives':'dive'} went into decompression.`,text:`Your dive computer showed a stop, or the rebuilt ceiling passed ${fD(DECO_MIN,0)}.`,go:'trends',sec:'tr-gf'});
   // records
   const dp=best(r=>r.depth,1);if(dp&&dp.depth)add({cat:'deep',score:42,ic:'trophy',tone:'info',title:`Your deepest dive was ${fD(dp.depth,1)}.`,text:`${where(dp)} · ${fDate(dp.d.start)}`,id:dp.id});
   const lg=best(r=>r.dur,1);if(lg&&lg.dur)add({cat:'long',score:32,ic:'clock',tone:'info',title:`Your longest dive was ${fMin(lg.dur)}.`,text:`${where(lg)} · ${fDate(lg.d.start)}`,id:lg.id});
@@ -1613,7 +1620,7 @@ function diveRows(){
     const an=analysisFor(d);
     html+=`<button class="dive" data-act="open" data-id="${d.id}"><span class="n">${nums.get(d.id)}</span>
 <span class="mid"><b${d.site||pl.get(d.id)?'':' class="un"'}>${esc(d.site||pl.get(d.id)||'Untitled dive')}</b><span>${fDate(d.start)}${d.place?' · '+esc(d.place):''}</span></span>
-${sparkSvg(d.profile,d.maxDepth)}<span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}${an&&an.maxCeil>=1.5?' <span class="badge deco">Deco</span>':''}</span></button>`;
+${sparkSvg(d.profile,d.maxDepth)}<span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}${an&&an.deco?' <span class="badge deco">Deco</span>':''}</span></button>`;
   });
   return html;
 }
@@ -1647,24 +1654,24 @@ ${tissueCard(an,carryBlock(d,an,nums))}`;
   }
   const gasRows=gases.map(g=>{
     const used=g.p0!=null&&g.p1!=null?g.p0-g.p1:null;
-    return `<tr><td>${esc(g.name||'Gas')}</td><td>${esc(gname(g))}</td><td>${g.p0!=null?fP(g.p0):'–'} → ${g.p1!=null?fP(g.p1):'–'}</td><td>${used!=null?(g.vol?Math.round(used*g.vol)+' L':fP(used)):'–'}</td></tr>`;
+    return `<tr><td>${esc(g.name||'Gas')}</td><td>${esc(gname(g))}</td><td>${g.p0!=null?fP(g.p0):'–'} → ${g.p1!=null?fP(g.p1):'–'}</td><td>${used!=null?(g.vol?(imp()?Math.round((freeL(g.vol,g.p0)-freeL(g.vol,g.p1))/CUFT)+' cu ft':Math.round(freeL(g.vol,g.p0)-freeL(g.vol,g.p1))+' L'):fP(used)):'–'}</td></tr>`;
   }).join('');
   const c=d.computer||{};
   const analysisBox=an?`<div class="card"><h3>Analysis</h3><div class="kv" style="margin-top:10px">
 <div>CNS<b>${an.cns<1?'<1':Math.round(an.cns)}%</b></div><div>OTU<b>${Math.round(an.otu)}</b></div>
 <div>End SurfGF<b>${Math.round(an.endSGF)}%</b></div><div>Peak SurfGF<b>${Math.round(an.maxSGF)}%</b></div>
-<div>Safety stop<b>${an.safetySec==null?'n/a':fMin(an.safetySec/60)}</b></div>
-<div>Deco time<b>${an.decoSec?fMin(an.decoSec/60):'none'}</b></div><div>Peak ppO₂<b>${an.maxPO.toFixed(2)}</b></div></div>
-<p class="muted small" style="margin-top:12px">Computed by Bottom Time from the logged samples with Bühlmann ZHL-16C and your gradient factors (${Math.round(d.gfLo||S.settings.gfLo)}/${Math.round(an.gfHi)}).${an.residual?' Residual loading from your previous dive is included.':' Tissues start at surface equilibrium.'} Figures can differ from what your dive computer showed live. Use them for review, not for planning. <button class="lnk" data-act="gloss" data-t="gl" style="padding:0">Terms explained</button></p>
+<div>Time at ${imp()?'10–21 ft':'3–6.5 m'}<b>${an.safetySec==null?'n/a':fMin(an.safetySec/60)}</b></div>
+<div>Deco time${an.decoSrc==='computer'?' (computer)':''}<b>${an.decoSec?fMin(an.decoSec/60):'none'}</b></div><div>Peak ppO₂<b>${an.maxPO.toFixed(2)}</b></div></div>
+<p class="muted small" style="margin-top:12px">Computed by Bottom Time from the logged samples with Bühlmann ZHL-16C. The ceiling and deco time use your GF high (${Math.round(an.gfHi)}), so a computer set to ${Math.round(d.gfLo||S.settings.gfLo)}/${Math.round(an.gfHi)} asks for deeper first stops.${an.surf<0.98?' Surface pressure '+Math.round(an.surf*1000)+' mbar.':''}${an.residual?' Residual loading from your previous dive is included.':' Tissues start at surface equilibrium.'} Figures can differ from what your dive computer showed live. Use them for review, not for planning. <button class="lnk" data-act="gloss" data-t="gl" style="padding:0">Terms explained</button></p>
 ${an.maxAsc>10?`<div class="note warn" style="margin-top:10px">Ascent rate went above ${fD(10,0)}/min (peak ${fD(an.maxAsc,1)}/min).</div>`:''}
 ${an.maxPO>1.6?`<div class="note warn" style="margin-top:10px">ppO₂ reached ${an.maxPO.toFixed(2)}.</div>`:''}</div>`:'';
-  const cond=[['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current&&d.current!=='none'?d.current:(d.current==='none'?'None':null)],['Entry',d.entry],['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null]].filter(x=>x[1]);
+  const cond=[['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current&&d.current!=='none'?d.current:(d.current==='none'?'None':null)],['Entry',d.entry],['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null]].filter(x=>x[1]);
   return `<div class="stack">
 <div class="card"><div class="row" style="align-items:flex-start"><div style="flex:1;min-width:0"><div class="muted small">Dive ${nums.get(d.id)} – ${fDate(d.start)} ${fTime(d.start)}</div>
 <h1 style="margin-top:2px">${esc(d.site||'Untitled dive')}</h1><div class="muted">${esc(d.place||'')}</div></div>
 <div style="text-align:right"><div class="stars muted" style="font-size:1.1rem;color:var(--amber)">${d.rating?stars(d.rating):''}</div>
 ${d.src==='sample'?'<span class="badge">Sample</span>':''}</div></div>
-<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="badge">${MODES[d.mode]||'Dive'}</span>${an&&an.maxCeil>=1.5?'<span class="badge deco">Decompression</span>':''}${(d.tags||[]).map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>
+<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="badge">${MODES[d.mode]||'Dive'}</span>${an&&an.deco?'<span class="badge deco">Decompression</span>':''}${(d.tags||[]).map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>
 <div class="kv" style="margin-top:14px"><div>Max depth<b>${fD(d.maxDepth)}</b></div><div>Avg depth<b>${fD(an?an.avgDepth:d.avgDepth)}</b></div><div>Duration<b>${fMin(d.duration)}</b></div>
 <div>Water temp<b>${an&&an.tMin!=null?(an.tMin===an.tMax?fT(an.tMin):fT(an.tMin)+' to '+fT(an.tMax)):fT(d.tMin)}</b></div>
 <div>${sac||!(an&&an.gasP&&an.gasP.rate!=null)?'SAC':'Breathing rate'}<b>${sac?fSAC(sac.sac)+(sac.est?' est.':''):(an&&an.gasP&&an.gasP.rate!=null?fSacR(an.gasP.rate):'–')}</b></div><div>Gas used<b>${sac?(imp()?(sac.used/CUFT).toFixed(0)+' cu ft':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):'–')}</b></div>
@@ -1937,7 +1944,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blo
 <li><b>Hard limit</b> is the M-value: the most a tissue can hold at that depth. <b>Your limit</b> sits below it, set by the gradient factor you chose in Settings.</li>
 <li><b>The ring</b> is the figure that matters: how full your fullest tissue was when you reached the surface. Mid-dive the grid runs higher by design, because it shows how full each tissue would be if you shot to the surface at that moment. The decompression ceiling is what stops you doing that.</li>
 <li><b>The white line</b> on the grid is your depth. Replay the dive to watch the tissues fill and empty, or drag across either chart to look at any moment.</li></ul></div></details>
-<details class="card fold" id="gl"><summary><h2>Glossary</h2></summary><div class="foldbody"><input type="text" id="gl-q" placeholder="Search terms" aria-label="Search the glossary"><dl class="gloss" id="gl-list"><dt id="gl-gf">Gradient factor (GF)</dt><dd>Your safety margin against decompression sickness, as a percentage. The Bühlmann model gives every tissue an <b>M-value</b>, the most dissolved nitrogen it can tolerate at a given depth. A gradient factor says how far toward that limit you are willing to go: 0% is no more gas than the surrounding pressure, and 100% is right at the M-value, with no margin. Lower numbers are more conservative, so you stop earlier and for longer. The raw model is 100/100; technical divers often use something near 30/70 and recreational computers sit in between. Bottom Time starts you at 50/80, and you can change it under Preferences.</dd><dt id="gl-gflh">GF low and GF high</dt><dd>Two numbers written together, like 50/80. <b>GF low</b> sets the margin at your first, deepest decompression stop. <b>GF high</b> sets the margin when you reach the surface. The model blends between them on the way up. Bottom Time draws the decompression ceiling and the “your limit” lines from GF high, using the values saved on each dive or your defaults.</dd><dt id="gl-gf99">GF99</dt><dd>The gradient factor right now, at your current depth, for the tissue that is closest to its limit. Over 100% would mean you had gone past the model’s limit at that depth. You see it in the readout above the profile as you scrub.</dd><dt id="gl-sgf">Surface GF (SurfGF)</dt><dd>The same measure worked out for the surface: how loaded your fullest tissue would be if you came straight up right now. Mid-dive it runs well past 100%, which is normal, because nobody surfaces from depth in one go. <b>Peak SurfGF</b> is the highest it got. <b>End SurfGF</b> is the value as you finished, and under your GF high means you surfaced inside your limit.</dd><dt id="gl-m">M-value</dt><dd>The most inert gas (nitrogen, and helium on trimix) a tissue can hold at a given pressure before the model considers it unsafe. It rises as you get shallower, which is why you can leave a deep dive with plenty still dissolved.</dd><dt id="gl-ceil">Decompression ceiling</dt><dd>The shallowest depth you can rise to without any tissue passing your GF high. On a no-stop dive it is at the surface. On a decompression dive it sits below the surface until enough gas has left your tissues. It is the amber shading on the profile.</dd><dt id="gl-deco">Deco and no-stop dives</dt><dd>A <b>no-stop</b> dive lets you swim straight to the surface within the model’s limits. A <b>deco</b> dive needs stops first. Bottom Time shows a Deco badge when the ceiling reached 1.5 m or deeper at any point, and adds up the minutes as Deco time.</dd><dt id="gl-ss">Safety stop</dt><dd>A short, optional pause before surfacing, usually three minutes at about five metres. Bottom Time totals the time you spent between 3 and 6.5 m after your last time deeper than 8 m, on dives deeper than 9 m.</dd><dt id="gl-tissue">Tissues, compartments and half-times</dt><dd>Bühlmann ZHL-16C models the body as sixteen imaginary tissues. Each has a <b>half-time</b>: how long it takes to take up or release half the difference between its gas level and the surroundings. Fast ones are minutes, slow ones hours. See “Reading tissue loading” above.</dd><dt id="gl-res">Residual loading</dt><dd>Gas still dissolved in your slow tissues from an earlier dive. If the surface interval is under 24 hours Bottom Time carries it into the next dive, so repeat dives are analysed with what you really started with.</dd><dt id="gl-ppo2">ppO₂</dt><dd>The partial pressure of oxygen, in bar: oxygen fraction times absolute pressure. Air at 30 m is about 0.84. Bottom Time flags it above 1.4 on your first gas, and above 1.6 on others.</dd><dt id="gl-cns">CNS</dt><dd>The central nervous system oxygen clock. It is the share of the allowed oxygen exposure you used, based on ppO₂ and time, and 100% is the limit. Bottom Time works it out for each dive on its own.</dd><dt id="gl-otu">OTU</dt><dd>Oxygen tolerance units, a measure of whole-body oxygen exposure, mostly of interest across many days of diving.</dd><dt id="gl-sac">SAC</dt><dd>Surface air consumption: how much gas you breathe per minute, scaled to surface pressure so dives at different depths can be compared. It is shown in litres per minute, or cubic feet per minute in imperial. Bottom Time works it out from the pressure drop and cylinder size, and the average on Home counts only dives with measured pressures.</dd><dt id="gl-asc">Ascent and descent rate</dt><dd>How fast you rose or sank, in metres or feet per minute, averaged over about twelve seconds so a single noisy sample does not draw a spike. The rate chart plots ascent upward and descent downward. Most agencies and computers ask you to stay at or under 10 m/min (33 ft/min) on the way up, and Bottom Time marks anything faster in orange on the depth line and counts the time over the limit.</dd><dt id="gl-pres">Tank pressure</dt><dd>Read from the transmitter on your cylinder, in bar or psi, and drawn through the dive with a reserve line at 50 bar (700 psi). Use it to see where your gas went: steep drops are deep, hard-working stretches.</dd><dt id="gl-sacr">Breathing rate (SAC curve)</dt><dd>How fast you used gas, moment to moment, corrected to surface pressure so a minute at 30 m and a minute at 5 m can be compared. It is the pressure drop over about a minute and a half, divided by the ambient pressure. With a cylinder size on the dive it is shown in litres per minute, otherwise in bar (or psi) per minute. It rises with effort, cold, stress and descent.</dd><dt id="gl-dens">Gas density</dt><dd>How heavy the gas you breathe is at depth, in grams per litre. It rises with depth and with nitrogen content, and makes breathing harder. Around 5.2 g/L is the usual recommended ceiling and 6.2 g/L is a hard limit. Helium in a trimix lowers it. Not drawn for rebreather dives.</dd><dt id="gl-avgd">Average depth</dt><dd>Total depth multiplied by time, divided by time so far. The chart shows it as it built up through the dive.</dd><dt id="gl-mode">OC and CCR</dt><dd><b>Open circuit (OC)</b> means you breathe from a cylinder and exhale into the water. A <b>closed-circuit rebreather (CCR)</b> recycles your breath and holds oxygen at a set point, so the model sees a steadier ppO₂. OC technical covers dives with decompression gases.</dd></dl><p class="muted small" id="gl-none" hidden>No terms match.</p></div></details></div>`;
+<details class="card fold" id="gl"><summary><h2>Glossary</h2></summary><div class="foldbody"><input type="text" id="gl-q" placeholder="Search terms" aria-label="Search the glossary"><dl class="gloss" id="gl-list"><dt id="gl-gf">Gradient factor (GF)</dt><dd>Your safety margin against decompression sickness, as a percentage. The Bühlmann model gives every tissue an <b>M-value</b>, the most dissolved nitrogen it can tolerate at a given depth. A gradient factor says how far toward that limit you are willing to go: 0% is no more gas than the surrounding pressure, and 100% is right at the M-value, with no margin. Lower numbers are more conservative, so you stop earlier and for longer. The raw model is 100/100; technical divers often use something near 30/70 and recreational computers sit in between. Bottom Time starts you at 50/80, and you can change it under Preferences.</dd><dt id="gl-gflh">GF low and GF high</dt><dd>Two numbers written together, like 50/80. <b>GF low</b> sets the margin at your first, deepest decompression stop. <b>GF high</b> sets the margin when you reach the surface. The model blends between them on the way up. Bottom Time draws the decompression ceiling and the “your limit” lines from GF high, using the values saved on each dive or your defaults.</dd><dt id="gl-gf99">GF99</dt><dd>The gradient factor right now, at your current depth, for the tissue that is closest to its limit. Over 100% would mean you had gone past the model’s limit at that depth. You see it in the readout above the profile as you scrub.</dd><dt id="gl-sgf">Surface GF (SurfGF)</dt><dd>The same measure worked out for the surface: how loaded your fullest tissue would be if you came straight up right now. Mid-dive it runs well past 100%, which is normal, because nobody surfaces from depth in one go. <b>Peak SurfGF</b> is the highest it got. <b>End SurfGF</b> is the value as you finished, and under your GF high means you surfaced inside your limit.</dd><dt id="gl-m">M-value</dt><dd>The most inert gas (nitrogen, and helium on trimix) a tissue can hold at a given pressure before the model considers it unsafe. It rises as you get shallower, which is why you can leave a deep dive with plenty still dissolved.</dd><dt id="gl-ceil">Decompression ceiling</dt><dd>The shallowest depth you can rise to without any tissue passing your GF high. On a no-stop dive it is at the surface. On a decompression dive it sits below the surface until enough gas has left your tissues. It is the amber shading on the profile.</dd><dt id="gl-deco">Deco and no-stop dives</dt><dd>A <b>no-stop</b> dive lets you swim straight to the surface within the model’s limits. A <b>deco</b> dive needs stops first. Bottom Time shows a Deco badge when your dive computer recorded a decompression stop. For logs without that record it uses the rebuilt ceiling, and counts the dive once the ceiling passes 1 m (3 ft), because a ceiling rebuilt from the log sits a little off what the computer saw.</dd><dt id="gl-ss">Safety stop</dt><dd>A short, optional pause before surfacing, usually three minutes at about five metres. Bottom Time totals the time you spent between 3 and 6.5 m after your last time deeper than 8 m, on dives deeper than 9 m.</dd><dt id="gl-tissue">Tissues, compartments and half-times</dt><dd>Bühlmann ZHL-16C models the body as sixteen imaginary tissues. Each has a <b>half-time</b>: how long it takes to take up or release half the difference between its gas level and the surroundings. Fast ones are minutes, slow ones hours. See “Reading tissue loading” above.</dd><dt id="gl-res">Residual loading</dt><dd>Gas still dissolved in your slow tissues from an earlier dive. If the surface interval is under 24 hours Bottom Time carries it into the next dive, so repeat dives are analysed with what you really started with.</dd><dt id="gl-ppo2">ppO₂</dt><dd>The partial pressure of oxygen, in bar: oxygen fraction times absolute pressure. Air at 30 m is about 0.84. Bottom Time flags it above 1.4 on your first gas, and above 1.6 on others.</dd><dt id="gl-cns">CNS</dt><dd>The central nervous system oxygen clock. It is the share of the allowed oxygen exposure you used, based on ppO₂ and time, and 100% is the limit. Bottom Time works it out for each dive on its own.</dd><dt id="gl-otu">OTU</dt><dd>Oxygen tolerance units, a measure of whole-body oxygen exposure, mostly of interest across many days of diving.</dd><dt id="gl-sac">SAC</dt><dd>Surface air consumption: how much gas you breathe per minute, scaled to surface pressure so dives at different depths can be compared. It is shown in litres per minute, or cubic feet per minute in imperial. Bottom Time works it out from the pressure drop and cylinder size, and the average on Home counts only dives with measured pressures.</dd><dt id="gl-asc">Ascent and descent rate</dt><dd>How fast you rose or sank, in metres or feet per minute, averaged over about twenty seconds so a single noisy sample does not draw a spike. The rate chart plots ascent upward and descent downward. Most agencies and computers ask you to stay at or under 10 m/min (33 ft/min) on the way up, and Bottom Time marks anything faster in orange on the depth line and counts the time over the limit.</dd><dt id="gl-pres">Tank pressure</dt><dd>Read from the transmitter on your cylinder, in bar or psi, and drawn through the dive with a reserve line at 50 bar (725 psi). Use it to see where your gas went: steep drops are deep, hard-working stretches.</dd><dt id="gl-sacr">Breathing rate (SAC curve)</dt><dd>How fast you used gas, moment to moment, corrected to surface pressure so a minute at 30 m and a minute at 5 m can be compared. It is the pressure drop over about a minute and a half, divided by the ambient pressure. With a cylinder size on the dive it is shown in litres per minute, otherwise in bar (or psi) per minute. It rises with effort, cold, stress and descent.</dd><dt id="gl-dens">Gas density</dt><dd>How heavy the gas you breathe is at depth, in grams per litre. It rises with depth and makes breathing harder. Around 5.2 g/L is the usual recommended ceiling and 6.2 g/L is a hard limit. Helium in a trimix lowers it. Not drawn for rebreather dives.</dd><dt id="gl-avgd">Average depth</dt><dd>Total depth multiplied by time, divided by time so far. The chart shows it as it built up through the dive.</dd><dt id="gl-mode">OC and CCR</dt><dd><b>Open circuit (OC)</b> means you breathe from a cylinder and exhale into the water. A <b>closed-circuit rebreather (CCR)</b> recycles your breath and holds oxygen at a set point, so the model sees a steadier ppO₂. OC technical covers dives with decompression gases.</dd></dl><p class="muted small" id="gl-none" hidden>No terms match.</p></div></details></div>`;
 }
 
 /* ----- edit dive sheet ----- */
@@ -1949,7 +1956,7 @@ function newDraft(){
 }
 const TANKS=[['Aluminum 80',11.1,206.8],['Aluminum 63',8.9,206.8],['Aluminum 40',5.7,206.8],['Aluminum 100',13.9,206.8],['Steel HP80',9.5,237.3],['Steel HP100',11.8,237.3],['Steel HP120',14.2,237.3],['Steel LP85',13.2,182],['Steel LP95',14.7,182],
   ['7 L, 232 bar',7,232],['10 L, 232 bar',10,232],['10 L, 200 bar',10,200],['12 L, 232 bar',12,232],['12 L, 200 bar',12,200],['15 L, 200 bar',15,200],['18 L, 200 bar',18,200],['Twinset 2 x 12 L',24,232]];
-const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(t[1]*t[2]/CUFT)+' cu ft)':' · '+Math.round(t[2]*PSI/50)*50+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
+const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(freeL(t[1],t[2])/CUFT)+' cu ft)':' · '+Math.round(t[2]*PSI/50)*50+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
 const tankIdx=g=>g.vol?TANKS.findIndex(t=>Math.abs(t[1]-g.vol)<.16&&Math.abs(t[2]-(g.rated||200))<g.rated*.04+3):-1;
 const fval=id=>{const e=$('#'+id);return e?e.value:''};
 const buddyList=str=>[...new Set(String(str||'').split(/[,;]/).map(x=>x.trim()).filter(x=>x))];
@@ -1967,7 +1974,7 @@ function diveSheet(d){
   const fld=(id,label,val,type,extra)=>`<label class="f">${label}<input type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
   const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))];
   const gasHtml=gl.map((g,k)=>{
-    const volDisp=g.vol?(imp()?r1(g.vol*(g.rated||206.8)/CUFT):g.vol):'';
+    const volDisp=g.vol?(imp()?r1(freeL(g.vol,g.rated||206.8)/CUFT):g.vol):'';
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'Cylinder '+(k+1))}</legend><div class="fgrid c4">
 <label class="f full">Tank<select id="g-t-${k}" data-change="tank" data-k="${k}"><option value="">${g.vol&&tankIdx(g)<0?'Custom size':'Choose a tank…'}</option>${TANKS.map((t,i)=>`<option value="${i}" ${tankIdx(g)===i?'selected':''}>${esc(tankLabel(t))}</option>`).join('')}</select></label>
 <label class="f full">Label<input type="text" id="g-n-${k}" value="${esc(g.name||'')}"></label>
@@ -1994,6 +2001,7 @@ ${d.mode==='ccr'?`<div class="fgrid" style="margin-top:8px">${fld('f-sp','CCR se
 <label class="f">Current<select id="f-cur">${[['','—'],['none','None'],['light','Light'],['medium','Medium'],['strong','Strong']].map(([v,l])=>`<option value="${v}" ${(d.current||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
 <label class="f">Entry<select id="f-entry">${[['','—'],['shore','Shore'],['boat','Boat']].map(([v,l])=>`<option value="${v}" ${(d.entry||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
 ${fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'')}
+${fld('f-sp','Surface pressure (mbar)',d.surfP?Math.round(d.surfP*1000):'')}
 <label class="f">Suit<input type="text" id="f-suit" value="${esc(d.suit||'')}" placeholder="5 mm full"></label>
 </div>${buddyField(d)}</section>
 <section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
@@ -2022,12 +2030,12 @@ function collectForm(){
   d.gases=(d.gases||[]).map((g,k)=>{
     const ng={name:v('g-n-'+k).trim()||('Cylinder '+(k+1)),o2:num(v('g-o-'+k))||21,he:num(v('g-h-'+k))||0};
     const vol=num(v('g-v-'+k));
-    if(imp()){const rp=pIn(num(v('g-r-'+k))||3000);ng.rated=rp;ng.vol=vol?r1(vol*CUFT/rp):null}else{ng.vol=vol;ng.rated=g.rated||200}
+    if(imp()){const rp=pIn(num(v('g-r-'+k))||3000);ng.rated=rp;ng.vol=vol?Math.round(vol*CUFT*1.01325*zAir(rp)/rp*100)/100:null}else{ng.vol=vol;ng.rated=g.rated||200}
     ng.p0=pIn(num(v('g-p0-'+k)));ng.p1=pIn(num(v('g-p1-'+k)));return ng;
   });
   d.gfLo=num(v('f-gflo'));d.gfHi=num(v('f-gfhi'));
   d.computer={...(d.computer||{}),model:(d.computer&&d.computer.model)||'',bat0:num(v('f-bat0')),bat1:num(v('f-bat1')),serial:v('f-ser').trim(),fw:v('f-fw').trim()};
-  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
+  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');d.suit=v('f-suit').trim();d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-sp'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
   d.tags=v('f-tags').split(',').map(x=>x.trim()).filter(x=>x);d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
   const sc=$('#sig');if(sc&&sc._dirty){d.sig=sc.toDataURL('image/png')}
 }
