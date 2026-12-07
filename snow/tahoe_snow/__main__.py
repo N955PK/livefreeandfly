@@ -1,9 +1,10 @@
-"""Command line: python -m tahoe_snow run [region] | due | failed region | season | prune | usage | budget [region]."""
+"""Command line: python -m tahoe_snow run [region] | due | failed region | season | prune | grade | usage | budget [region]."""
 import argparse
 import sys
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
-from tahoe_snow import pipeline, usage
+from tahoe_snow import grade, pipeline, usage
 from tahoe_snow.config import DATA, REGIONS
 
 ARCHIVE_DAYS = 21
@@ -38,6 +39,10 @@ def main() -> int:
     sub.add_parser("mend", help="fill in sensor readings a forecast was published without; prints the regions mended")
     sub.add_parser("usage", help="report the Open-Meteo allowance used; exit 1 near the limit").add_argument(
         "--fail-over", type=float, default=0.9)
+    scoring = sub.add_parser("grade", help="grade the archived forecasts against the snow sensors and write the "
+                                           "scorecard's live section")
+    scoring.add_argument("--out", type=Path, required=True, help="where to write the live section (JSON)")
+    scoring.add_argument("folders", nargs="+", type=Path, help="folders that hold an archive/ of forecasts")
     budget = sub.add_parser("budget", help="exit 1 if another forecast run does not fit the allowance")
     budget.add_argument("--by-hand", action="store_true", help="hold the run to the stricter rule for runs by hand")
     budget.add_argument("region", nargs="?", choices=list(REGIONS), help="the region about to run (default: largest)")
@@ -63,6 +68,9 @@ def main() -> int:
         print(" ".join(pipeline.mend()))
     elif args.command == "usage":
         return usage.check(args.fail_over)
+    elif args.command == "grade":
+        result = grade.run(args.folders, args.out)
+        print(f"{len(result['rows'])} lead days graded")
     elif args.command == "budget":
         return usage.gate(args.by_hand, args.region)
     else:

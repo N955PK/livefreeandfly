@@ -5224,7 +5224,15 @@ function guidePage(name) {
   // The test tables are read when their page is first opened, not at launch.
   if (name === "score" && !guidePage.scored) {
     guidePage.scored = true;
-    fetch("data/scorecard.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null).then(renderScore).catch(() => { guidePage.scored = false; renderScore(null); });
+    // The live table is graded daily by the collector and published beside the forecasts; it replaces the card's
+    // empty placeholder when it has rows, and the card is shown as it is when it cannot be had.
+    const graded = published("grade.json").catch(() => null);
+    fetch("data/scorecard.json", {cache: "no-store"}).then((r) => r.ok ? r.json() : null)
+      .then(async (card) => {
+        const live = await graded;
+        if (card && live && live.rows && live.rows.length) card.sections = card.sections.map((s) => s.title === live.title ? live : s);
+        renderScore(card);
+      }).catch(() => { guidePage.scored = false; renderScore(null); });
   }
   if (name === "classics") renderClassics();
   placeSegs(true);

@@ -88,7 +88,19 @@ jobs:
           # hour; a try that works sets no wait, so regions with no file yet are built on consecutive passes. The data
           # branch holds one commit: every region's latest forecast, the index of mountains, and the last three weeks of
           # archive, which carries the ledger of what past runs asked Open-Meteo for and the note of failed runs.
-          tried=-1800 mended=-1800
+          tried=-1800 mended=-1800 graded=-21600
+          # Every six hours the archived forecasts of all five collectors are graded against the snow sensors, and the
+          # table is published with the forecasts (grade.json). The other collectors' branches are read for their
+          # archive alone. It is marked done only once published, so a pass with nothing to publish grades again.
+          grade() {
+            local folders=("$code/data") branch dir
+            for branch in snow-data-canada snow-data-west snow-data-north snow-data-east; do
+              dir="$work/grade/$branch"; rm -rf "$dir"; mkdir -p "$dir"
+              if git fetch -q --depth=1 origin "$branch" 2>/dev/null; then git archive FETCH_HEAD archive | tar -x -C "$dir" || true; fi
+              folders+=("$dir")
+            done
+            (cd "$code" && python3 -m tahoe_snow grade --out data/grade.json "${folders[@]}") || echo "::warning::The forecasts could not be graded"
+          }
           forecast() {
             local published="" region out
             if [ $((SECONDS - tried)) -lt 1800 ]; then return 0; fi
@@ -102,6 +114,8 @@ jobs:
             rm -rf "$code/data/forecast" "$code/data/index.json" "$code/data/forecast.json" "$code/data/scorecard.json" "$code/data/archive"
             mkdir -p "$code/data/archive"
             if [ -n "$published" ]; then git archive FETCH_HEAD | tar -x -C "$code/data" || true; fi
+            gradenow=""
+            if [ $((SECONDS - graded)) -ge 21600 ]; then grade; gradenow=1; fi
             region="$(cd "$code" && python3 -m tahoe_snow due)"
             if [ -z "$region" ]; then
               # Nothing to build. A forecast that went out while its snow sensors could not be reached has no snow
@@ -126,8 +140,9 @@ jobs:
             fi
             out="$(mktemp -d)"
             cp "$code/data/index.json" "$out/" && cp -r "$code/data/forecast" "$out/forecast" && cp -r "$code/data/archive" "$out/archive" \
-              && for f in forecast.json scorecard.json; do if [ -f "$code/data/$f" ]; then cp "$code/data/$f" "$out/"; fi; done \
-              && publish snow-data "$out" "Forecast data $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "::error::The forecast was not published"; tried=$SECONDS; }
+              && for f in forecast.json scorecard.json grade.json; do if [ -f "$code/data/$f" ]; then cp "$code/data/$f" "$out/"; fi; done \
+              && publish snow-data "$out" "Forecast data $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "::error::The forecast was not published"; tried=$SECONDS; gradenow=""; }
+            if [ -n "$gradenow" ]; then graded=$SECONDS; fi
             rm -rf "$out"
             (cd "$code" && python3 -m tahoe_snow usage --fail-over 0.9) || echo "::warning::The forecast is using most of the day's Open-Meteo allowance"
           }
