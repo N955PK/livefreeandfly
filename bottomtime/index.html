@@ -1563,9 +1563,13 @@ let dl=null;
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'?'application/json':ext==='csv'?'text/csv':'application/xml';
   const C=window.Capacitor;
-  if(C&&C.isNativePlatform&&C.isNativePlatform()){   // the iPhone app: the share sheet, which offers Files, iCloud Drive, Google Drive, AirDrop, Mail, and whatever else is installed
-    try{const r=await C.registerPlugin('SlateInbox').share({name,text:data});if(r&&r.done)toast('Saved '+name)}catch(e){toast('Could not save the file.')}
-    return;
+  const native=!!(C&&C.isNativePlatform&&C.isNativePlatform());
+  if(native){   // the iPhone app: the share sheet, which offers Files, iCloud Drive, Google Drive, AirDrop, Mail, and whatever else is installed
+    let why='';
+    try{const r=await C.registerPlugin('SlateInbox').share({name,text:data});if(r&&r.done)toast('Saved '+name);return}catch(e){why=(e&&e.message)||String(e)}
+    try{const f=new File([data],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}   // the web view's own share sheet, if the app's is not there
+    catch(e){if(e&&e.name==='AbortError')return;why=why||e.message}
+    toast('Could not save the file'+(why?': '+why:'.'));return;
   }
   if(dl){
     try{await dl.save({filename:name,data});toast('Saved '+name);return}
