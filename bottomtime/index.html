@@ -497,6 +497,13 @@ details.fsec.fold2{background:none;border:0;border-top:1px solid var(--line);bor
 div.f>span:first-child{display:block;font-size:.85rem;font-weight:600;color:var(--ink2)}
 .fgrid>.f.full:last-child{margin-top:0}
 .tb-z{stroke:var(--ink2);stroke-width:1;stroke-dasharray:2 3;opacity:.7}
+.carry{margin:10px 0 0;font-size:.82rem;color:var(--ink2);line-height:1.4}
+.carry p{margin:0}.carry b{color:var(--ink)}
+.carryd{margin-top:6px;background:none!important;border:0!important;padding:0!important}
+.carryd>summary{font-size:.8rem;font-weight:600;color:var(--accent);cursor:pointer;list-style:none}
+.carryd>summary::-webkit-details-marker{display:none}
+.carryd[open]>summary{margin-bottom:8px}
+.carry{margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -1165,45 +1172,22 @@ function rateCard(an){
 <div class="muted small" style="margin:16px 0 6px">Time at depth (${du()})</div><div class="hist">${hist}</div></div>`;
 }
 
-/* What earlier dives left in the tissues at the start of this one */
-function startBars(an,fr){
-  const row=Array.from(an.tiss[0],(v,r)=>Math.max(0,v-fr.tiss[0][r])),W=320,H=96,bw=W/16,T=14;let g='',pk=0;
-  for(let r=0;r<16;r++)pk=Math.max(pk,row[r]);
-  const top=Math.max(5,Math.ceil(pk*1.3/5)*5);
-  for(let r=0;r<16;r++){const v=clamp(row[r],0,top),h=Math.max(1.5,v/top*(H-T-14));
-    g+=`<rect x="${(r*bw+2).toFixed(1)}" y="${(H-14-h).toFixed(1)}" width="${(bw-4).toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="var(--accent)" opacity="${(.35+.65*Math.min(1,row[r]/Math.max(pk,1))).toFixed(2)}"/>`;}
-  [0,3,7,11,15].forEach(k=>{g+=`<text x="${(k*bw+bw/2).toFixed(1)}" y="${H-2}" text-anchor="middle">${hshort(HT_N[k])}</text>`});
-  return `<svg class="chart sbars" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tissue loading at the start of the dive"><line x1="0" x2="${W}" y1="${H-14}" y2="${H-14}" stroke="var(--line)"/><line x1="0" x2="${W}" y1="${T}" y2="${T}" stroke="var(--line)" stroke-dasharray="3 4"/><text x="0" y="${T-3}">+${top} points</text>${g}</svg>`;
-}
-function priorCard(d,an,nums){
-  const ds=sorted(),ix=ds.findIndex(x=>x.id===d.id),pi=an.prevInfo;
-  if(!pi)return '';
-  const pr=ds[ix-1],fmtG=si=>si<90?Math.round(si)+' min':si<2880?(si/60).toFixed(1)+' h':Math.round(si/1440)+' days';
-  const link=`<button class="lnk" data-act="open" data-id="${pr.id}" style="padding:0">Dive ${nums.get(pr.id)}${pr.site?', '+esc(pr.site):''}</button>`;
-  if(pi.noProfile&&(dObj(d.start)-dObj(pr.start))/36e5>=24)return '';
-  if(pi.noProfile)return `<div class="card"><h3>Before this dive</h3><p class="muted small" style="margin-top:6px">The dive before this one (${link}) has no depth profile, so what it left in your tissues can’t be included.</p></div>`;
+/* A short note inside the tissue card when earlier dives are still carrying gas into this one */
+function carryBlock(d,an,nums){
+  const ds=sorted(),ix=ds.findIndex(x=>x.id===d.id),pi=an.prevInfo;if(!pi)return '';
+  const pr=ds[ix-1],gapH=(dObj(d.start)-dObj(pr.start))/36e5;
+  if(pi.noProfile)return gapH>=24?'':`<p class="carry">The dive before this one has no depth profile, so what it left in your tissues can’t be included.</p>`;
   if(!an.residual)return '';
-  // chain of dives still counting, going back while each gap is under a day
+  const fmtG=si=>si<90?Math.round(si)+' min':si<2880?(si/60).toFixed(1)+' h':Math.round(si/1440)+' days';
   const chain=[];let k=ix,cur=d;
   while(k>0&&chain.length<5){const p=ds[k-1],pa=p.profile&&p.profile.length>2?analysisFor(p):null;if(!pa)break;
     const si=(dObj(cur.start)-(dObj(p.start).getTime()+pa.durMin*60000))/60000;if(si<0||si>=1440)break;
     chain.push({p,pa,si});cur=p;k--}
-  const fr=computeAnalysis(d,true),st=an.tiss[0];let pk=0,lead=0;for(let r=0;r<16;r++){const v=st[r]-fr.tiss[0][r];if(v>pk){pk=v;lead=r}}
-  const dE=Math.round(an.endSGF-fr.endSGF),dP=Math.round(an.maxSGF-fr.maxSGF);
-  const dDeco=(an.decoSec-fr.decoSec)/60,dCeil=an.maxCeil-fr.maxCeil;
-  const sign=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
+  const fr=computeAnalysis(d,true),dE=Math.round(an.endSGF-fr.endSGF),dDeco=Math.round((an.decoSec-fr.decoSec)/60);
+  const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
   const rows=chain.map(c=>`<button class="ins" data-act="open" data-id="${c.p.id}"><span class="ii">${icon('clock')}</span><span class="ib"><b>Dive ${nums.get(c.p.id)}${c.p.site?' · '+esc(c.p.site):''}</b><small>${fmtG(c.si)} before ${c===chain[0]?'this dive':'the next'} · ${fD(c.pa.maxDepth,1)} for ${fMin(c.pa.durMin)} · surfaced at ${Math.round(c.pa.endSGF)}%</small></span><span class="ic" aria-hidden="true">›</span></button>`).join('');
-  const lvl=pk>=15?'a heavy':pk>=5?'a moderate':'a light';
-  return `<div class="card"><h3>Before this dive</h3>
-<p class="muted small" style="margin:6px 0 0">This is a repeat dive. You started with ${lvl} carry-over: the ${hlab(HT_N[lead])} tissue was already <b style="color:var(--ink)">${pk.toFixed(1)} points</b> closer to its limit than on a clean start.</p>
-<div class="inslist" style="margin-top:10px">${rows}</div>
-<div class="muted small" style="margin:14px 0 4px">Extra loading at the start, against a clean start</div>${startBars(an,fr)}
-<div class="muted small" style="margin:12px 0 6px">What it changed</div>
-<div class="kv"><div>Surface GF on exit<b>${Math.round(an.endSGF)}%</b><small class="dlt">${sign(dE)} points against a fresh start (${Math.round(fr.endSGF)}%)</small></div>
-<div>Peak surface GF<b>${Math.round(an.maxSGF)}%</b><small class="dlt">${sign(dP)} points (${Math.round(fr.maxSGF)}% fresh)</small></div>
-<div>Deco time<b>${an.decoSec?fMin(an.decoSec/60):'none'}</b><small class="dlt">${Math.abs(dDeco)<.5?'no change':sign(Math.round(dDeco))+' min against a fresh start'}</small></div>
-<div>Deepest ceiling<b>${an.maxCeil>=1.5?fD(an.maxCeil,0):'none'}</b><small class="dlt">${Math.abs(dCeil)<.5?'no change':(dCeil>0?'+':'−')+fD(Math.abs(dCeil),0)+' against a fresh start'}</small></div></div>
-<p class="muted small" style="margin-top:12px">Slow tissues give up gas over hours, so a short surface interval leaves more behind. Dives more than 24 hours apart are treated as separate. <button class="lnk" data-act="gloss" data-t="gl-res" style="padding:0">Residual loading explained</button></p></div>`;
+  return `<div class="carry"><p><b>Repeat dive.</b> You started ${fmtG(chain[0].si)} after Dive ${nums.get(chain[0].p.id)}, so the slow tissues began already loaded (the left edge below). It moved your exit surface GF by <b>${sg(dE)} points</b>, from ${Math.round(fr.endSGF)}% to ${Math.round(an.endSGF)}%${Math.abs(dDeco)>=1?` and deco time by ${sg(dDeco)} min`:''}.</p>
+<details class="carryd"><summary>Earlier dives counted (${chain.length})</summary><div class="inslist">${rows}</div></details></div>`;
 }
 function gfChart(an,d){
   const H=100,Tp=8,B=16,n=an.t.length,tm=an.t[n-1]/60||1;
@@ -1243,7 +1227,7 @@ function tissueRing(v,lim){
 <circle cx="36" cy="36" r="${R}" class="rv" style="stroke:${heatColor(v)}" stroke-dasharray="${(f*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 36 36)"/>
 <g class="rl">${tick(lim)}</g><g class="rm">${tick(100)}</g><text x="36" y="36" class="rn">${Math.round(v)}%</text></svg>`;
 }
-function tissueCard(an){
+function tissueCard(an,carry){
   const n=an.t.length,tm=an.t[n-1]||1,{pk,pi,pr}=tissuePeak(an),lim=an.gfHi,end=Math.max(0,an.endSGF),ok=end<=lim+0.5;
   const st=nice(tm/60,5);let ticks='';for(let v=0;v<=tm/60+1e-9;v+=st)ticks+=`<span style="left:${(v*60/tm*100).toFixed(2)}%">${v}</span>`;
   const rows=TK.map(r=>`<span style="top:${((r+.5)/16*100).toFixed(2)}%">${hshort(HT_N[r])}</span>`).join('');
@@ -1252,6 +1236,7 @@ function tissueCard(an){
   const fm=`margin-left:${(PL/PW*100).toFixed(2)}%;margin-right:${(PR/PW*100).toFixed(2)}%`,lp=(tnorm(lim,130)*100).toFixed(1),mp=(tnorm(100,130)*100).toFixed(1),zp=(tnorm(0,130)*100).toFixed(1);
   return `<div class="card" id="tissue"><div class="row"><h3 class="sp">Tissue loading</h3><button class="lnk" data-act="about-tissue">What is this?</button></div>
 <div class="tsum">${tissueRing(end,lim)}<div><b>${ok?'Surfaced inside your limit':'Surfaced past your limit'}</b><span>Limit ${Math.round(lim)}% (GF high)</span><span>Peak ${Math.round(pk)}% · ${hlab(HT_N[pr])} tissue · ${mmss(an.t[pi])}</span></div></div>
+${carry||''}
 <div class="hwrap"><div class="hgut" style="width:${(PL/PW*100).toFixed(2)}%" aria-hidden="true">${rows}</div>
 <div class="chartwrap"><div class="heatbox" style="${fm}"><canvas id="heat" role="img" aria-label="Tissue loading through the dive, fast tissues at the top"></canvas>
 <svg class="hdepth" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg> ${(()=>{const k=an.depth.indexOf(Math.max(...an.depth)),x=an.t[k]/tm*100;return `<span class="hdl" style="left:${x.toFixed(1)}%;top:${(4+an.depth[k]/md*92).toFixed(1)}%;${x>75?'transform:translate(calc(-100% - 6px),-50%)':'transform:translate(6px,-50%)'}">depth</span>`})()}<div class="hcur" id="hcur" style="left:${(an.t[pi]/tm*100).toFixed(2)}%"></div></div>
@@ -1636,9 +1621,8 @@ function viewDive(d){
 <div>ppO₂<b data-k="po">–</b></div><div>Ceiling<b data-k="c">–</b></div><div>GF99<b data-k="g99">–</b></div><div>SurfGF<b data-k="sg">–</b></div></div>
 <div class="chartwrap">${pc}<div class="mgbar">${mgTabs(an)}</div><div id="mcharts">${metCharts(an)}</div></div>
 <div class="muted small" style="margin-top:8px">Touch or hover to read every chart at once. Amber shading is the decompression ceiling at your GF high. Red marks ppO₂ above 1.4 on your first gas or 1.6 on others. Orange on the depth line is an ascent faster than ${fD(10,0)}/min.</div></div>
-${priorCard(d,an,nums)}
 ${rateCard(an)}
-${tissueCard(an)}`;
+${tissueCard(an,carryBlock(d,an,nums))}`;
   }else{
     chart=`<div class="note"><b>No depth profile on this dive.</b> Import it as UDDF from Shearwater Cloud to unlock the profile, ceiling, gradient factors and CNS.</div>`;
   }
