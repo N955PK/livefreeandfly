@@ -1626,6 +1626,10 @@ function newDraft(){
   return{id:null,start:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()),site:'',place:'',mode:'oc-rec',water:'salt',
     gases:[{o2:32,he:0,name:'Back gas',vol:12,p0:200,p1:60,rated:200}],computer:{model:''},photos:[],tags:[],src:'manual'};
 }
+const TANKS=[['Aluminum 80',11.1,206.8],['Aluminum 63',8.9,206.8],['Aluminum 40',5.7,206.8],['Aluminum 100',13.9,206.8],['Steel HP80',9.5,237.3],['Steel HP100',11.8,237.3],['Steel HP120',14.2,237.3],['Steel LP85',13.2,182],['Steel LP95',14.7,182],
+  ['7 L, 232 bar',7,232],['10 L, 232 bar',10,232],['10 L, 200 bar',10,200],['12 L, 232 bar',12,232],['12 L, 200 bar',12,200],['15 L, 200 bar',15,200],['18 L, 200 bar',18,200],['Twinset 2 x 12 L',24,232]];
+const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(t[1]*t[2]/CUFT)+' cu ft)':' · '+Math.round(t[2]*PSI/50)*50+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
+const tankIdx=g=>g.vol?TANKS.findIndex(t=>Math.abs(t[1]-g.vol)<.16&&Math.abs(t[2]-(g.rated||200))<g.rated*.04+3):-1;
 function diveSheet(d){
   const isNew=!d.id;const gl=d.gases||[];
   const fld=(id,label,val,type,extra)=>`<label class="f">${label}<input type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
@@ -1634,6 +1638,7 @@ function diveSheet(d){
     const volDisp=g.vol?(imp()?r1(g.vol*(g.rated||206.8)/CUFT):g.vol):'';
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'Cylinder '+(k+1))}</legend><div class="fgrid c4">
 <label class="f full">Label<input type="text" id="g-n-${k}" value="${esc(g.name||'')}"></label>
+<label class="f full">Tank<select id="g-t-${k}" data-change="tank" data-k="${k}"><option value="">${g.vol&&tankIdx(g)<0?'Custom size':'Choose a tank…'}</option>${TANKS.map((t,i)=>`<option value="${i}" ${tankIdx(g)===i?'selected':''}>${esc(tankLabel(t))}</option>`).join('')}</select></label>
 ${fld('g-o-'+k,'O₂ %',g.o2)}${fld('g-h-'+k,'He %',g.he||0)}
 ${fld('g-v-'+k,imp()?'Size (cu ft)':'Size (L)',volDisp)}${imp()?fld('g-r-'+k,'Rated (psi)',g.rated?Math.round(pv(g.rated)):3000):''}
 ${fld('g-p0-'+k,'Start ('+pu()+')',g.p0!=null?Math.round(pv(g.p0)):'')}${fld('g-p1-'+k,'End ('+pu()+')',g.p1!=null?Math.round(pv(g.p1)):'')}</div>
@@ -1911,7 +1916,8 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
+  if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
+  else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
 });
 $('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)doImport(fs)});
 $('#phin').addEventListener('change',async e=>{
