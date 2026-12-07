@@ -504,6 +504,15 @@ div.f>span:first-child{display:block;font-size:.85rem;font-weight:600;color:var(
 .carryd>summary::-webkit-details-marker{display:none}
 .carryd[open]>summary{margin-bottom:8px}
 .carry{margin-bottom:12px}
+/* Polish pass */
+.dive .mid span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dive .mid b.un{font-weight:550;color:var(--ink2)}
+.dive .spark{width:54px;flex:none}
+button.ins{padding:9px 11px;gap:11px}
+.ins .ii{width:32px;height:32px}
+.ins .ib b{font-size:.9rem}
+.stat span{line-height:1.25}
+.dive{gap:10px}.dive .spark{width:44px}.dive .n{min-width:2.2rem}
 </style>
 </head>
 <body>
@@ -1349,7 +1358,7 @@ function render(){
   else if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(!d){go('dives');return}title=d.site||'Dive';html=viewDive(d)}
   $('#top').innerHTML=`<div class="top">${topbar(r,title)}</div>`;
   const app=$('#app');app.innerHTML=html;
-  if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id),an=analysisFor(d);if(an){bindProfile(an);drawHeat(an);tissueAt(an,tissuePeak(an).pi);$('#tb-lbl').textContent='Fullest point · '+mmss(an.t[tissuePeak(an).pi])+' · '+fD(an.depth[tissuePeak(an).pi])}}
+  if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id),an=analysisFor(d);if(an){bindProfile(an);drawHeat(an);if(SETAT)SETAT(an.depth.indexOf(an.maxDepth));tissueAt(an,tissuePeak(an).pi);$('#tb-lbl').textContent='Fullest point · '+mmss(an.t[tissuePeak(an).pi])+' · '+fD(an.depth[tissuePeak(an).pi])}}
   if(r.name==='map')initMap();
 }
 let lastRoute='';
@@ -1457,7 +1466,7 @@ function insightList(rows){
 const insRow=i=>`<button class="ins ${i.tone}" ${i.id?`data-act="open" data-id="${i.id}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
 function insightsCard(){
   const list=insightList(trendRows());if(!list.length)return '';
-  return `<div class="card insc"><div class="row"><h3>Insights</h3><span class="sp"></span><button class="lnk" data-act="trends">All trends ›</button></div><div class="inslist">${list.slice(0,4).map(insRow).join('')}</div></div>`;
+  return `<div class="card insc"><div class="row"><h3>Insights</h3><span class="sp"></span><button class="lnk" data-act="trends">All trends ›</button></div><div class="inslist">${list.slice(0,3).map(insRow).join('')}</div></div>`;
 }
 
 function scatter(rows,o){
@@ -1572,7 +1581,7 @@ function viewHome(){
  <div class="stat"><b>${S.dives.length+(+S.settings.startNum||0)}</b><span>Dives logged</span></div>
  <div class="stat"><b>${(tot/60).toFixed(1)} h</b><span>Underwater</span></div>
  <div class="stat"><b>${fD(deepest)}</b><span>Deepest</span></div>
- ${sac?`<div class="stat"><b>${imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)}</b><span>Avg SAC ${imp()?'cu ft/min':'L/min'}</span></div>`:`<div class="stat"><b>${(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})()}</b><span>Avg breathing rate ${pu()}/min</span></div>`}
+ ${sac?`<div class="stat"><b>${imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)}</b><span>Avg SAC ${imp()?'cu ft/min':'L/min'}</span></div>`:`<div class="stat"><b>${(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})()}</b><span>Avg SAC · ${pu()}/min</span></div>`}
 </div>
 ${insightsCard()}
 ${due.length?`<div class="note warn"><b>Service due.</b> ${due.map(g=>esc(g.name)).join(', ')} ${due.length>1?'need':'needs'} attention. <a href="#gear">Open gear</a></div>`:''}
@@ -1594,7 +1603,7 @@ function diveRows(){
     const m=d.start.slice(0,7);if(m!==cur){cur=m;html+=`<div class="month">${esc(fMonth(m))}</div>`}
     const an=analysisFor(d);
     html+=`<button class="dive" data-act="open" data-id="${d.id}"><span class="n">${nums.get(d.id)}</span>
-<span class="mid"><b>${esc(d.site||pl.get(d.id)||'Untitled dive')}</b><span>${fDate(d.start)}${d.place?' – '+esc(d.place):''}</span></span>
+<span class="mid"><b${d.site||pl.get(d.id)?'':' class="un"'}>${esc(d.site||pl.get(d.id)||'Untitled dive')}</b><span>${fDate(d.start)}${d.place?' · '+esc(d.place):''}</span></span>
 ${sparkSvg(d.profile,d.maxDepth)}<span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}${an&&an.maxCeil>=1.5?' <span class="badge deco">Deco</span>':''}</span></button>`;
   });
   return html;
@@ -1648,7 +1657,7 @@ ${d.src==='sample'?'<span class="badge">Sample</span>':''}</div></div>
 <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="badge">${MODES[d.mode]||'Dive'}</span>${an&&an.maxCeil>=1.5?'<span class="badge deco">Decompression</span>':''}${(d.tags||[]).map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>
 <div class="kv" style="margin-top:14px"><div>Max depth<b>${fD(d.maxDepth)}</b></div><div>Avg depth<b>${fD(an?an.avgDepth:d.avgDepth)}</b></div><div>Duration<b>${fMin(d.duration)}</b></div>
 <div>Water temp<b>${an&&an.tMin!=null?(an.tMin===an.tMax?fT(an.tMin):fT(an.tMin)+' to '+fT(an.tMax)):fT(d.tMin)}</b></div>
-<div>SAC<b>${sac?fSAC(sac.sac)+(sac.est?' est.':''):'–'}</b></div><div>Gas used<b>${sac?(imp()?(sac.used/CUFT).toFixed(0)+' cu ft':Math.round(sac.used)+' L'):'–'}</b></div>
+<div>${sac||!(an&&an.gasP&&an.gasP.rate!=null)?'SAC':'Breathing rate'}<b>${sac?fSAC(sac.sac)+(sac.est?' est.':''):(an&&an.gasP&&an.gasP.rate!=null?fSacR(an.gasP.rate):'–')}</b></div><div>Gas used<b>${sac?(imp()?(sac.used/CUFT).toFixed(0)+' cu ft':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):'–')}</b></div>
 <div>Surface interval<b>${si!=null?fLong(si):'First logged'}</b></div><div>${buddyList(d.buddy).length>1?'Buddies':'Buddy'}<b style="font-size:1rem">${esc(buddyList(d.buddy).join(', ')||'–')}</b></div></div></div>
 ${chart}
 ${gases.length?`<div class="card"><h3>Gas</h3><table class="t" style="margin-top:6px"><tr><th>Cylinder</th><th>Mix</th><th>Pressure</th><th>Used</th></tr>${gasRows}</table>${d.mode==='ccr'?`<p class="muted small" style="margin-top:8px">Setpoint ${(d.setpoint||1.3).toFixed(1)}. Diluent shown.</p>`:''}</div>`:''}
