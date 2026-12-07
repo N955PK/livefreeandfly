@@ -1560,13 +1560,14 @@ async function doImport(files){
   toast(failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add?err[0]:`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
 }
 let dl=null;
+const nativePlugin=n=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return null;try{return C.registerPlugin?C.registerPlugin(n):(C.Plugins&&C.Plugins[n])||null}catch(e){return null}};
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'?'application/json':ext==='csv'?'text/csv':'application/xml';
   const C=window.Capacitor;
   const native=!!(C&&C.isNativePlatform&&C.isNativePlatform());
   if(native){   // the iPhone app: the share sheet, which offers Files, iCloud Drive, Google Drive, AirDrop, Mail, and whatever else is installed
     let why='';
-    try{const r=await C.registerPlugin('SlateInbox').share({name,text:data});if(r&&r.done)toast('Saved '+name);return}catch(e){why=(e&&e.message)||String(e)}
+    try{const r=await nativePlugin('SlateInbox').share({name,text:data});if(r&&r.done)toast('Saved '+name);return}catch(e){why=(e&&e.message)||String(e)}
     try{const f=new File([data],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}   // the web view's own share sheet, if the app's is not there
     catch(e){if(e&&e.name==='AbortError')return;why=why||e.message}
     toast('Could not save the file'+(why?': '+why:'.'));return;
@@ -3387,8 +3388,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
 
 /* ============ files shared into the iPhone app ("Open in Slate") ============ */
 (function(){
-  const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin))return;
-  const P=C.registerPlugin('SlateInbox');let busy=false;
+  const C=window.Capacitor,P=nativePlugin('SlateInbox');if(!P)return;let busy=false;
   async function take(){
     if(busy)return;busy=true;
     try{
@@ -3404,7 +3404,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
 
 /* ============ Shearwater Teric over Bluetooth (iPhone app) ============ */
 const BT={on:false,ble:null,link:null,devs:{},open:false,busy:false,log:[],subs:[]};
-(function(){const C=window.Capacitor;if(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin){BT.on=true;BT.ble=C.registerPlugin('SlateBLE')}})();
+(function(){const p=nativePlugin('SlateBLE');if(p){BT.on=true;BT.ble=p}})();
 const trSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('slate-teric-seen')||'[]'))}catch(e){return new Set()}};
 const trLog=m=>{BT.log.push(m);if(BT.log.length>120)BT.log.shift()};
 const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('');
@@ -3509,7 +3509,7 @@ async function tericDone(link,n,failed,all,got,seenNow){
 
 {const r0=render;render=function(){preDrop();const x=r0.apply(this,arguments);preSchedule();return x}}
 /* a light tap under the finger in the iPhone app, as the system controls give */
-const buzz=(()=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin))return()=>{};const P=C.registerPlugin('SlateInbox');return k=>{try{P.tap({kind:k||'light'}).catch(()=>{})}catch(e){}}})();
+const buzz=(()=>{const P=nativePlugin('SlateInbox');if(!P)return()=>{};return k=>{try{P.tap({kind:k||'light'}).catch(()=>{})}catch(e){}}})();
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.nav button,.sw .btn,.chip,.swat');if(b)buzz('select')},{passive:true});
 
 /* ============ boot ============ */

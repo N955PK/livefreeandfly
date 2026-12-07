@@ -14,4 +14,19 @@ if [ -f node_modules/@supabase/supabase-js/dist/umd/supabase.js ]; then
 else
   echo "run npm install first (the sign-in library is missing)" >&2; exit 1
 fi
+# the page needs Capacitor's own runtime to reach the app's native plugins; the website does not load it
+if [ -f node_modules/@capacitor/core/dist/capacitor.js ]; then
+  cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js
+  python3 - <<'PY'
+p = "www/index.html"
+s = open(p, encoding="utf-8").read()
+tag = '<script src="capacitor.js"></script>'
+assert "<head>" in s
+if tag not in s:
+    s = s.replace("<head>", "<head>" + tag, 1)
+open(p, "w", encoding="utf-8").write(s)
+PY
+else
+  echo "run npm install first (the Capacitor runtime is missing)" >&2; exit 1
+fi
 echo "www/ ready: $(du -sh www | cut -f1)"
