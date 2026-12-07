@@ -363,7 +363,13 @@ details.fold>.foldbody{padding:0 16px 14px}
 .chart .m-hot{fill:none;stroke:var(--coral);stroke-width:2.6;stroke-linejoin:round}
 .chart .m-line{fill:none;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
 .chart .tl-r{stroke:var(--coral)}.chart .tl-a{stroke:var(--amber)}
-.chart text.tl-t{font-size:10px;fill:var(--ink2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round}
+.chart .lim rect{fill:var(--surface);stroke:var(--ink2);stroke-width:1.1;opacity:.96}
+.chart .lim text{font-size:10.5px;font-weight:650;fill:var(--ink2);letter-spacing:0;stroke:none}
+.chart .lim.tl-a rect{stroke:var(--amber)}.chart .lim.tl-r rect{stroke:var(--coral)}
+.chart .lim.tl-a text{fill:color-mix(in srgb,var(--amber) 66%,var(--ink))}.chart .lim.tl-r text{fill:color-mix(in srgb,var(--coral) 70%,var(--ink))}
+.tbars .lim rect{fill:var(--surface);stroke:var(--ink2);stroke-width:1;opacity:.94}.tbars .lim text{font-size:10px;font-weight:650;fill:var(--ink2);stroke:none}
+.tbars .lim.tl-a rect{stroke:var(--amber)}.tbars .lim.tl-r rect{stroke:var(--coral)}
+.tbars .lim.tl-a text{fill:color-mix(in srgb,var(--amber) 66%,var(--ink))}.tbars .lim.tl-r text{fill:color-mix(in srgb,var(--coral) 70%,var(--ink))}
 svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(--wash);overflow:hidden}
 .ph-d{fill:var(--accent)}.ph-a{fill:var(--amber)}.ph-l{fill:color-mix(in srgb,var(--accent) 28%,var(--wash))}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:.78rem;color:var(--ink2)}
@@ -376,7 +382,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hb u{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 55%,transparent),var(--accent))}
 .hb b{color:var(--ink);font-weight:600;text-align:right;white-space:nowrap}
 .hb em{font-style:normal;text-align:right;opacity:.8}
-.chart text{font-size:13px}.chart text.tl-t{font-size:12px}
+.chart text{font-size:13px}
 /* Dive page */
 .top .ttl2{flex:1;min-width:0;line-height:1.2}
 .top .ttl2 b{display:block;font-weight:700;font-size:1.05rem;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1033,6 +1039,9 @@ function nice(range,target){
   if(!(range>0))return 1;const raw=range/target,mag=Math.pow(10,Math.floor(Math.log10(raw))),f=raw/mag;
   return(f<1.5?1:f<3?2:f<7?5:10)*mag;
 }
+const limTag=(x,cy,text,cls)=>{const w=Math.round(String(text).length*6.3+14);return `<g class="lim ${cls}"><rect x="${(x-w).toFixed(1)}" y="${(cy-8).toFixed(1)}" width="${w}" height="16" rx="8"/><text x="${(x-w/2).toFixed(1)}" y="${(cy+3.8).toFixed(1)}" text-anchor="middle">${text}</text></g>`};
+// y positions for a stack of tags, kept 17 apart and inside the plot
+const limSpread=(ys,lo,hi)=>{let prev=-1e9;return ys.map(y=>{let c=Math.max(lo,Math.min(hi,y));if(c-prev<17)c=prev+17;prev=c;return c})};
 function sparkSvg(p,maxD,w,h){
   w=w||84;h=h||34;
   if(!p||p.length<3)return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polygon class="nop" points="1,3 10,${h-4} ${w-10},${h-4} ${w-1},3"/></svg>`;
@@ -1075,11 +1084,11 @@ const sacU=(a,v)=>a.vol?(imp()?v*a.vol/28.317:v*a.vol):pv(v);
 const sacL=a=>a.vol?(imp()?'cu ft/min':'L/min'):pu()+'/min';
 const METD={
  sgf:{name:'Surface gradient factor',short:'SurfGF',col:'var(--amber)',type:'line',dec:0,
-   arr:a=>a.sgf.map(v=>clamp(v,TFL,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100'},{v:a.gfHi,cls:'tl-a',lab:'GF high '+Math.round(a.gfHi)}],
+   arr:a=>a.sgf.map(v=>clamp(v,TFL,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100%'},{v:a.gfHi,cls:'tl-a',lab:'limit '+Math.round(a.gfHi)+'%'}],
    range:(a,v)=>[Math.min(0,Math.floor(Math.min(...v)/10)*10),Math.max(110,Math.ceil(a.maxSGF/10)*10+10)],txt:(a,i)=>Math.round(clamp(a.sgf[i],-99,999))+'%'},
  vs:{name:'Ascent and descent rate',short:'Rate',col:'var(--amber)',type:'div',dec:0,
    arr:a=>a.vs.map(v=>-dv(v)),unit:()=>du()+'/min',
-   lines:a=>[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],
+   lines:a=>[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))+'/min'}],
    range:(a,v)=>{const up=Math.max(dv(14),Math.max(...v)*1.12),dn=Math.max(dv(8),-Math.min(...v)*1.12);return[-dn,up]},
    txt:(a,i)=>{const v=a.vs[i];return Math.abs(v)<.5?'level':(v<0?'▲ ':'▼ ')+fD(Math.abs(v),1)+'/min'}},
  tmp:{name:'Water temperature',short:'Temp',col:'var(--m-tmp)',type:'line',dec:1,avail:a=>a.tMin!=null,
@@ -1087,16 +1096,16 @@ const METD={
    range:(a,v)=>{const f=v.filter(x=>x!=null),mn=Math.min(...f),mx=Math.max(...f),p=Math.max(1,(mx-mn)*.25);return[mn-p,mx+p]},
    txt:(a,i)=>fT(a.temp[i])},
  ppo2:{name:'Oxygen pressure (ppO₂)',short:'ppO₂',col:'var(--m-po)',type:'line',dec:2,
-   arr:a=>a.ppo2,unit:()=>'bar',lines:()=>[{v:1.4,cls:'tl-a',lab:'1.4'},{v:1.6,cls:'tl-r',lab:'1.6'}],
+   arr:a=>a.ppo2,unit:()=>'bar',lines:()=>[{v:1.4,cls:'tl-a',lab:'1.4 bar'},{v:1.6,cls:'tl-r',lab:'1.6 bar'}],
    range:(a,v)=>[0,Math.max(1.7,Math.max(...v)*1.08)],txt:(a,i)=>a.ppo2[i].toFixed(2)+' bar'},
  gf99:{name:'GF99 (loading now)',short:'GF99',col:'var(--coral)',type:'line',dec:0,
-   arr:a=>a.gf99.map(v=>clamp(v,TFL,300)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100'},{v:a.gfHi,cls:'tl-a',lab:'GF high '+Math.round(a.gfHi)}],
+   arr:a=>a.gf99.map(v=>clamp(v,TFL,300)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100%'},{v:a.gfHi,cls:'tl-a',lab:'limit '+Math.round(a.gfHi)+'%'}],
    range:(a,v)=>[Math.min(0,Math.floor(Math.min(...v)/10)*10),Math.max(110,Math.ceil(Math.max(...v)/10)*10+8)],txt:(a,i)=>Math.round(clamp(a.gf99[i],-99,999))+'%'},
  dens:{name:'Gas density',short:'Density',col:'var(--m-dens)',type:'line',dec:1,avail:a=>a.dens.some(v=>v!=null),
-   arr:a=>a.dens,unit:()=>'g/L',lines:()=>[{v:5.2,cls:'tl-a',lab:'5.2'},{v:6.2,cls:'tl-r',lab:'6.2'}],
+   arr:a=>a.dens,unit:()=>'g/L',lines:()=>[{v:5.2,cls:'tl-a',lab:'5.2 g/L'},{v:6.2,cls:'tl-r',lab:'6.2 g/L'}],
    range:(a,v)=>[0,Math.max(6.6,Math.max(...v.filter(x=>x!=null))*1.08)],txt:(a,i)=>a.dens[i]==null?'–':a.dens[i].toFixed(1)+' g/L'},
  pres:{name:'Tank pressure',short:'Pressure',col:'var(--m-pres)',type:'line',dec:0,avail:a=>a.pres.some(v=>v!=null),
-   arr:a=>a.pres.map(v=>v==null?null:pv(v)),unit:()=>pu(),lines:()=>[{v:pv(RES()),cls:'tl-a',below:true,lab:'reserve '+Math.round(pv(RES()))}],
+   arr:a=>a.pres.map(v=>v==null?null:pv(v)),unit:()=>pu(),lines:()=>[{v:pv(RES()),cls:'tl-a',below:true,lab:'reserve '+Math.round(pv(RES()))+' '+pu()}],
    range:(a,v)=>{const f=v.filter(x=>x!=null),mx=Math.max(...f),st=imp()?500:50;return[0,Math.ceil(mx/st)*st]},
    txt:(a,i)=>a.pres[i]==null?'–':fP(a.pres[i])},
  sac:{name:'Breathing rate (SAC)',short:'SAC',col:'var(--m-sac)',type:'line',dec:1,avail:a=>a.sacR.some(v=>v!=null),
@@ -1144,9 +1153,9 @@ function metChart(an,k){
   }
   const dmx=an.maxDepth||1,dy=i=>(Tp+an.depth[i]/dmx*(H-Tp-B)).toFixed(1),dl=idx.map(i=>X(an.t[i]/60).toFixed(1)+','+dy(i)).join(' ');
   const bgd=`<polyline class="bgdl" points="${dl}"/>`;
-  let lastY=-99;
-  ls.slice().reverse().forEach(l=>{const y=Y(l.v);let ty=l.below?y+13:y-3;if(!l.below&&(ty-lastY<13||ty<Tp+8))ty=y+12;lastY=ty;
-    g+=`<line class="thr ${l.cls}" x1="${PL}" x2="${PW-PR}" y1="${y}" y2="${y}"/><text class="tl-t" x="${PW-PR}" y="${ty}" text-anchor="end">${l.lab}</text>`});
+  {const top=ls.slice().reverse(),cys=limSpread(top.map(l=>Y(l.v)),Tp+9,H-B-9);
+   top.forEach((l,i)=>{g+=`<line class="thr ${l.cls}" x1="${PL}" x2="${PW-PR}" y1="${Y(l.v)}" y2="${Y(l.v)}"/>`});
+   top.forEach((l,i)=>{g+=limTag(PW-PR-2,cys[i],l.lab,l.cls)})}
   return `<div class="mc"><div class="mc-h"><span><i style="background:${m.col}"></i>${m.name} <em>${m.unit(an)}</em></span><b data-mv="${k}"></b></div>
 <svg class="chart" id="mc-${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${bgd}${bands}${body}
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="4"/></g></svg></div>`;
@@ -1247,7 +1256,7 @@ function tissueBars(an){
   let g=`<rect x="0" y="${Y(125)}" width="${W}" height="${Y(100)-Y(125)}" class="tz-r"/><rect x="0" y="${Y(100)}" width="${W}" height="${Y(lim)-Y(100)}" class="tz-a"/><rect x="0" y="${Y(lim)}" width="${W}" height="${Y(TFL)-Y(lim)}" class="tz-g"/>`;
   for(let k=0;k<16;k++)g+=`<rect class="tbar" data-k="${k}" x="${(k*bw+3).toFixed(1)}" y="${T}" width="${(bw-6).toFixed(1)}" height="${H}" rx="3" style="--s:.01"/>`;
   g+=`<line x1="0" x2="${W}" y1="${Y(0)}" y2="${Y(0)}" class="tb-z"/><line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" class="tb-m"/><line x1="0" x2="${W}" y1="${Y(lim)}" y2="${Y(lim)}" class="tb-l"/>`;
-  g+=`<text x="${W-3}" y="${Y(0)+11}" text-anchor="end" class="tb-t">surface pressure</text><text x="${W-3}" y="${Y(100)-3}" text-anchor="end" class="tb-t">hard limit</text><text x="${W-3}" y="${Y(lim)+11}" text-anchor="end" class="tb-t tb-a">your limit ${Math.round(lim)}%</text><text id="tb-val" class="tb-v" text-anchor="middle" x="0" y="0"></text>`;
+  g+=limTag(W-3,Y(0)+12,'surface pressure','tl-n')+limTag(W-3,Y(100)-9,'hard limit 100%','tl-r')+limTag(W-3,Y(lim)+(Y(lim)-Y(100)<14?10:-9),'your limit '+Math.round(lim)+'%','tl-a')+`<text id="tb-val" class="tb-v" text-anchor="middle" x="0" y="0"></text>`;
   return `<svg viewBox="0 0 ${W} ${T+H+4}" class="tbars" data-y0="${T}" data-h="${H}" role="img" aria-label="How full each of the sixteen tissues is">${g}</svg>`;
 }
 function tissueAt(an,i){
@@ -1526,7 +1535,9 @@ function scatter(rows,o){
   else{const nm=Math.max(1,Math.round(span/864e5/30.4)),stp=Math.max(1,Math.ceil(nm/6));let k=0;
     for(let m=new Date(d0.getFullYear(),d0.getMonth()+1,1);m.getTime()<=t1;m=new Date(m.getFullYear(),m.getMonth()+1,1),k++){if(k%stp)continue;const x=X(m.getTime());
       g+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H-B}" opacity=".5"/><text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${m.toLocaleDateString(undefined,{month:'short'})}</text>`}}
-  let thr='';(o.lines||[]).forEach(l=>{thr+=`<line class="thr ${l.cls}" x1="${L}" x2="${W-R}" y1="${Y(l.v).toFixed(1)}" y2="${Y(l.v).toFixed(1)}"/><text class="tl-t" x="${W-R}" y="${(Y(l.v)-3).toFixed(1)}" text-anchor="end">${l.lab}</text>`});
+  let thr='';{const ls=(o.lines||[]).slice().sort((a,b)=>Y(a.v)-Y(b.v)),cys=limSpread(ls.map(l=>Y(l.v)),T+9,H-B-9);
+    ls.forEach(l=>{thr+=`<line class="thr ${l.cls}" x1="${L}" x2="${W-R}" y1="${Y(l.v).toFixed(1)}" y2="${Y(l.v).toFixed(1)}"/>`});
+    ls.forEach((l,i)=>{thr+=limTag(W-R-2,cys[i],l.lab,l.cls)})}
   const k=Math.max(2,Math.round(pts.length/9)),sm=pts.map((p,i)=>{const a=pts.slice(Math.max(0,i-k),i+k+1).map(q=>q.v);return X(p.r.t).toFixed(1)+','+Y(mean(a)).toFixed(1)}).join(' ');
   const dots=pts.map(p=>`<g class="tp" data-act="open" data-id="${esc(p.r.id)}"><title>${esc(fDate(p.r.d.start))} · ${esc(p.r.site||'Dive')} · ${esc(o.fmt(p.v))}</title><circle r="13" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" fill="transparent"/><circle class="dot" r="3.3" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" style="fill:${o.col||'var(--accent)'}"/></g>`).join('');
   return `<div class="card" id="${o.id||''}"><div class="mc-h"><span><i style="background:${o.col||'var(--accent)'}"></i>${o.title} <em>${o.unit}</em></span><b>${o.sum}</b></div>
@@ -1585,7 +1596,7 @@ ${scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',ge
 ${scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)})}
 ${scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:pu()+'/min',col:'var(--m-sac)',get:r=>r.sac==null?null:pv(r.sac),dec:imp()?0:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?0:1)+' '+pu()+'/min',note:'Pressure used per minute, corrected for depth. Lower means you are breathing more calmly or diving shallower.'})}
 ${scatter(rows,{id:'tr-temp',title:'Water temperature',unit:tu(),col:'var(--m-tmp)',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()})}
-${scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',col:'var(--amber)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'})}
+${scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',col:'var(--amber)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))+'/min'}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'})}
 ${scatter(rows,{id:'tr-gf',title:'Surface gradient factor on exit',unit:'%',col:'var(--coral)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',note:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'})}
 ${sacBands('Breathing rate by depth',dband,r=>dv(r.depth)==null?null:r.depth,'tr-sacD')}
 ${sacBands('Breathing rate by water temperature',tband,r=>r.temp,'tr-sacT')}
