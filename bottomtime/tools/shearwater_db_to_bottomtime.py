@@ -92,13 +92,18 @@ def parse_clouddb(b1, b2):
     samples = json.loads(gunzip(b2))
     imperial = head.get('imperialUnits') == 1
     rows = []
+    # currentTime counts 3000 per second here, so samples come 10 s apart (330 samples = 55 min).
+    # Older logs interleave real samples with zero-filled rows from other record types; only real ones carry a time.
+    samples = [s for s in samples if (s.get('currentTime') or 0) > 0]
     for s in samples:
         depth, temp = s['currentDepth'], s.get('waterTemp')
         if imperial:
             depth *= FT
             temp = None if temp is None else (temp - 32) * 5 / 9
-        rows.append([s['currentTime'] / 1000.0, depth, temp, s.get('fractionO2') or 21,
+        rows.append([s['currentTime'] / 3000.0, depth, temp, s.get('fractionO2') or 21,
                      s.get('fractionHe') or 0, s.get('aiSensor0_PressurePSI') or None])
+    if rows:  # the log starts at the surface at time zero
+        rows.insert(0, [0, 0.0, None, rows[0][3], rows[0][4], None])
     return head, (head.get('gfMin'), head.get('gfMax')), head.get('HeaderSalinity'), rows
 
 
