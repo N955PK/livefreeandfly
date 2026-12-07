@@ -8,7 +8,8 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "SlateInboxPlugin"
     public let jsName = "SlateInbox"
     public let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise)
     ]
 
     private static var pending: [[String: String]] = []
@@ -23,6 +24,18 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
         let files = SlateInboxPlugin.pending
         SlateInboxPlugin.pending = []
         call.resolve(["files": files])
+    }
+
+    /// A small tap under the finger, as the system controls give.
+    @objc func tap(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            switch call.getString("kind") ?? "light" {
+            case "select": UISelectionFeedbackGenerator().selectionChanged()
+            case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+            default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            }
+        }
+        call.resolve()
     }
 
     /// Called when the system opens a file in Slate.

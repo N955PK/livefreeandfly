@@ -246,8 +246,8 @@ input[type=text],input[type=number],input[type=datetime-local],input[type=date],
 @media (min-width:860px){.nav button.on{border-radius:10px}}
 @media (max-width:859.98px){
   .nav{left:0;right:0;margin:0 auto;bottom:max(10px,calc(env(safe-area-inset-bottom,0px) - 10px));width:min(calc(100vw - 20px),440px);padding:6px;gap:2px;
-    border:1px solid color-mix(in srgb,var(--surface) 55%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--surface) 74%,transparent);
-    -webkit-backdrop-filter:blur(16px) saturate(1.8);backdrop-filter:blur(16px) saturate(1.8);box-shadow:0 2px 14px rgba(15,23,32,.16)}
+    border:1px solid color-mix(in srgb,var(--surface) 55%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--surface) 82%,transparent);
+    -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 2px 14px rgba(15,23,32,.16);transform:translateZ(0)}
   .nav button{border-radius:999px;padding:6px 2px}
   .nav button.on{background:var(--accent-soft)}
   .page{padding-bottom:120px}
@@ -714,6 +714,16 @@ button.ins{padding:9px 11px;gap:11px}
 html.dragging{overflow-x:hidden}
 #pgin{position:fixed;left:0;right:0;bottom:0;z-index:25;background:var(--bg);overflow:hidden;will-change:transform}
 .pgtop{background:var(--bg)}
+/* how it feels under a finger: taps act at once, rows light up as on iPhone, chrome cannot be selected by accident, long lists draw only what is on screen */
+body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+input,textarea,select,[contenteditable],.sel{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+a,button,[data-act],label,summary,.dive,.chip,.opt,.ins{touch-action:manipulation}
+.dive,.ins,.opt{transition:background .15s,transform .2s cubic-bezier(.32,.72,0,1),box-shadow .15s}
+.dive:active,.ins:active{transform:scale(.985);background:var(--wash)}
+.btn:active,.chip:active,.icon-btn:active{transition-duration:.05s}
+.dive{content-visibility:auto;contain-intrinsic-size:auto 64px}
+.nav button{transition:background .2s,color .2s,transform .2s cubic-bezier(.32,.72,0,1)}.nav button:active{transform:scale(.92)}
+@media (prefers-reduced-motion:reduce){.dive:active,.ins:active,.nav button:active{transform:none}}
 </style>
 </head>
 <body>
@@ -864,7 +874,7 @@ function persist(){
   if(IDBX.ok)return true;   // marker could not be written, but the copy in IndexedDB is the logbook
   toast('Could not save. Browser storage is full or blocked. Export a backup.');return false;
 }
-function save(){const ok=persist();if(ok&&SBU){if(SY.busy)SY.again=true;else queueSync(1500)}return ok}
+function save(){saveV++;const ok=persist();if(ok&&SBU){if(SY.busy)SY.again=true;else queueSync(1500)}return ok}
 const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
 function tombstone(kind,id,was){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id));if(SBU||S.sync.uid)S.tomb.push({kind,id,u:Math.max(Date.now(),((was&&was._u)||0)+1)})}
 function untomb(kind,id){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id))}
@@ -1998,7 +2008,13 @@ const takesDrag=el=>{
   for(let n=el;n&&n!==document.body;n=n.parentElement){if(n.scrollWidth>n.clientWidth+1&&/auto|scroll/.test(getComputedStyle(n).overflowX))return true}
   return false};
 const swipeOn=()=>TAB_ORDER.includes(route().name)&&!$('#sheetRoot .sheet')&&!$('#modalRoot .modal')&&!$('#pop');
-function paneFor(name){   // the page bar and the page, drawn for a page that is not open
+const PRE={};let preT=0,saveV=0;
+const preDrop=()=>{for(const k in PRE)delete PRE[k]};
+function preSchedule(){clearTimeout(preT);preT=setTimeout(()=>{
+  const here=TAB_ORDER.indexOf(route().name);if(here<0)return;
+  [here-1,here+1].filter(i=>i>=0&&i<TAB_ORDER.length).forEach((i,n)=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!PG&&!PD){const nm=TAB_ORDER[i];PRE[nm]=Object.assign(buildPane(nm),{v:saveV})}},{timeout:1500}),n*120))},400)}
+function paneFor(name){const c=PRE[name];if(c&&c.v===saveV)return c;return buildPane(name)}
+function buildPane(name){   // the page bar and the page, drawn for a page that is not open
   const keep=PGB;let html='',bar='';
   try{PGB=null;html=({home:viewHome,dives:viewDives,gear:viewGear,more:viewMore})[name]();bar=pageBar({name})}catch(e){html='';bar=''}
   PGB=keep;return{html,bar}}
@@ -3466,6 +3482,11 @@ async function tericDone(link,n,failed,all,got,seenNow){
   const msg=!n&&!failed?'No new dives on the Teric.':`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.`;
   tericDlg('Shearwater Teric',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
+
+{const r0=render;render=function(){preDrop();const x=r0.apply(this,arguments);preSchedule();return x}}
+/* a light tap under the finger in the iPhone app, as the system controls give */
+const buzz=(()=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.registerPlugin))return()=>{};const P=C.registerPlugin('SlateInbox');return k=>{try{P.tap({kind:k||'light'}).catch(()=>{})}catch(e){}}})();
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.nav button,.sw .btn,.chip,.swat');if(b)buzz('select')},{passive:true});
 
 /* ============ boot ============ */
 load();
