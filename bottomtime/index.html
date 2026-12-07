@@ -637,7 +637,9 @@ function cleanDive(d){
   const o={...d,id:safeId(d.id)||uid(),start};
   ['site','place','buddy','suit','entry','current','sigName','src','suitStyle','dryMat','dryUnder'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],200)});
   if(!['wet','dry','other'].includes(o.suitType))delete o.suitType;
-  if(o.suitMm!=null){const v=nOr(o.suitMm,0,30);if(v==null)delete o.suitMm;else o.suitMm=v}
+  if(o.suitMm!=null){const v=parseThk(o.suitMm);if(v==null)delete o.suitMm;else o.suitMm=v}
+  if(o.suitGear!=null)o.suitGear=sOr(o.suitGear,64);
+  if(o.suitSemi!=null)o.suitSemi=!!o.suitSemi;
   if(o.notes!=null)o.notes=sOr(o.notes,20000);
   o.mode=MODES[o.mode]?o.mode:'oc-rec';o.water=o.water==='fresh'?'fresh':'salt';
   [['maxDepth',0,400],['avgDepth',0,400],['duration',0,2000],['tMin',-5,45],['vis',0,200],['weight',0,100],['gfLo',1,100],['gfHi',1,150],['setpoint',0.2,2],['rating',0,5],['surfP',0.5,1.1],['dens',990,1040],['lat',-90,90],['lon',-180,180],['_u',0,1e16]]
@@ -654,12 +656,21 @@ function cleanDive(d){
   ['bat0','bat1','decoSec'].forEach(k=>{if(o.computer[k]!=null){const v=nOr(o.computer[k],0,k==='decoSec'?1e5:100);if(v==null)delete o.computer[k];else o.computer[k]=v}});
   return o;
 }
+/* wetsuit thickness: "5", or two layers such as "8/7"; returns a number, a string like "8/7", or null */
+function parseThk(x){
+  if(x==null)return null;
+  const t=String(x).toLowerCase().replace(/mm/g,'').replace(/,/g,'.').replace(/\s+/g,'');
+  const m=t.match(/^(\d+(?:\.\d+)?)(?:\/(\d+(?:\.\d+)?))?$/);if(!m)return null;
+  const a=+m[1],b=m[2]!=null?+m[2]:null;
+  if(!(a>0&&a<=30)||(b!=null&&!(b>0&&b<=30)))return null;
+  return b==null?a:a+'/'+b;
+}
 function cleanGear(g){
   if(!g||typeof g!=='object')return null;
   const o={...g,id:safeId(g.id)||uid(),name:sOr(g.name,120),type:sOr(g.type,60),serial:sOr(g.serial,80)};
   if(typeof g.gHydro==='string'&&!/^\d{4}-\d{2}-\d{2}$/.test(g.gHydro))delete o.gHydro;
   ['gStyle','gSeal','gZip','gMat','gSize','gConn','gModel','gValve'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],60)});
-  if(o.gMm!=null){const v=nOr(o.gMm,0,30);if(v==null)delete o.gMm;else o.gMm=v}
+  if(o.gMm!=null){const v=parseThk(o.gMm);if(v==null)delete o.gMm;else o.gMm=v}
   if(o.gSemi!=null)o.gSemi=!!o.gSemi;
   ['purchased','lastService'].forEach(k=>{o[k]=typeof g[k]==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(g[k])?g[k]:''});
   ['everyMonths','everyDives'].forEach(k=>{const v=nOr(g[k],1,1000);o[k]=v==null?null:Math.round(v)});
@@ -1383,6 +1394,7 @@ function render(){
   if(TIS.raf){cancelAnimationFrame(TIS.raf);TIS.raf=0}
   if(MAPV.cleanup){MAPV.cleanup();MAPV.cleanup=null}
   const r=route();if(r.name==='dive'&&UI.dtId!==r.id){UI.dtId=r.id;UI.dt='overview'}
+  if(r.name==='dive')UI.lastDive=r.id;
   renderNav(r);UI.tab=r.name;
   let html='',title='';
   if(r.name==='home')html=viewHome();
@@ -2002,7 +2014,7 @@ const GCFG=()=>({
   'Regulator':{ser:1,svc:1,f:[['gConn','Connection','sel',['Yoke','DIN']]]},
   'BCD':{ser:1,svc:1,f:[['gStyle','Style','sel',BCDSTYLES],['gSize','Size','txt']]},
   'Cylinder':{ser:1,svc:1,svcLabel:'Last visual inspection',f:[['gModel','Cylinder','sel',TANKS.map(t=>t[0])],['gValve','Valve','sel',['Yoke','DIN','Convertible']],['gHydro','Last hydro test','date']]},
-  'Wetsuit':{ser:0,svc:0,f:[['gMm','Thickness (mm)','num'],['gStyle','Style','sel',SUITSTYLES],['gSemi','Seals','semi'],['gSize','Size','txt']]},
+  'Wetsuit':{ser:0,svc:0,f:[['gMm','Thickness (mm)','thk'],['gStyle','Style','sel',SUITSTYLES],['gSemi','Seals','semi'],['gSize','Size','txt']]},
   'Drysuit':{ser:1,svc:1,f:[['gMat','Material','sel',DRYMATS],['gSeal','Neck and wrist seals','sel',GSEALS],['gZip','Zip','sel',GZIPS],['gSize','Size','txt']]},
   'Light':{ser:1,svc:0,f:[]},
   'Camera':{ser:1,svc:1,f:[]},
@@ -2033,7 +2045,7 @@ function gearSheet(g){
     const v=g[k];
     if(kind==='sel')return `<label class="f">${l}<select id="ge-${k}"><option value="">—</option>${opts.map(x=>`<option ${v===x?'selected':''}>${x}</option>`).join('')}</select></label>`;
     if(kind==='semi')return `<label class="f">${l}<select id="ge-${k}"><option value="">Standard</option><option value="1" ${v?'selected':''}>Semi-dry</option></select></label>`;
-    if(kind==='num')return `<label class="f">${l}<input type="number" inputmode="decimal" step="0.5" min="0" id="ge-${k}" value="${esc(v==null?'':v)}"></label>`;
+    if(kind==='thk')return `<label class="f">${l}<input type="text" inputmode="decimal" id="ge-${k}" placeholder="5 or 8/7" value="${esc(v==null?'':v)}"></label>`;
     if(kind==='date')return `<label class="f">${l}<input type="date" id="ge-${k}" value="${esc(v||'')}"></label>`;
     return `<label class="f">${l}<input type="text" id="ge-${k}" value="${esc(v||'')}"></label>`};
   const cells=c.f.map(cell);
@@ -2056,7 +2068,7 @@ function collectGear(){
   Object.assign(g,{name:v('ge-n').trim(),type:t,purchased:v('ge-p'),serial:c.ser?v('ge-s').trim():'',
     lastService:c.svc?v('ge-l'):'',everyMonths:c.svc?num(v('ge-m')):null,everyDives:c.svc?num(v('ge-d')):null});
   ['gMm','gStyle','gSemi','gMat','gSeal','gZip','gSize','gConn','gModel','gValve','gHydro'].forEach(k=>{g[k]=null});
-  c.f.forEach(([k,l,kind])=>{const x=v('ge-'+k);g[k]=kind==='num'?(num(x)>0?num(x):null):kind==='semi'?(x==='1'?true:null):(String(x).trim()||null)});
+  c.f.forEach(([k,l,kind])=>{const x=v('ge-'+k);g[k]=kind==='thk'?parseThk(x):kind==='semi'?(x==='1'?true:null):(String(x).trim()||null)});
   return g;
 }
 
@@ -2097,7 +2109,7 @@ const SUITSTYLES=['Full','Shorty','Two-piece','Skin'],DRYMATS=['Neoprene','Crush
 function suitState(d){
   let t=d.suitType||'';
   if(!t&&d.suit){t=/semi[\s-]?dry/i.test(d.suit)?'wet':/dry/i.test(d.suit)?'dry':/\d\s*mm/i.test(d.suit)||/wet/i.test(d.suit)?'wet':'other'}
-  const mm=d.suitMm!=null?d.suitMm:(()=>{const m=String(d.suit||'').match(/(\d+(?:\.\d+)?)\s*mm/i);return m?+m[1]:null})();
+  const mm=d.suitMm!=null?d.suitMm:(()=>{const m=String(d.suit||'').match(/(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)\s*mm/i);return m?parseThk(m[1]):null})();
   const style=d.suitStyle||(SUITSTYLES.find(x=>new RegExp(x.split('-')[0],'i').test(String(d.suit||'')))||'');
   return{type:t,mm,style,semi:d.suitSemi!=null?!!d.suitSemi:/semi[\s-]?dry/i.test(String(d.suit||'')),mat:d.dryMat||'',under:d.dryUnder||'',text:d.suit||''};
 }
@@ -2112,7 +2124,7 @@ function newDraft(){
     gases:[{o2:32,he:0,name:'Back gas',vol:13.2,p0:PSI3K,p1:55,rated:PSI33K}],computer:{model:''},photos:[],tags:[],src:'manual',...lastSuit()};
 }
 function lastSuit(){const l=[...S.dives].sort((a,b)=>a.start<b.start?1:a.start>b.start?-1:0).find(d=>d.suit||d.suitType||d.weight!=null);
-  if(!l)return {};const o={};['suit','suitType','suitMm','suitStyle','suitSemi','dryMat','dryUnder','weight'].forEach(k=>{if(l[k]!=null&&l[k]!=='')o[k]=l[k]});return o}
+  if(!l)return {};const o={};['suit','suitType','suitMm','suitStyle','suitSemi','suitGear','dryMat','dryUnder','weight'].forEach(k=>{if(l[k]!=null&&l[k]!=='')o[k]=l[k]});return o}
 
 const PSI3K=3000/PSI,PSI33K=3300/PSI;   // 3000 psi in bar, exactly
 const snapPsi=x=>{const n=Math.round(x/100)*100;return Math.abs(x-n)<=1.5?n:Math.round(x)};   // 2999.4 shows as 3000
@@ -2135,6 +2147,7 @@ function diveSheet(d){
   const isNew=!d.id;const gl=d.gases||[];
   const fld=(id,label,val,type,extra)=>`<label class="f">${label}<input type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
   const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))],su=suitState(d);
+  const gs=S.gear.filter(g=>g.type==='Wetsuit'||g.type==='Drysuit'),suitPick=gs.length?`<label class="f full">From my gear<select id="f-suit-g" data-change="suitgear"><option value="">Describe it below</option>${gs.map(g=>`<option value="${esc(g.id)}" ${d.suitGear===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>`:'';
   const gasHtml=gl.map((g,k)=>{
     const volDisp=g.vol?(imp()?r1(freeL(g.vol,g.rated||PSI3K)/CUFT):g.vol):'';
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'Cylinder '+(k+1))}</legend><div class="fgrid c4">
@@ -2159,8 +2172,8 @@ ${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
 ${d.mode==='ccr'?`<div class="fgrid" style="margin-top:8px">${fld('f-sp','CCR setpoint (ppO₂)',d.setpoint||1.3,'number','step="0.1"')}</div>`:''}</section>
 <section class="fsec"><h3 class="fh">Exposure protection and weight</h3><div class="fgrid">
-<label class="f full">Suit<select id="f-suit-t" data-change="suittype">${[['','Not recorded'],['wet','Wetsuit'],['dry','Drysuit'],['other','Other']].map(([v,l])=>`<option value="${v}" ${su.type===v?'selected':''}>${l}</option>`).join('')}</select></label>
-${su.type==='wet'?`${fld('f-smm','Thickness (mm)',su.mm!=null?su.mm:'','number','step="0.5" min="0"')}<label class="f">Style<select id="f-sstyle"><option value="">—</option>${SUITSTYLES.map(x=>`<option ${su.style===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Seals<select id="f-ssemi"><option value="">Standard</option><option value="1" ${su.semi?'selected':''}>Semi-dry</option></select></label>`:''}
+${suitPick}<label class="f full">Suit<select id="f-suit-t" data-change="suittype">${[['','Not recorded'],['wet','Wetsuit'],['dry','Drysuit'],['other','Other']].map(([v,l])=>`<option value="${v}" ${su.type===v?'selected':''}>${l}</option>`).join('')}</select></label>
+${su.type==='wet'?`<label class="f">Thickness (mm)<input type="text" inputmode="decimal" id="f-smm" placeholder="5 or 8/7" value="${esc(su.mm!=null?su.mm:'')}"></label><label class="f">Style<select id="f-sstyle"><option value="">—</option>${SUITSTYLES.map(x=>`<option ${su.style===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Seals<select id="f-ssemi"><option value="">Standard</option><option value="1" ${su.semi?'selected':''}>Semi-dry</option></select></label>`:''}
 ${su.type==='dry'?`<label class="f">Material<select id="f-smat"><option value="">—</option>${DRYMATS.map(x=>`<option ${su.mat===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Undergarment<select id="f-sund"><option value="">—</option>${DRYUNDER.map(x=>`<option ${su.under===x?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
 ${su.type==='other'?`<label class="f full">Description<input type="text" id="f-suit" value="${esc(su.text)}" placeholder="Rash guard and shorts"></label>`:''}
 ${su.type==='wet'?fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):''):fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'').replace('<label class="f">','<label class="f full">')}</div></section>
@@ -2202,7 +2215,7 @@ function collectForm(){
   });
   d.gfLo=rng(num(v('f-gflo')),5,100);d.gfHi=rng(num(v('f-gfhi')),20,120);
   d.computer={...(d.computer||{}),model:(d.computer&&d.computer.model)||'',bat0:num(v('f-bat0')),bat1:num(v('f-bat1')),serial:v('f-ser').trim(),fw:v('f-fw').trim()};
-  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');{const o={type:v('f-suit-t'),mm:num(v('f-smm')),style:v('f-sstyle'),semi:v('f-ssemi')==='1',mat:v('f-smat'),under:v('f-sund'),text:v('f-suit').trim()};d.suitType=o.type||null;d.suitMm=o.type==='wet'&&o.mm>0?o.mm:null;d.suitStyle=o.type==='wet'&&o.style?o.style:null;d.suitSemi=o.type==='wet'&&o.semi?true:null;d.dryMat=o.type==='dry'&&o.mat?o.mat:null;d.dryUnder=o.type==='dry'&&o.under?o.under:null;d.suit=o.type?suitText(o):'';}d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-surf'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
+  d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');{const o={type:v('f-suit-t'),mm:parseThk(v('f-smm')),style:v('f-sstyle'),semi:v('f-ssemi')==='1',mat:v('f-smat'),under:v('f-sund'),text:v('f-suit').trim()};d.suitType=o.type||null;d.suitMm=o.type==='wet'&&o.mm!=null?o.mm:null;d.suitStyle=o.type==='wet'&&o.style?o.style:null;d.suitSemi=o.type==='wet'&&o.semi?true:null;d.dryMat=o.type==='dry'&&o.mat?o.mat:null;d.dryUnder=o.type==='dry'&&o.under?o.under:null;d.suit=o.type?suitText(o):'';}d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-surf'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}d.buddy=buddyList(v('f-buddy')+','+($('#f-bud-in')?$('#f-bud-in').value:'')).join(', ');
   d.tags=v('f-tags').split(',').map(x=>x.trim()).filter(x=>x);d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
   const sc=$('#sig');if(sc&&sc._dirty){d.sig=sc.toDataURL('image/png')}
 }
@@ -2362,12 +2375,16 @@ function sbStartup(){
 
 /* ============ actions ============ */
 const ACT={
-  nav:el=>go(el.dataset.to),
+  nav:el=>{const to=el.dataset.to,r=route();
+    // leaving a dive for another tab and coming back to Dives returns to that dive
+    if(to==='dives'&&r.name!=='dive'&&r.name!=='dives'&&UI.lastDive&&S.dives.some(d=>d.id===UI.lastDive)){location.hash='dive-'+UI.lastDive;return}
+    if(to==='dives')UI.lastDive=null;
+    go(to)},
   trends:()=>go('trends'),
   'map-all':()=>{MAPV.all=true;mapPanel()},
   'tr-go':el=>{const sec=el.dataset.s;if(route().name==='trends')trScroll(sec);else{TR.pending=sec;go('trends')}},
   'tr-year':el=>{TR.year=el.dataset.y;render()},
-  back:()=>go('dives'),
+  back:()=>{UI.lastDive=null;go('dives')},
   open:el=>{location.hash='dive-'+el.dataset.id},
   mode:el=>{UI.mode=el.dataset.m;$$('.chips.seg .chip').forEach(c=>c.classList.toggle('on',c===el));const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
@@ -2469,7 +2486,12 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
-  else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'||t.dataset&&t.dataset.change==='suittype'){collectForm();showDiveSheet(true)}
+  else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
+  else if(t.dataset&&t.dataset.change==='suittype'){collectForm();SH.draft.suitGear=null;showDiveSheet(true)}
+  else if(t.dataset&&t.dataset.change==='suitgear'){collectForm();const d=SH.draft,g=S.gear.find(x=>x.id===t.value);
+    if(g){d.suitGear=g.id;d.suitType=g.type==='Wetsuit'?'wet':'dry';d.suitMm=g.type==='Wetsuit'?(g.gMm||null):null;d.suitStyle=g.type==='Wetsuit'?(g.gStyle||null):null;d.suitSemi=g.type==='Wetsuit'&&g.gSemi?true:null;d.dryMat=g.type==='Drysuit'?(g.gMat||null):null;d.suit=suitText(suitState(d))}
+    else d.suitGear=null;
+    showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='geartype'){const sc=$('#sheetRoot .sheet').scrollTop;SH.gear=collectGear();openSheet(gearSheet(SH.gear));$('#sheetRoot .sheet').scrollTop=sc}
 });
 $('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)doImport(fs)});
