@@ -89,7 +89,7 @@ def test_the_section_waits_until_something_is_graded():
 def test_the_section_names_what_it_holds():
     rows = [[1, 12.7, 10.0]] * 100
     section = grade.section(pairs_of(rows))
-    assert section["columns"] == grade.COLUMNS and section["rows"][0][0] == "1"
+    assert section["columns"] == grade.COLUMNS and section["rows"][0][0] == "1" and section["upright"]
     assert "Dec 2" in section["note"] and "1 snow sensors" in section["note"]
 
 

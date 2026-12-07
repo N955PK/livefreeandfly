@@ -134,7 +134,8 @@ def section(pairs: pd.DataFrame) -> dict:
     note = (f"Forecast water against what {pairs['station'].nunique()} snow sensors measured, for the days "
             f"{first:%b %-d} to {last:%b %-d}: the forecast made that many days ahead, as it was published. "
             f"Wet days are those with at least {WET_IN:g} in measured. Snowfall is not graded, as no sensor measures it.")
-    return {"title": TITLE, "note": note, "columns": COLUMNS, "rows": rows}
+    # "upright": one row per lead day, however many columns; the page turns other wide tables on their side.
+    return {"title": TITLE, "note": note, "columns": COLUMNS, "rows": rows, "upright": True}
 
 
 def run(folders: list[Path], out: Path, today: pd.Timestamp | None = None, observe=observed_water) -> dict:
