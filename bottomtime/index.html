@@ -657,6 +657,22 @@ button.ins{padding:9px 11px;gap:11px}
 .top .brand,.nav .brandrail,#strip .appn,#top .ttl2 b,#top .ttl{font-family:"Slate Wordmark",system-ui,sans-serif;font-weight:700}
 .top .brand,.nav .brandrail,#strip .appn{letter-spacing:0}
 .nav .brandrail{font-size:1.45rem}#strip .appn{font-size:1.35rem}
+/* gear: where each interval stands */
+.dtabs.jmp .btn{white-space:nowrap;flex:none}
+.badge.bad{background:color-mix(in srgb,var(--coral) 20%,transparent);color:color-mix(in srgb,var(--coral) 78%,var(--ink))}
+.badge.deco{background:color-mix(in srgb,var(--amber) 20%,transparent)}
+.svc{margin-top:9px}
+.svc>.row{justify-content:space-between;gap:10px;font-size:.82rem;color:var(--ink2)}
+.svc>.row b{font-weight:600;text-align:right}
+.svc .meter{height:5px;margin-top:4px}
+.svc.over>.row b{color:color-mix(in srgb,var(--coral) 80%,var(--ink))}.svc.over .meter i{background:var(--coral)}
+.svc.soon>.row b{color:color-mix(in srgb,var(--amber) 75%,var(--ink))}.svc.soon .meter i{background:var(--amber)}
+.svc.ok .meter i{background:var(--good)}
+.svc.none>.row b{font-weight:500}
+.gcard.over{border-left:3px solid var(--coral)}.gcard.soon{border-left:3px solid var(--amber)}
+.pdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-left:6px;vertical-align:middle}.pdot.over{background:var(--coral)}.pdot.soon{background:var(--amber)}
+.note.bad{border-color:var(--coral);background:color-mix(in srgb,var(--coral) 12%,transparent)}
+.note>div{margin-top:3px}
 </style>
 </head>
 <body>
@@ -735,6 +751,7 @@ function cleanGear(g){
   if(typeof g.gHydro==='string'&&!/^\d{4}-\d{2}-\d{2}$/.test(g.gHydro))delete o.gHydro;
   ['gStyle','gSeal','gZip','gMat','gSize','gConn','gModel','gValve'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],60)});
   if(o.isDefault!=null)o.isDefault=!!o.isDefault;
+  if(o.suitDefault!=='cold'&&o.suitDefault!=='warm'||o.type!=='Wetsuit')delete o.suitDefault;
   if(o.gMm!=null){const v=parseThk(o.gMm);if(v==null)delete o.gMm;else o.gMm=v}
   if(o.gSemi!=null)o.gSemi=!!o.gSemi;
   ['purchased','lastService'].forEach(k=>{o[k]=typeof g[k]==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(g[k])?g[k]:''});
@@ -2126,7 +2143,7 @@ function viewHome(){
 <div class="card statrow"><div><b>${ds.length+startN}</b><span>${fr?'Freedives':'Dives'}</span></div><div><b>${tot<120?Math.round(tot):(tot/60).toFixed(1)}</b><span>${tot<120?'Minutes':'Hours'}</span></div><div><b>${fD(deepest)}</b><span>Deepest</span></div>${fr?`<div><b>${fMin(longest)}</b><span>Longest</span></div>`:`<div><b>${sacV}</b><span>${sacL}</span></div>`}</div>
 ${backupNote()}
 ${insHtml?`<div data-sec="insights">${insHtml}</div>`:''}
-${due.length?`<div class="note warn"><b>Service due.</b> ${due.map(g=>esc(g.name)).join(', ')} ${due.length>1?'need':'needs'} attention. <a href="#gear">Open gear</a></div>`:''}
+${due.length?`<div class="note ${due.some(g=>gearStatus(g).level==='over')?'bad':'warn'}"><b>${due.some(g=>gearStatus(g).level==='over')?'Gear needs service.':'Gear is coming due.'}</b>${due.map(g=>{const s=gearStatus(g);return `<div>${esc(g.name)}: ${s.items.filter(x=>x.state==='over'||x.state==='soon').map(x=>esc(x.label.toLowerCase())+' '+esc(x.text.charAt(0).toLowerCase()+x.text.slice(1))).join(', ')}</div>`}).join('')}<a href="#gear">Open gear</a></div>`:''}
 ${mapCardHtml}
 ${HC_CARD}
 </div>`;
@@ -2447,21 +2464,47 @@ const gearUsedOn=(g,d)=>(d.gearIds||[]).includes(g.id)||d.suitGear===g.id;
 const gearUses=g=>{const last=g.lastService||g.purchased;return S.dives.filter(d=>gearUsedOn(g,d)&&(!last||d.start.slice(0,10)>=last)).length};
 const gearOf=d=>S.gear.filter(g=>gearUsedOn(g,d));
 const isSuit=g=>g.type==='Wetsuit'||g.type==='Drysuit';
+const COLD_MAX=24;   // degrees C: below this the water counts as cold
+const COLD_TXT=()=>imp()?Math.round(COLD_MAX*9/5+32)+' °F':COLD_MAX+' °C';
+const waterKind=c=>c==null?null:(c<COLD_MAX?'cold':'warm');
+const wetDefault=k=>k?S.gear.find(g=>g.type==='Wetsuit'&&g.suitDefault===k):null;
 function suitFromGear(g){
   const w=g.type==='Wetsuit',o={suitGear:g.id,suitType:w?'wet':'dry',suitMm:w?(g.gMm||null):null,suitStyle:w?(g.gStyle||null):null,suitSemi:w&&g.gSemi?true:null,dryMat:w?null:(g.gMat||null)};
   o.suit=suitText(suitState(o));return o;
 }
-function gearUseText(g,n){const last=g.lastService||g.purchased;return (n?`${n} ${n===1?'dive':'dives'}${last?' since '+(g.lastService?'service':'purchase'):''}`:'Not on a dive yet')+(g.isDefault?' · on new dives':'')}
+function gearUseText(g,n){const last=g.lastService||g.purchased;return (n?`${n} ${n===1?'dive':'dives'}${last?' since '+(g.lastService?'service':'purchase'):''}`:'Not on a dive yet')+(g.suitDefault?' · default for '+g.suitDefault+' water':g.isDefault?' · on new dives':'')}
+/* Where an item stands against each interval: ok, soon (inside the last stretch before it falls due), or over.
+   Each interval is one row: what it is, how far along, and plain words for when it falls due. */
+const MONTH_MS=30.44*864e5;
+function whenText(m){   // m = months, positive
+  const d=Math.round(m*30.44);
+  if(d<14)return d<=1?'tomorrow':d+' days';
+  if(d<70)return Math.round(d/7)+' weeks';
+  return Math.round(m)+' months'}
 function gearStatus(g){
-  const res={due:false,notes:[]};
-  const last=g.lastService||g.purchased;
-  if(g.everyMonths&&last){const mths=(Date.now()-dObj(last+'T00:00'))/(30.44*864e5);const left=g.everyMonths-mths;
-    if(left<=0){res.due=true;res.notes.push('Service overdue by '+Math.ceil(-left)+' mo')}else if(left<2){res.due=true;res.notes.push('Service due in '+Math.ceil(left*30)+' days')}else res.notes.push(Math.floor(left)+' months until service')}
-  if(g.everyDives){const n=gearUses(g);const left=g.everyDives-n;
-    if(left<=0){res.due=true;res.notes.push('Over by '+(-left)+' dives')}else if(left<=5){res.due=true;res.notes.push(left+' dives to go')}else res.notes.push(left+' dives until service')}
+  const res={items:[],notes:[],level:'none',due:false};
+  const last=g.lastService||g.purchased,cyl=g.type==='Cylinder';
+  const add=(label,state,text,frac)=>res.items.push({label,state,text,frac});
+  if(g.everyMonths){const lab=cyl?'Visual inspection':'Service';
+    if(last){const el=(Date.now()-dObj(last+'T00:00'))/MONTH_MS,left=g.everyMonths-el,soon=Math.max(1,g.everyMonths*.15);
+      if(left<=0)add(lab,'over','Overdue by '+whenText(-left),1);
+      else if(left<=soon)add(lab,'soon','Due in '+whenText(left),el/g.everyMonths);
+      else add(lab,'ok','Due '+fMonth(new Date(dObj(last+'T00:00').getTime()+g.everyMonths*MONTH_MS).toISOString().slice(0,7)),el/g.everyMonths)}
+    else add(lab,'none','Add the last '+(cyl?'inspection':'service')+' date to track this',0)}
+  if(g.everyDives){const n=gearUses(g),left=g.everyDives-n,soon=Math.max(3,Math.round(g.everyDives*.1)),lab=g.everyMonths?'Dives since '+(cyl?'inspection':'service'):(cyl?'Visual inspection':'Service');
+    if(left<=0)add(lab,'over','Overdue by '+(-left)+(-left===1?' dive':' dives'),1);
+    else if(left<=soon)add(lab,'soon',left+(left===1?' dive':' dives')+' to go',n/g.everyDives);
+    else add(lab,'ok',left+' dives to go',n/g.everyDives)}
   /* a cylinder's hydrostatic test is due five years after the last one (the US rule; some countries test sooner, so the stamp on the cylinder rules) */
-  if(g.type==='Cylinder'&&g.gHydro){const left=60-(Date.now()-dObj(g.gHydro+'T00:00'))/(30.44*864e5);
-    if(left<=0){res.due=true;res.notes.push('Hydro test overdue by '+Math.ceil(-left)+' mo')}else if(left<2){res.due=true;res.notes.push('Hydro test due in '+Math.ceil(left*30)+' days')}else if(left<12)res.notes.push(Math.floor(left)+' months until hydro test');else res.notes.push('Hydro test due '+fMonth((+g.gHydro.slice(0,4)+5)+g.gHydro.slice(4,7)))}
+  if(cyl&&g.gHydro){const el=(Date.now()-dObj(g.gHydro+'T00:00'))/MONTH_MS,left=60-el;
+    if(left<=0)add('Hydro test','over','Overdue by '+whenText(-left),1);
+    else if(left<=9)add('Hydro test','soon','Due in '+whenText(left),el/60);
+    else add('Hydro test','ok','Due '+fMonth((+g.gHydro.slice(0,4)+5)+g.gHydro.slice(4,7)),el/60)}
+  else if(cyl)add('Hydro test','none','Add the last hydro test date to track this',0);
+  const rank={over:3,soon:2,ok:1,none:0};
+  res.level=res.items.reduce((m,x)=>rank[x.state]>rank[m]?x.state:m,'none');
+  res.due=res.level==='soon'||res.level==='over';
+  res.notes=res.items.filter(x=>x.state!=='none').map(x=>x.label+': '+x.text);
   res.dives=gearUses(g);
   return res;
 }
@@ -2495,16 +2538,19 @@ function gearDesc(g){
   return p.filter(Boolean).map(esc).join(' · ');
 }
 const gearDue=()=>S.gear.filter(g=>gearStatus(g).due);
+const gearLevels=()=>{const o={over:0,soon:0};S.gear.forEach(g=>{const l=gearStatus(g).level;if(o[l]!=null)o[l]++});return o};
+const LEVELRANK={over:0,soon:1,ok:2,none:3};
 function viewGear(){
-  const due=gearDue().length;
+  const lv=gearLevels();
   // one section per type, in the order of the type list, then anything else; the pills jump to a section and never hide one
   const order=t=>{const k=GTYPES.indexOf(t);return k<0?GTYPES.length:k};
   const types=[...new Set(S.gear.map(g=>g.type||'Other'))].sort((a,b)=>order(a)-order(b)||a.localeCompare(b));
-  if(S.gear.length)PGB={sub:`${S.gear.length} ${S.gear.length===1?'item':'items'}${due?' · '+due+' need service':''}`,actions:`<button class="btn primary sm addbtn" data-act="new-gear">${ICON.plus}<span>Add</span></button>`,
-    pills:jumpPills(types.map((t,k)=>['gt-'+k,esc(t)]),'Gear type')};
-  const card=g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
-<div class="muted small">${gearDesc(g)}</div><div class="muted small">${gearUseText(g,s.dives)}${s.notes.length?' · '+s.notes.map(esc).join(', '):''}</div></button>`};
-  const sections=types.map((t,k)=>{const items=S.gear.filter(g=>(g.type||'Other')===t).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  if(S.gear.length)PGB={sub:`${S.gear.length} ${S.gear.length===1?'item':'items'}${lv.over?' · '+lv.over+' overdue':''}${lv.soon?' · '+lv.soon+' due soon':''}`,actions:`<button class="btn primary sm addbtn" data-act="new-gear">${ICON.plus}<span>Add</span></button>`,
+    pills:jumpPills(types.map((t,k)=>{const w=S.gear.filter(g=>(g.type||'Other')===t).reduce((m,g)=>{const l=gearStatus(g).level;return LEVELRANK[l]<LEVELRANK[m]?l:m},'none');return ['gt-'+k,esc(t)+(w==='over'||w==='soon'?`<i class="pdot ${w}" aria-label="${w==='over'?'overdue':'due soon'}"></i>`:'')]}),'Gear type')};
+  const card=g=>{const s=gearStatus(g),b=s.level==='over'?'<span class="badge bad">Overdue</span>':s.level==='soon'?'<span class="badge deco">Due soon</span>':s.level==='ok'?'<span class="badge ok">OK</span>':'';
+    return `<button class="dive gcard ${s.level}" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${b}</div>
+<div class="muted small">${gearDesc(g)}</div><div class="muted small">${gearUseText(g,s.dives)}</div>${s.items.map(x=>`<div class="svc ${x.state}"><div class="row"><span>${esc(x.label)}</span><b>${esc(x.text)}</b></div>${x.state==='none'?'':`<div class="meter"><i style="width:${Math.round(Math.min(1,Math.max(.03,x.frac))*100)}%"></i></div>`}</div>`).join('')}</button>`};
+  const sections=types.map((t,k)=>{const items=S.gear.filter(g=>(g.type||'Other')===t).sort((a,b)=>LEVELRANK[gearStatus(a).level]-LEVELRANK[gearStatus(b).level]||String(a.name).localeCompare(String(b.name)));
     return `<section class="gsec" data-sec="gt-${k}" aria-label="${esc(t)}"><h2 class="gh eyebrow">${esc(t)} <span>${items.length}</span></h2><div class="stack">${items.map(card).join('')}</div></section>`}).join('');
   return `<div class="stack${types.length>1?' gjump':''}">
 ${S.gear.length?sections:
@@ -2533,7 +2579,7 @@ function gearSheet(g){
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Add gear':'Edit gear'}"><div class="bar"><button class="btn ghost" data-act="close-sheet">Cancel</button><b class="sp" style="text-align:center">${isNew?'Add gear':'Edit gear'}</b><button class="btn primary" data-act="save-gear">Save</button></div>
 <div class="body form" id="gfrm"><section class="fsec"><div class="fgrid"><label class="f full">Name<input type="text" id="ge-n" value="${esc(g.name||'')}" placeholder="${{'Wetsuit':'5 mm full','Drysuit':'Drysuit','Cylinder':'Aluminum 100','BCD':'BCD','Regulator':'Regulator','Light':'Primary light','Camera':'Camera'}[t]||'Dive computer'}"></label>
 <label class="f full">Type<select id="ge-t" data-change="geartype">${types.map(x=>`<option ${t===x?'selected':''}>${x}</option>`).join('')}</select></label></div></section>
-<section class="fsec"><h3 class="fh">Dives</h3><label class="chk"><input type="checkbox" id="ge-def" ${g.isDefault?'checked':''}><span>Include on new dives by default</span></label>
+<section class="fsec"><h3 class="fh">Dives</h3>${t==='Wetsuit'?`<label class="f full">Default wetsuit<select id="ge-sd"><option value="">Not a default</option><option value="cold" ${g.suitDefault==='cold'?'selected':''}>Cold water, below ${COLD_TXT()}</option><option value="warm" ${g.suitDefault==='warm'?'selected':''}>Warm water, ${COLD_TXT()} and above</option></select></label>`:`<label class="chk"><input type="checkbox" id="ge-def" ${g.isDefault?'checked':''}><span>Include on new dives by default</span></label>`}
 ${isNew?'':`<button type="button" class="btn sm" data-act="gear-backfill" data-id="${esc(g.id)}" style="margin-top:10px">Add to past dives…</button>`}</section>
 <section class="fsec"><h3 class="fh">Details</h3><div class="fgrid">${cells.join('\n')}</div></section>
 ${svc}
@@ -2541,7 +2587,8 @@ ${isNew?'':`<div style="margin-top:8px"><button class="btn danger" data-act="del
 }
 function collectGear(){
   const v=id=>{const e=$('#'+id);return e?e.value:''},t=v('ge-t'),c=gcfg(t),g={...SH.gear};
-  g.isDefault=$('#ge-def')&&$('#ge-def').checked?true:null;
+  g.suitDefault=t==='Wetsuit'&&$('#ge-sd')&&$('#ge-sd').value?$('#ge-sd').value:null;
+  g.isDefault=g.suitDefault?true:($('#ge-def')&&$('#ge-def').checked?true:null);
   Object.assign(g,{name:v('ge-n').trim(),type:t,purchased:v('ge-p'),serial:c.ser?v('ge-s').trim():'',
     lastService:c.svc?v('ge-l'):'',everyMonths:c.svc?num(v('ge-m')):null,everyDives:c.svc?num(v('ge-d')):null});
   ['gMm','gStyle','gSemi','gMat','gSeal','gZip','gSize','gConn','gModel','gValve','gHydro'].forEach(k=>{g[k]=null});
@@ -2607,7 +2654,9 @@ function newDraft(){
 }
 const gearKeep=d=>(d.gearIds||[]).filter(id=>{const g=S.gear.find(x=>x.id===id);return !g||isSuit(g)});
 function defaultGear(){
-  const o={gearIds:S.gear.filter(g=>g.isDefault&&!isSuit(g)).map(g=>g.id)},su=S.gear.find(g=>g.isDefault&&isSuit(g));
+  /* the wetsuit follows the water: cold or warm by the last dive's temperature, falling back to any default suit */
+  const lt=[...S.dives].sort((a,b)=>a.start<b.start?1:-1).find(d=>d.tMin!=null),
+    o={gearIds:S.gear.filter(g=>g.isDefault&&!isSuit(g)).map(g=>g.id)},su=wetDefault(lt&&waterKind(lt.tMin))||S.gear.find(g=>g.isDefault&&isSuit(g));
   if(su)Object.assign(o,suitFromGear(su));return o}
 function lastSuit(){const l=[...S.dives].sort((a,b)=>a.start<b.start?1:a.start>b.start?-1:0).find(d=>d.suit||d.suitType||d.weight!=null);
   if(!l)return {};const o={};['suit','suitType','suitMm','suitStyle','suitSemi','suitGear','dryMat','dryUnder','weight'].forEach(k=>{if(l[k]!=null&&l[k]!=='')o[k]=l[k]});return o}
@@ -2635,7 +2684,7 @@ function diveSheet(d){
   const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))],su=suitState(d);
   const gp=S.gear.filter(g=>!isSuit(g)),gsel=new Set(d.gearIds||[]);
   const gearPick=gp.length?`<section class="fsec"><h3 class="fh">Gear used</h3><div class="gtogs" id="gearpick">${gp.map(g=>`<button type="button" class="gtog ${gsel.has(g.id)?'on':''}" data-act="gtog" data-id="${esc(g.id)}" aria-pressed="${gsel.has(g.id)}">${esc(g.name)}</button>`).join('')}</div></section>`:'';
-  const gs=S.gear.filter(isSuit),suitPick=gs.length?`<label class="f full">From my gear<select id="f-suit-g" data-change="suitgear"><option value="">Describe it below</option>${gs.map(g=>`<option value="${esc(g.id)}" ${d.suitGear===g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select></label>`:'';
+  const gs=S.gear.filter(isSuit),suitPick=gs.length?`<label class="f full">From my gear<select id="f-suit-g" data-change="suitgear"><option value="">Describe it below</option>${gs.map(g=>`<option value="${esc(g.id)}" ${d.suitGear===g.id?'selected':''}>${esc(g.name)}${g.suitDefault?' ('+g.suitDefault+' water)':''}</option>`).join('')}</select></label>`:'';
   const gasHtml=gl.map((g,k)=>{
     const volDisp=g.vol?(imp()?r1(freeL(g.vol,g.rated||PSI3K)/CUFT):g.vol):'';
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'Cylinder '+(k+1))}</legend><div class="fgrid c4">
@@ -2656,7 +2705,7 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
 <label class="f">Water<select id="f-water"><option value="salt" ${d.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${d.water==='fresh'?'selected':''}>Fresh</option></select></label></div>
 <datalist id="dl-sites">${sites.map(s=>`<option value="${esc(s)}">`).join('')}</datalist></section>
 <section class="fsec"><h3 class="fh">Numbers</h3><div class="fgrid c4">${fld('f-max','Max depth ('+du()+')',d.maxDepth!=null?r1(dv(d.maxDepth)):'')}${fld('f-avg','Avg depth ('+du()+')',d.avgDepth!=null?r1(dv(d.avgDepth)):'')}
-${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'')}</div>
+${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'','number','data-change="watertemp"')}</div>
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
 ${d.mode==='ccr'?`<div class="fgrid c3" style="margin-top:8px">${fld('f-sp','Low setpoint (bar)',d.setpoint||1.3,'number','step="0.1"')}${fld('f-sph','High setpoint (bar)',d.spHigh||'','number','step="0.1"')}${fld('f-sps','Switch depth ('+du()+')',d.spSwitch?r1(dv(d.spSwitch)):'')}</div><p class="muted small" style="margin:6px 0 0">Leave the high setpoint blank for a single setpoint all dive.</p>`:''}</section>
 ${gearPick}<section class="fsec"><h3 class="fh">Exposure protection and weight</h3><div class="fgrid">
@@ -2946,6 +2995,7 @@ const ACT={
   'save-gear':()=>{
     const g=collectGear();if(!g.name){toast('Give the item a name.');return}
     if(!g.id)g.id=uid();
+    if(g.suitDefault)S.gear.forEach(o=>{if(o.id!==g.id&&o.suitDefault===g.suitDefault){o.suitDefault=null;o.isDefault=null;touch(o)}});   // one wetsuit per kind of water
     touch(g);untomb('gear',g.id);{const ix=S.gear.findIndex(x=>x.id===g.id);if(ix>=0)S.gear[ix]=g;else S.gear.push(g)}save();closeSheet();render();toast('Gear saved.');
   },
   'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id);S.gear=S.gear.filter(x=>x.id!==id);tombstone('gear',id,was);save();confirmBox.close();closeSheet();render()})},
@@ -2999,6 +3049,9 @@ document.addEventListener('change',e=>{
   if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
   else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='suittype'){collectForm();SH.draft.suitGear=null;showDiveSheet(true)}
+  else if(t.dataset&&t.dataset.change==='watertemp'){collectForm();const d=SH.draft,k=waterKind(d.tMin),cur=S.gear.find(x=>x.id===d.suitGear),pick=wetDefault(k);
+    // only a suit that is itself a cold or warm default is swapped; a suit chosen by hand stays
+    if(pick&&(!d.suitGear&&!d.suit||cur&&cur.type==='Wetsuit'&&cur.suitDefault&&cur.id!==pick.id)){Object.assign(d,suitFromGear(pick));showDiveSheet(true)}}
   else if(t.dataset&&t.dataset.change==='suitgear'){collectForm();const d=SH.draft,g=S.gear.find(x=>x.id===t.value);
     if(g)Object.assign(d,suitFromGear(g));
     else d.suitGear=null;
