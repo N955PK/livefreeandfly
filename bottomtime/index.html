@@ -644,6 +644,11 @@ button.ins{padding:9px 11px;gap:11px}
   .stack.grid2>*{margin:0}
   .stack.grid2>.full{grid-column:1/-1}
 }
+/* gear: sections by type */
+.gsec>.gh{margin:2px 4px 8px;display:flex;gap:8px;align-items:baseline}
+.gsec>.gh span{font-weight:500;letter-spacing:0}
+.gsec>.stack>*+*{margin-top:10px}
+.stack.gjump>.gsec:last-child{min-height:calc(100dvh - var(--pinh,112px) - 150px)}
 </style>
 </head>
 <body>
@@ -2459,15 +2464,18 @@ function gearDesc(g){
 }
 const gearDue=()=>S.gear.filter(g=>gearStatus(g).due);
 function viewGear(){
-  const due=gearDue().length,types=[...new Set(S.gear.map(g=>g.type||'Other'))];
-  if(UI.gf&&UI.gf!=='all'&&UI.gf!=='due'&&!types.includes(UI.gf))UI.gf='all';
-  if(UI.gf==='due'&&!due)UI.gf='all';
-  const gf=UI.gf||'all',list=S.gear.filter(g=>gf==='all'||(gf==='due'?gearStatus(g).due:(g.type||'Other')===gf));
+  const due=gearDue().length;
+  // one section per type, in the order of the type list, then anything else; the pills jump to a section and never hide one
+  const order=t=>{const k=GTYPES.indexOf(t);return k<0?GTYPES.length:k};
+  const types=[...new Set(S.gear.map(g=>g.type||'Other'))].sort((a,b)=>order(a)-order(b)||a.localeCompare(b));
   if(S.gear.length)PGB={sub:`${S.gear.length} ${S.gear.length===1?'item':'items'}${due?' · '+due+' need service':''}`,actions:`<button class="btn primary sm addbtn" data-act="new-gear">${ICON.plus}<span>Add</span></button>`,
-    pills:(types.length>1||due)?`<div class="chips seg" role="group" aria-label="Gear type">${[['all','All'],...(due?[['due','Service due']]:[]),...types.map(t=>[t,t])].map(([k,l])=>`<button class="chip ${gf===k?'on':''}" data-act="gf" data-k="${esc(k)}">${esc(l)}</button>`).join('')}</div>`:''};
-  return `<div class="stack">
-${S.gear.length?list.map(g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
-<div class="muted small">${gearDesc(g)}</div><div class="muted small">${gearUseText(g,s.dives)}${s.notes.length?' · '+s.notes.map(esc).join(', '):''}</div></button>`}).join(''):
+    pills:jumpPills(types.map((t,k)=>['gt-'+k,esc(t)]),'Gear type')};
+  const card=g=>{const s=gearStatus(g);return `<button class="dive" style="display:block" data-act="edit-gear" data-id="${esc(g.id)}"><div class="row"><b style="flex:1;min-width:0">${esc(g.name)}</b>${s.due?'<span class="badge warn">Service due</span>':(g.everyMonths||g.everyDives)?'<span class="badge ok">OK</span>':''}</div>
+<div class="muted small">${gearDesc(g)}</div><div class="muted small">${gearUseText(g,s.dives)}${s.notes.length?' · '+s.notes.map(esc).join(', '):''}</div></button>`};
+  const sections=types.map((t,k)=>{const items=S.gear.filter(g=>(g.type||'Other')===t).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    return `<section class="gsec" data-sec="gt-${k}" aria-label="${esc(t)}"><h2 class="gh eyebrow">${esc(t)} <span>${items.length}</span></h2><div class="stack">${items.map(card).join('')}</div></section>`}).join('');
+  return `<div class="stack${types.length>1?' gjump':''}">
+${S.gear.length?sections:
 `<div class="card empty"><h2>No gear yet</h2><p class="muted">Add your computer, regulators, and BCD to get service reminders by months and by dives.</p>
 <div class="actions"><button class="btn primary" data-act="new-gear" style="justify-content:center">Add your first item</button></div></div>`}</div>`;
 }
@@ -2873,7 +2881,6 @@ const ACT={
   'back-home':()=>go('home'),
   disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
   jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JT=Date.now();$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
-  gf:el=>{UI.gf=el.dataset.k;render()},
   'gtog':el=>{const on=el.classList.toggle('on');el.setAttribute('aria-pressed',on)},
   'gear-backfill':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);if(!g)return;const since=g.purchased||'';
     const ds=S.dives.filter(d=>!gearUsedOn(g,d)&&(!since||d.start.slice(0,10)>=since));
