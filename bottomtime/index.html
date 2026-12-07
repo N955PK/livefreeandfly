@@ -449,6 +449,20 @@ button.ins:not([disabled]):active{transform:scale(.99)}
 .hb2 i{display:block;height:10px;border-radius:5px;background:var(--wash);overflow:hidden}
 .hb2 u{display:block;height:100%;border-radius:5px;background:var(--accent)}
 .hb2 b{text-align:right}
+/* Chart groups and option rows */
+.mgbar{margin:10px 0 2px}
+.sw.mg{width:100%}
+.sw.mg .btn{flex:1;padding:5px 6px;min-width:0}
+.mc{margin-top:12px}
+.opt{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
+.card>h2+.opt{border-top:0;padding-top:6px}
+.opt .ot{flex:1;min-width:0}
+.opt .ot b{display:block;font-size:.92rem;font-weight:600;line-height:1.25}
+.opt .ot small{display:block;margin-top:2px;font-size:.78rem;color:var(--ink2);line-height:1.3}
+.opt .ot .meter{margin-top:8px;height:6px}
+.opt .oa{display:flex;gap:6px;flex:none}
+.opt>.btn,.opt .oa .btn{flex:none;white-space:nowrap}
+.dng{color:var(--coral)}
 </style>
 </head>
 <body>
@@ -983,7 +997,8 @@ function sparkSvg(p,maxD,w,h){
   for(let k=0;k<48;k++){const i=Math.round(k/47*(n-1));pts.push((p[i][0]/tm*w).toFixed(1)+','+(3+p[i][1]/dm*(h-6)).toFixed(1))}
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts.join(' ')}"/></svg>`;
 }
-const PW=720,PL=42,PR=10;
+let PW=720;const PL=40,PR=10;
+const chartW=()=>Math.round(clamp(innerWidth-(innerWidth>=900?208+96:68),300,780));
 function profChart(an){
   const H=250,Tp=10,B=22,n=an.t.length,tm=an.t[n-1]/60||1;
   const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD),topM=dIn(topD);
@@ -1012,11 +1027,12 @@ ${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points
 }
 
 /* ----- extra metrics: small charts under the depth profile, switched on and off ----- */
-const DEFMET=['pres','vs','tmp'];
 const sacU=(a,v)=>a.vol?(imp()?v*a.vol/28.317:v*a.vol):pv(v);
 const sacL=a=>a.vol?(imp()?'cu ft/min':'L/min'):pu()+'/min';
 const METD={
- sgf:{at:(a,i)=>a.sgf[i],txt:(a,i)=>Math.round(clamp(a.sgf[i],0,999))+'%'},
+ sgf:{name:'Surface gradient factor',short:'SurfGF',col:'var(--amber)',type:'line',dec:0,
+   arr:a=>a.sgf.map(v=>clamp(v,0,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100'},{v:a.gfHi,cls:'tl-a',lab:'GF high '+Math.round(a.gfHi)}],
+   range:(a,v)=>[0,Math.max(110,Math.ceil(a.maxSGF/10)*10+10)],txt:(a,i)=>Math.round(clamp(a.sgf[i],0,999))+'%'},
  vs:{name:'Ascent and descent rate',short:'Rate',col:'var(--amber)',type:'div',dec:0,
    arr:a=>a.vs.map(v=>-dv(v)),unit:()=>du()+'/min',
    lines:a=>[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],
@@ -1051,10 +1067,11 @@ const METD={
    range:(a,v)=>[0,Math.max(...v)*1.12||1],txt:(a,i)=>fD(a.avgd[i],1)}
 };
 Object.keys(METD).forEach(k=>{const m=METD[k];if(m.arr)m.at=(a,i)=>{const v=(m._c&&m._c.a===a?m._c.v:(m._c={a,v:m.arr(a)}).v)[i];return v}});
-const metAvail=an=>Object.keys(METD).filter(k=>k!=='sgf'&&(!METD[k].avail||METD[k].avail(an)));
-const metSel=an=>{const a=S.settings.metrics||DEFMET;return metAvail(an).filter(k=>a.includes(k))};
+const MGROUPS=[['deco','Deco',['sgf','gf99']],['gas','Gas',['pres','sac','dens']],['move','Motion',['vs','avgd']],['o2','Oxygen',['ppo2','cns']],['water','Water',['tmp']]];
+const mgAvail=an=>MGROUPS.map(g=>[g[0],g[1],g[2].filter(k=>!METD[k].avail||METD[k].avail(an))]).filter(g=>g[2].length);
+const mgCur=an=>{const av=mgAvail(an);return av.find(g=>g[0]===S.settings.mgroup)||av[0]};
 function metChart(an,k){
-  const m=METD[k],H=92,Tp=8,B=8,n=an.t.length,tm=an.t[n-1]/60||1,v=m.arr(an);
+  const m=METD[k],H=150,Tp=10,B=10,n=an.t.length,tm=an.t[n-1]/60||1,v=m.arr(an);
   const fin=v.filter(x=>x!=null&&isFinite(x));if(!fin.length)return '';
   let [mn,mx]=m.range(an,v);if(mx-mn<1e-9)mx=mn+1;
   const X=t=>PL+t/tm*(PW-PL-PR),Y=y=>Tp+(1-(clamp(y,mn,mx)-mn)/(mx-mn))*(H-Tp-B);
@@ -1083,8 +1100,8 @@ function metChart(an,k){
 <svg class="chart" id="mc-${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${body}
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="4"/></g></svg></div>`;
 }
-const metCharts=an=>metSel(an).map(k=>metChart(an,k)).join('');
-const metChips=an=>`<div class="mchips" role="group" aria-label="Metrics to plot">${metAvail(an).map(k=>`<button type="button" class="mchip${metSel(an).includes(k)?' on':''}" data-act="metric" data-k="${k}" aria-pressed="${metSel(an).includes(k)}"><i style="background:${METD[k].col}"></i>${METD[k].short}</button>`).join('')}</div>`;
+const metCharts=an=>mgCur(an)[2].map(k=>metChart(an,k)).join('');
+const mgTabs=an=>`<div class="sw mg" role="tablist" aria-label="Chart group">${mgAvail(an).map(g=>`<button class="btn ${g[0]===mgCur(an)[0]?'on':''}" role="tab" data-act="mgroup" data-g="${g[0]}">${g[1]}</button>`).join('')}</div>`;
 
 /* Rates and depth: phases of the dive, speed statistics and time at depth */
 function rateCard(an){
@@ -1382,7 +1399,7 @@ function insightsCard(){
 function scatter(rows,o){
   const pts=rows.map(r=>({r,v:o.get(r)})).filter(p=>p.v!=null&&isFinite(p.v));
   if(pts.length<2)return '';
-  const W=480,H=150,L=34,R=8,T=10,B=22;
+  const W=PW,H=170,L=38,R=8,T=10,B=22;
   const t0=Math.min(...rows.map(r=>r.t)),t1=Math.max(...rows.map(r=>r.t)),span=Math.max(t1-t0,864e5*30);
   const X=t=>L+(t-t0)/span*(W-L-R);
   let mn=Math.min(...pts.map(p=>p.v)),mx=Math.max(...pts.map(p=>p.v));
@@ -1420,6 +1437,7 @@ function heatCal(rows,yr){
   return `<div class="card"><div class="mc-h"><span>Dive days</span><b>${Object.keys(cnt).length} days</b></div><div class="heatwrap"><svg class="chart heat2" viewBox="0 0 ${weeks*(C+G)} ${top+7*(C+G)}" role="img" aria-label="Calendar of dive days" style="min-width:${Math.min(weeks*14,740)}px">${lab}${cells}</svg></div></div>`;
 }
 function viewTrends(){
+  PW=chartW();
   const all=trendRows();if(!all.length)return emptyBlock();
   const years=[...new Set(all.map(r=>new Date(r.t).getFullYear()))].sort();
   if(TR.year!=='all'&&!years.includes(+TR.year))TR.year='all';
@@ -1526,6 +1544,7 @@ function viewDives(){
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
 function viewDive(d){
+  PW=chartW();
   const an=analysisFor(d),nums=diveNums(),sac=sacInfo(d,an),si=surfaceInterval(d);
   const gases=d.gases||[];
   if(an)an.gnames=gases.map(g=>gname(g));
@@ -1533,12 +1552,10 @@ function viewDive(d){
   if(an){
     const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD);
     const pc=profChart(an).replace('id="pc"',`id="pc" data-top="${dIn(topD)}"`);
-    const ymax=Math.max(110,Math.ceil(an.maxSGF/10)*10+10);
-    const gc=gfChart(an,d).replace('id="gc"',`id="gc" data-k="sgf" data-min="0" data-max="${ymax}" data-h="100" data-tp="8" data-b="16" data-ymax="${ymax}"`);
     chart=`<div class="card"><div class="readout" id="ro" aria-live="off">
 <div>Time<b data-k="t">–</b></div><div>Depth<b data-k="d">–</b></div><div>Temp<b data-k="tp">–</b></div><div>Gas<b data-k="g">–</b></div>
 <div>ppO₂<b data-k="po">–</b></div><div>Ceiling<b data-k="c">–</b></div><div>GF99<b data-k="g99">–</b></div><div>SurfGF<b data-k="sg">–</b></div></div>
-<div class="chartwrap">${pc}<div class="mc"><div class="mc-h"><span><i style="background:var(--amber)"></i>Surface gradient factor <em>%</em></span><b data-mv="sgf">–</b></div>${gc}</div><div class="mc-pick"><span class="muted small">Plot also</span>${metChips(an)}</div><div id="mcharts">${metCharts(an)}</div></div>
+<div class="chartwrap">${pc}<div class="mgbar">${mgTabs(an)}</div><div id="mcharts">${metCharts(an)}</div></div>
 <div class="muted small" style="margin-top:8px">Touch or hover to read every chart at once. Amber shading is the decompression ceiling at your GF high. Red marks ppO₂ above 1.4 on your first gas or 1.6 on others. Orange on the depth line is an ascent faster than ${fD(10,0)}/min.</div></div>
 ${rateCard(an)}
 ${tissueCard(an)}`;
@@ -1824,9 +1841,13 @@ function viewMore(){
 <div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
 <div class="sr"><span>Dives before this app</span><input class="mini" type="number" inputmode="numeric" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
 ${syncCard()}
-<div class="card"><div class="sr nb"><h2>Your data</h2><span class="muted small">${S.dives.length} dives · ${(sz/1024).toFixed(0)} KB${SBU?' · synced':''}</span></div>
-<div class="meter" title="Browser storage used, of about 5 MB" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>
-<div class="pills" style="margin-top:10px"><button class="btn sm" data-act="import">Import</button><button class="btn sm" data-act="export-json">Backup</button><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button><button class="btn sm" data-act="samples">Samples</button><button class="btn sm danger" data-act="wipe">Delete all</button></div>
+<div class="card"><h2>Data</h2>
+<div class="opt"><div class="ot"><b>Import dives</b><small>Shearwater UDDF, a Bottom Time backup, or a CSV file</small></div><button class="btn sm" data-act="import">Choose file</button></div>
+<div class="opt"><div class="ot"><b>Back up</b><small>One JSON file with every dive, gear item and setting</small></div><button class="btn sm" data-act="export-json">Download</button></div>
+<div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
+<div class="opt"><div class="ot"><b>Sample dives</b><small>Adds a few example dives to try the app</small></div><button class="btn sm" data-act="samples">Add</button></div>
+<div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${(sz/1024).toFixed(0)} KB of about 5 MB in this browser</small><div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
+<div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' in this browser'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
 ${memOnly?'<div class="note warn" style="margin-top:10px">Browser storage is blocked here, so dives will vanish when you close the page.</div>':''}</div>
 <details class="card fold" id="about"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Bottom Time rebuilds ceiling, gradient factors, tissue loading, CNS and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
 <details class="card fold" id="about-tissue"><summary><h2>Reading tissue loading</h2></summary><div class="foldbody"><p class="muted small">Going down, your body soaks up nitrogen. Coming up, it lets it go. Bühlmann ZHL-16C tracks sixteen imaginary tissues: fast ones fill and empty within minutes, slow ones take hours. Each is shown as a share of the most it can safely hold.</p><ul class="howto" style="margin-top:8px">
@@ -1977,16 +1998,13 @@ function setUser(sess){
 }
 function syncCard(){
   const when=S.sync.last?new Date(S.sync.last).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
-  let body;
-  if(!SBU){
-    body=`<div class="sr nb"><span class="muted small">Keeps your logbook private and the same on every device. Approved Google accounts only.</span><button class="btn sm primary" data-act="sb-login">Sign in</button></div>${SY.msg?`<div class="note warn" style="margin-top:8px">${esc(SY.msg)}</div>`:''}`;
-  }else{
-    const st=SY.busy?'Syncing…':SY.allowed===false?'':SY.err?'':(when?'Synced '+when:'Not synced yet');
-    body=`<div class="sr nb"><span class="muted small" style="min-width:0;overflow-wrap:anywhere"><b>${esc(SBU.email)}</b>${st?' · '+esc(st):''}</span><span class="pills" style="flex:none;flex-wrap:nowrap"><button class="btn sm" data-act="sb-sync" ${SY.busy?'disabled':''}>Sync</button><button class="btn sm" data-act="sb-logout">Sign out</button></span></div>
-${SY.allowed===false?'<div class="note warn" style="margin-top:8px">This Google account is not on the list of accounts that can save here. Your dives stay on this device only.</div>':''}
-${SY.err&&SY.msg?`<div class="note warn" style="margin-top:8px">${esc(SY.msg)}</div>`:''}`;
-  }
-  return `<div class="card" id="synccard"><h2 style="margin-bottom:6px">Cloud sync</h2>${body}</div>`;
+  const st=SY.busy?'Syncing…':SY.allowed===false?'Signed in, but not on the approved list':SY.err?'Last sync failed':(when?'Synced '+when:'Not synced yet');
+  const row=SBU
+   ?`<div class="opt"><div class="ot"><b style="overflow-wrap:anywhere">${esc(SBU.email)}</b><small>${esc(st)}</small></div><span class="oa"><button class="btn sm" data-act="sb-sync" ${SY.busy?'disabled':''}>Sync</button><button class="btn sm" data-act="sb-logout">Sign out</button></span></div>`
+   :`<div class="opt"><div class="ot"><b>Google account</b><small>Sign in to sync across devices. Approved accounts only. Until then, dives stay on this device.</small></div><button class="btn sm primary" data-act="sb-login">Sign in</button></div>`;
+  const notes=(SBU&&SY.allowed===false?'<div class="note warn" style="margin-top:8px">This Google account is not on the list of accounts that can save here. Your dives stay on this device only.</div>':'')
+    +((SBU?SY.err&&SY.msg:SY.msg)?`<div class="note warn" style="margin-top:8px">${esc(SY.msg)}</div>`:'');
+  return `<div class="card" id="synccard"><h2>Cloud sync</h2>${row}${notes}</div>`;
 }
 function paintSync(){const c=$('#synccard');if(c)c.outerHTML=syncCard()}
 function queueSync(ms){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),ms==null?1500:ms)}
@@ -2071,8 +2089,7 @@ const ACT={
   },
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:200,p1:150,rated:200});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
-  metric:el=>{const k=el.dataset.k,a=(S.settings.metrics||DEFMET).slice(),i=a.indexOf(k);if(i<0)a.push(k);else a.splice(i,1);S.settings.metrics=a;save();
-    el.classList.toggle('on',i<0);el.setAttribute('aria-pressed',i<0);const c=$('#mcharts');if(c&&CUR)c.innerHTML=metCharts(CUR)},
+  mgroup:el=>{S.settings.mgroup=el.dataset.g;save();$$('.mg .btn').forEach(b=>b.classList.toggle('on',b===el));const c=$('#mcharts');if(c&&CUR)c.innerHTML=metCharts(CUR)},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'add-photo':()=>$('#phin').click(),
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
