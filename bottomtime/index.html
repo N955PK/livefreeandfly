@@ -3094,8 +3094,20 @@ const ACT={
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(SH&&el.closest('#sheetRoot')&&!/^(close-sheet|save-|mp-)/.test(el.dataset.act))SH.dirty=true;if(el.tagName!=='A')e.preventDefault();f(el,e)}});
+/* The suit follows the water temperature as it is typed. Only a suit that has a temperature range of its own is swapped; a suit chosen by hand stays. */
+function followWater(typing){
+  if(!SH||!SH.draft||!$('#f-tmin'))return;
+  const el=$('#f-tmin'),at=el.selectionStart,had=document.activeElement===el;
+  collectForm();const d=SH.draft,cur=S.gear.find(x=>x.id===d.suitGear),pick=suitFor(d.tMin);
+  if(pick&&(!d.suitGear&&!d.suit||cur&&hasRange(cur)&&cur.id!==pick.id)){
+    Object.assign(d,suitFromGear(pick));showDiveSheet(true);
+    if(typing||had){const n=$('#f-tmin');if(n){n.focus({preventScroll:true});
+      // a number box does not report its caret, so the caret goes to the end, where it was while typing
+      try{const ty=n.type,p=at==null?n.value.length:at;n.type='text';n.setSelectionRange(p,p);n.type=ty}catch(e){}}}}}
+let WT=0;
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id==='f-tmin'){clearTimeout(WT);WT=setTimeout(()=>followWater(true),250)}
   if(SH&&t.closest&&t.closest('#sheetRoot')&&t.id!=='mp-q')SH.dirty=true;
   if(t.id==='mp-q'&&MP){const q=t.value.toLowerCase().trim();$('#mp-res').innerHTML=mpRes(GAZ.map((g,i)=>[g,i]).filter(([g])=>!q||g[0].toLowerCase().includes(q)).slice(0,14))}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}
@@ -3107,9 +3119,7 @@ document.addEventListener('change',e=>{
   if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
   else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='suittype'){collectForm();SH.draft.suitGear=null;showDiveSheet(true)}
-  else if(t.dataset&&t.dataset.change==='watertemp'){collectForm();const d=SH.draft,cur=S.gear.find(x=>x.id===d.suitGear),pick=suitFor(d.tMin);
-    // only a suit that has a temperature range of its own is swapped; a suit chosen by hand stays
-    if(pick&&(!d.suitGear&&!d.suit||cur&&hasRange(cur)&&cur.id!==pick.id)){Object.assign(d,suitFromGear(pick));showDiveSheet(true)}}
+  else if(t.dataset&&t.dataset.change==='watertemp')followWater(false);
   else if(t.dataset&&t.dataset.change==='suitgear'){collectForm();const d=SH.draft,g=S.gear.find(x=>x.id===t.value);
     if(g)Object.assign(d,suitFromGear(g));
     else d.suitGear=null;
