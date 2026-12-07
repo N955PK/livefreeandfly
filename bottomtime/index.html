@@ -644,7 +644,7 @@ button.ins{padding:9px 11px;gap:11px}
 <div id="sheetRoot"></div>
 <div id="modalRoot"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<input type="file" id="imp" accept=".uddf,.xml,.csv,.json,.txt" multiple hidden>
+<input type="file" id="imp" accept=".uddf,.xml,.ssrf,.fit,.csv,.json,.txt" multiple hidden>
 <input type="file" id="phin" accept="image/*" multiple hidden>
 
 <script>
@@ -1057,18 +1057,205 @@ function csvToDives(text){
   if(!out.length)throw new Error('No rows with a readable date were found.');
   return out;
 }
+/* Subsurface logbook (.ssrf, .xml): every value is written with its unit, e.g. "12.3 m", "200.0 bar", "5:30 min" */
+function parseSubsurface(text){
+  const doc=new DOMParser().parseFromString(text,'application/xml');
+  if(doc.getElementsByTagName('parsererror').length)throw new Error('That file is not valid XML.');
+  const q=v=>{if(v==null)return null;const m=String(v).trim().match(/^(-?[\d.]+)\s*([A-Za-z%\/]*)/);return m?{v:parseFloat(m[1]),u:m[2]}:null};
+  const mins=v=>{if(v==null)return null;const m=String(v).trim().match(/^(\d+(?::\d+){1,2})/);if(!m)return null;return m[1].split(':').reduce((a,x)=>a*60+ +x,0)};
+  const len=v=>{const x=q(v);return x?(x.u==='ft'?x.v/FT:x.v):null};
+  const bar=v=>{const x=q(v);return x?(x.u==='psi'?x.v/PSI:x.v):null};
+  const deg=v=>{const x=q(v);return x?(x.u==='F'?(x.v-32)*5/9:x.v):null};
+  const sites={};
+  $$('site',doc).forEach(st=>{
+    const id=(st.getAttribute('uuid')||'').trim();if(!id)return;
+    const gps=(st.getAttribute('gps')||'').trim().split(/\s+/).map(parseFloat);
+    const geo={};$$('geo',st).forEach(g=>geo[g.getAttribute('cat')]=g.getAttribute('value'));
+    const place=[geo['5']||geo['4']||geo['3']||geo['2'],geo['1']].filter(Boolean).join(', ')||st.getAttribute('description')||'';
+    sites[id]={name:st.getAttribute('name')||'',place,lat:gps.length>=2&&isFinite(gps[0])&&isFinite(gps[1])&&(gps[0]||gps[1])?gps[0]:null,lon:gps.length>=2&&isFinite(gps[1])&&(gps[0]||gps[1])?gps[1]:null};
+  });
+  const txt=(el,tag)=>{const c=[...el.children].find(x=>x.tagName===tag);return c?c.textContent.trim():''};
+  const out=[];
+  $$('dive',doc).forEach(dv0=>{
+    const date=dv0.getAttribute('date'),tm=dv0.getAttribute('time')||'00:00:00';
+    if(!date)return;
+    const d={id:uid(),start:date+'T'+tm.slice(0,5),site:'',place:'',mode:'oc-rec',water:'salt',gases:[],profile:null,src:'subsurface',computer:{model:''}};
+    const sid=(dv0.getAttribute('divesiteid')||'').trim(),st=sites[sid];
+    if(st){d.site=st.name;d.place=st.place;if(st.lat!=null){d.lat=st.lat;d.lon=st.lon}}
+    else{const l=txt(dv0,'location');if(l)d.site=l}
+    const dur=mins(dv0.getAttribute('duration'));if(dur!=null)d.duration=Math.round(dur/6)/10;
+    const rt=num(dv0.getAttribute('rating'));if(rt)d.rating=clamp(Math.round(rt),1,5);
+    const buddy=txt(dv0,'buddy'),notes=txt(dv0,'notes'),suit=txt(dv0,'suit');
+    if(buddy)d.buddy=buddy;if(notes)d.notes=notes;if(suit)d.suit=suit;
+    const tags=(dv0.getAttribute('tags')||'').split(',').map(x=>x.trim()).filter(Boolean);if(tags.length)d.tags=tags;
+    let wt=0;$$('weightsystem',dv0).forEach(w=>{const x=q(w.getAttribute('weight'));if(x)wt+=x.u==='lbs'?x.v/LB:x.v});if(wt>0)d.weight=Math.round(wt*10)/10;
+    // cylinders, in file order: sample gas indexes and gas-change events refer to these positions
+    $$('cylinder',dv0).forEach(c=>{
+      const g={o2:21,he:0,name:c.getAttribute('description')||''};
+      const o2=q(c.getAttribute('o2')),he=q(c.getAttribute('he'));if(o2&&o2.v>0)g.o2=o2.v;if(he)g.he=he.v;
+      let sz=q(c.getAttribute('size')),wp=bar(c.getAttribute('workpressure'));
+      if(sz){g.vol=sz.u==='cuft'?(wp>0?r1(sz.v*CUFT/(wp*0.9869)):null):sz.v;if(g.vol==null)delete g.vol}
+      if(wp>0)g.rated=r1(wp);
+      const p0=bar(c.getAttribute('start')),p1=bar(c.getAttribute('end'));if(p0>0)g.p0=r1(p0);if(p1>0)g.p1=r1(p1);
+      d.gases.push(g);
+    });
+    const dcs=$$('divecomputer',dv0);
+    const dc=dcs.find(x=>x.getElementsByTagName('sample').length)||dcs[0];
+    if(dc){
+      const model=dc.getAttribute('model')||'',dev=dc.getAttribute('deviceid');
+      d.computer={model};if(dev&&/^[0-9a-f]+$/i.test(dev)&&parseInt(dev,16))d.computer.serial=dev.toUpperCase();
+      const ty=(dc.getAttribute('dctype')||'').toLowerCase();
+      if(/ccr|pscr|rebreather|closed/.test(ty))d.mode='ccr';else if(/free/.test(ty))d.mode='free';else if(/gauge/.test(ty))d.mode='gauge';
+      const dp=dc.getElementsByTagName('depth')[0];
+      if(dp){const mx=len(dp.getAttribute('max')),mn=len(dp.getAttribute('mean'));if(mx!=null)d.maxDepth=r1(mx);if(mn!=null)d.avgDepth=r1(mn)}
+      const tp=dc.getElementsByTagName('temperature')[0];if(tp){const w=deg(tp.getAttribute('water'));if(w!=null)d.tMin=r1(w)}
+      const sf=dc.getElementsByTagName('surface')[0];if(sf){const p=bar(sf.getAttribute('pressure'));if(p>0.5&&p<1.1)d.surfP=Math.round(p*1000)/1000}
+      const wa=dc.getElementsByTagName('water')[0];if(wa){const x=q(wa.getAttribute('salinity'));if(x&&x.v>=990&&x.v<=1040){d.dens=x.v;d.water=x.v<1010?'fresh':'salt'}}
+      const dur2=mins(dc.getAttribute('duration'));if(d.duration==null&&dur2!=null)d.duration=Math.round(dur2/6)/10;
+      // gas changes: [seconds, cylinder index]
+      const sw=[];$$('event',dc).forEach(ev=>{
+        if(!/gaschange/i.test(ev.getAttribute('name')||''))return;
+        const t=mins(ev.getAttribute('time'));let ci=ev.getAttribute('cylinder');ci=ci!=null?+ci:null;
+        if(ci==null||!d.gases[ci]){const o2=q(ev.getAttribute('o2')),he=q(ev.getAttribute('he'));
+          ci=d.gases.findIndex(g=>o2&&Math.abs(g.o2-o2.v)<.6&&Math.abs((g.he||0)-(he?he.v:0))<.6)}
+        if(t!=null&&ci>=0)sw.push([t,ci])});
+      sw.sort((a,b)=>a[0]-b[0]);
+      const prof=[];let lastD=0,lastT=null,lastP=[null,null],si=0,gi=0,lastGi=null;const sens=[];
+      $$('sample',dc).forEach(sm=>{
+        const t=mins(sm.getAttribute('time'));if(t==null)return;
+        const dep=len(sm.getAttribute('depth'));if(dep!=null)lastD=dep;
+        while(si<sw.length&&sw[si][0]<=t){gi=sw[si][1];si++}
+        const tv0=sm.hasAttribute('temp')?deg(sm.getAttribute('temp')):null;
+        const pr=[null,null];
+        [...sm.attributes].forEach(a=>{const m=a.name.match(/^pressure(\d*)$/);if(!m)return;
+          const sid=m[1]===''?0:+m[1];if(!sens.includes(sid)){sens.push(sid);sens.sort((x,y)=>x-y)}
+          const b=bar(a.value);if(b>0)pr[Math.min(1,sens.indexOf(sid))]=r1(b)});
+        const tr=tv0!=null?r1(tv0):null;
+        const row=[t,r1(lastD),tr!=null&&tr!==lastT?tr:null,d.gases.length&&gi!==lastGi?gi:null,pr[0]!=null&&pr[0]!==lastP[0]?pr[0]:null];
+        if(pr[1]!=null&&pr[1]!==lastP[1])row.push(pr[1]);
+        if(tr!=null)lastT=tr;if(pr[0]!=null)lastP[0]=pr[0];if(pr[1]!=null)lastP[1]=pr[1];lastGi=gi;
+        prof.push(row);
+      });
+      if(prof.length>2){prof.sort((a,b)=>a[0]-b[0]);d.profile=prof;
+        if(d.maxDepth==null)d.maxDepth=r1(Math.max(...prof.map(r=>r[1])));
+        if(d.duration==null)d.duration=Math.round(prof[prof.length-1][0]/6)/10;
+        if(d.tMin==null){const ts=prof.map(r=>r[2]).filter(x=>x!=null);if(ts.length)d.tMin=Math.min(...ts)}}
+    }
+    const wsal=q(dv0.getAttribute('watersalinity'));if(wsal&&wsal.v>=990&&wsal.v<=1040&&d.dens==null){d.dens=wsal.v;d.water=wsal.v<1010?'fresh':'salt'}
+    const ap=bar(dv0.getAttribute('airpressure'));if(ap>0.5&&ap<1.1&&d.surfP==null)d.surfP=Math.round(ap*1000)/1000;
+    if(!d.gases.length)d.gases=[{o2:21,he:0}];
+    if(d.mode==='oc-rec'&&(d.gases.some(g=>g.he>0)||new Set(d.gases.map(g=>g.o2)).size>1))d.mode='oc-tec';
+    d.gases.forEach((g,i)=>{if(!g.name)g.name=i?'Gas '+(i+1):'Back gas'});
+    if(!d.site)d.site='Imported dive';
+    out.push(d);
+  });
+  if(!out.length)throw new Error('No dives found in that Subsurface file.');
+  return out;
+}
+/* Garmin dive file (.fit): a binary stream of definition and data messages. Field numbers are from the FIT SDK profile:
+   record 20 (depth 92, temperature 13), session 18, dive_settings 258, dive_gas 259, dive_summary 268, tank_update 319. */
+const FIT_EPOCH=631065600;
+const isFit=b=>b.byteLength>=12&&String.fromCharCode(...new Uint8Array(b,8,4))==='.FIT';
+function parseFIT(buf){
+  const v=new DataView(buf),u8=new Uint8Array(buf);
+  const hs=u8[0];if(!isFit(buf))throw new Error('That is not a FIT file.');
+  const end=Math.min(buf.byteLength-2,hs+v.getUint32(4,true));
+  const defs={},msgs={};let pos=hs,lastTs=0;
+  const BT={0:[1,'u8'],1:[1,'s8'],2:[1,'u8'],3:[2,'s16'],4:[2,'u16'],5:[4,'s32'],6:[4,'u32'],7:[1,'str'],8:[4,'f32'],9:[8,'f64'],10:[1,'u8'],11:[2,'u16'],12:[4,'u32'],13:[1,'u8'],14:[8,'skip'],15:[8,'skip'],16:[8,'skip']};
+  const INV={u8:255,s8:127,u16:65535,s16:32767,u32:4294967295,s32:2147483647};
+  const rd=(o,type,le)=>{switch(type){case 'u8':return v.getUint8(o);case 's8':return v.getInt8(o);case 'u16':return v.getUint16(o,le);case 's16':return v.getInt16(o,le);
+    case 'u32':return v.getUint32(o,le);case 's32':return v.getInt32(o,le);case 'f32':return v.getFloat32(o,le);case 'f64':return v.getFloat64(o,le)}return null};
+  while(pos<end){
+    const h=u8[pos++];
+    if(h&0x80){   // compressed timestamp header
+      const lt=(h>>5)&3,df=defs[lt];if(!df)throw new Error('The FIT file is damaged.');
+      const off=h&31;let ts=(lastTs&~31)+off;if(off<(lastTs&31))ts+=32;lastTs=ts;
+      const row={253:ts};pos=fitData(df,row);(msgs[df.num]=msgs[df.num]||[]).push(row);continue;
+    }
+    const lt=h&15;
+    if(h&0x40){   // definition
+      pos++;const le=u8[pos++]===0,num=v.getUint16(pos,le);pos+=2;const nf=u8[pos++],fields=[];
+      for(let i=0;i<nf;i++){fields.push({n:u8[pos],size:u8[pos+1],bt:u8[pos+2]&31});pos+=3}
+      let dev=0;if(h&0x20){const nd=u8[pos++];for(let i=0;i<nd;i++)dev+=u8[pos+i*3+1];pos+=nd*3}
+      defs[lt]={num,le,fields,dev};
+    }else{
+      const df=defs[lt];if(!df)throw new Error('The FIT file is damaged.');
+      const row={};pos=fitData(df,row);if(row[253]!=null)lastTs=row[253];(msgs[df.num]=msgs[df.num]||[]).push(row);
+    }
+  }
+  function fitData(df,row){
+    let o=pos;
+    df.fields.forEach(f=>{
+      const [sz,ty]=BT[f.bt]||[1,'skip'];
+      if(ty==='str'){let s2='';for(let i=0;i<f.size&&u8[o+i];i++)s2+=String.fromCharCode(u8[o+i]);row[f.n]=s2}
+      else if(ty!=='skip'&&f.size>=sz){const x=rd(o,ty,df.le);row[f.n]=(INV[ty]!==undefined&&x===INV[ty])||(ty==='f32'&&!isFinite(x))?null:x}
+      o+=f.size;
+    });
+    o+=df.dev;return o;
+  }
+  const M=n=>msgs[n]||[];
+  const recs=M(20).filter(r=>r[92]!=null&&r[253]!=null);
+  if(recs.length<3)throw new Error('No dive samples in that FIT file.');
+  recs.sort((a,b)=>a[253]-b[253]);
+  const ses=M(18)[0]||{},sum=M(268)[0]||{},set=M(258)[0]||{},act=M(34)[0]||{},fid=M(0)[0]||{};
+  const t0=recs[0][253];
+  const offset=act[5]!=null&&act[253]!=null?act[5]-act[253]:-new Date((t0+FIT_EPOCH)*1000).getTimezoneOffset()*60;
+  const lt=new Date((t0+FIT_EPOCH+offset)*1000),p2=n=>String(n).padStart(2,'0');
+  const start=lt.getUTCFullYear()+'-'+p2(lt.getUTCMonth()+1)+'-'+p2(lt.getUTCDate())+'T'+p2(lt.getUTCHours())+':'+p2(lt.getUTCMinutes());
+  const d={id:uid(),start,site:'Imported dive',place:'',mode:'oc-rec',water:'salt',gases:[],profile:null,src:'fit',computer:{model:fid[8]||'Garmin',fw:''}};
+  if(fid[3]!=null)d.computer.serial=String(fid[3]);
+  const sub=ses[6];
+  if(sub===55)d.mode='gauge';else if(sub===56||sub===57)d.mode='free';else if(sub===63)d.mode='ccr';
+  if(set[2]>0)d.gfLo=set[2];if(set[3]>0)d.gfHi=set[3];
+  if(set[4]===0)d.water='fresh';if(set[5]>=990&&set[5]<=1040)d.dens=Math.round(set[5]);
+  const semi=x=>x!=null?x*180/2147483648:null;
+  const la=semi(ses[3]!=null?ses[3]:null),lo=semi(ses[4]!=null?ses[4]:null);if(la!=null&&lo!=null&&(la||lo)){d.lat=Math.round(la*1e6)/1e6;d.lon=Math.round(lo*1e6)/1e6}
+  // gases
+  const gs=M(259).filter(g=>g[2]!==0).sort((a,b)=>(a[254]||0)-(b[254]||0));
+  gs.forEach((g,i)=>d.gases.push({o2:g[1]>0?g[1]:21,he:g[0]||0,name:i?'Gas '+(i+1):'Back gas'}));
+  const gasIdx={};M(259).filter(g=>g[2]!==0).sort((a,b)=>(a[254]||0)-(b[254]||0)).forEach((g,i)=>gasIdx[g[254]]=i);
+  if(!d.gases.length)d.gases=[{o2:21,he:0,name:'Back gas'}];
+  const sw=M(21).filter(e=>e[0]===57&&e[253]!=null&&e[3]!=null&&gasIdx[e[3]]!=null).map(e=>[e[253]-t0,gasIdx[e[3]]]).sort((a,b)=>a[0]-b[0]);
+  // cylinder pressure from transmitters: up to two, in the order they first appear
+  const tu=M(319).filter(x=>x[1]!=null&&x[253]!=null).sort((a,b)=>a[253]-b[253]),sens=[];
+  tu.forEach(x=>{if(!sens.includes(x[0]))sens.push(x[0])});
+  const pAt=(k,t)=>{let r=null;for(const x of tu){if(x[0]!==sens[k])continue;if(x[253]-t0>t)break;r=x[1]/100}return r};
+  const prof=[];let lastT=-99,lastTemp=null,lastP=[null,null],si=0,gi=0,lastGi=null,maxD=0,tMin=null,depSum=0,depN=0;
+  recs.forEach((r,i)=>{
+    const t=r[253]-t0,dep=r[92]/1000;if(dep>maxD)maxD=dep;
+    if(r[13]!=null){tMin=tMin==null?r[13]:Math.min(tMin,r[13])}
+    while(si<sw.length&&sw[si][0]<=t){gi=sw[si][1];si++}
+    if(t-lastT<5&&i!==recs.length-1&&gi===lastGi)return;
+    const tp=r[13]!=null?r1(r[13]):null,p=[sens.length>0?pAt(0,t):null,sens.length>1?pAt(1,t):null].map(x=>x!=null&&x>0?r1(x):null);
+    const row=[t,r1(dep),tp!=null&&tp!==lastTemp?tp:null,gi!==lastGi?gi:null,p[0]!=null&&p[0]!==lastP[0]?p[0]:null];
+    if(p[1]!=null&&p[1]!==lastP[1])row.push(p[1]);
+    if(tp!=null)lastTemp=tp;if(p[0]!=null)lastP[0]=p[0];if(p[1]!=null)lastP[1]=p[1];lastGi=gi;lastT=t;prof.push(row);
+  });
+  if(prof.length<3)throw new Error('No dive samples in that FIT file.');
+  d.profile=prof;
+  const last=recs[recs.length-1][253]-t0;
+  d.duration=Math.round(last/6)/10;
+  d.maxDepth=r1(sum[3]!=null?sum[3]/1000:maxD);
+  if(sum[2]!=null)d.avgDepth=r1(sum[2]/1000);
+  if(tMin!=null)d.tMin=r1(tMin);
+  if(d.mode==='oc-rec'&&(d.gases.some(g=>g.he>0)||d.gases.length>1||sub===54))d.mode='oc-tec';
+  return[d];
+}
 async function doImport(files){
   let add=0,skip=0,err=[],bad=0,failed=false;
   for(const file of files){
     try{
-      const text=await file.text();const t=text.trim();let list;
+      const buf=await file.arrayBuffer();
+      if(isFit(buf)){const r=mergeDives(cleanList(parseFIT(buf),cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
+      const text=new TextDecoder().decode(buf);const t=text.trim();let list;
       if(t[0]==='{'||t[0]==='['){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);untomb('gear',g.id);S.gear.push(g)}})}
-      }else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
+      }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
+      else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
       else list=csvToDives(t);
       if(!(t[0]==='{'||t[0]==='[')){const n=list.length;list=cleanList(list,cleanDive);bad+=n-list.length}
       const r=mergeDives(list);add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
@@ -1548,7 +1735,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash;if($('#sheetRoot
 function emptyBlock(){
   return `<div class="card empty">${ICON.logo.replace('class="logomark"','class="logomark big"')}
 <h2>Your logbook is empty</h2><p class="muted">Bring in dives from your dive computer, or log your first one by hand.</p>
-<div class="actions"><button class="btn primary" data-act="import" style="justify-content:center">Import UDDF, CSV or backup</button>
+<div class="actions"><button class="btn primary" data-act="import" style="justify-content:center">Import a dive file</button>
 <button class="btn" data-act="new-dive" style="justify-content:center">Log a dive by hand</button>
 <p class="muted small" style="margin-top:16px;max-width:440px;margin-inline:auto">Bottom Time rebuilds the ceiling, gradient factors, tissue loading and CNS from each dive profile.</p></div>`;
 }
@@ -2215,7 +2402,7 @@ function viewMore(){
 <div class="sr"><span>Scuba dives before this app</span><input class="mini" type="number" inputmode="numeric" aria-label="Scuba dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
 <div data-sec="sync">${syncCard()}</div>
 <div class="card" data-sec="data"><h2>Data</h2>
-<div class="opt"><div class="ot"><b>Import dives</b><small>Shearwater UDDF, a Bottom Time backup, or a CSV file</small></div><button class="btn sm" data-act="import">Choose file</button></div>
+<div class="opt"><div class="ot"><b>Import dives</b><small>UDDF, Subsurface, Garmin FIT, CSV, or a Bottom Time backup</small></div><button class="btn sm" data-act="import">Choose file</button></div>
 <div class="opt"><div class="ot"><b>Back up</b><small>One file with every dive, gear item and setting · ${backupText()}</small></div><button class="btn sm" data-act="export-json">Download</button></div>
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${(sz/1024).toFixed(0)} KB of about 5 MB in this browser</small><div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div></div></div>
