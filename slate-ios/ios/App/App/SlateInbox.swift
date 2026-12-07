@@ -9,7 +9,8 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "SlateInbox"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise)
     ]
 
     private static var pending: [[String: String]] = []
@@ -36,6 +37,28 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         call.resolve()
+    }
+
+    /// Hands a file to the share sheet, where the person picks Files, iCloud Drive, Google Drive, AirDrop, Mail, or any other app.
+    @objc func share(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), let text = call.getString("text") else {
+            call.reject("Nothing to save.")
+            return
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("slate-export", isDirectory: true)
+        let url = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: url, options: .atomic)
+        } catch {
+            call.reject("Could not prepare the file.")
+            return
+        }
+        DispatchQueue.main.async {
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            sheet.completionWithItemsHandler = { _, done, _, _ in call.resolve(["done": done]) }
+            self.bridge?.viewController?.present(sheet, animated: true)
+        }
     }
 
     /// Called when the system opens a file in Slate.

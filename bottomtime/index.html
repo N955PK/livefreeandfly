@@ -1561,13 +1561,28 @@ async function doImport(files){
 }
 let dl=null;
 async function saveFile(name,data){
+  const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'?'application/json':ext==='csv'?'text/csv':'application/xml';
+  const C=window.Capacitor;
+  if(C&&C.isNativePlatform&&C.isNativePlatform()){   // the iPhone app: the share sheet, which offers Files, iCloud Drive, Google Drive, AirDrop, Mail, and whatever else is installed
+    try{const r=await C.registerPlugin('SlateInbox').share({name,text:data});if(r&&r.done)toast('Saved '+name)}catch(e){toast('Could not save the file.')}
+    return;
+  }
   if(dl){
     try{await dl.save({filename:name,data});toast('Saved '+name);return}
     catch(e){if(e&&e.code==='declined')return}
   }
+  const touch=matchMedia('(pointer:coarse)').matches;
+  if(window.showSaveFilePicker&&!touch){   // desktop Chrome and Edge: choose the folder and file name
+    try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:ext.toUpperCase()+' file',accept:{[mime]:['.'+ext]}}]});
+      const w=await h.createWritable();await w.write(new Blob([data],{type:mime}));await w.close();toast('Saved '+name);return}
+    catch(e){if(e&&e.name==='AbortError')return}
+  }
+  if(touch&&navigator.canShare&&navigator.share){   // phones and tablets in the browser: the share sheet
+    try{const f=new File([data],name,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}
+    catch(e){if(e&&e.name==='AbortError')return}
+  }
   try{
-    const type=/\.json$/.test(name)?'application/json':/\.csv$/.test(name)?'text/csv':'application/xml';
-    const url=URL.createObjectURL(new Blob([data],{type:type+';charset=utf-8'}));
+    const url=URL.createObjectURL(new Blob([data],{type:mime+';charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Saved '+name);
@@ -1946,7 +1961,9 @@ function pageBar(r){
 const COG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>';
 const CLOUD='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0117.7 8.6 4.7 4.7 0 0117 18z"/>';
 // The cloud shows how syncing stands (crossed out when signed out, a dot when it needs a look); the cog opens More.
+const CLOUD_ON=false;   // sign-in and cloud sync are switched off for now; their code stays, ready to switch back on
 function syncBtn(){
+  if(!CLOUD_ON)return'';
   const on=!!SBU,bad=on&&(SY.err||SY.allowed===false),lab=!on?'Cloud sync: signed out':bad?'Cloud sync: needs attention':SY.busy?'Cloud sync: syncing':'Cloud sync: up to date';
   const mark=!on?'<path d="M4 4l16 16"/>':bad?'':'<path d="M9 13.5l2.2 2.2L15.5 11"/>';
   return `<button class="sy ${on&&!bad?'ok':''} ${on&&SY.busy?'busy':''}" id="sybtn" data-act="sync-menu" aria-haspopup="dialog" aria-label="${lab}">${CLOUD}${mark}</svg>${bad?'<i></i>':''}</button>`}
@@ -2848,7 +2865,7 @@ function collectGear(){
 function viewMore(){
   const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
   const sw=(k,opts)=>`<div class="sw">${opts.map(([v,l])=>`<button class="btn ${S.settings[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  PGB={sub:'Settings, data, and help',pills:jumpPills([['prefs','Preferences'],['sync','Sync'],['data','Data'],['help','Help']],'More sections')};
+  PGB={sub:'Settings, data, and help',pills:jumpPills([['prefs','Preferences'],...(CLOUD_ON?[['sync','Sync']]:[]),['data','Data'],['help','Help']],'More sections')};
   return `<div class="stack compact grid2">
 <div class="card" data-sec="prefs"><h2>Preferences</h2>
 <div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
@@ -2857,12 +2874,12 @@ function viewMore(){
 <div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?" style="min-width:36px;justify-content:center">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
 <div class="sr"><span>Reserve pressure</span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="Reserve pressure" data-set="reserve" value="${Math.round(pv(RES()))}"><span class="muted small">${pu()}</span></span></div>
 <div class="sr"><span>Scuba dives before this app</span><input class="mini" type="number" inputmode="numeric" aria-label="Scuba dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
-<div data-sec="sync">${syncCard()}</div>
+${CLOUD_ON?`<div data-sec="sync">${syncCard()}</div>`:''}
 <div class="card" data-sec="data"><h2>Data</h2>
 <div class="opt"><div class="ot"><b>Import dives</b><small>UDDF, Subsurface, Garmin FIT, CSV, or a Slate backup</small></div><button class="btn sm" data-act="import">Choose file</button></div>
 ${BT.on?`<div class="opt"><div class="ot"><b>Shearwater Teric</b><small>Download new dives over Bluetooth</small></div><button class="btn sm" data-act="teric">Download</button></div>`:''}
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename a site, or join two spellings of the same place</small></div><button class="btn sm" data-act="sites">Tidy up</button></div>
-<div class="opt"><div class="ot"><b>Back up</b><small>One file with every dive, gear item, and setting · ${backupText()}</small></div><button class="btn sm" data-act="export-json">Download</button></div>
+<div class="opt"><div class="ot"><b>Back up</b><small>One file with every dive, gear item, and setting · ${backupText()}</small></div><button class="btn sm" data-act="export-json">Save</button></div>
 <div class="opt"><div class="ot"><b>Export for other apps</b><small>UDDF suits most dive software, CSV suits spreadsheets</small></div><span class="oa"><button class="btn sm" data-act="export-uddf">UDDF</button><button class="btn sm" data-act="export-csv">CSV</button></span></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${S.dives.length} dives, ${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} · ${IDBX.ok?'kept in the browser’s database, with no practical size limit':'limited to about 5 MB in this browser'}</small>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' in this browser'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
@@ -3167,6 +3184,7 @@ async function sbLogout(){
   SBU=null;SY.allowed=null;SY.err=false;SY.msg='';S.sync={};S.tomb=[];persist();paintSync();toast('Signed out. Dives stay on this device.');
 }
 function sbStartup(){
+  if(!CLOUD_ON)return;
   const hasKey=(()=>{try{return !!localStorage.getItem('sb-'+new URL(SB_CFG.url).hostname.split('.')[0]+'-auth-token')}catch(e){return false}})();
   if(hasKey||/[?&]code=/.test(location.search)||(window.supabase&&window.supabase.createClient)){
     sbInit().then(()=>{if(SBU)queueSync(200)}).catch(e=>{SY.err=true;SY.msg=e.message;paintSync()});
