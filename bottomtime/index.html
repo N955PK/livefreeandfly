@@ -2643,7 +2643,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash;
     if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
     if(kind)shot=snap();
     if(LEVEL[b]<LEVEL[a]&&sw!=='back')SHOT=null;
-    const was=tabOf(lastRoute),now=tabOf(h);if(was)SCROLLAT[was]=scrollY;if(now&&sw!=='tab'&&SCROLLAT[now])back=SCROLLAT[now];window.scrollTo(0,0)}
+    const now=tabOf(h);if(a!=='dive')SCROLLAT[a]=scrollY;if(now&&sw!=='tab'&&SCROLLAT[now])back=SCROLLAT[now];else if(!now&&LEVEL[b]<LEVEL[a]&&SCROLLAT[b])back=SCROLLAT[b];window.scrollTo(0,0)}
   const de=document.documentElement;if(back)de.classList.add('cvoff');
   lastRoute=h;NOENTER=!!(kind||sw);try{render()}finally{NOENTER=false}
   if(back){const to=back;let n=0;/* the page may still be settling its height, so it holds the place for a few frames, unless a finger arrives */const put=()=>{if(PD||n&&!de.classList.contains('cvoff'))return;if(Math.abs(scrollY-to)>1)scrollTo(0,to);if(++n<6)requestAnimationFrame(put);else de.classList.remove('cvoff')};put()}
@@ -2999,20 +2999,18 @@ function viewDive(d){
   if(an){
     const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD);
     const pc=profChart(an).replace('id="pc"',`id="pc" data-top="${dIn(topD)}"`);
-    const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.6));
+    const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','Ascent over '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
     profile=`<div class="card"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>
 <div class="chartwrap">${pc}</div>${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
     const lim=an.gfHi,sgfC=an.endSGF>lim+.5?(an.endSGF>100?'bad':'warn'):'ok';
     const decoC=an.deco?'warn':'ok',ascC=an.maxAsc>12?'bad':an.maxAsc>10?'warn':'ok',poC=an.poC||'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
     const stopOk=an.safetySec!=null&&an.safetySec>=120;
-    tiles=`<div class="card"><h3>Dive check</h3><div class="tiles">
-<div class="tile ${sgfC}"><span>Surface GF at exit</span><b>${Math.round(an.endSGF)}%</b><small>your limit ${Math.round(lim)}%</small></div>
-<div class="tile ${decoC}"><span>Decompression</span><b>${an.decoSec?fMin(an.decoSec/60):'None'}</b><small>${an.decoSrc==='computer'?'from your computer':'from the model'}</small></div>
-<div class="tile ${ascC}"><span>Fastest ascent</span><b>${an.maxAsc?fD(an.maxAsc,1)+'/min':'–'}</b><small>limit ${fD(10,0)}/min</small></div>
-<div class="tile ${poC}"><span>Peak ppO₂</span><b>${an.maxPO.toFixed(2)}</b><small>bar</small></div>
-<div class="tile ${cnsC}"><span>Oxygen clock</span><b>${an.cns<1?'<1':Math.round(an.cns)}%</b><small>${an.cns0>=1?'incl. '+Math.round(an.cns0)+'% from earlier':'of the limit'}</small></div>
-<div class="tile ${an.safetySec==null?'':stopOk?'ok':'warn'}"><span>Safety stop</span><b>${an.safetySec==null?'n/a':fMin(an.safetySec/60)}</b><small>at ${imp()?'10–21 ft':'3–6.5 m'}</small></div></div></div>`;
+    {const K=c=>c==='ok'?'':c;
+    tiles=`<div class="card"><h3>Dive check</h3><div class="st3" style="margin-top:12px">${[
+      st(Math.round(an.endSGF)+'%','Surface GF',K(sgfC)),st(an.decoSec?fMin(an.decoSec/60):'None','Decompression',K(decoC)),
+      st(an.maxAsc?fD(an.maxAsc,1)+'/min':'–','Fastest ascent',K(ascC)),st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',K(poC)),
+      st((an.cns<1?'<1':Math.round(an.cns))+'%','Oxygen clock',K(cnsC)),st(an.safetySec==null?'n/a':fMin(an.safetySec/60),'Safety stop',an.safetySec==null||stopOk?'':'warn')].join('')}</div></div>`}
   }else{
     profile=`<div class="note"><b>No depth profile on this dive.</b> Dives imported from a dive computer show the profile, ceiling, gradient factors, and oxygen clock here.</div>`;
   }
