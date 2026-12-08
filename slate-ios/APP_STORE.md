@@ -37,7 +37,6 @@ Download dives from your dive computer over Bluetooth, or import files from Shea
 - A map of everywhere you have dived
 - Gear list with service reminders
 - iCloud sync, so your iPhone and iPad show the same logbook
-- Automatic backup to a folder you choose, such as iCloud Drive
 - No account, no ads, no tracking: your logbook stays on your devices and in your own iCloud
 
 Slate is a logbook, not a dive computer or a dive planner. The decompression figures it shows are estimates rebuilt after a dive for review and learning. Never use Slate to plan a dive, to decide when to ascend, or in place of your dive computer, your tables, or your training.
@@ -63,8 +62,6 @@ Paste into App Review Information, Notes:
 > Bluetooth is used only to download dive logs from a dive computer (Settings, Import, From computer). It needs a physical dive computer, so it cannot be exercised in review; it is not required for any other feature. Dives can also be imported from a file (Settings, Import, From file) or logged by hand.
 >
 > iCloud sync (Settings, Export) is off until the user turns it on. It keeps the logbook as one file in the app's iCloud container so the user's other devices show the same dives. No server of ours is involved.
->
-> Automatic backup (Settings, Export) writes a backup file to a folder the user picks in the Files picker, such as iCloud Drive.
 >
 > The decompression figures are reconstructed after the dive for review only. The app states at first launch and in Settings that it is not a dive computer or planning tool.
 

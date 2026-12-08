@@ -949,7 +949,7 @@ const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind
 function cleanSettings(o){
   const d={units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
   x.units=x.units==='metric'?'metric':'imperial';x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
-  x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;x.autoBackup=typeof x.autoBackup==='string'&&x.autoBackup?x.autoBackup.slice(0,80):null;x.cloud=x.cloud===true;
+  x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;delete x.autoBackup;x.cloud=x.cloud===true;
   return x;
 }
 let LSHAD=false,IDBONLY=false,SZ=0,QUOTA=0;
@@ -1007,7 +1007,7 @@ function persist(){
   if(IDBX.ok)return true;   // marker could not be written, but the copy in IndexedDB is the logbook
   toast('Could not save. Storage is full or blocked. Save a backup.');return false;
 }
-function save(){saveV++;trackChanges();const ok=persist();if(ok){queueBackup();queueCloud()}return ok}
+function save(){saveV++;trackChanges();const ok=persist();if(ok)queueCloud();return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
@@ -1070,7 +1070,7 @@ async function cloudSync(){
     const mine={dives:S.dives,gear:S.gear,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(sig!==cloudSig(mine)){
       S.dives=m.dives;S.gear=m.gear;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
-      if(persist())queueBackup();
+      persist();
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
     if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';
@@ -1082,7 +1082,7 @@ function paintCloud(){const e=$('#cloudst');if(e)e.innerHTML=cloudText()}
 function cloudCheck(){return Promise.resolve(CL.P.info()).then(r=>{const a=!!(r&&r.available),ch=!CL.known||a!==CL.avail;CL.known=true;CL.avail=a;if(ch&&route().name==='more'&&!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render();queueCloud(300)}).catch(()=>{})}
 function cloudBoot(){
   CL.P=nativePlugin('SlateCloud');if(!CL.P)return;
-  cloudCheck();
+  try{cloudCheck()}catch(e){return}
   try{CL.P.addListener('changed',()=>queueCloud(1500))}catch(e){}   // a change made on another device has arrived
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudCheck();else if(CL.t)cloudSync()});
 }
@@ -1773,34 +1773,7 @@ const nativePlugin=n=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.is
 /* Automatic backup, in the iPhone app. The person picks a folder once (one in iCloud Drive, say) and the app keeps the right to
    write there. Whenever the logbook changes a backup is saved to it, one file a day with the newest ten kept, so a mistake made
    today cannot take the place of last week's copy. An empty logbook is never backed up. */
-const ABK={on:!!nativePlugin('SlateInbox'),t:0,busy:false,again:false,err:''};
 const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1);
-const bkSig=()=>{const j=JSON.stringify([S.dives,S.gear]);let h=0;for(let i=0;i<j.length;i++)h=(h*31+j.charCodeAt(i))|0;return j.length+':'+h};
-const bkDay=()=>{const d=new Date(),z=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())};
-function queueBackup(ms){if(!ABK.on||!S.settings.autoBackup)return;clearTimeout(ABK.t);ABK.t=setTimeout(autoBackup,ms==null?4000:ms)}
-async function autoBackup(force){
-  clearTimeout(ABK.t);ABK.t=0;
-  if(!ABK.on||!S.settings.autoBackup||!(S.dives.length||S.gear.length))return;
-  if(ABK.busy){ABK.again=true;return}
-  const sig=bkSig();let was=null;try{was=localStorage.getItem('slate-bk-sig')}catch(e){}
-  if(force!==true&&sig===was&&!ABK.err)return;
-  ABK.busy=true;const had=ABK.err;
-  try{await nativePlugin('SlateInbox').backupWrite({name:'Slate backup '+bkDay()+'.json',text:backupJson(),keep:10});
-    ABK.err='';try{localStorage.setItem('slate-bk-sig',sig)}catch(e){}
-    S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;persist()}
-  catch(e){ABK.err=(e&&e.message)||'Could not save the backup.'}
-  ABK.busy=false;
-  if(ABK.again){ABK.again=false;queueBackup(2000)}
-  if(had!==ABK.err&&['home','more'].includes(route().name)&&!document.querySelector('#pop,#sheetRoot>*,#modalRoot>*'))render();
-}
-async function backupPick(){
-  const P=nativePlugin('SlateInbox');if(!P)return;
-  try{const r=await P.backupPick();if(!r||!r.name)return;
-    S.settings.autoBackup=String(r.name).slice(0,80);ABK.err='';save();await autoBackup(true);render();
-    toast(ABK.err?'Could not save to '+S.settings.autoBackup+'.':'Backups now save to '+S.settings.autoBackup+'.')}
-  catch(e){toast((e&&e.message)||'Could not open that folder.')}
-}
-function backupOff(){const P=nativePlugin('SlateInbox');S.settings.autoBackup=null;ABK.err='';clearTimeout(ABK.t);if(P)Promise.resolve(P.backupForget()).catch(()=>{});save();render()}
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'?'application/json':ext==='csv'?'text/csv':'application/xml';
   const C=window.Capacitor;
@@ -2814,10 +2787,6 @@ function homeMapLand(){const l=$('#hmland');if(!l||MAPV.landLoaded)return;landFe
 /* how long since a backup file was saved */
 const backupAge=()=>S.settings.lastBackup?Math.floor((Date.now()-Date.parse(S.settings.lastBackup))/864e5):null;
 const backupText=()=>{const a=backupAge();return a==null?'Never backed up':a<1?'Backed up today':a===1?'Backed up yesterday':'Backed up '+a+' days ago'};
-function backupNote(){
-  if(ABK.on&&S.settings.autoBackup)return ABK.err?`<div class="note warn" role="status"><b>Automatic backup is not working.</b> Slate could not save to ${esc(S.settings.autoBackup)}. <button class="lnk" data-act="backup-pick">Choose the folder again</button></div>`:'';
-  return '';
-}
 function viewHome(){
   const ds=sorted().filter(d=>disc(d)===discNow());if(!ds.length)return emptyBlock();
   const fr=discNow()==='free',startN=fr?0:(+S.settings.startNum||0),what=fr?'freedives':'dives';
@@ -2854,7 +2823,6 @@ function viewHome(){
  <div style="margin:10px 0 6px">${pf?sparkSvg(pf,last.maxDepth,600,70).replace('class="spark"','class="spark" style="width:100%;height:70px"'):''}</div>
  <div class="kv" style="grid-template-columns:repeat(4,1fr);text-align:center"><div>Depth<b>${fD(last.maxDepth)}</b></div><div>Time<b>${fMin(last.duration)}</b></div><div>Temp<b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b></div><div>Gas<b>${esc((last.gases&&last.gases[0])?gname(last.gases[0]):'–')}</b></div></div>
 </button>
-${backupNote()}
 ${insHtml?`<div data-sec="insights">${insHtml}</div>`:''}
 ${mapCardHtml}
 ${HC_CARD}
@@ -3407,9 +3375,8 @@ function viewMore(){
 <div class="opt"><div class="ot"><b>From file <button class="lnk" data-act="file-types" aria-label="Which files can be imported?">?</button></b></div><button class="btn sm eq" data-act="import"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg>Import</button></div>
 ${BT.on?`<div class="opt"><div class="ot"><b>From computer</b></div><button class="btn sm eq" data-act="teric"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Connect</button></div>`:''}</div>
 <div class="card" data-sec="export"><h2>Export</h2>
-${!ABK.on?'':`<div class="opt"><div class="ot"><b>Automatic backup</b><small>${!S.settings.autoBackup?'To a folder you choose, such as iCloud Drive':ABK.err?'<span class="dng">Could not save to '+esc(S.settings.autoBackup)+'.</span> <button class="lnk" data-act="backup-pick">Choose the folder again</button>':'To '+esc(S.settings.autoBackup)+' · <button class="lnk" data-act="backup-pick">Change</button>'}</small></div><div class="sw" role="group" aria-label="Automatic backup"><button class="btn ${S.settings.autoBackup?'':'on'}" data-act="backup-off" aria-pressed="${!S.settings.autoBackup}">Off</button><button class="btn ${S.settings.autoBackup?'on live':''}" data-act="backup-on" aria-pressed="${!!S.settings.autoBackup}">On</button></div></div>`}
 ${!CL.known?'':`<div class="opt"><div class="ot"><b>iCloud sync</b><small id="cloudst">${cloudText()}</small></div><div class="sw" role="group" aria-label="iCloud sync"><button class="btn ${S.settings.cloud?'':'on'}" data-act="cloud-off" aria-pressed="${!S.settings.cloud}">Off</button><button class="btn ${S.settings.cloud?'on live':''}" data-act="cloud-on" aria-pressed="${!!S.settings.cloud}">On</button></div></div>`}
-<div class="opt"><div class="ot"><b>Back up now</b><small>${backupText()}</small></div><button class="btn sm${ABK.on&&S.settings.autoBackup&&!ABK.err&&backupAge()===0?'':' primary'}" data-act="export-json"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save backup</button></div>
+<div class="opt"><div class="ot"><b>Back up now</b><small>${backupText()}</small></div><button class="btn sm${backupAge()===0?'':' primary'}" data-act="export-json"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save backup</button></div>
 <div class="opt stk"><div class="ot"><b>Export for other apps</b></div><span class="oa"><button class="btn sm" data-act="export-uddf"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save as UDDF</button><button class="btn sm" data-act="export-csv"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save as CSV</button></span></div></div>
 <div class="card"><h2>Logbook</h2>
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename or merge</small></div><button class="btn sm" data-act="sites">Tidy up</button></div>
@@ -3736,9 +3703,6 @@ const ACT={
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();render()},
   'carry':el=>openPop('Repeat dive',CARRY,el),
   'file-types':()=>tericDlg('Files Slate can import',`<dl class="rows" style="margin:0"><div><dt>UDDF</dt><dd>.uddf</dd></div><div><dt>Subsurface</dt><dd>.ssrf, .xml</dd></div><div><dt>Garmin</dt><dd>.fit</dd></div><div><dt>Shearwater database</dt><dd>.db</dd></div><div><dt>Spreadsheet</dt><dd>.csv</dd></div><div><dt>Slate backup</dt><dd>.json</dd></div></dl>`),
-  'backup-pick':()=>backupPick(),
-  'backup-off':()=>{if(S.settings.autoBackup)confirmBox('Turn off automatic backup?',`Slate will stop saving backups to ${S.settings.autoBackup}. The backups already there stay.`,'Turn off',()=>{confirmBox.close();backupOff()})},
-  'backup-on':()=>{if(!S.settings.autoBackup)backupPick()},
   'cloud-on':()=>{if(S.settings.cloud)return;if(!CL.avail){toast('iCloud Drive is off for Slate on this device.');return}S.settings.cloud=true;CL.at=0;CL.err='';save();render();cloudSync()},
   'cloud-off':()=>{if(!S.settings.cloud)return;S.settings.cloud=false;clearTimeout(CL.t);CL.t=0;save();render()},
   'export-json':()=>{saveFile('slate-backup-'+fileStamp()+'.json',backupJson());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
@@ -3853,9 +3817,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
     }catch(e){}finally{busy=false}
   }
   P.addListener('fileOpened',take);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)take();else if(ABK.t)autoBackup()});   // leaving the app: a backup that was waiting goes now
-  /* the folder is remembered by the app, not by the logbook: after a reinstall, or a logbook restored from another phone, ask which it is */
-  Promise.resolve(P.backupInfo()).then(r=>{const n=(r&&r.name)||null;if(n!==S.settings.autoBackup){S.settings.autoBackup=n;persist();if(['home','more'].includes(route().name))render()}queueBackup(3000)}).catch(()=>{});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)take()});
   setTimeout(take,800);   // a file that opened the app is waiting from the start
 })();
 
