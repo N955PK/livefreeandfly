@@ -736,6 +736,7 @@ button.ins{padding:9px 11px;gap:11px}
 .popbody>button svg{width:19px;height:19px;flex:none;color:var(--accent)}
 .popbody>button.danger,.popbody>button.danger svg{color:var(--coral)}
 .popbody>button[hidden]{display:none}
+.dcsup{margin-top:14px}.dcsup summary{color:var(--accent);font-weight:600}.dcsup p{margin:10px 0 0}.dcsup[open]{max-height:44vh;overflow-y:auto}
 .popbody>.lhead{margin:10px 12px 2px;font-size:.78rem;font-weight:600;color:var(--ink2);letter-spacing:.02em}
 .popbody>.lrow{justify-content:space-between}.popbody>.lrow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.popbody>.lrow span{display:flex;flex-direction:column;min-width:0}.popbody>.lrow small{font-weight:400;color:var(--ink2);font-size:.82rem}.popbody>.lrow em{font-style:normal;flex:none;font-variant-numeric:tabular-nums;color:var(--ink2)}
 .modal .popbody{padding:2px 18px 16px}
@@ -3830,6 +3831,14 @@ const dcSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('slate-dc-s
 const dcStore=(k,v)=>{try{if(v===undefined)return localStorage.getItem('slate-dc:'+k);localStorage.setItem('slate-dc:'+k,String(v))}catch(e){}return null};
 /* what to call a computer: its maker and model, without saying the maker twice */
 const dcName=(drv,model)=>/^(Aqualung|Oceanic|Sherwood|Apeks|Ratio|Deep Six|Crest|Genesis|Scorpena|Halcyon|Seac)\b/i.test(model)||model.toLowerCase().startsWith(drv.brand.toLowerCase())?model:(drv.brand.split(',')[0]+' '+model).trim();
+/* every computer a reader knows, by maker, for the list in the dialog */
+function dcSupported(){
+  const by={Shearwater:['Teric','Perdix','Perdix AI','Perdix 2','Petrel 2','Petrel 3','Peregrine','Tern','NERD 2']};
+  ((window.SlateDC||{}).drivers||[]).forEach(d=>(d.models||[]).forEach(m=>{
+    const k=(String(m).match(/^(Aqualung|Oceanic|Sherwood|Apeks|Deep Six|Crest|Genesis|Scorpena)\b/)||[])[0]||d.brand.split(',')[0];
+    const name=String(m).slice(String(m).startsWith(k)?k.length:0).trim();(by[k]=by[k]||[]);if(name&&!by[k].includes(name))by[k].push(name)}));
+  return `<details class="small dcsup"><summary>Supported dive computers</summary>${Object.keys(by).sort((a,b)=>a.localeCompare(b)).map(k=>`<p><b>${esc(k)}</b><br><span class="muted">${esc(by[k].join(', '))}</span></p>`).join('')}</details>`;
+}
 /* a fingerprint can be hundreds of bytes (a whole logbook entry); a long one is boiled down so it can serve as part of a dive's id */
 const dcFp=fp=>{fp=String(fp);if(fp.length<=40)return fp;let a=0x811c9dc5,b=0x1b873593,c=0x9e3779b9;for(let i=0;i<fp.length;i++){const x=fp.charCodeAt(i);a=Math.imul(a^x,16777619);b=Math.imul(b+x,0x85ebca6b)^(b>>>13);c=Math.imul(c^(x+i),0xc2b2ae35)^(c>>>16)}
   return 'h'+[a,b,c].map(v=>(v>>>0).toString(16).padStart(8,'0')).join('')};
@@ -3992,6 +4001,7 @@ async function tericOpen(){
   tericDlg('Dive computer',trBody('Wake your dive computer and turn its Bluetooth on. It appears here when Slate finds it.','<div id="trlist"></div>'));
   try{
     await tericLoad();
+    {const l=$('#trlist');if(l&&BT.open)l.insertAdjacentHTML('afterend',dcSupported())}
     BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
     BT.subs.push(await BT.ble.addListener('device',d=>{
       if(!BT.open||BT.busy||!(isShearwater(d)||(window.SlateDC&&SlateDC.pick(d))))return;
