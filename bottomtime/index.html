@@ -907,12 +907,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 :is(#app,#pgin) .tsec>.st3{margin-bottom:18px}
 /* pill rows slide sideways only */
 .chips,.dtabs.jmp,.sw.dtabs{overflow-y:hidden;touch-action:pan-x;overscroll-behavior:contain}
-.tpl{display:grid;gap:10px;margin-top:12px}
-.tpr{display:grid;grid-template-columns:minmax(0,38%) 1fr 3.4em;align-items:center;gap:10px;font-size:.85rem}
-.tpr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
-.tpr b{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.tpb{position:relative;height:8px;border-radius:4px;background:var(--wash)}
-.tpb i{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--m-tmp)}
 /* FLAT-END */
 </style>
 </head>
@@ -2822,18 +2816,6 @@ function scatter(rows,o){
 <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title} over time"><g class="grid">${g}</g>${thr}${pts.length>=6&&!o.flat?`<polyline class="trl" points="${sm}"/>`:''}<g class="ylab">${lab}</g>${dots}</svg>
 ${o.note?`<div class="muted small" style="margin-top:4px">${o.note}</div>`:''}</div>`;
 }
-/* Water temperature belongs to a place, not to a date: one bar per destination, from its coldest dive to its warmest,
-   all on one scale, warmest first. */
-function tempByPlace(rows){
-  const by=new Map(rows.filter(r=>r.temp!=null).map(r=>[r.d,r.temp]));
-  const gs=mapData().groups.map(G=>{const v=G.dives.map(d=>by.get(d)).filter(x=>x!=null);return v.length?{label:G.label,lo:Math.min(...v),hi:Math.max(...v),n:v.length}:null}).filter(Boolean)
-    .sort((a,b)=>(b.lo+b.hi)-(a.lo+a.hi)).slice(0,10);
-  if(!gs.length)return '';
-  const mn=Math.min(...gs.map(g=>g.lo)),mx=Math.max(...gs.map(g=>g.hi)),sp=Math.max(mx-mn,1),P=v=>((v-mn)/sp*100);
-  const num=v=>Math.round(tv(v));
-  return `<div class="card" id="tr-temp"><div class="mc-h"><span><i style="background:var(--m-tmp)"></i>Water temperature <em>${tu()}</em></span></div>
-<div class="tpl">${gs.map(g=>`<div class="tpr"><span>${esc(g.label)}</span><div class="tpb" role="img" aria-label="${esc(g.label)}: ${num(g.lo)===num(g.hi)?num(g.lo):num(g.lo)+' to '+num(g.hi)} ${tu()}"><i style="left:min(${P(g.lo).toFixed(1)}%,calc(100% - 8px));width:max(8px,${(P(g.hi)-P(g.lo)).toFixed(1)}%)"></i></div><b>${num(g.lo)===num(g.hi)?num(g.lo):num(g.lo)+'–'+num(g.hi)}</b></div>`).join('')}</div></div>`;
-}
 function heatCal(rows,yr){
   const cnt={};rows.forEach(r=>{const k=r.d.start.slice(0,10);cnt[k]=(cnt[k]||0)+1});
   const lastT=Math.max(...rows.map(r=>r.t));
@@ -2889,7 +2871,7 @@ ${HL.length?`<div class="card insc" data-sec="highlights"><h3>Highlights</h3><di
 ${sec('totals','Totals'+inY,`<div class="st3" id="tr-stats"><div><b>${rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0)}</b><span>Dives</span></div><div><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div></div>`)}
 ${sec('records','Records'+inY,recHtml?`<div class="st3 two">${recHtml}</div>`:'')}
 ${sec('activity','Activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'destination':'destinations'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))}
-${sec('dives','Dives',scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a dive; tap one to open it. The line is a moving average.'}),scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),tempByPlace(rows))}
+${sec('dives','Dives',scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a dive; tap one to open it. The line is a moving average.'}),scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{id:'tr-temp',flat:true,title:'Water temperature',unit:tu(),col:'var(--m-tmp)',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))}
 ${sec('breathing','Breathing',sa!=null?`<div class="st3"><div><b>${fSacR(sa)}</b><span>Average</span></div>${rm10?`<div><b>${fSAC(rm10.l)}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',col:'var(--m-sac)',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows),sacBands('Breathing rate by water temp <em>'+tu()+'</em>',tband,r=>r.temp,'tr-sacT'))}
 ${sec('safety','Safety',(x=>x?`<div class="st3 two">${x}</div>`:'')(pick('asc')+recs([['Fastest ascent',R.a,R.a&&fD(R.a.asc,1)+'/min']])+pick('ss')+pick('gf')),scatter(rows,{id:'tr-asc',flat:true,title:'Fastest ascent',unit:du()+'/min',col:'var(--m-avgd)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{id:'tr-gf',flat:true,title:'Surface GF at exit',unit:'%',col:'var(--m-po)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',help:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))}
 </div>`;
