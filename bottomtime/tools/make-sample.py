@@ -20,18 +20,20 @@ def profile(maxd, mins, temp, p0):
     total = mins * 60
     down = max(60, int(maxd / 18 * 60))          # about 18 m a minute going down
     stop = 180 if maxd > 9 else 0                # three minutes at 5 m on the way up
-    up = int(max(0, maxd - 5) / 9 * 60) + 40     # about 9 m a minute coming up
-    out, p, t = [], p0, 0
+    end = maxd * 0.5 if stop else maxd           # the depth the bottom time finishes at
+    up = int(max(0, end - 5) / 9 * 60) + 40      # about 9 m a minute coming up
+    out, p, t, wob = [], p0, 0, 0.0
     while t <= total:
         if t < down: d = maxd * t / down
         elif t > total - 30: d = 5 * (total - t) / 30 if stop else maxd * (total - t) / 30
         elif stop and t > total - 30 - stop: d = 5 + 0.3 * math.sin(t / 20)
-        elif t > total - 30 - stop - up: d = 5 + (maxd - 5) * (total - 30 - stop - t) / up if stop else maxd
+        elif t > total - 30 - stop - up: d = 5 + (end - 5) * (total - 30 - stop - t) / up if stop else maxd
         else:  # along the bottom, drifting shallower
             f = (t - down) / max(1, total - 30 - stop - up - down)
-            d = maxd * (1 - 0.35 * f) + 0.8 * math.sin(t / 45)
+            wob += random.uniform(-0.25, 0.25) - wob * 0.15            # a slow wander, not a wave
+            d = (maxd * (1 - 0.5 * f ** 1.3) if stop else maxd) + wob
         d = max(0.0, min(maxd, d))
-        p -= 0.019 * (1 + d / 10) * 10 / 6 * random.uniform(0.9, 1.1)   # roughly 15 L/min at the surface from an 11 L tank
+        p -= 15 * (1 + d / 10) * (20 / 60) / 11.1 * random.uniform(0.85, 1.15)   # about 15 L/min at the surface from an 11 L tank
         out.append((t, d, temp + (2.0 if d < 6 else 0) - d * 0.02, max(30, p)))
         t += 20
     return out
