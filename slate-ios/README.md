@@ -15,6 +15,9 @@ npm run open            # opens ios/App/App.xcworkspace or App.xcodeproj in Xcod
 
 Pick your phone or a simulator and press Run. Every time the web app changes, run `npm run sync` again before running in Xcode.
 
+After the first run from Xcode, one command updates the phone: `npm run phone` gets the latest code, rebuilds, installs it on
+the connected iPhone, and opens it.
+
 If you already made an empty project in Xcode and want to use it, it is easier to use this one: it already has the
 icon, launch screen, portrait-only iPhone settings, and the Swift package set up. Delete the empty one.
 
