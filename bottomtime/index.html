@@ -3828,6 +3828,9 @@ function tericLoad(){
 const isShearwater=d=>!!d.shearwater||/teric|perdix|petrel|peregrine|tern|nerd|shearwater/i.test(d.name||'');
 const dcSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('slate-dc-seen')||'[]'))}catch(e){return new Set()}};
 const dcStore=(k,v)=>{try{if(v===undefined)return localStorage.getItem('slate-dc:'+k);localStorage.setItem('slate-dc:'+k,String(v))}catch(e){}return null};
+/* a fingerprint can be hundreds of bytes (a whole logbook entry); a long one is boiled down so it can serve as part of a dive's id */
+const dcFp=fp=>{fp=String(fp);if(fp.length<=40)return fp;let a=0x811c9dc5,b=0x1b873593,c=0x9e3779b9;for(let i=0;i<fp.length;i++){const x=fp.charCodeAt(i);a=Math.imul(a^x,16777619);b=Math.imul(b+x,0x85ebca6b)^(b>>>13);c=Math.imul(c^(x+i),0xc2b2ae35)^(c>>>16)}
+  return 'h'+[a,b,c].map(v=>(v>>>0).toString(16).padStart(8,'0')).join('')};
 /* a dive as a reader hands it over (SI units, see dc/core.js) made into one of Slate's */
 function dcDive(n,drv,model){
   const sm=(n.samples||[]).filter(x=>x&&isFinite(x.t)&&isFinite(x.d)&&x.t>=0&&x.d>=-1).sort((a,b)=>a.t-b.t);
@@ -3843,7 +3846,7 @@ function dcDive(n,drv,model){
   const depths=sm.map(x=>Math.max(0,x.d)),temps=sm.map(x=>x.temp).filter(x=>x!=null&&isFinite(x)),ps=sm.map(x=>x.p).filter(x=>x>0);
   const tank=(n.tanks||[])[0]||{},p0=tank.p0>0?tank.p0:ps.length?ps[0]:null,p1=tank.p1>0?tank.p1:ps.length?ps[ps.length-1]:null;
   const dur=n.duration>0?n.duration:sm.length?sm[sm.length-1].t:0;
-  const d={id:('dc-'+drv.id+'-'+n.fp).slice(0,80),start:n.start,site:'',place:'',mode:MODES[n.mode]?n.mode:'oc-rec',water:n.water==='fresh'?'fresh':'salt',
+  const d={id:('dc-'+drv.id+'-'+dcFp(n.fp)).slice(0,80),start:n.start,site:'',place:'',mode:MODES[n.mode]?n.mode:'oc-rec',water:n.water==='fresh'?'fresh':'salt',
     maxDepth:r1(n.maxDepth>0?n.maxDepth:Math.max(...depths)),avgDepth:n.avgDepth>0?r1(n.avgDepth):depths.length?r1(depths.reduce((a,b)=>a+b,0)/depths.length):null,
     duration:r1(dur/60),tMin:n.tMin!=null&&isFinite(n.tMin)?r1(n.tMin):temps.length?r1(Math.min(...temps)):null,
     gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null&&p1!=null&&p0>=p1?{p0:r1(p0),p1:r1(p1),...(tank.vol>0?{vol:tank.vol}:{})}:{})})),
@@ -3875,9 +3878,9 @@ async function dcGo(id,hit){
     BT.multi=(ch.notify||[]).length>1;
     const o=await BT.ble.open(ch);port.mtu=Math.max(20,Math.min(512,o.mtu||20));trLog('channel '+JSON.stringify(ch)+' mtu '+port.mtu);
     step('Reading the logbook…');
-    const seen=dcSeen(),key=fp=>drv.id+':'+fp;
+    const seen=dcSeen(),key=fp=>drv.id+':'+dcFp(fp);
     await drv.download(port,{model,
-      known:fp=>seen.has(key(fp))||S.dives.some(x=>x.id===('dc-'+drv.id+'-'+fp).slice(0,80)),
+      known:fp=>seen.has(key(fp))||S.dives.some(x=>x.id===('dc-'+drv.id+'-'+dcFp(fp)).slice(0,80)),
       dive:n=>{let d=null;try{d=dcDive(n,drv,model)}catch(e){trLog('dive: '+e.message)}if(d){got.push(d);fps.push(key(n.fp))}else failed++},
       progress:t=>step(t),log:t=>trLog(String(t)),cancelled:()=>!BT.open,
       ask:t=>dcAsk(t),get:k=>dcStore(drv.id+':'+(dev.name||'')+':'+k),set:(k,v)=>{dcStore(drv.id+':'+(dev.name||'')+':'+k,v)}});
