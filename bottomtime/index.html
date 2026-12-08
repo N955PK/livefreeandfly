@@ -2885,7 +2885,7 @@ function homeMapCard(){
   const x=Math.min(Math.max((x0+x1)/2-w/2,0),MW-w),y=Math.min(Math.max((y0+y1)/2-h/2,0),MH-h),k=w/340;
   const pins=G.map(g=>{const n=g.dives.length,r=(3.4+1.1*Math.sqrt(n))*k;return `<circle class="hm-dot" cx="${mX(g.lon).toFixed(1)}" cy="${mY(g.lat).toFixed(1)}" r="${r.toFixed(1)}"/>`}).join('');
   const mapped=G.reduce((a,g)=>a+g.dives.length,0);
-  return `<div class="card" data-sec="map"><h3>Map</h3><button class="hmap" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} ${G.length===1?'destination':'destinations'}"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'destination':'destinations'}</b><i aria-hidden="true">Open map ›</i></span></button></div>`;
+  return `<div class="card insc" data-sec="map"><div class="row"><h3>Map</h3><span class="sp"></span><button class="lnk" data-act="nav" data-to="map">Open map ›</button></div><button class="hmap" style="margin-top:10px" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} ${G.length===1?'destination':'destinations'}"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'destination':'destinations'}</b></span></button></div>`;
 }
 function homeMapLand(){const l=$('#hmland');if(!l||MAPV.landLoaded)return;landFetch().then(d=>{const e=$('#hmland');if(e&&d)e.setAttribute('d',d)})}
 /* how long since a backup file was saved */
@@ -3568,6 +3568,10 @@ const snapPsi=x=>{const n=Math.round(x/100)*100;return Math.abs(x-n)<=1.5?n:Math
 const TANKS=[['Aluminum 100',13.2,PSI33K],['Aluminum 80',11.1,PSI3K],['Aluminum 63',8.9,PSI3K],['Aluminum 40',5.7,PSI3K],['Steel HP80',9.5,237.3],['Steel HP100',11.8,237.3],['Steel HP120',14.2,237.3],['Steel LP85',13.2,182],['Steel LP95',14.7,182],
   ['7 L, 232 bar',7,232],['10 L, 232 bar',10,232],['10 L, 200 bar',10,200],['12 L, 232 bar',12,232],['12 L, 200 bar',12,200],['15 L, 200 bar',15,200],['18 L, 200 bar',18,200],['Twinset 2 x 12 L',24,232]];
 const tankLabel=t=>imp()?t[0]+(/ L,/.test(t[0])||/Twin/.test(t[0])?' ('+Math.round(freeL(t[1],t[2])/CUFT)+' ft³)':' · '+snapPsi(t[2]*PSI)+' psi'):t[0]+(/ L,/.test(t[0])?'':' · '+t[1]+' L, '+Math.round(t[2])+' bar');
+/* the mixes people actually dive, for the Gas menu on a tank; anything else is typed in as O₂ and He */
+const MIXES=[[21,0],[28,0],[30,0],[32,0],[36,0],[40,0],[50,0],[80,0],[100,0],[21,35],[18,45],[15,55],[12,65],[10,70]];
+const mixLabel=([o,h])=>h?'Trimix '+o+'/'+h:gname({o2:o,he:h});
+const mixIdx=(o,h)=>MIXES.findIndex(m=>m[0]===Math.round(+o)&&m[1]===Math.round(+h||0));
 const tankIdx=g=>g.vol?TANKS.findIndex(t=>Math.abs(t[1]-g.vol)<.16&&Math.abs(t[2]-(g.rated||200))<g.rated*.04+3):-1;
 const fval=id=>{const e=$('#'+id);return e?e.value:''};
 const buddyList=str=>[...new Set(String(str||'').split(/[,;]/).map(x=>x.trim()).filter(x=>x))];
@@ -3592,6 +3596,7 @@ function diveSheet(d){
     return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'T'+(k+1))}</legend><div class="fgrid c4">
 <label class="f full">Tank<select id="g-t-${k}" data-change="tank" data-k="${k}"><option value="">${g.vol&&tankIdx(g)<0?'Custom size':'Choose a tank…'}</option>${TANKS.map((t,i)=>`<option value="${i}" ${tankIdx(g)===i?'selected':''}>${esc(tankLabel(t))}</option>`).join('')}</select></label>
 <label class="f full">Label<input type="text" id="g-n-${k}" value="${esc(g.name||'')}"></label>
+<label class="f full">Gas<select id="g-g-${k}" data-change="mix" data-k="${k}"><option value="">Custom mix</option>${MIXES.map((m,i)=>`<option value="${i}" ${mixIdx(g.o2,g.he)===i?'selected':''}>${esc(mixLabel(m))}</option>`).join('')}</select></label>
 ${fld('g-o-'+k,'O₂ %',g.o2)}${fld('g-h-'+k,'He %',g.he||0)}
 ${fld('g-v-'+k,imp()?'Size (ft³)':'Size (L)',volDisp)}${imp()?fld('g-r-'+k,'Rated (psi)',g.rated?snapPsi(pv(g.rated)):3000):''}
 ${fld('g-p0-'+k,'Start ('+pu()+')',g.p0!=null?Math.round(pv(g.p0)):'')}${fld('g-p1-'+k,'End ('+pu()+')',g.p1!=null?Math.round(pv(g.p1)):'')}</div>
@@ -3908,6 +3913,7 @@ let WT=0;
 document.addEventListener('input',e=>{
   const t=e.target;
   if(t.id==='f-tmin'){clearTimeout(WT);WT=setTimeout(()=>followWater(true),250)}
+  {const m=/^g-[oh]-(\d+)$/.exec(t.id||'');if(m){const sel=$('#g-g-'+m[1]);if(sel){const i=mixIdx($('#g-o-'+m[1]).value,$('#g-h-'+m[1]).value);sel.value=i<0?'':String(i)}}}   // typed O₂ or He: the Gas menu follows
   if(SH&&t.closest&&t.closest('#sheetRoot')&&t.id!=='mp-q')SH.dirty=true;
   if(t.id==='mp-q'&&MP){const q=t.value.toLowerCase().trim();$('#mp-res').innerHTML=mpRes(GAZ.map((g,i)=>[g,i]).filter(([g])=>!q||g[0].toLowerCase().includes(q)).slice(0,14))}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}
@@ -3917,6 +3923,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];delete g.auto;if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
+  else if(t.dataset&&t.dataset.change==='mix'){if(t.value!==''){const m=MIXES[+t.value],k=t.dataset.k;$('#g-o-'+k).value=m[0];$('#g-h-'+k).value=m[1];if(SH)SH.dirty=true}}
   else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='suittype'){collectForm();SH.draft.suitGear=null;showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='watertemp')followWater(false);
