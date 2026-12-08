@@ -42,7 +42,9 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Hands a file to the share sheet, where the person picks Files, iCloud Drive, Google Drive, AirDrop, Mail, or any other app.
     @objc func share(_ call: CAPPluginCall) {
-        guard let name = call.getString("name"), let text = call.getString("text") else {
+        // text for a logbook file, or base64 for a picture
+        let picture = call.getString("base64").flatMap { Data(base64Encoded: $0) }
+        guard let name = call.getString("name"), let data = picture ?? call.getString("text").map({ Data($0.utf8) }) else {
             call.reject("Nothing to save.")
             return
         }
@@ -50,7 +52,7 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
         let url = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: url, options: .atomic)
+            try data.write(to: url, options: .atomic)
         } catch {
             call.reject("Could not prepare the file.")
             return
