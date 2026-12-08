@@ -34,6 +34,9 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
             switch call.getString("kind") ?? "light" {
             case "select": UISelectionFeedbackGenerator().selectionChanged()
             case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
+            case "warning": UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            case "medium": UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            case "soft": UIImpactFeedbackGenerator(style: .soft).impactOccurred(intensity: 0.7)
             default: UIImpactFeedbackGenerator(style: .light).impactOccurred()
             }
         }
