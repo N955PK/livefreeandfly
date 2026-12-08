@@ -985,7 +985,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 :is(#pop,#popgone).stay .sr .swats{justify-content:space-between;gap:0;flex-wrap:nowrap}
 .exl{display:flex;flex-direction:column;gap:8px}
 .exl .btn{width:100%;justify-content:space-between;min-height:48px;padding:0 18px}
-.exl .btn b{font-weight:600}
+.exl .btn b{font-weight:600;white-space:nowrap}
+.exl .btn i{white-space:nowrap}
 .exl .btn i{font-style:normal;font-weight:400;opacity:.7}
 :is(#top,.pgtop) .top.ctr{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}
 .top.ctr .tl{justify-self:start;display:flex}
@@ -4025,9 +4026,12 @@ const ACT={
   'hc':el=>{UI.hc=el.dataset.k;$$('.sw[aria-label="Chart"] .btn').forEach(b=>b.classList.toggle('on',b===el));const h=$('#hcb');if(h&&HC.bodies)h.innerHTML=HC.bodies[UI.hc]||''},
   'dive-card':el=>diveCardOpen(el.dataset.id),
   'dive-send':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();const day=S.dives.filter(x=>x.start.slice(0,10)===d.start.slice(0,10));
-    if(day.length<2||el.dataset.all==='0'){exDone();saveFile('Slate dive '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10)+'.json',buddyFile([d]));return}
-    if(el.dataset.all==='1'){exDone();saveFile('Slate dives '+d.start.slice(0,10)+'.json',buddyFile(day));return}
-    tericDlg('Send to a buddy',`<div class="exl"><button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="0"><b>This dive</b></button><button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="1"><b>All ${day.length} dives that day</b></button></div>`)},
+    const all=S.dives.slice().sort((a,b)=>a.start<b.start?-1:1),at=all.indexOf(d),gap=(a,b)=>dObj(b.start)-dObj(a.start)<=3*864e5;let lo=at,hi=at;while(lo>0&&gap(all[lo-1],all[lo]))lo--;while(hi<all.length-1&&gap(all[hi],all[hi+1]))hi++;const trip=all.slice(lo,hi+1);
+    const send=(name,list)=>{exDone();saveFile(name,buddyFile(list))},one='Slate dive '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10)+'.json';
+    if(trip.length<2||el.dataset.all==='0'){send(one,[d]);return}
+    if(el.dataset.all==='1'){send('Slate dives '+d.start.slice(0,10)+'.json',day);return}
+    if(el.dataset.all==='2'){send('Slate trip '+trip[0].start.slice(0,10)+' to '+trip[trip.length-1].start.slice(0,10)+'.json',trip);return}
+    tericDlg('Send to a buddy',`<div class="exl"><button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="0"><b>This dive</b></button>${day.length>1?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="1"><b>That day</b><i>${day.length} dives</i></button>`:''}${trip.length>day.length?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="2"><b>The trip</b><i>${esc(fRange(trip[0].start,trip[trip.length-1].start).replace(/, \d{4}/g,''))} · ${trip.length} dives</i></button>`:''}</div>`)},
   'tr-card':()=>trendCardOpen(),
   'map-card':async()=>{const y=TR.year;TR.year='all';let l=[];try{l=await trendCards()}finally{TR.year=y}const m=l.find(x=>x[1]==='map');if(m)cardShow(m[0],'Slate map.png','Share your map','A picture of the places you have dived, on a map')},
   'card-share':()=>diveCardShare(),
