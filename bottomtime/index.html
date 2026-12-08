@@ -886,7 +886,7 @@ html{touch-action:pan-y pinch-zoom}
 :root{--warn-ink:color-mix(in srgb,var(--amber) 72%,var(--ink));--bad-ink:color-mix(in srgb,var(--coral) 80%,var(--ink))}
 :is(#app,#pgin) .st3 :is(.warn,.bad) b,:is(#app,#pgin) .ist.warn b{color:var(--warn-ink)}
 :is(#app,#pgin) .st3 .bad b{color:var(--bad-ink)}
-:is(#app,#pgin) :is(.st3 .warn,.st3 .bad,.ist.warn,.tile.warn,.tile.bad) b::before{content:"!";display:inline-grid;place-items:center;width:1.05em;height:1.05em;margin-right:.35em;border-radius:50%;background:var(--warn-ink);color:var(--bg);font-size:.8em;font-weight:700;vertical-align:.08em}
+:is(#app,#pgin) :is(.st3 .warn,.st3 .bad,.ist.warn,.tile.warn,.tile.bad) b::before{content:"";display:inline-block;width:.85em;height:.85em;margin-right:.35em;background:var(--warn-ink);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zM7 3.5h2v6H7zM8 10.6a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0zM7 3.5h2v6H7zM8 10.6a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z'/%3E%3C/svg%3E") center/contain no-repeat;vertical-align:-.06em}
 :is(#app,#pgin) :is(.st3 .bad,.tile.bad) b::before{background:var(--bad-ink)}
 /* every control answers a touch across at least 44 points, whatever its drawn size */
 :is(.btn.sm,.sw .btn,.chip,.lnk,.yrb,.icon-btn,.mapctl button){position:relative}
@@ -964,7 +964,7 @@ function cleanDive(d){
   o.photos=Array.isArray(o.photos)?o.photos.filter(isImg).slice(0,12):[];
   if(!isImg(o.sig))delete o.sig;
   o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60).replace(/^Back gas$/,'T1').replace(/^Gas (\d+)$/,'T$1')};   /* tanks are T1, T2, …; older logbooks called them Back gas and Gas 2 */
-    ['vol','p0','p1','rated'].forEach(k=>{const v=nOr(g[k],0,k==='vol'?100:500);if(v==null)delete q[k];else q[k]=v});return q}).slice(0,12);
+    ['vol','p0','p1','rated'].forEach(k=>{const v=nOr(g[k],0,k==='vol'?100:500);if(v==null)delete q[k];else q[k]=v});if(q.auto&&q.vol>0)q.auto=1;else delete q.auto;return q}).slice(0,12);
   if(Array.isArray(o.profile)){o.profile=o.profile.filter(r=>Array.isArray(r)&&typeof r[0]==='number'&&isFinite(r[0])&&typeof r[1]==='number'&&isFinite(r[1])).map(r=>r.map(x=>typeof x==='number'&&isFinite(x)?x:null));if(o.profile.length<3)o.profile=null}
   else o.profile=null;
   o.computer=o.computer&&typeof o.computer==='object'?{...o.computer,model:sOr(o.computer.model,80),serial:sOr(o.computer.serial,80),fw:sOr(o.computer.fw,80)}:{model:''};
@@ -1068,7 +1068,21 @@ function persist(){
   if(IDBX.ok)return true;   // marker could not be written, but the copy in IndexedDB is the logbook
   toast('Could not save. Storage is full or blocked. Save a backup.');return false;
 }
-function save(){saveV++;trackChanges();const ok=persist();if(ok)queueCloud();return ok}
+/* The breathing rate depends on the tank. A dive that has tank pressures but no tank is given the default tank from
+   Settings, written into the dive itself and marked `auto`, so the figure travels with the dive in a backup, an export,
+   and iCloud sync. Changing the default tank updates the dives that were filled in this way and leaves logged tanks alone. */
+function stampTanks(redo){
+  const ut=usualTank();let n=0;
+  S.dives.forEach(d=>{
+    if(d.mode==='ccr'||d.mode==='free'||d.mode==='gauge')return;
+    const gs=d.gases||[];
+    if(redo)gs.forEach(g=>{if(g.auto&&(g.vol!==ut[1]||g.rated!==ut[2])){g.vol=ut[1];g.rated=ut[2];n++}});
+    if(gs.some(g=>g.vol>0))return;
+    gs.forEach(g=>{if(g.p0!=null&&g.p1!=null){g.vol=ut[1];g.rated=ut[2];g.auto=1;n++}})});
+  if(n)clearAC();
+  return n;
+}
+function save(){saveV++;stampTanks();trackChanges();const ok=persist();if(ok)queueCloud();return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
@@ -1131,7 +1145,7 @@ async function cloudSync(){
     const mine={dives:S.dives,gear:S.gear,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(sig!==cloudSig(mine)){
       S.dives=m.dives;S.gear=m.gear;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
-      persist();
+      persist();if(stampTanks())setTimeout(save,0);
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
     if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';
@@ -1348,7 +1362,7 @@ function surfaceInterval(d){
 function breathing(d,an){
   if(!(d.gases||[]).length)return null;
   const ut=usualTank(),has=d.gases.some(g=>g.vol>0),si=sacInfo(has?d:{...d,gases:d.gases.map(g=>({...g,vol:ut[1],rated:ut[2]}))},an);
-  return si&&si.sac>3&&si.sac<60?{l:si.sac,est:!has||si.est}:null;
+  return si&&si.sac>3&&si.sac<60?{l:si.sac,est:!has||si.est||d.gases.some(g=>g.auto)}:null;
 }
 const avgSAC=()=>{const v=scoped().map(d=>{const s=sacInfo(d,analysisFor(d));return s&&!s.est?s.sac:null}).filter(x=>x);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
 function diveNums(){const m=new Map(),c={scuba:+S.settings.startNum||0,free:0};sorted().forEach(d=>m.set(d.id,++c[disc(d)]));return m}
@@ -1877,12 +1891,12 @@ async function saveFile(name,data){
 const fileStamp=()=>new Date().toISOString().slice(0,10);
 function toCSV(){
   const nums=diveNums();
-  const head=['Dive #','Type','Date','Time','Site','Place','Latitude','Longitude','Mode','Max depth (m)','Avg depth (m)','Duration (min)','Min temp (C)','Water','Visibility (m)','Entry','Current','Suit','Weight (kg)','Gear','Gas','Start (bar)','End (bar)','SAC (L/min)','Computer','Buddy','Rating','Tags','Notes'];
+  const head=['Dive #','Type','Date','Time','Site','Place','Latitude','Longitude','Mode','Max depth (m)','Avg depth (m)','Duration (min)','Min temp (C)','Water','Visibility (m)','Entry','Current','Suit','Weight (kg)','Gear','Gas','Tank (L)','Start (bar)','End (bar)','SAC (L/min)','Computer','Buddy','Rating','Tags','Notes'];
   const q=v=>{v=v==null?'':String(v);return /[",;\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const lines=[head.join(',')];
   sorted().forEach(d=>{
     const g=(d.gases||[])[0]||{},s=sacInfo(d,analysisFor(d));
-    lines.push([nums.get(d.id),disc(d)==='free'?'Freedive':'Scuba',d.start.slice(0,10),d.start.slice(11,16),d.site,d.place,d.lat,d.lon,MODES[d.mode]||'',d.maxDepth,d.avgDepth,d.duration,d.tMin,d.water,d.vis,d.entry,d.current,d.suit,d.weight,gearOf(d).map(x=>x.name).join('; '),g.o2?gname(g):'',g.p0,g.p1,s?r1(s.sac):'',(d.computer&&d.computer.model)||'',d.buddy,d.rating,(d.tags||[]).join('; '),d.notes].map(q).join(','));
+    lines.push([nums.get(d.id),disc(d)==='free'?'Freedive':'Scuba',d.start.slice(0,10),d.start.slice(11,16),d.site,d.place,d.lat,d.lon,MODES[d.mode]||'',d.maxDepth,d.avgDepth,d.duration,d.tMin,d.water,d.vis,d.entry,d.current,d.suit,d.weight,gearOf(d).map(x=>x.name).join('; '),g.o2?gname(g):'',g.vol,g.p0,g.p1,s?r1(s.sac):'',(d.computer&&d.computer.model)||'',d.buddy,d.rating,(d.tags||[]).join('; '),d.notes].map(q).join(','));
   });
   return lines.join('\n');
 }
@@ -3600,7 +3614,9 @@ function collectForm(){
     const ng={name:v('g-n-'+k).trim()||('T'+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);
     const vol=num(v('g-v-'+k));
     if(imp()){const rp=pIn(num(v('g-r-'+k))||3000);ng.rated=rp;ng.vol=vol?Math.round(vol*CUFT*1.01325*zAir(rp)/rp*100)/100:null}else{ng.vol=vol;ng.rated=g.rated||200}
-    ng.p0=rng(pIn(num(v('g-p0-'+k))),0,400);ng.p1=rng(pIn(num(v('g-p1-'+k))),0,400);return ng;
+    ng.p0=rng(pIn(num(v('g-p0-'+k))),0,400);ng.p1=rng(pIn(num(v('g-p1-'+k))),0,400);
+    if(g.auto&&ng.vol&&Math.abs(ng.vol-g.vol)<.1&&Math.abs(ng.rated-g.rated)<1){ng.vol=g.vol;ng.rated=g.rated;ng.auto=1}   // still the default tank, untouched
+    return ng;
   });
   d.gfLo=rng(num(v('f-gflo')),5,100);d.gfHi=rng(num(v('f-gfhi')),20,120);
   d.computer={...(d.computer||{}),model:(d.computer&&d.computer.model)||'',bat0:num(v('f-bat0')),bat1:num(v('f-bat1')),serial:v('f-ser').trim(),fw:v('f-fw').trim()};
@@ -3858,11 +3874,11 @@ document.addEventListener('input',e=>{
   if(t.id==='mp-q'&&MP){const q=t.value.toLowerCase().trim();$('#mp-res').innerHTML=mpRes(GAZ.map((g,i)=>[g,i]).filter(([g])=>!q||g[0].toLowerCase().includes(q)).slice(0,14))}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}
   if(t.id==='q'){UI.q=t.value;clearTimeout(UI.qt);UI.qt=setTimeout(()=>{const l=$('#dlist');if(l)l.innerHTML=diveRows()},S.dives.length>150?140:0)}
-  if(t.dataset&&t.dataset.set){const k=t.dataset.set;if(k!=='reserve')S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo')S.settings.gfLo=clamp(S.settings.gfLo||50,5,100);if(k==='gfHi')S.settings.gfHi=clamp(S.settings.gfHi||80,20,120);if(k==='startNum')S.settings.startNum=Math.max(0,Math.round(S.settings.startNum));if(k==='reserve'){const v=pIn(num(t.value));S.settings.reserve=v>=10&&v<=150?v:RES()}if(k==='gfLo'||k==='gfHi'){clearAC(true)}if(k==='tank')TR.key=null;save()}
+  if(t.dataset&&t.dataset.set){const k=t.dataset.set;if(k!=='reserve')S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo')S.settings.gfLo=clamp(S.settings.gfLo||50,5,100);if(k==='gfHi')S.settings.gfHi=clamp(S.settings.gfHi||80,20,120);if(k==='startNum')S.settings.startNum=Math.max(0,Math.round(S.settings.startNum));if(k==='reserve'){const v=pIn(num(t.value));S.settings.reserve=v>=10&&v<=150?v:RES()}if(k==='gfLo'||k==='gfHi'){clearAC(true)}if(k==='tank'){TR.key=null;stampTanks(true)}save()}
 });
 document.addEventListener('change',e=>{
   const t=e.target;
-  if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
+  if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];delete g.auto;if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
   else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='suittype'){collectForm();SH.draft.suitGear=null;showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='watertemp')followWater(false);
@@ -4190,7 +4206,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 /* ============ boot ============ */
 load();
 textScale();document.addEventListener('visibilitychange',()=>{if(!document.hidden){const was=document.documentElement.style.fontSize;textScale();if(was!==document.documentElement.style.fontSize)render()}});
-bootStore().catch(()=>{}).then(()=>{noteSeen();cloudBoot();applyTheme();lastRoute=location.hash;render();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{noteSeen();if(stampTanks())save();cloudBoot();applyTheme();lastRoute=location.hash;render();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>landFetch())},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
