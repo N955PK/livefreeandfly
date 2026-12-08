@@ -2008,7 +2008,7 @@ async function parseShearwaterDb(buf){
   }finally{db.close()}
 }
 async function doImport(files){
-  let add=0,skip=0,err=[],bad=0,failed=false;
+  let add=0,skip=0,err=[],bad=0,failed=false,fill=0;
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
@@ -2020,6 +2020,7 @@ async function doImport(files){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
+        if(o.shared){const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;if(!r.ok)failed=true;continue}
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
       }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
@@ -2030,13 +2031,37 @@ async function doImport(files){
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
-  toast(failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add?err[0]:`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
+  toast(failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add&&!fill?err[0]:fill&&!add&&!skip&&!err.length?(fill===1?'Added your buddy’s profile to your dive.':`Added your buddy’s profile to ${fill} dives.`):`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${fill?`, added a profile to ${fill}`:''}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
 }
 let dl=null;
 const nativePlugin=n=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return null;try{return C.registerPlugin?C.registerPlugin(n):(C.Plugins&&C.Plugins[n])||null}catch(e){return null}};
 /* Automatic backup, in the iPhone app. The person picks a folder once (one in iCloud Drive, say) and the app keeps the right to
    write there. Whenever the logbook changes a backup is saved to it, one file a day with the newest ten kept, so a mistake made
    today cannot take the place of last week's copy. An empty logbook is never backed up. */
+/* A dive for a buddy who was on it without a computer: where, when, and the profile. What is the sender's own stays behind:
+   notes, rating, photos, signature, gear, suit, weight, the buddy list, and the tank and its pressures. */
+function buddyJson(d){
+  const o={id:uid(),src:'buddy',buddyProf:1};
+  ['start','site','place','lat','lon','mode','water','maxDepth','avgDepth','duration','tMin','vis','entry','current','surfP','dens','gfLo','gfHi','setpoint','spHigh','spSwitch'].forEach(k=>{if(d[k]!=null&&d[k]!=='')o[k]=d[k]});
+  o.tags=(d.tags||[]).slice();o.gases=(d.gases||[]).map(g=>({o2:g.o2,he:g.he||0,name:g.name}));
+  o.profile=(d.profile||[]).map(r=>{const q=r.slice();if(q.length>4)q[4]=null;if(q.length>5)q[5]=null;return q});
+  if(d.computer&&d.computer.model)o.computer={model:d.computer.model};
+  return JSON.stringify({app:'bottomtime',version:1,shared:1,exported:new Date().toISOString(),dives:[o]});
+}
+/* Taking a buddy's dive in. If this logbook already has that dive without a profile (logged by hand), the profile and its figures are
+   added to it and everything written by hand stays; otherwise it comes in as a new dive. */
+function takeBuddy(list){
+  let add=0,fill=0,skip=0;
+  list.forEach(b=>{b.buddyProf=1;b.src='buddy';
+    const t=dObj(b.start),near=S.dives.filter(x=>Math.abs(dObj(x.start)-t)<45*60000);
+    if(near.some(x=>x.profile&&x.profile.length)){skip++;return}
+    const mine=near.sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
+    if(mine){['start','maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null)mine[k]=b[k]});
+      ['site','place','lat','lon','vis','entry','current'].forEach(k=>{if((mine[k]==null||mine[k]==='')&&b[k]!=null)mine[k]=b[k]});
+      if(!(mine.gases||[]).length)mine.gases=b.gases;mine.buddyProf=1;touch(mine);fill++}
+    else{if(S.dives.some(x=>x.id===b.id))b.id=uid();touch(b);S.dives.push(b);add++}});
+  clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok};
+}
 const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1);
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'?'application/json':ext==='csv'?'text/csv':'application/xml';
@@ -2496,7 +2521,7 @@ function topbar(r,title){
   if(r.name==='map')return `<button class="icon-btn" data-act="back-home" aria-label="Back">${ICON.back}</button><div class="ttl">Map</div>`;
   if(r.name==='trends')return `<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">${ICON.back}</button><div class="ttl">Trends</div>`;
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(!d)return '';
-    return `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><div class="ttl2"><b>${esc(d.site||'Untitled dive')}</b><span class="sub">${d.place?`<span class="pl">${esc(d.place)}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" data-act="dive-card" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.500M5 12v6.500A1.500 1.500 0 0 0 6.500 20h11a1.500 1.500 0 0 0 1.500-1.500V12"/></svg>Share as a picture</button><button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`}
+    return `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><div class="ttl2"><b>${esc(d.site||'Untitled dive')}</b><span class="sub">${d.place?`<span class="pl">${esc(d.place)}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" data-act="dive-card" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.500M5 12v6.500A1.500 1.500 0 0 0 6.500 20h11a1.500 1.500 0 0 0 1.500-1.500V12"/></svg>Share as a picture</button>${d.profile?`<button role="menuitem" data-act="dive-send" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20a6.500 6.500 0 0 1 11.500-4"/><path d="M15 18h6.500M18.500 15l3 3-3 3"/></svg>Send to a buddy</button>`:''}<button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`}
   return '';
 }
 const XICON='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
@@ -3205,7 +3230,7 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
     ['Conditions',[['Type',MODES[d.mode]||null],['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current?d.current.charAt(0).toUpperCase()+d.current.slice(1):null],['Entry',d.entry],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null],
       ['Discipline',d.mode==='free'?d.fdDisc:null],['Dives in session',d.mode==='free'?d.fdCount:null],['Longest breath-hold',d.mode==='free'&&d.fdHold?holdText(d.fdHold):null]]],
     ['Equipment',[['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],...gases.map((g,k)=>[gases.length>1?'Tank '+(k+1)+(g.name?' ('+g.name+')':''):'Tank',tankName(g)]),['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')]]],
-    ['Dive computer',[['Model',c.model],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial],['Firmware',c.fw]]]
+    ['Dive computer',[['Model',c.model],['Profile',d.buddyProf?'From a buddy’s computer':null],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial],['Firmware',c.fw]]]
   ].map(([t,rows])=>[t,rows.filter(x=>x[1]!=null&&x[1]!=='')]).filter(x=>x[1].length);
   const detailsCard=groups.map(([t,rows])=>`<div class="card"><h3>${t}</h3><dl class="rows">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`).join('');
   const sig=d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:'';
@@ -3997,6 +4022,7 @@ const ACT={
       save();confirmBox.close();render();toast('Added to '+ds.length+' '+(ds.length===1?'dive':'dives')+'.')})},
   'hc':el=>{UI.hc=el.dataset.k;$$('.sw[aria-label="Chart"] .btn').forEach(b=>b.classList.toggle('on',b===el));const h=$('#hcb');if(h&&HC.bodies)h.innerHTML=HC.bodies[UI.hc]||''},
   'dive-card':el=>diveCardOpen(el.dataset.id),
+  'dive-send':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();saveFile('Slate dive '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10)+'.json',buddyJson(d))},
   'tr-card':()=>trendCardOpen(),
   'map-card':async()=>{const y=TR.year;TR.year='all';let l=[];try{l=await trendCards()}finally{TR.year=y}const m=l.find(x=>x[1]==='map');if(m)cardShow(m[0],'Slate map.png','Share your map','A picture of the places you have dived, on a map')},
   'card-share':()=>diveCardShare(),
