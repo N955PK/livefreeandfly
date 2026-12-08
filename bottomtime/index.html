@@ -32,9 +32,11 @@
   --oc1:#121c25;--oc2:#0e161d;--land:#222d36;--coast:#3a4a56;--grat:rgba(255,255,255,.06);color-scheme:dark;
 }
 /* map */
-.mapstats{display:flex;gap:10px}
-.mapwrap{position:relative;height:clamp(320px,58vw,540px);border-radius:16px;overflow:hidden;touch-action:none;background:var(--oc2);border:1px solid var(--line);cursor:grab}
+/* the map takes the room there is: from under the page's bar down to the tab bar; with a place open it gives half of that to the place's dives */
+.mapwrap{--mh:max(300px,calc(100dvh - var(--ttop) - var(--pinh,102px) - 132px - env(safe-area-inset-bottom,0px)));position:relative;height:var(--mh);border-radius:16px;overflow:hidden;touch-action:none;background:var(--oc2);border:1px solid var(--line);cursor:grab}
 .mapwrap.drag{cursor:grabbing}
+.mapwrap.sel{height:max(240px,calc(var(--mh)*.5))}
+@media (min-width:860px){.mapwrap{--mh:max(360px,calc(100dvh - var(--ttop) - var(--pinh,102px) - 40px))}}
 #mapsvg,#mappins{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
 #mappins{z-index:1;pointer-events:none}.pin{pointer-events:auto}
 .mapctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:3}
@@ -235,10 +237,9 @@ table.t tr:last-child td{border-bottom:0}
 /* Design follows Turbo Snow: cool neutral page, flat panels with a hairline, wash tiles, segmented controls, a floating tab pill. */
 body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 h1,h2{font-weight:700;letter-spacing:-.02em}
-.stat,.mapstats>div{display:flex;flex-direction:column-reverse;justify-content:flex-end;background:var(--wash);border:0;border-radius:12px;padding:12px 14px;box-shadow:none}
-.mapstats>div{flex:1}
-.stat b,.mapstats b{font-size:1.875rem;font-weight:700;letter-spacing:-.02em;line-height:1.15;color:var(--ink);margin-top:2px}
-.stat span,.mapstats span{font-size:.75rem;font-weight:550;color:var(--ink2)}
+.stat{display:flex;flex-direction:column-reverse;justify-content:flex-end;background:var(--wash);border:0;border-radius:12px;padding:12px 14px;box-shadow:none}
+.stat b{font-size:1.875rem;font-weight:700;letter-spacing:-.02em;line-height:1.15;color:var(--ink);margin-top:2px}
+.stat span{font-size:.75rem;font-weight:550;color:var(--ink2)}
 .month,.sec{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
 .chips{display:flex;width:fit-content;max-width:100%;background:var(--wash);border-radius:10px;padding:3px;gap:2px;overflow-x:auto}
 .chip{border:0;background:none;border-radius:8px;padding:6px 14px;font-size:.8125rem;font-weight:550;color:var(--ink2);white-space:nowrap}
@@ -312,7 +313,7 @@ input[type=text],input[type=number],input[type=date],input[type=datetime-local],
 input[type=date],input[type=datetime-local]{padding-left:14px;text-align:left}
 textarea{border-radius:18px;padding:12px 16px}
 .mapctl button{border-radius:50%}
-.dive,.stat,.mapstats>div,.tsum,details,fieldset{border-radius:16px}
+.dive,.stat,.tsum,details,fieldset{border-radius:16px}
 .nav button,.nav button.on{border-radius:999px}
 .note{border-radius:0 14px 14px 0}
 .sw{display:flex;width:fit-content;max-width:100%;background:var(--wash);border-radius:999px;padding:3px;gap:2px}
@@ -2718,23 +2719,22 @@ function mapData(){
 const MAPV={cx:MW/2,cy:MH/2,w:MW,sel:null,M:null,trail:false,landLoaded:false,t:0};
 function viewMap(){
   if(!S.dives.length)return emptyBlock();
-  MAPV.trail=!!S.settings.mapTrail;const M=MAPV.M=mapData(),mapped=M.groups.reduce((a,g)=>a+g.dives.length,0);
+  MAPV.trail=!!S.settings.mapTrail;const M=MAPV.M=mapData();
   if(MAPV.sel&&!M.groups.some(g=>g.key===MAPV.sel))MAPV.sel=null;
   PGB={actions:discSwitch(),pills:M.groups.length?'<div class="chips" id="mapchips"></div>':''};
-  return `<div class="stack"><div class="mapstats"><div><b>${M.groups.length}</b><span>${M.groups.length===1?'place':'places'}</span></div><div><b>${mapped}</b><span>${discNow()==='free'?'freedives':'dives'} mapped</span></div><div><b>${scoped().length-mapped}</b><span>not placed</span></div></div>
-<div class="mapwrap" id="mapwrap"><svg id="mapsvg" viewBox="0 0 ${MW} ${MH}" aria-hidden="true"><defs><linearGradient id="mo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs>
-<rect width="${MW}" height="${MH}" fill="url(#mo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="mapland" transform="scale(.1)" d=""/></svg>
+  return `<div class="stack"><div class="mapwrap" id="mapwrap"><svg id="mapsvg" viewBox="0 0 ${MW} ${MH}" aria-hidden="true"><defs><linearGradient id="mo" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${MH}"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs>
+<rect y="${-3*MH}" width="${MW}" height="${7*MH}" fill="url(#mo)"/><path class="mp-grat" d="${mapGrat()}"/><path class="mp-land" id="mapland" transform="scale(.1)" d=""/></svg>
 <svg id="mappins" role="group" aria-label="Dive locations"></svg>
 <div class="mapctl"><button data-act="map-zoom" data-z="1" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-act="map-zoom" data-z="-1" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button data-act="map-fit" aria-label="Home: show all places"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></button><button data-act="map-trail" id="mtrail" aria-label="Show trip trail" aria-pressed="${MAPV.trail}" class="${MAPV.trail?'on':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="1.8"/><circle cx="18.5" cy="6.5" r="1.8"/><path d="M7.3 17.5H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-5h6.7" stroke-dasharray="2 3"/></svg></button></div></div>
 <div id="mappanel"></div><div id="mapunplaced"></div></div>`;
 }
-function mapGrat(){let d='';for(let lo=-150;lo<=150;lo+=30)d+=`M${mX(lo)} 0V${MH}`;for(let la=-30;la<=60;la+=30)d+=`M0 ${mY(la)}H${MW}`;return d}
+function mapGrat(){let d='';for(let lo=-150;lo<=150;lo+=30)d+=`M${mX(lo)} ${-3*MH}V${4*MH}`;for(let la=-30;la<=60;la+=30)d+=`M0 ${mY(la)}H${MW}`;return d}
 function mapClamp(){
   const wrap=$('#mapwrap');if(!wrap)return null;
   const pw=wrap.clientWidth||600,ph=wrap.clientHeight||400,m=MAPV;
-  m.w=Math.min(Math.max(m.w,90),MW,MH*pw/ph);
+  m.w=Math.min(Math.max(m.w,90),MW);   // a tall map can show more than the chart is high: open sea above and below
   const h=m.w*ph/pw;
-  m.cx=Math.min(Math.max(m.cx,m.w/2),MW-m.w/2);m.cy=Math.min(Math.max(m.cy,h/2),MH-h/2);
+  m.cx=Math.min(Math.max(m.cx,m.w/2),MW-m.w/2);m.cy=h>=MH?MH/2:Math.min(Math.max(m.cy,h/2),MH-h/2);
   return{pw,ph,h,s:m.w/pw,x:m.cx-m.w/2,y:m.cy-h/2};
 }
 function mapPaint(){
@@ -2795,19 +2795,18 @@ function mapPanel(){
   const M=MAPV.M,el=$('#mappanel');if(!el||!M)return;
   const g=M.groups.find(x=>x.key===MAPV.sel),nums=diveNums();
   $('#mapchips').innerHTML=M.groups.map((x,i)=>[x,i]).sort((a,b)=>b[0].dives.length-a[0].dives.length).map(([x,i])=>`<button class="chip ${x.key===MAPV.sel?'on':''}" data-act="map-pin" data-i="${i}">${esc(x.label)} · ${x.dives.length}</button>`).join('');
-  if(!g){el.innerHTML=M.groups.length?`<p class="muted small" style="margin-top:4px">Tap a pin to see the dives there. Drag to move, scroll, or pinch to zoom.</p>`:`<div class="card"><b>Nothing to show yet</b><p class="muted small" style="margin-top:4px">None of your dives has a place I can find. Name your dive sites, or place a trip below.</p></div>`;return}
-  const ds=g.dives,min=ds.reduce((a,d)=>a+(d.duration||0),0),deep=ds.reduce((a,d)=>Math.max(a,d.maxDepth||0),0),i=M.groups.indexOf(g);
-  el.innerHTML=`<div class="card"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>
-<div class="muted small" style="margin-top:2px">${fmtLL(g.lat,g.lon)} · ${ds.length} ${ds.length===1?'dive':'dives'} · ${fMin(min)} · deepest ${fD(deep)} · ${fRange(ds[0].start,ds[ds.length-1].start)}</div>
-${g.inferred?`<div class="muted small" style="margin-top:2px">${g.inferred} of these had no site name, so I put them here because of the dives around them.</div>`:''}</div>
+  const wrap=$('#mapwrap');if(wrap)wrap.classList.toggle('sel',!!g);
+  if(!g){el.innerHTML=M.groups.length?'':`<div class="card"><b>No places yet</b></div>`;return}
+  const ds=g.dives,i=M.groups.indexOf(g);
+  el.innerHTML=`<div class="card"><div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(g.label)}</h2>
 <button class="btn sm" data-act="mp-open" data-g="${i}">Change place</button></div>
 <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().slice(0,MAPV.all?999:6).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}${ds.length>6&&!MAPV.all?`<button class="btn sm" data-act="map-all">Show all ${ds.length} dives</button>`:''}</div></div>`;
 }
 function mapUnplaced(){
   const M=MAPV.M,el=$('#mapunplaced');if(!el||!M)return;
   if(!M.trips.length){el.innerHTML='';return}
-  el.innerHTML=`<div class="card"><h3>Not on the map yet</h3><p class="muted small" style="margin:4px 0 10px">These dives have no site I can place. Pick where each trip was and they join the map.</p>
-<div style="display:flex;flex-direction:column;gap:8px">${M.trips.map((t,i)=>`<div class="dive" style="cursor:default"><span class="mid"><b>${fRange(t[0].start,t[t.length-1].start)}</b><span>${t.length} ${t.length===1?'dive':'dives'} · to ${fD(Math.max(...t.map(d=>d.maxDepth||0)))}</span></span><button class="btn sm" data-act="mp-open" data-t="${i}">Place</button></div>`).join('')}</div></div>`;
+  el.innerHTML=`<div class="card"><h3>Not on the map yet</h3>
+<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${M.trips.map((t,i)=>`<div class="dive" style="cursor:default"><span class="mid"><b>${fRange(t[0].start,t[t.length-1].start)}</b><span>${t.length} ${t.length===1?'dive':'dives'} · to ${fD(Math.max(...t.map(d=>d.maxDepth||0)))}</span></span><button class="btn sm" data-act="mp-open" data-t="${i}">Place</button></div>`).join('')}</div></div>`;
 }
 function landFetch(){
   return MAPV.landP||(MAPV.landP=fetch('land.txt?v=3').then(r=>r.ok?r.text():Promise.reject()).then(d=>{MAPV.land=d;MAPV.landLoaded=true;return d}).catch(()=>{MAPV.landP=null;return null}));
