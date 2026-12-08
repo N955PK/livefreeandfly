@@ -12,7 +12,7 @@ What to paste into App Store Connect, and what is already handled in the project
 
 - `ios/App/App/PrivacyInfo.xcprivacy`: no tracking, no data collected, and the one system feature that must be declared (saved settings).
 - `Info.plist`: the Bluetooth permission text, and the answer that the app uses no encryption that needs an export filing.
-- A one-time notice at first launch, repeated in Settings under Help, that Slate is a logbook and not a dive computer or planner.
+- A one-time notice at first launch, repeated on the More tab under Help, that Slate is a logbook and not a dive computer or planner.
 - "Try it with sample dives" on the empty logbook, so the app can be reviewed without a dive computer or a file.
 
 ## Listing
@@ -59,11 +59,11 @@ Paste into App Review Information, Notes:
 >
 > To see the app with content: on the first screen, tap "Try it with sample dives". This loads six sample dives so every screen (dive detail, Deco, Gas, and Rates tabs, Trends, and Map) can be reviewed.
 >
-> Bluetooth is used only to download dive logs from a dive computer (Settings, Import, From computer). It needs a physical dive computer, so it cannot be exercised in review; it is not required for any other feature. Dives can also be imported from a file (Settings, Import, From file) or logged by hand.
+> Bluetooth is used only to download dive logs from a dive computer (More, Import, From computer). It needs a physical dive computer, so it cannot be exercised in review; it is not required for any other feature. Dives can also be imported from a file (More, Import, From file) or logged by hand.
 >
-> iCloud sync (Settings, Export) is off until the user turns it on. It keeps the logbook as one file in the app's iCloud container so the user's other devices show the same dives. No server of ours is involved.
+> iCloud sync (More, Export) is off until the user turns it on. It keeps the logbook as one file in the app's iCloud container so the user's other devices show the same dives. No server of ours is involved.
 >
-> The decompression figures are reconstructed after the dive for review only. The app states at first launch and in Settings that it is not a dive computer or planning tool.
+> The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.
 
 ## Screenshots
 
