@@ -3268,7 +3268,7 @@ function viewMore(){
 ${CLOUD_ON?`<div data-sec="sync">${syncCard()}</div>`:''}
 <div class="card" data-sec="data"><h2>Data</h2>
 <div class="opt"><div class="ot"><b>Import dives</b><small>From a file: UDDF, Subsurface, Garmin FIT, Shearwater database, CSV, or a Slate backup</small></div><button class="btn sm" data-act="import"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg>Import file</button></div>
-${BT.on?`<div class="opt"><div class="ot"><b>Dive computer</b><small>New dives over Bluetooth from a Shearwater: Teric, Perdix, Petrel, Peregrine, Tern, or NERD 2</small></div><button class="btn sm" data-act="teric"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Connect</button></div>`:''}
+${BT.on?`<div class="opt"><div class="ot"><b>Dive computer</b><small>New dives over Bluetooth</small></div><button class="btn sm" data-act="teric"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Connect</button></div>`:''}
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename a site, or join two spellings of the same place</small></div><button class="btn sm" data-act="sites">Tidy up</button></div>
 <div class="opt"><div class="ot"><b>Back up your logbook</b><small>One file with every dive, gear item, and setting. ${backupText()}.</small></div><button class="btn sm primary" data-act="export-json"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save backup</button></div>
 ${!ABK.on?'':S.settings.autoBackup?`<div class="opt stk"><div class="ot"><b>Automatic backup</b><small>${ABK.err?'Could not save to '+esc(S.settings.autoBackup)+'. Choose the folder again.':'Saves to '+esc(S.settings.autoBackup)+' whenever the logbook changes'}</small></div><span class="oa"><button class="btn sm" data-act="backup-pick">Change folder</button><button class="btn sm" data-act="backup-off">Turn off</button></span></div>`
@@ -3738,7 +3738,7 @@ const ACT={
     if(!save())return;
     closeSheet();MAPV.sel=label+'|'+lat.toFixed(2)+'|'+lon.toFixed(2);render();toast('Placed on the map.')
   },
-  teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),
+  teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),'dc-ask-ok':()=>{const e=$('#dcask');if(BT.ask)BT.ask(e?e.value.trim():'')},
   'modal-cancel':()=>confirmBox.close(),
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
 };
@@ -3812,14 +3812,88 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
 })();
 
 /* ============ Shearwater dive computers over Bluetooth (iPhone app) ============ */
-const BT={on:false,ble:null,link:null,devs:{},open:false,busy:false,log:[],subs:[]};
+const BT={on:false,ble:null,link:null,devs:{},open:false,busy:false,log:[],subs:[],loaded:null,ask:null};
 (function(){const p=nativePlugin('SlateBLE');if(p){BT.on=true;BT.ble=p}})();
 const trSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('slate-teric-seen')||'[]'))}catch(e){return new Set()}};
 const trLog=m=>{BT.log.push(m);if(BT.log.length>120)BT.log.shift()};
 const hex=a=>[...a].map(x=>x.toString(16).padStart(2,'0')).join('');
+/* The readers for other brands are files in dc/, one per family of dive computers, loaded the first time the dialog opens. */
+const DC_FILES=['teric.js','dc/core.js','dc/suunto-eonsteel.js','dc/scubapro.js','dc/pelagic.js','dc/pelagic-i330r.js','dc/mares.js','dc/hw-ostc.js','dc/ratio.js','dc/cressi.js','dc/divesoft.js','dc/deepblu.js','dc/mclean.js','dc/oceans.js','dc/deepsix.js','dc/halcyon.js','dc/seac.js'];
 function tericLoad(){
-  if(window.Teric)return Promise.resolve();
-  return new Promise((ok,no)=>{const e=document.createElement('script');e.src='teric.js';e.onload=()=>ok();e.onerror=()=>no(new Error('Could not load the dive computer reader.'));document.head.appendChild(e)});
+  if(BT.loaded)return BT.loaded;
+  const one=f=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=f;e.onload=()=>ok();e.onerror=()=>no(new Error('Could not load the dive computer reader.'));document.head.appendChild(e)});
+  /* in order, since the readers register with the shared part; one that is missing or broken does not take the others with it */
+  return BT.loaded=(async()=>{for(const f of DC_FILES){try{await one(f)}catch(e){if(f==='teric.js'||f==='dc/core.js'){BT.loaded=null;throw e}trLog('not loaded: '+f)}}})();
+}
+const isShearwater=d=>!!d.shearwater||/teric|perdix|petrel|peregrine|tern|nerd|shearwater/i.test(d.name||'');
+const dcSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('slate-dc-seen')||'[]'))}catch(e){return new Set()}};
+const dcStore=(k,v)=>{try{if(v===undefined)return localStorage.getItem('slate-dc:'+k);localStorage.setItem('slate-dc:'+k,String(v))}catch(e){}return null};
+/* a dive as a reader hands it over (SI units, see dc/core.js) made into one of Slate's */
+function dcDive(n,drv,model){
+  const sm=(n.samples||[]).filter(x=>x&&isFinite(x.t)&&isFinite(x.d)&&x.t>=0&&x.d>=-1).sort((a,b)=>a.t-b.t);
+  if(!n.fp||!n.start||!(sm.length>=3||n.maxDepth>0))return null;
+  const gases=(n.gases||[]).filter(g=>g&&g.o2>0).map(g=>({o2:Math.round(g.o2),he:Math.round(g.he||0)}));if(!gases.length)gases.push({o2:21,he:0});
+  const prof=[];let lt=null,lp=null,deco=0,pt=null;
+  sm.forEach((x,i)=>{
+    let tt=null;if(x.temp!=null&&isFinite(x.temp)&&r1(x.temp)!==lt){lt=r1(x.temp);tt=lt}
+    let pb=null;if(x.p!=null&&isFinite(x.p)&&x.p>0){const v=Math.round(x.p*10)/10;if(v!==lp)lp=pb=v}
+    const sw=i>0&&x.gas!=null&&x.gas>=0&&x.gas<gases.length?x.gas:null;
+    if(x.deco&&pt!=null)deco+=x.t-pt;pt=x.t;
+    prof.push([Math.trunc(x.t),r1(Math.max(0,x.d)),tt,sw,pb])});
+  const depths=sm.map(x=>Math.max(0,x.d)),temps=sm.map(x=>x.temp).filter(x=>x!=null&&isFinite(x)),ps=sm.map(x=>x.p).filter(x=>x>0);
+  const tank=(n.tanks||[])[0]||{},p0=tank.p0>0?tank.p0:ps.length?ps[0]:null,p1=tank.p1>0?tank.p1:ps.length?ps[ps.length-1]:null;
+  const dur=n.duration>0?n.duration:sm.length?sm[sm.length-1].t:0;
+  const d={id:('dc-'+drv.id+'-'+n.fp).slice(0,80),start:n.start,site:'',place:'',mode:MODES[n.mode]?n.mode:'oc-rec',water:n.water==='fresh'?'fresh':'salt',
+    maxDepth:r1(n.maxDepth>0?n.maxDepth:Math.max(...depths)),avgDepth:n.avgDepth>0?r1(n.avgDepth):depths.length?r1(depths.reduce((a,b)=>a+b,0)/depths.length):null,
+    duration:r1(dur/60),tMin:n.tMin!=null&&isFinite(n.tMin)?r1(n.tMin):temps.length?r1(Math.min(...temps)):null,
+    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null&&p1!=null&&p0>=p1?{p0:r1(p0),p1:r1(p1),...(tank.vol>0?{vol:tank.vol}:{})}:{})})),
+    profile:prof.length>=3?prof:null,computer:{model:(drv.brand+' '+model).trim(),serial:n.serial?String(n.serial):'',fw:n.fw?String(n.fw):'',decoSec:n.decoSec>0?n.decoSec:deco},src:'ble'};
+  if(n.gf&&n.gf[0]>0&&n.gf[1]>0){d.gfLo=n.gf[0];d.gfHi=n.gf[1]}
+  if(n.surfP>=.5&&n.surfP<=1.1)d.surfP=Math.round(n.surfP*1000)/1000;
+  return d;
+}
+/* a question only the person can answer, such as the code the dive computer is showing */
+function dcAsk(text){
+  return new Promise(ok=>{BT.ask=v=>{BT.ask=null;ok(v)};
+    tericDlg('Dive computer',trBody(text,`<input type="text" id="dcask" inputmode="numeric" autocomplete="off" aria-label="Code"><div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="dc-ask-ok">Continue</button></div>`));
+    const e=$('#dcask');if(e)e.focus()});
+}
+async function dcGo(id,hit){
+  const drv=hit.driver,model=hit.model,dev=BT.devs[id]||{};
+  const step=(t,sub)=>{if(BT.open&&!BT.ask)tericDlg('Dive computer',trBody(t,sub||''))};
+  const got=[],fps=[];let failed=0;BT.model=(drv.brand+' '+model).trim();
+  try{
+    BT.ble.stopScan().catch(()=>{});
+    step('Connecting…');
+    BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
+    const port=BT.link=new SlateDC.Port((b,o)=>BT.ble.write({data:b64e(b),...(o.char?{char:o.char}:{}),...(o.response?{response:true}:{})}),
+      {name:dev.name||'',getValue:async c=>b64d((await BT.ble.read({char:c})).data),trace:(dir,b,c)=>trLog(dir+' '+hex(b)+(c&&dir==='<'&&BT.multi?' '+c.slice(0,8):''))});
+    BT.subs.push(await BT.ble.addListener('data',e=>port.feed(b64d(e.data),e.char)));
+    BT.subs.push(await BT.ble.addListener('disconnected',()=>port.fail(new Error('The dive computer disconnected.'))));
+    const c=await BT.ble.connect({id});trLog('connected: '+drv.id+' / '+model+' / '+(c.services||[]).map(x=>x.uuid+'['+x.chars.map(y=>y.uuid.slice(0,8)+':'+y.props.join('+')).join(' ')+']').join(' '));
+    const ch=SlateDC.channel(c.services||[],drv);if(!ch)throw new Error('The dive computer does not offer a channel Slate knows.');
+    BT.multi=(ch.notify||[]).length>1;
+    const o=await BT.ble.open(ch);port.mtu=Math.max(20,Math.min(512,o.mtu||20));trLog('channel '+JSON.stringify(ch)+' mtu '+port.mtu);
+    step('Reading the logbook…');
+    const seen=dcSeen(),key=fp=>drv.id+':'+fp;
+    await drv.download(port,{model,
+      known:fp=>seen.has(key(fp))||S.dives.some(x=>x.id===('dc-'+drv.id+'-'+fp).slice(0,80)),
+      dive:n=>{let d=null;try{d=dcDive(n,drv,model)}catch(e){trLog('dive: '+e.message)}if(d){got.push(d);fps.push(key(n.fp))}else failed++},
+      progress:t=>step(t),log:t=>trLog(String(t)),cancelled:()=>!BT.open,
+      ask:t=>dcAsk(t),get:k=>dcStore(drv.id+':'+(dev.name||'')+':'+k),set:(k,v)=>{dcStore(drv.id+':'+(dev.name||'')+':'+k,v)}});
+    await dcDone(got,fps,failed);
+  }catch(e){
+    if(got.length){dcKeep(got,fps);BT.busy=false;
+      tericDlg('Dive computer',trBody(`The connection dropped after ${got.length} dive${got.length===1?'':'s'}. Those are saved. Try again for the rest.`,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="teric-again">Try again</button></div>`));trTidy();return}
+    if(BT.open)tericFail(e);trTidy();
+  }
+}
+function dcKeep(got,fps){const r=mergeDives(cleanList(got,cleanDive));const s2=dcSeen();fps.forEach(t=>s2.add(t));try{localStorage.setItem('slate-dc-seen',JSON.stringify([...s2].slice(-4000)))}catch(e){}render();return r}
+async function dcDone(got,fps,failed){
+  let add=0,skip=0;if(got.length){const r=dcKeep(got,fps);add=r.add;skip=r.skip}
+  const open=BT.open;trTidy();if(!open)return;
+  const msg=!got.length&&!failed?`No new dives on the ${BT.model}.`:`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.`;
+  tericDlg('Dive computer',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
 function tericDlg(title,body){
   setPopB();
@@ -3915,7 +3989,7 @@ async function tericOpen(){
     await tericLoad();
     BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
     BT.subs.push(await BT.ble.addListener('device',d=>{
-      if(!BT.open||BT.busy||(!d.shearwater&&!/teric|perdix|petrel|peregrine|tern|nerd|shearwater/i.test(d.name||'')))return;
+      if(!BT.open||BT.busy||!(isShearwater(d)||(window.SlateDC&&SlateDC.pick(d))))return;
       BT.devs[d.id]=d;const l=$('#trlist');if(!l)return;
       l.innerHTML=Object.values(BT.devs).map(x=>`<div class="opt"><div class="ot"><b>${esc(x.name||'Dive computer')}</b></div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`).join('')}));
     await BT.ble.scan();
@@ -3930,6 +4004,7 @@ function tericFail(e){
 function tericCopy(){try{navigator.clipboard.writeText(BT.log.join('\n'));toast('Copied.')}catch(e){toast('Could not copy.')}}
 function tericAbort(){
   BT.open=false;
+  if(BT.ask)BT.ask(null);
   if(BT.link)BT.link.fail(new Error('Cancelled.'));
   if(BT.ble){BT.ble.stopScan().catch(()=>{});BT.ble.disconnect().catch(()=>{})}
   BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
@@ -3951,6 +4026,7 @@ function tericDive(p,info){
 }
 async function tericGo(id){
   if(BT.busy)return;BT.busy=true;BT.log=[];
+  {const dev=BT.devs[id]||{},hit=!isShearwater(dev)&&window.SlateDC?SlateDC.pick(dev):null;if(hit)return dcGo(id,hit)}
   const step=(t,sub)=>{if(BT.open)tericDlg('Dive computer',trBody(t,sub||''))};
   const got=[];let info=null,seenNow=[],failed=0,total=0;BT.old=0;
   try{
@@ -3960,7 +4036,7 @@ async function tericGo(id){
     const link=BT.link=new Teric.TericLink({write:c=>{trLog('> '+hex(c));return BT.ble.write({data:b64e(c)})}},{timeout:8000});
     BT.subs.push(await BT.ble.addListener('data',e=>{const p=b64d(e.data);trLog('< '+hex(p));link.feed(p)}));
     BT.subs.push(await BT.ble.addListener('disconnected',()=>link.fail(new Error('The dive computer disconnected.'))));
-    await BT.ble.connect({id});trLog('connected');
+    await BT.ble.connect({id});await BT.ble.open({service:Teric.SERVICE});trLog('connected');
     step('Reading the logbook…');
     info=await link.identify();
     {const adv=((BT.devs[id]||{}).name||'').match(/teric|perdix ?2|perdix ?ai|perdix|petrel ?3|petrel ?2|petrel|peregrine ?tx|peregrine|tern ?tx|tern|nerd ?2|nerd/i);   // the name it goes by on the air is the surest

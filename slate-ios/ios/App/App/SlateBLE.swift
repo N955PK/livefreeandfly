@@ -2,8 +2,10 @@ import Foundation
 import CoreBluetooth
 import Capacitor
 
-/// Bluetooth LE link to a Shearwater dive computer. This only moves bytes; the Shearwater protocol itself is in the web app
-/// (teric.js). Packets from the watch go to the web app as "data" events, base64 encoded; packets for the watch arrive through write().
+/// Bluetooth LE link to a dive computer. This only moves bytes and knows nothing about any brand: the protocols are in the
+/// web app (teric.js for Shearwater, dc/*.js for the rest). The web app scans, connects, is told which services and
+/// characteristics the computer offers, and says which of them to use. Packets from the computer go to the web app as
+/// "data" events, base64 encoded, with the characteristic they came from; packets for the computer arrive through write().
 @objc(SlateBLEPlugin)
 public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelegate, CBPeripheralDelegate {
     public let identifier = "SlateBLEPlugin"
@@ -12,20 +14,34 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
         CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopScan", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "connect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "write", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disconnect", returnType: CAPPluginReturnPromise)
     ]
 
-    private let serviceID = CBUUID(string: "fe25c237-0ece-443c-b0aa-e02033e7029d")
+    private let shearwater = "fe25c237-0ece-443c-b0aa-e02033e7029d"
     private var central: CBCentralManager?
     private var found: [UUID: CBPeripheral] = [:]
     private var peripheral: CBPeripheral?
+    private var chars: [String: CBCharacteristic] = [:]      // every characteristic of the connected computer, by full UUID
     private var writeChar: CBCharacteristic?
-    private var notifyChar: CBCharacteristic?
     private var scanCall: CAPPluginCall?
     private var connectCall: CAPPluginCall?
-    private var queued: [(data: Data, call: CAPPluginCall)] = []
+    private var openCall: CAPPluginCall?
+    private var opening: Set<String> = []
+    private var pendingServices = 0
+    private var readCalls: [String: [CAPPluginCall]] = [:]
+    private var queued: [(data: Data, ch: CBCharacteristic, quick: Bool, call: CAPPluginCall)] = []
     private var awaiting: [CAPPluginCall] = []
+
+    /// A UUID the way the web app writes it: all 128 bits, lower case.
+    private func full(_ id: CBUUID) -> String {
+        let s = id.uuidString.lowercased()
+        if s.count == 4 { return "0000" + s + "-0000-1000-8000-00805f9b34fb" }
+        if s.count == 8 { return s + "-0000-1000-8000-00805f9b34fb" }
+        return s
+    }
 
     // MARK: scanning
 
@@ -69,17 +85,20 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
     public func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         found[peripheral.identifier] = peripheral
         let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
-        let services = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
+        let services = ((advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []).map { full($0) }
         notifyListeners("device", data: [
             "id": peripheral.identifier.uuidString,
             "name": name,
             "rssi": RSSI.intValue,
-            "shearwater": services.contains(serviceID)
+            "services": services,
+            "shearwater": services.contains(shearwater)
         ])
     }
 
     // MARK: connecting
 
+    /// Connects and reads what the computer offers. Resolves with every service and its characteristics; nothing is listened to
+    /// until open() says which to use.
     @objc func connect(_ call: CAPPluginCall) {
         guard let c = central, let id = call.getString("id"), let uuid = UUID(uuidString: id), let p = found[uuid] else {
             call.reject("That device is no longer in range. Scan again.")
@@ -88,6 +107,8 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
         c.stopScan()
         connectCall = call
         peripheral = p
+        chars = [:]
+        writeChar = nil
         p.delegate = self
         c.connect(p, options: nil)
     }
@@ -95,6 +116,8 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
     private func failConnect(_ message: String) {
         connectCall?.reject(message)
         connectCall = nil
+        openCall?.reject(message)
+        openCall = nil
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
     }
 
@@ -108,14 +131,19 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
 
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
         let wasConnecting = connectCall != nil
-        connectCall?.reject("The dive computer disconnected.")
+        let gone = "The dive computer disconnected."
+        connectCall?.reject(gone)
         connectCall = nil
-        for c in awaiting { c.reject("The dive computer disconnected.") }
-        for q in queued { q.call.reject("The dive computer disconnected.") }
+        openCall?.reject(gone)
+        openCall = nil
+        for c in awaiting { c.reject(gone) }
+        for q in queued { q.call.reject(gone) }
+        for list in readCalls.values { for c in list { c.reject(gone) } }
         awaiting = []
         queued = []
+        readCalls = [:]
+        chars = [:]
         writeChar = nil
-        notifyChar = nil
         self.peripheral = nil
         if !wasConnecting { notifyListeners("disconnected", data: [:]) }
     }
@@ -123,59 +151,115 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         if let error = error { failConnect("Could not read the dive computer: " + error.localizedDescription); return }
         let services = peripheral.services ?? []
-        guard let s = services.first(where: { $0.uuid == serviceID }) else {
-            failConnect("That is not a Shearwater dive computer. Services seen: " + services.map { $0.uuid.uuidString }.joined(separator: ", "))
-            return
-        }
-        peripheral.discoverCharacteristics(nil, for: s)
+        if services.isEmpty { failConnect("The dive computer offers nothing to connect to."); return }
+        pendingServices = services.count
+        for s in services { peripheral.discoverCharacteristics(nil, for: s) }
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
-        if let error = error { failConnect("Could not read the dive computer: " + error.localizedDescription); return }
-        for ch in service.characteristics ?? [] {
-            if notifyChar == nil, ch.properties.contains(.notify) || ch.properties.contains(.indicate) { notifyChar = ch }
-            if writeChar == nil, ch.properties.contains(.write) || ch.properties.contains(.writeWithoutResponse) { writeChar = ch }
+        for ch in service.characteristics ?? [] { chars[full(ch.uuid)] = ch }
+        pendingServices -= 1
+        guard pendingServices <= 0, let call = connectCall else { return }
+        connectCall = nil
+        let list: [[String: Any]] = (peripheral.services ?? []).map { s in
+            let cs: [[String: Any]] = (s.characteristics ?? []).map { ch in
+                var props: [String] = []
+                if ch.properties.contains(.read) { props.append("read") }
+                if ch.properties.contains(.write) { props.append("write") }
+                if ch.properties.contains(.writeWithoutResponse) { props.append("writeNoResponse") }
+                if ch.properties.contains(.notify) { props.append("notify") }
+                if ch.properties.contains(.indicate) { props.append("indicate") }
+                return ["uuid": full(ch.uuid), "props": props]
+            }
+            return ["uuid": full(s.uuid), "chars": cs]
         }
-        guard let n = notifyChar, writeChar != nil else {
-            failConnect("The dive computer does not offer the expected channel.")
+        call.resolve(["name": peripheral.name ?? "", "id": peripheral.identifier.uuidString, "services": list])
+    }
+
+    /// Chooses the channel: the characteristic to write to, and the ones to listen to. With only a service given, the first
+    /// writable characteristic in it and the first that notifies are used.
+    @objc func open(_ call: CAPPluginCall) {
+        guard let p = peripheral else { call.reject("Not connected."); return }
+        var write = call.getString("write")?.lowercased()
+        var notify = (call.getArray("notify") as? [String])?.map { $0.lowercased() }
+        if let wanted = call.getString("service")?.lowercased(), write == nil || notify == nil {
+            guard let s = (p.services ?? []).first(where: { full($0.uuid) == wanted }) else {
+                call.reject("The dive computer does not offer the expected service.")
+                return
+            }
+            for ch in s.characteristics ?? [] {
+                if notify == nil, ch.properties.contains(.notify) || ch.properties.contains(.indicate) { notify = [full(ch.uuid)] }
+                if write == nil, ch.properties.contains(.write) || ch.properties.contains(.writeWithoutResponse) { write = full(ch.uuid) }
+            }
+        }
+        guard let w = write, let wc = chars[w], let ns = notify, !ns.isEmpty, ns.allSatisfy({ chars[$0] != nil }) else {
+            call.reject("The dive computer does not offer the expected channel.")
             return
         }
-        peripheral.setNotifyValue(true, for: n)
+        writeChar = wc
+        openCall = call
+        opening = Set(ns)
+        for n in ns { if let ch = chars[n] { p.setNotifyValue(true, for: ch) } }
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         if let error = error { failConnect("Could not listen to the dive computer: " + error.localizedDescription); return }
-        guard characteristic.isNotifying, let call = connectCall else { return }
-        connectCall = nil
-        call.resolve(["name": peripheral.name ?? "", "id": peripheral.identifier.uuidString])
+        opening.remove(full(characteristic.uuid))
+        guard opening.isEmpty, let call = openCall, let w = writeChar else { return }
+        openCall = nil
+        call.resolve([
+            "write": full(w.uuid),
+            "mtu": peripheral.maximumWriteValueLength(for: w.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse)
+        ])
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        let id = full(characteristic.uuid)
+        if let waiting = readCalls[id], !waiting.isEmpty {   // an answer to read()
+            readCalls[id] = Array(waiting.dropFirst())
+            if let error = error { waiting[0].reject(error.localizedDescription) } else {
+                waiting[0].resolve(["data": (characteristic.value ?? Data()).base64EncodedString()])
+            }
+            return
+        }
         guard error == nil, let value = characteristic.value else { return }
-        notifyListeners("data", data: ["data": value.base64EncodedString()])
+        notifyListeners("data", data: ["data": value.base64EncodedString(), "char": id])
     }
 
-    // MARK: writing
+    // MARK: reading and writing
 
+    /// Reads a characteristic's value once.
+    @objc func read(_ call: CAPPluginCall) {
+        guard let p = peripheral, let id = call.getString("char")?.lowercased(), let ch = chars[id] else { call.reject("Not connected."); return }
+        readCalls[id, default: []].append(call)
+        p.readValue(for: ch)
+    }
+
+    /// Sends one packet: to the characteristic chosen in open(), or to the one named in "char". "response" asks for a
+    /// confirmed write where the characteristic offers both kinds.
     @objc func write(_ call: CAPPluginCall) {
-        guard peripheral != nil, writeChar != nil else { call.reject("Not connected."); return }
+        guard peripheral != nil else { call.reject("Not connected."); return }
         guard let text = call.getString("data"), let data = Data(base64Encoded: text) else { call.reject("Nothing to send."); return }
-        queued.append((data, call))
+        let named = call.getString("char").flatMap { chars[$0.lowercased()] }
+        guard let ch = named ?? writeChar else { call.reject("Not connected."); return }
+        let canQuick = ch.properties.contains(.writeWithoutResponse), canSure = ch.properties.contains(.write)
+        let quick = canQuick && !((call.getBool("response") ?? false) && canSure)
+        queued.append((data, ch, quick, call))
         pump()
     }
 
     private func pump() {
-        guard let p = peripheral, let ch = writeChar else { return }
-        let quick = ch.properties.contains(.writeWithoutResponse)
+        guard let p = peripheral else { return }
         while let next = queued.first {
-            if quick {
+            if next.quick {
+                if !awaiting.isEmpty { return }                // keep the order with confirmed writes
                 if !p.canSendWriteWithoutResponse { return }   // peripheralIsReady(toSendWriteWithoutResponse:) picks this up again
-                p.writeValue(next.data, for: ch, type: .withoutResponse)
+                p.writeValue(next.data, for: next.ch, type: .withoutResponse)
                 queued.removeFirst()
                 next.call.resolve()
             } else {
                 if !awaiting.isEmpty { return }
-                p.writeValue(next.data, for: ch, type: .withResponse)
+                p.writeValue(next.data, for: next.ch, type: .withResponse)
                 queued.removeFirst()
                 awaiting.append(next.call)
             }

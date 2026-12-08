@@ -7,6 +7,7 @@ SRC=../bottomtime
 rm -rf www && mkdir -p www/vendor
 cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$SRC/land.txt" "$SRC/coast.txt" "$SRC/logo.png" www/
 cp "$SRC"/icon-*.png "$SRC"/favicon*.png "$SRC"/teric.js www/
+mkdir -p www/dc && cp "$SRC"/dc/*.js www/dc/   # the readers for each brand of dive computer
 cp "$SRC"/vendor/sql-wasm.js "$SRC"/vendor/sql-wasm.wasm www/vendor/
 # the sign-in library ships inside the app instead of coming from a CDN
 if [ -f node_modules/@supabase/supabase-js/dist/umd/supabase.js ]; then
