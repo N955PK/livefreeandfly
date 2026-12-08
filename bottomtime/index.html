@@ -1339,6 +1339,13 @@ function surfaceInterval(d){
   const pr=ds[i-1],end=dObj(pr.start).getTime()+(pr.duration||0)*60000,si=(dObj(d.start)-end)/60000;
   return si>=0?si:null;
 }
+/* Breathing rate is always the volume of gas per minute at the surface, the figure divers compare, since pressure per minute
+   depends on the tank. A dive with pressures but no tank logged is worked out with the default tank from Settings. */
+function breathing(d,an){
+  if(!(d.gases||[]).length)return null;
+  const ut=usualTank(),has=d.gases.some(g=>g.vol>0),si=sacInfo(has?d:{...d,gases:d.gases.map(g=>({...g,vol:ut[1],rated:ut[2]}))},an);
+  return si&&si.sac>3&&si.sac<60?{l:si.sac,est:!has||si.est}:null;
+}
 const avgSAC=()=>{const v=scoped().map(d=>{const s=sacInfo(d,analysisFor(d));return s&&!s.est?s.sac:null}).filter(x=>x);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
 function diveNums(){const m=new Map(),c={scuba:+S.settings.startNum||0,free:0};sorted().forEach(d=>m.set(d.id,++c[disc(d)]));return m}
 
@@ -1959,8 +1966,8 @@ function profChart(an){
 }
 
 /* ----- extra metrics: small charts under the depth profile, switched on and off ----- */
-const sacU=(a,v)=>a.vol?(imp()?v*a.vol/28.317:v*a.vol):pv(v);
-const sacL=a=>a.vol?(imp()?'ft³/min':'L/min'):pu()+'/min';
+const sacU=(a,v)=>{const vol=a.vol||usualTank()[1];return imp()?v*vol/28.317:v*vol};
+const sacL=a=>imp()?'ft³/min':'L/min';
 const METD={
  sgf:{name:'Surface gradient factor',short:'SurfGF',col:'var(--amber)',type:'line',dec:0,
    arr:a=>a.sgf.map(v=>clamp(v,TFL,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100%'},{v:a.gfHi,cls:'tl-a',lab:Math.round(a.gfHi)+'%'}],
@@ -1987,10 +1994,10 @@ const METD={
    arr:a=>a.pres.map(v=>v==null?null:pv(v)),arr2:a=>a.pres2.some(v=>v!=null)?a.pres2.map(v=>v==null?null:pv(v)):null,unit:()=>pu(),lines:()=>[{v:pv(RES()),cls:'tl-a',below:true,lab:'reserve '+Math.round(pv(RES()))}],
    range:(a,v)=>{const f=v.filter(x=>x!=null),mx=Math.max(...f),st=imp()?500:50;return[0,Math.ceil(mx/st)*st]},
    txt:(a,i)=>a.pres2.some(x=>x!=null)?(a.pres[i]==null?'–':fP(a.pres[i]))+' · '+(a.pres2[i]==null?'–':fP(a.pres2[i])):(a.pres[i]==null?'–':fP(a.pres[i]))},
- sac:{name:'Breathing rate (SAC)',short:'SAC',col:'var(--m-sac)',type:'line',dec:1,avail:a=>a.sacR.some(v=>v!=null),
+ sac:{name:'Breathing rate',short:'Breathing',col:'var(--m-sac)',type:'line',dec:1,avail:a=>a.sacR.some(v=>v!=null),
    arr:a=>a.sacR.map(v=>v==null?null:sacU(a,v)),unit:a=>sacL(a),lines:()=>[],
    range:(a,v)=>{const f=v.filter(x=>x!=null).sort((x,y)=>x-y),p=f[Math.floor(f.length*.97)]||1;return[0,Math.max(p*1.15,.5)]},
-   txt:(a,i)=>a.sacR[i]==null?'–':sacU(a,a.sacR[i]).toFixed(1)+' '+sacL(a)},
+   txt:(a,i)=>a.sacR[i]==null?'–':sacU(a,a.sacR[i]).toFixed(imp()?2:1)+' '+sacL(a)},
  cns:{name:'Oxygen clock (CNS)',short:'CNS',col:'var(--m-cns)',type:'area',dec:0,
    arr:a=>a.cnsA,unit:()=>'%',lines:()=>[],
    range:(a,v)=>[0,Math.max(10,Math.ceil(Math.max(...v)/10)*10+2)],txt:(a,i)=>(a.cnsA[i]<1?'<1':Math.round(a.cnsA[i]))+'%'},
@@ -2609,7 +2616,7 @@ function emptyBlock(){
 const TR={year:'all',key:'',rows:[]};
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const pctd=(a,b)=>b?Math.round((a-b)/b*100):0;
-const fSacR=v=>v==null?'–':(imp()?Math.round(pv(v)):pv(v).toFixed(1))+' '+pu()+'/min';
+const fSacR=v=>fSAC(v);
 const IC={
   trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>',
   wind:'<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>',
@@ -2646,16 +2653,7 @@ function trendRows(){
   const key=discNow()+(S.settings.tank||'')+S.dives.length+':'+S.dives.reduce((a,d)=>a+(d._u||0)+(d.profile?d.profile.length:0),0);
   if(TR.key===key)return TR.rows;
   const rows=sorted().filter(d=>disc(d)===discNow()).map(d=>{
-    const an=analysisFor(d);let sac=null;
-    if(an&&an.gasP&&an.gasP.rate!=null)sac=an.gasP.rate;
-    else{const g=d.gases&&d.gases[0],ad=d.avgDepth||(d.maxDepth?d.maxDepth*.6:null);
-      if(g&&g.p0!=null&&g.p1!=null&&g.p0>g.p1&&d.duration&&ad!=null&&d.mode!=='ccr'&&d.mode!=='free'&&d.mode!=='gauge')sac=(g.p0-g.p1)/(d.duration*ambP(ad,d.water))}
-    if(sac!=null&&(sac<.2||sac>8))sac=null;
-    /* Air used per minute as a volume at the surface: unlike pressure per minute it does not depend on the tank, so it can be set
-       against other divers. A dive with pressures but no tank logged is worked out with the default tank from Preferences. */
-    let rmv=null,rmvEst=false;
-    if((d.gases||[]).length){const ut=usualTank(),has=d.gases.some(g=>g.vol>0),si=sacInfo(has?d:{...d,gases:d.gases.map(g=>({...g,vol:ut[1],rated:ut[2]}))},an);
-      if(si&&si.sac>3&&si.sac<60){rmv=si.sac;rmvEst=!has}}
+    const an=analysisFor(d),br=breathing(d,an),sac=br?br.l:null,rmv=sac,rmvEst=!!(br&&br.est);
     return{d,id:d.id,t:dObj(d.start).getTime(),site:d.site||'',place:d.place||'',depth:d.maxDepth,dur:d.duration,
       temp:an&&an.tMin!=null?an.tMin:(d.tMin!=null?d.tMin:null),sac,rmv,rmvEst,
       asc:an?an.maxAsc:null,ss:an?an.safetySec:null,sgf:an?an.endSGF:null,gfHi:an?an.gfHi:(d.gfHi||S.settings.gfHi),
@@ -2685,7 +2683,7 @@ function insightList(rows){
     const rc=mean(sr.slice(-10).map(r=>r.sac)),pr=mean(sr.slice(0,-10).map(r=>r.sac)),p=pctd(rc,pr);
     if(Math.abs(p)>=5)add({v:(p<0?'−':'+')+Math.abs(p)+'%',k:'Breathing rate lately',cat:'sac',score:70,ic:'wind',tone:p<0?'good':'info',title:`Your breathing rate is ${p<0?'down':'up'} ${Math.abs(p)}% lately.`,text:`The last 10 dives averaged ${fSacR(rc)}, against ${fSacR(pr)} before that.`,go:'trends',sec:'tr-sac'});
     else if(!rmvNow(rows))add({v:fSacR(mean(sr.map(r=>r.sac))),k:'Breathing rate, steady',cat:'sac',score:35,ic:'wind',tone:'info',title:'Your breathing rate is steady.',text:`About ${fSacR(mean(sr.map(r=>r.sac)))} at the surface across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
-  }else if(sr.length>=3&&!rmvNow(rows))add({v:fSacR(mean(sr.map(r=>r.sac))),k:'Breathing rate',cat:'sac',score:35,ic:'wind',tone:'info',title:`You breathe about ${fSacR(mean(sr.map(r=>r.sac)))}.`,text:`Corrected to surface pressure, across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
+  }else if(sr.length>=3&&!rmvNow(rows))add({v:fSacR(mean(sr.map(r=>r.sac))),k:'Breathing rate',cat:'sac',score:35,ic:'wind',tone:'info',title:`You breathe about ${fSacR(mean(sr.map(r=>r.sac)))}.`,text:`At the surface, across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
   const rm=rmvNow(rows);
   if(rm)add({v:fSAC(rm.l),k:rm.band[1]+' breathing',cat:'rmv',score:rm.band[2]==='info'?52:68,ic:'wind',tone:rm.band[2]==='warn'?'info':rm.band[2],title:`Your breathing is ${rm.band[1].toLowerCase()} for a recreational diver.`,text:`About ${fSAC(rm.l)} at the surface over your last ${rm.n} dives. ${fRmv(15)} to ${fRmv(20)} is typical.`,go:'trends',sec:'tr-rmv'});
   const cold=sr.filter(r=>r.temp!=null&&r.temp<20),warm=sr.filter(r=>r.temp!=null&&r.temp>=20);
@@ -2807,7 +2805,7 @@ function viewTrends(){
   const dm=avg(r=>r.depth),du_=avg(r=>r.dur),sa=avg(r=>r.sac),te=avg(r=>r.temp);
   const sacBands=(lab,defs,key,sid)=>{const items=defs.map(([a,b,l])=>{const v=rows.filter(r=>r.sac!=null&&key(r)!=null&&key(r)>=a&&key(r)<b);return{l,n:v.length,m:v.length?mean(v.map(r=>r.sac)):null}}).filter(x=>x.n>=2);
     if(items.length<2)return '';const mx=Math.max(...items.map(x=>x.m));
-    return `<div class="card" id="${sid}"><div class="mc-h"><span>${lab}</span><b>surface pressure rate</b></div><div class="hist" style="margin-top:8px">${items.map(x=>`<div class="hb"><span>${x.l}</span><i><u style="width:${(x.m/mx*100).toFixed(1)}%"></u></i><b>${fSacR(x.m)}</b><em>${x.n}</em></div>`).join('')}</div></div>`};
+    return `<div class="card" id="${sid}"><div class="mc-h"><span>${lab}</span></div><div class="hist" style="margin-top:8px">${items.map(x=>`<div class="hb"><span>${x.l}</span><i><u style="width:${(x.m/mx*100).toFixed(1)}%"></u></i><b>${fSacR(x.m)}</b><em>${x.n}</em></div>`).join('')}</div></div>`};
   const tdeg=c=>Math.round(tv(c)),tband=[[-99,15,'<'+tdeg(15)+'°'],[15,20,tdeg(15)+'–'+tdeg(20)+'°'],[20,25,tdeg(20)+'–'+tdeg(25)+'°'],[25,99,tdeg(25)+'°+']];
   const sites={},inYr=new Set(rows.map(r=>r.id));mapData().groups.forEach(G=>{const c=G.dives.filter(d=>inYr.has(d.id)).length;if(c)sites[G.label]=(sites[G.label]||0)+c});   // places, as on the map
   const ts=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,6),tsm=ts.length?ts[0][1]:1;
@@ -2821,7 +2819,7 @@ ${sec('totals','Totals'+inY,`<div class="st3 two" id="tr-stats"><div><b>${rows.l
 ${sec('records','Records'+inY,recHtml?`<div class="st3">${recHtml}</div>`:'')}
 ${sec('activity','Activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'destination':'destinations'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))}
 ${sec('dives','Dives',scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a dive; tap one to open it. The line is a moving average.'}),scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{id:'tr-temp',title:'Water temperature',unit:tu(),col:'var(--m-tmp)',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))}
-${sec('breathing','Breathing',scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:pu()+'/min',col:'var(--m-sac)',get:r=>r.sac==null?null:pv(r.sac),dec:imp()?0:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?0:1)+' '+pu()+'/min',help:'Pressure used per minute, corrected for depth. Lower means you are breathing more calmly or diving shallower.'}),rmvCard(rows),sacBands('Breathing rate by water temp <em>'+tu()+'</em>',tband,r=>r.temp,'tr-sacT'))}
+${sec('breathing','Breathing',scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',col:'var(--m-sac)',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows),sacBands('Breathing rate by water temp <em>'+tu()+'</em>',tband,r=>r.temp,'tr-sacT'))}
 ${sec('safety','Safety',scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',col:'var(--amber)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{id:'tr-gf',title:'Surface gradient factor on exit',unit:'%',col:'var(--coral)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',help:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))}
 </div>`;
 }
@@ -2858,7 +2856,7 @@ function viewHome(){
   const sites={};mapData().groups.forEach(G=>{sites[G.label]=(sites[G.label]||0)+G.dives.length});
   const topSites=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,6);
   const due=gearDue();
-  const sacV=sac?(imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)):(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})(),sacL=sac?(imp()?'SAC ft³/min':'SAC L/min'):'SAC '+pu()+'/min';
+  const sacV=sac?(imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)):(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})(),sacL=imp()?'SAC ft³/min':'SAC L/min';
   const mapCardHtml=homeMapCard(),insHtml=insightsCard();
   PGB={actions:discSwitch(),pills:jumpPills([['latest','Latest'],insHtml?['insights','Insights']:null,mapCardHtml?['map','Map']:null,['charts','Charts']].filter(Boolean),'Home sections')};
   const bl=(a,b)=>b>=999?`${Math.round(dv(a))}+`:`${Math.round(dv(a))}–${Math.round(dv(b))}`;
@@ -2925,7 +2923,7 @@ function viewDive(d){
   const tempTxt=fT(an&&an.tMin!=null?an.tMin:d.tMin);
   const usedBar=gases.reduce((a,g)=>warnUsed(g)?a+(g.p0-g.p1):a,0);
   const gasUsedTxt=sac?(imp()?(sac.used/CUFT).toFixed(0)+' ft³':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):(usedBar>0?fP(usedBar):'–'));
-  const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(an&&an.gasP&&an.gasP.rate!=null?fSacR(an.gasP.rate):'–');
+  const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(()=>{const b=breathing(d,an);return b?fSAC(b.l)+' est.':'–'})();
   const bl=buddyList(d.buddy);
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=(v,k,c)=>`<div${c==='warn'||c==='bad'?` class="${c}"`:''}><b>${v}</b><span>${k}</span></div>`;
