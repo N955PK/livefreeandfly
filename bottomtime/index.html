@@ -461,8 +461,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hero .big3 b{display:block;font-size:clamp(1.4rem,6.6vw,1.9rem);font-weight:700;letter-spacing:-.03em;line-height:1.1;color:var(--ink);white-space:nowrap}
 .hero .big3 small{font-size:.85rem;font-weight:600;color:var(--ink2);margin-left:2px;letter-spacing:0}
 .hero .big3 span{display:block;font-size:.8rem;color:var(--ink2);margin-top:3px}
-.hero .hbadges{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
-.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:14px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 .facts dt{font-size:.78rem;color:var(--ink2)}
 .facts dd{margin:1px 0 0;font-size:.95rem;font-weight:600;overflow-wrap:anywhere}
 .facts .stars2{color:var(--amber);letter-spacing:1px;white-space:nowrap}
@@ -1707,10 +1706,10 @@ function sparkSvg(p,maxD,w,h){
   for(let k=0;k<48;k++){const i=Math.round(k/47*(n-1));pts.push((p[i][0]/tm*w).toFixed(1)+','+(3+p[i][1]/dm*(h-6)).toFixed(1))}
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline pathLength="1" points="${pts.join(' ')}"/></svg>`;
 }
-let PW=720;const PL=40,PR=10,PB=26;
+let PW=720,PH=240;const PL=40,PR=10,PB=26;
 const chartW=()=>Math.round(clamp(innerWidth-(innerWidth>=900?208+96:68),300,780));
 function profChart(an){
-  const H=240,Tp=12,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
+  const H=PH,Tp=12,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
   const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD),topM=dIn(topD);
   const X=m=>PL+m/tm*(PW-PL-PR),Y=m=>Tp+m/topM*(H-Tp-B);
   let g='';
@@ -1969,6 +1968,14 @@ function bindProfile(an){
     pend=lo;if(!raf)raf=requestAnimationFrame(()=>{raf=0;setAt(pend)});
   };
   wraps.forEach(w=>{w.addEventListener('pointermove',move);w.addEventListener('pointerdown',move)});
+}
+function fitProfile(d){   // before anything is shown: how tall can the plot be and still end above the tab bar?
+  const pc=$('#app #pc');if(!pc)return;const card=pc.closest('.card'),nav=$('#nav'),nr=nav&&nav.getBoundingClientRect();
+  const floor=nr&&nr.width>innerWidth*.5&&nr.top>innerHeight*.5?nr.top-10:innerHeight-16;   // the tab bar across the foot of a phone; on a wide screen it is at the side
+  const below=card.getBoundingClientRect().bottom-pc.getBoundingClientRect().bottom,room=floor-(pc.getBoundingClientRect().top+scrollY)-below;
+  const h=Math.round(room<200?240:Math.min(room,Math.max(240,PW*.9)));
+  if(Math.abs(h-PH)<3)return;
+  PH=h;const top=pc.dataset.top;pc.outerHTML=profChart(analysisFor(d)).replace('id="pc"',`id="pc" data-top="${top}"`);
 }
 function bindDive(d){
   const an=analysisFor(d);if(!an)return;bindProfile(an);
@@ -2253,7 +2260,7 @@ function render(){
   pinHeight();
   const app=$('#app');app.innerHTML=html;
   $$('.heatwrap',app).forEach(e=>{e.scrollLeft=e.scrollWidth});
-  if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d)bindDive(d)}
+  if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d){fitProfile(d);bindDive(d)}}
   if(r.name==='map')initMap();
   if(r.name==='home'){homeMapLand();homeIntro(app)}
   thumbs();
@@ -2633,11 +2640,12 @@ function viewDive(d){
   const gasUsedTxt=sac?(imp()?(sac.used/CUFT).toFixed(0)+' cu ft':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):(usedBar>0?fP(usedBar):'–'));
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(an&&an.gasP&&an.gasP.rate!=null?fSacR(an.gasP.rate):'–');
   const bl=buddyList(d.buddy);
-  const facts=[['Start',fTime(d.start)],['Water',tempTxt],['Gas used',gasUsedTxt],[sac||!(an&&an.gasP&&an.gasP.rate!=null)?'SAC':'Breathing rate',sacTxt],
-    ['Surface interval',si!=null?fLong(si):'First logged'],[bl.length>1?'Buddies':'Buddy',esc(bl.join(', '))],['Rating',d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:'']]
-    .map(([k,v])=>[k,k==='Rating'||k==='Buddy'||k==='Buddies'?v:esc(String(v))]).filter(([,v])=>v&&v!=='–');
-  const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${bigNum(fD(an?an.avgDepth:(d.avgDepth||null)))}</b><span>Avg depth</span></div></div>
-<div class="hbadges"><span class="badge">${MODES[d.mode]||'Dive'}</span>${an&&an.deco?'<span class="badge deco">Decompression</span>':''}${(d.tags||[]).map(t=>`<span class="badge">${esc(t)}</span>`).join('')}</div>
+  const kind=esc(MODES[d.mode]||'Dive')+(an&&an.deco?' <span class="badge deco">Decompression</span>':'');
+  const facts=[['Water',tempTxt],['Gas used',gasUsedTxt],['Surface interval',si!=null?fLong(si):'First logged'],['Type',kind],[bl.length>1?'Buddies':'Buddy',esc(bl.join(', '))],
+    ['Tags',esc((d.tags||[]).join(', '))],['Rating',d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:'']]
+    .map(([k,v])=>[k,/^(Rating|Budd|Type|Tags)/.test(k)?v:esc(String(v))]).filter(([,v])=>v&&v!=='–');
+  const clock=(t=>{const m=String(t).match(/^([\d:.]+)\s*([^\d\s].*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
+  const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${clock}</b><span>Start</span></div></div>
 <dl class="facts">${facts.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>`;
   let profile='',tiles='';
   if(an){
