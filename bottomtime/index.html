@@ -2635,7 +2635,7 @@ function viewTrends(){
     return `<div class="card" id="${sid}"><div class="mc-h"><span>${lab}</span><b>surface pressure rate</b></div><div class="hist" style="margin-top:8px">${items.map(x=>`<div class="hb"><span>${x.l}</span><i><u style="width:${(x.m/mx*100).toFixed(1)}%"></u></i><b>${fSacR(x.m)}</b><em>${x.n}</em></div>`).join('')}</div></div>`};
   const dband=[[0,10],[10,20],[20,30],[30,40],[40,999]].map(([a,b])=>[a,b,b>=999?Math.round(dv(a))+'+ '+du():Math.round(dv(a))+'–'+Math.round(dv(b))+' '+du()]);
   const tband=[[-99,15,'under '+fT(15)],[15,20,fT(15)+'+'],[20,25,fT(20)+'+'],[25,99,fT(25)+'+']];
-  const sites={};rows.forEach(r=>{const k=r.site||'Untitled dive';sites[k]=(sites[k]||0)+1});
+  const sites={},inYr=new Set(rows.map(r=>r.id));mapData().groups.forEach(G=>{const c=G.dives.filter(d=>inYr.has(d.id)).length;if(c)sites[G.label]=(sites[G.label]||0)+c});   // places, as on the map
   const ts=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,6),tsm=ts.length?ts[0][1]:1;
   PGB={actions:discSwitch()+'<button class="icon-btn" data-act="tr-card" aria-label="Share as a picture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>',pills:years.length?`<div class="chips seg" role="group" aria-label="Year">${['all',...years].map(y=>`<button class="chip ${String(TR.year)===String(y)?'on':''}" data-act="tr-year" data-y="${y}">${y==='all'?'All time':y}</button>`).join('')}</div>`:''};
   return `<div class="stack">
@@ -2653,7 +2653,7 @@ ${scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',col:'var(--a
 ${scatter(rows,{id:'tr-gf',title:'Surface gradient factor on exit',unit:'%',col:'var(--coral)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',note:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'})}
 ${sacBands('Breathing rate by depth',dband,r=>dv(r.depth)==null?null:r.depth,'tr-sacD')}
 ${sacBands('Breathing rate by water temperature',tband,r=>r.temp,'tr-sacT')}
-<div class="card"><h3>Where you dive</h3>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>
+${ts.length?'<div class="card"><h3>Where you dive</h3>':''}${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}${ts.length?'</div>':''}
 </div>`;
 }
 const HC={bodies:null};
@@ -2690,7 +2690,8 @@ function viewHome(){
   const mc=months.map(m=>ds.filter(d=>d.start.slice(0,7)===m).length),mx=Math.max(1,...mc);
   const buckets=[[0,10],[10,20],[20,30],[30,40],[40,60],[60,999]];
   const bc=buckets.map(([a,b])=>ds.filter(d=>(d.maxDepth||0)>=a&&(d.maxDepth||0)<b).length),bmx=Math.max(1,...bc);
-  const sites={};ds.forEach(d=>{const k=d.site;if(!k)return;sites[k]=(sites[k]||0)+1});   // dives with no location are not a place
+  /* locations are the places dived (an island, an atoll, a stretch of coast), as on the map, not the single sites within them */
+  const sites={};mapData().groups.forEach(G=>{sites[G.label]=(sites[G.label]||0)+G.dives.length});
   const topSites=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const due=gearDue();
   const sacV=sac?(imp()?(sac/CUFT).toFixed(2):sac.toFixed(1)):(()=>{const v=trendRows().map(r=>r.sac).filter(x=>x!=null);return v.length?fSacR(mean(v)).replace(/ .*/,''):'–'})(),sacL=sac?(imp()?'SAC cu ft/min':'SAC L/min'):'SAC '+pu()+'/min';
