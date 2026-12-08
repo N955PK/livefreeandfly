@@ -890,7 +890,7 @@ function cleanDive(d){
   o.tags=Array.isArray(o.tags)?o.tags.map(t=>sOr(t,40)).filter(t=>t).slice(0,30):[];
   o.photos=Array.isArray(o.photos)?o.photos.filter(isImg).slice(0,12):[];
   if(!isImg(o.sig))delete o.sig;
-  o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60)};
+  o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60).replace(/^Back gas$/,'T1').replace(/^Gas (\d+)$/,'T$1')};   /* tanks are T1, T2, …; older logbooks called them Back gas and Gas 2 */
     ['vol','p0','p1','rated'].forEach(k=>{const v=nOr(g[k],0,k==='vol'?100:500);if(v==null)delete q[k];else q[k]=v});return q}).slice(0,12);
   if(Array.isArray(o.profile)){o.profile=o.profile.filter(r=>Array.isArray(r)&&typeof r[0]==='number'&&isFinite(r[0])&&typeof r[1]==='number'&&isFinite(r[1])).map(r=>r.map(x=>typeof x==='number'&&isFinite(x)?x:null));if(o.profile.length<3)o.profile=null}
   else o.profile=null;
@@ -1309,8 +1309,8 @@ function parseUDDF(text){
       }
     }
     if(prof.length>2){prof.sort((a,b)=>a[0]-b[0]);d.profile=prof}
-    if(!d.gases.length)d.gases=[{o2:21,he:0,name:'Back gas'}];
-    d.gases.forEach((g,i)=>{if(!g.name)g.name=i?'Gas '+(i+1):'Back gas'});
+    if(!d.gases.length)d.gases=[{o2:21,he:0,name:'T1'}];
+    d.gases.forEach((g,i)=>{if(!g.name)g.name=i?'T'+(i+1):'T1'});
     let md=num(tx(after,'greatestdepth'));let dur=num(tx(after,'diveduration'));
     if(d.profile){if(md==null)md=Math.max(...d.profile.map(s=>s[1]));if(dur==null)dur=d.profile[d.profile.length-1][0]}
     d.maxDepth=md!=null?r1(md):null;d.duration=dur!=null?Math.round(dur/60*10)/10:null;
@@ -1367,7 +1367,7 @@ function csvToDives(text){
     let tp=iTemp>=0?num(r[iTemp]):null;if(tp!=null&&f)tp=(tp-32)*5/9;
     out.push({id:uid(),start,site:(iSite>=0&&r[iSite]||'Imported dive').trim(),place:'',mode:'oc-rec',water:'salt',
       maxDepth:md!=null?r1(md):null,duration:iDur>=0?num(r[iDur]):null,tMin:tp!=null?r1(tp):null,notes:iNotes>=0?r[iNotes]:'',
-      buddy:iBuddy>=0?r[iBuddy]:'',gases:[{o2:21,he:0,name:'Back gas'}],profile:null,src:'csv'});
+      buddy:iBuddy>=0?r[iBuddy]:'',gases:[{o2:21,he:0,name:'T1'}],profile:null,src:'csv'});
   });
   if(!out.length)throw new Error('No rows with a readable date were found.');
   return out;
@@ -1460,7 +1460,7 @@ function parseSubsurface(text){
     const ap=bar(dv0.getAttribute('airpressure'));if(ap>0.5&&ap<1.1&&d.surfP==null)d.surfP=Math.round(ap*1000)/1000;
     if(!d.gases.length)d.gases=[{o2:21,he:0}];
     if(d.mode==='oc-rec'&&(d.gases.some(g=>g.he>0)||new Set(d.gases.map(g=>g.o2)).size>1))d.mode='oc-tec';
-    d.gases.forEach((g,i)=>{if(!g.name)g.name=i?'Gas '+(i+1):'Back gas'});
+    d.gases.forEach((g,i)=>{if(!g.name)g.name=i?'T'+(i+1):'T1'});
     if(!d.site)d.site='Imported dive';
     out.push(d);
   });
@@ -1527,9 +1527,9 @@ function parseFIT(buf){
   const la=semi(ses[3]!=null?ses[3]:null),lo=semi(ses[4]!=null?ses[4]:null);if(la!=null&&lo!=null&&(la||lo)){d.lat=Math.round(la*1e6)/1e6;d.lon=Math.round(lo*1e6)/1e6}
   // gases
   const gs=M(259).filter(g=>g[2]!==0).sort((a,b)=>(a[254]||0)-(b[254]||0));
-  gs.forEach((g,i)=>d.gases.push({o2:g[1]>0?g[1]:21,he:g[0]||0,name:i?'Gas '+(i+1):'Back gas'}));
+  gs.forEach((g,i)=>d.gases.push({o2:g[1]>0?g[1]:21,he:g[0]||0,name:i?'T'+(i+1):'T1'}));
   const gasIdx={};M(259).filter(g=>g[2]!==0).sort((a,b)=>(a[254]||0)-(b[254]||0)).forEach((g,i)=>gasIdx[g[254]]=i);
-  if(!d.gases.length)d.gases=[{o2:21,he:0,name:'Back gas'}];
+  if(!d.gases.length)d.gases=[{o2:21,he:0,name:'T1'}];
   const sw=M(21).filter(e=>e[0]===57&&e[253]!=null&&e[3]!=null&&gasIdx[e[3]]!=null).map(e=>[e[253]-t0,gasIdx[e[3]]]).sort((a,b)=>a[0]-b[0]);
   // cylinder pressure from transmitters: up to two, in the order they first appear
   const tu=M(319).filter(x=>x[1]!=null&&x[253]!=null).sort((a,b)=>a[253]-b[253]),sens=[];
@@ -1635,7 +1635,7 @@ async function parseShearwaterDb(buf){
       const site=(d.Site||'').trim(),place=(d.Location||'').trim(),sal=m.sal;
       const dive={id:'sw'+d.DiveId,start:String(d.DiveDate).slice(0,16).replace(' ','T'),site:site||place,place:site?place:'',mode,
         water:sal&&sal<=1005?'fresh':'salt',maxDepth:r1(+d.Depth),avgDepth:avg==null?null:r1(avg),duration:length?r1(length/60):null,tMin:tmin==null?null:r1(tmin),
-        gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null?{p0,p1}:{})})),
+        gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'T1':'T'+(i+1),...(i===0&&p0!=null?{p0,p1}:{})})),
         profile:prof,gfLo:m.gf[0],gfHi:m.gf[1],computer:{model:'Shearwater Teric',decoSec:meta.decoSec||0},src:'shearwater'};
       const surf=+meta.startSurfacePressure;if(surf&&surf>=500&&surf<=1100)dive.surfP=Math.round(surf)/1000;
       if(sal&&sal>=990&&sal<=1040)dive.dens=sal;
@@ -3360,7 +3360,7 @@ function suitText(o){
 function newDraft(){
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   return{id:null,start:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()),site:'',place:'',mode:'oc-rec',water:'salt',
-    gases:[{o2:32,he:0,name:'Back gas',vol:usualTank()[1],p0:usualTank()[2],p1:55,rated:usualTank()[2]}],computer:{model:''},photos:[],tags:[],src:'manual',...lastSuit(),...defaultGear()};
+    gases:[{o2:32,he:0,name:'T1',vol:usualTank()[1],p0:usualTank()[2],p1:55,rated:usualTank()[2]}],computer:{model:''},photos:[],tags:[],src:'manual',...lastSuit(),...defaultGear()};
 }
 const gearKeep=d=>(d.gearIds||[]).filter(id=>{const g=S.gear.find(x=>x.id===id);return !g||isSuit(g)});
 function defaultGear(){
@@ -3696,7 +3696,7 @@ const ACT={
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
     const id=d.id;closeSheet();location.hash='dive-'+id;render();toast(isNew?'Dive saved.':'Dive updated.');
   },
-  'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'Deco '+n,vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
+  'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'T'+(n+1),vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
   'back-home':()=>goBack(),
   disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
@@ -3912,7 +3912,7 @@ function dcDive(n,drv,model){
   const d={id:('dc-'+drv.id+'-'+dcFp(n.fp)).slice(0,80),start:n.start,site:'',place:'',mode:MODES[n.mode]?n.mode:'oc-rec',water:n.water==='fresh'?'fresh':'salt',
     maxDepth:r1(n.maxDepth>0?n.maxDepth:Math.max(...depths)),avgDepth:n.avgDepth>0?r1(n.avgDepth):depths.length?r1(depths.reduce((a,b)=>a+b,0)/depths.length):null,
     duration:r1(dur/60),tMin:n.tMin!=null&&isFinite(n.tMin)?r1(n.tMin):temps.length?r1(Math.min(...temps)):null,
-    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null&&p1!=null&&p0>=p1?{p0:r1(p0),p1:r1(p1),...(tank.vol>0?{vol:tank.vol}:{})}:{})})),
+    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'T1':'T'+(i+1),...(i===0&&p0!=null&&p1!=null&&p0>=p1?{p0:r1(p0),p1:r1(p1),...(tank.vol>0?{vol:tank.vol}:{})}:{})})),
     profile:prof.length>=3?prof:null,computer:{model:dcName(drv,model),serial:n.serial?String(n.serial):'',fw:n.fw?String(n.fw):'',decoSec:n.decoSec>0?n.decoSec:deco},src:'ble'};
   if(n.gf&&n.gf[0]>0&&n.gf[1]>0){d.gfLo=n.gf[0];d.gfHi=n.gf[1]}
   if(n.surfP>=.5&&n.surfP<=1.1)d.surfP=Math.round(n.surfP*1000)/1000;
@@ -4085,7 +4085,7 @@ function tericDive(p,info){
   const d={id:'swb'+p.ticks,start:p.start,site:'',place:'',mode:SW_MODE[p.mode]||'oc-rec',water:p.sal&&p.sal<=1005?'fresh':'salt',
     maxDepth:r1(Math.max(...depths)),avgDepth:r1(depths.reduce((a,b)=>a+b,0)/depths.length),duration:r1(p.rows.length*p.interval/60),
     tMin:temps.length?r1(Math.min(...temps)):null,
-    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null?{p0,p1}:{})})),
+    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'T1':'T'+(i+1),...(i===0&&p0!=null?{p0,p1}:{})})),
     profile:prof,gfLo:p.gf[0],gfHi:p.gf[1],computer:{model:info.modelName&&info.modelName!=='Shearwater'?'Shearwater '+info.modelName:'Shearwater',decoSec:p.decoSec||0},src:'shearwater'};
   if(p.surf&&p.surf>=500&&p.surf<=1100)d.surfP=Math.round(p.surf)/1000;
   if(p.sal&&p.sal>=990&&p.sal<=1040)d.dens=p.sal;
