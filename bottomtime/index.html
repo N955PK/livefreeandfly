@@ -444,7 +444,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 #strip .tools{grid-area:1/3;justify-self:end;display:flex;align-items:center;margin-right:-4px}
 #strip .sy{margin:0;padding:4px;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:var(--muted);cursor:pointer;position:relative}
 #strip .sy svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
-#strip .sy.ok,#strip .sy.cog{color:var(--accent)}
+#strip .sy.ok,#strip .sy.cog{color:var(--accent)}#strip .sy.wait{color:var(--amber)}#strip .sy.wait i{background:var(--amber)}
 #strip .sy i{position:absolute;right:5px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--coral);border:2px solid var(--bg);box-sizing:content-box}
 #strip .sy.busy svg{animation:sybeat 1.1s ease-in-out infinite}
 @keyframes sybeat{50%{opacity:.35}}
@@ -2048,8 +2048,30 @@ function syncBtn(){
   const on=!!SBU,bad=on&&(SY.err||SY.allowed===false),lab=!on?'Cloud sync: signed out':bad?'Cloud sync: needs attention':SY.busy?'Cloud sync: syncing':'Cloud sync: up to date';
   const mark=!on?'<path d="M4 4l16 16"/>':bad?'':'<path d="M9 13.5l2.2 2.2L15.5 11"/>';
   return `<button class="sy ${on&&!bad?'ok':''} ${on&&SY.busy?'busy':''}" id="sybtn" data-act="sync-menu" aria-haspopup="dialog" aria-label="${lab}">${CLOUD}${mark}</svg>${bad?'<i></i>':''}</button>`}
-const toolsHtml=()=>`<div class="tools">${syncBtn()}<button class="sy cog" data-act="nav" data-to="more" aria-label="Settings">${COG}</button></div>`;
-const brandStrip=n=>`<button class="mk" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo}</button><b class="appn${n==='more'?' long':''}">${PAGETITLE[n]||'Slate'}</b>${toolsHtml()}`;
+/* Flying after diving, by the Divers Alert Network's guidelines: 12 hours after a single dive with no stops, 18 hours after repeated
+   dives or several days of diving, and well over 18 (24 here) when any of them needed decompression stops. */
+const PLANE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.800 6.200c-.5-.1-.9.1-1.100.5l-.3.5c-.2.5-.1 1 .3 1.300L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.500 5.300c.3.4.800.5 1.300.3l.5-.2c.4-.3.6-.7.5-1.200z"/></svg>';
+function flyStatus(){
+  const ds=sorted().filter(d=>disc(d)==='scuba'&&d.start);if(!ds.length)return null;
+  const T=d=>dObj(d.start).getTime(),end=d=>T(d)+(d.duration||0)*60000,deco=d=>!!((analysisFor(d)||{}).deco),L=ds[ds.length-1];
+  if(isNaN(T(L)))return null;
+  let n=1,dc=deco(L);
+  for(let i=ds.length-2;i>=0&&T(ds[i+1])-end(ds[i])<=24*36e5;i--){n++;if(deco(ds[i]))dc=true}   // the run of diving the last dive belongs to
+  const h=dc?24:n>1?18:12,at=end(L)+h*36e5;
+  return{h,at,ok:Date.now()>=at,n,dc,last:L};
+}
+const flyWhen=t=>new Date(t).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const flyBtn=()=>{const f=flyStatus();if(!f)return '';
+  return `<button class="sy ${f.ok?'ok':'wait'}" data-act="fly" aria-label="${f.ok?'Cleared to fly':'Not yet cleared to fly'}">${PLANE}${f.ok?'':'<i></i>'}</button>`};
+function flyOpen(){
+  const f=flyStatus();if(!f)return;
+  const why=f.dc?'a dive with decompression stops':f.n>1?`${f.n} dives in a row`:'a single dive without stops';
+  tericDlg(f.ok?'Cleared to fly':'Not yet cleared to fly',`<p><b>${f.ok?'Cleared since':'Wait until'} ${esc(flyWhen(f.at))}.</b> That is ${f.h} hours after your last dive ended, for ${why}.</p>
+<dl class="rows" style="margin:0 0 14px"><div><dt>A single dive, no stops</dt><dd>12 hours</dd></div><div><dt>Repeated dives or days of diving</dt><dd>18 hours</dd></div><div><dt>Decompression stops</dt><dd>24 hours</dd></div></dl>
+<p class="muted small" style="margin:0">From the Divers Alert Network's guidelines for flying after diving. They lower the risk; they do not remove it.</p>`);
+}
+const toolsHtml=home=>`<div class="tools">${syncBtn()}${home?flyBtn():''}<button class="sy cog" data-act="nav" data-to="more" aria-label="Settings">${COG}</button></div>`;
+const brandStrip=n=>`<button class="mk" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo}</button><b class="appn${n==='more'?' long':''}">${PAGETITLE[n]||'Slate'}</b>${toolsHtml(n==='home')}`;
 function topbar(r,title){
   if(r.name==='map')return `<button class="icon-btn" data-act="back-home" aria-label="Back">${ICON.back}</button><div class="ttl">Map</div>`;
   if(r.name==='trends')return `<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">${ICON.back}</button><div class="ttl">Trends</div>`;
@@ -3556,6 +3578,7 @@ const ACT={
   'dive-card':el=>diveCardOpen(el.dataset.id),
   'tr-card':()=>trendCardOpen(),
   'card-share':()=>diveCardShare(),
+  'fly':()=>flyOpen(),
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);bindDive(d);document.documentElement.scrollTop=0},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
