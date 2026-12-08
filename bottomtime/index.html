@@ -834,6 +834,9 @@ html{touch-action:pan-y pinch-zoom}
   #app .mapwrap{margin:-18px -16px 0;border-radius:0;border-width:0 0 1px}
 }
 .chart .ylab text{paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.nav button{position:relative}
+.ndot{position:absolute;top:5px;left:calc(50% + 7px);width:9px;height:9px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 2px var(--surface)}.ndot.soon{background:var(--amber)}
+@media (min-width:860px){.ndot{top:9px;left:30px}}
 /* FLAT-END */
 </style>
 </head>
@@ -2112,7 +2115,9 @@ const go=n=>{if(location.hash.slice(1)===n)render();else location.hash=n};
 function renderNav(r){
   const t=r.name==='dive'?'dives':(r.name==='trends'||r.name==='map')?'home':r.name;
   const items=[['home','Home'],['dives','Log'],['add','Add'],['gear','Gear'],['more','More']];
-  $('#nav').innerHTML=`<button class="brandrail" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo} Slate</button>`+items.map(([k,l])=>k==='add'?`<button class="addtab" data-act="add-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Add">${ICON.plus}<span>Add</span></button>`:`<button data-act="nav" data-to="${k}" class="${t===k?'on':''}" ${t===k?'aria-current="page"':''}>${ICON[k]}<span>${l}</span></button>`).join('');
+  /* gear that needs service shows as a dot on the Gear tab: red when overdue, amber when coming due */
+  const due=gearDue(),dot=due.length?`<i class="ndot${due.some(g=>gearStatus(g).level==='over')?'':' soon'}" role="img" aria-label="${due.some(g=>gearStatus(g).level==='over')?'Gear needs service':'Gear is coming due'}"></i>`:'';
+  $('#nav').innerHTML=`<button class="brandrail" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo} Slate</button>`+items.map(([k,l])=>k==='add'?`<button class="addtab" data-act="add-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Add">${ICON.plus}<span>Add</span></button>`:`<button data-act="nav" data-to="${k}" class="${t===k?'on':''}" ${t===k?'aria-current="page"':''}>${ICON[k]}<span>${l}</span>${k==='gear'?dot:''}</button>`).join('');
   navThumb();
 }
 let NAVT=null;
@@ -2719,7 +2724,7 @@ function homeMapCard(){
   const x=Math.min(Math.max((x0+x1)/2-w/2,0),MW-w),y=Math.min(Math.max((y0+y1)/2-h/2,0),MH-h),k=w/340;
   const pins=G.map(g=>{const n=g.dives.length,r=(3.4+1.1*Math.sqrt(n))*k;return `<circle class="hm-dot" cx="${mX(g.lon).toFixed(1)}" cy="${mY(g.lat).toFixed(1)}" r="${r.toFixed(1)}"/>`}).join('');
   const mapped=G.reduce((a,g)=>a+g.dives.length,0);
-  return `<button class="card hmap" data-sec="map" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} places"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'place':'places'}</b> · ${mapped} ${mapped===1?'dive':'dives'}<i aria-hidden="true">Open map ›</i></span></button>`;
+  return `<div class="card" data-sec="map"><h3>Map</h3><button class="hmap" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} places"><svg viewBox="${x.toFixed(0)} ${y.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="hmo" x1="0" y1="0" x2="0" y2="1"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></linearGradient></defs><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#hmo)"/><path class="mp-land" id="hmland" transform="scale(.1)" d="${MAPV.landLoaded?MAPV.land:''}"/>${pins}</svg><span class="hmcap"><b>${G.length} ${G.length===1?'place':'places'}</b> · ${mapped} ${mapped===1?'dive':'dives'}<i aria-hidden="true">Open map ›</i></span></button></div>`;
 }
 function homeMapLand(){const l=$('#hmland');if(!l||MAPV.landLoaded)return;landFetch().then(d=>{const e=$('#hmland');if(e&&d)e.setAttribute('d',d)})}
 /* how long since a backup file was saved */
@@ -2767,7 +2772,6 @@ function viewHome(){
 </button>
 ${backupNote()}
 ${insHtml?`<div data-sec="insights">${insHtml}</div>`:''}
-${due.length?`<div class="note ${due.some(g=>gearStatus(g).level==='over')?'bad':'warn'}"><b>${due.some(g=>gearStatus(g).level==='over')?'Gear needs service.':'Gear is coming due.'}</b>${due.map(g=>{const s=gearStatus(g);return `<div>${esc(g.name)}: ${s.items.filter(x=>x.state==='over'||x.state==='soon').map(x=>esc(x.label.toLowerCase())+' '+esc(x.text.charAt(0).toLowerCase()+x.text.slice(1))).join(', ')}</div>`}).join('')}<a href="#gear">Open gear</a></div>`:''}
 ${mapCardHtml}
 ${HC_CARD}
 </div>`;
