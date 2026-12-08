@@ -61,6 +61,19 @@ ios/App/                                the Xcode project (iPhone only, portrait
 
 The CI workflow `.github/workflows/slate-ios.yml` builds this on a Mac runner for every change.
 
-## Shearwater dive computers (Bluetooth)
+## Dive computers (Bluetooth)
 
-More > Data > Dive computer downloads new dives over Bluetooth LE from a Shearwater Teric, Perdix (AI, 2), Petrel 2 or 3, Peregrine, Tern, or NERD 2, which share one protocol and log format. `bottomtime/teric.js` holds the protocol (framing, logbook, compressed downloads, log parsing) and has no Bluetooth code of its own; `ios/App/App/SlateBLE.swift` moves bytes for it. Written from libdivecomputer's documented behaviour and tested against a simulated watch only; the first run against a real computer may need adjustment (the dialog's Details and Copy details show the packet log).
+More > Data > Dive computer downloads new dives over Bluetooth LE. `ios/App/App/SlateBLE.swift` only moves bytes and knows no
+brand; the protocols and log formats are in the web app:
+
+- `bottomtime/teric.js`: Shearwater (Teric, Perdix, Perdix AI, Perdix 2, Petrel 2, Petrel 3, Peregrine, Tern, NERD 2).
+- `bottomtime/dc/core.js`: what every other reader shares, and the interface a reader is written to.
+- `bottomtime/dc/*.js`, one file per family: Suunto (EON Steel, EON Core, D5), Scubapro (G2, G3, Aladin, Luna 2.0),
+  Aqualung, Oceanic, and Sherwood (two readers), Mares, Heinrichs Weikamp OSTC, Ratio, Cressi, Divesoft, Deepblu,
+  McLean, Oceans, Deep Six and its relatives, Halcyon, and Seac.
+
+The protocols were worked out with libdivecomputer as the reference. Each reader has a test in `bottomtime/tools/dctest/`
+that runs it against a simulated computer (`node bottomtime/tools/dctest/<name>.test.js`). None has yet been run against a
+real computer: the first download from each brand may need adjustment, and the dialog's Details and Copy details show the
+packet log for that. The Bluetooth service and characteristic choices in particular are not in libdivecomputer and are the
+likeliest thing to need correcting.

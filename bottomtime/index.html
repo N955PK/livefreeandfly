@@ -3828,6 +3828,8 @@ function tericLoad(){
 const isShearwater=d=>!!d.shearwater||/teric|perdix|petrel|peregrine|tern|nerd|shearwater/i.test(d.name||'');
 const dcSeen=()=>{try{return new Set(JSON.parse(localStorage.getItem('slate-dc-seen')||'[]'))}catch(e){return new Set()}};
 const dcStore=(k,v)=>{try{if(v===undefined)return localStorage.getItem('slate-dc:'+k);localStorage.setItem('slate-dc:'+k,String(v))}catch(e){}return null};
+/* what to call a computer: its maker and model, without saying the maker twice */
+const dcName=(drv,model)=>/^(Aqualung|Oceanic|Sherwood|Apeks|Ratio|Deep Six|Crest|Genesis|Scorpena|Halcyon|Seac)\b/i.test(model)||model.toLowerCase().startsWith(drv.brand.toLowerCase())?model:(drv.brand.split(',')[0]+' '+model).trim();
 /* a fingerprint can be hundreds of bytes (a whole logbook entry); a long one is boiled down so it can serve as part of a dive's id */
 const dcFp=fp=>{fp=String(fp);if(fp.length<=40)return fp;let a=0x811c9dc5,b=0x1b873593,c=0x9e3779b9;for(let i=0;i<fp.length;i++){const x=fp.charCodeAt(i);a=Math.imul(a^x,16777619);b=Math.imul(b+x,0x85ebca6b)^(b>>>13);c=Math.imul(c^(x+i),0xc2b2ae35)^(c>>>16)}
   return 'h'+[a,b,c].map(v=>(v>>>0).toString(16).padStart(8,'0')).join('')};
@@ -3850,7 +3852,7 @@ function dcDive(n,drv,model){
     maxDepth:r1(n.maxDepth>0?n.maxDepth:Math.max(...depths)),avgDepth:n.avgDepth>0?r1(n.avgDepth):depths.length?r1(depths.reduce((a,b)=>a+b,0)/depths.length):null,
     duration:r1(dur/60),tMin:n.tMin!=null&&isFinite(n.tMin)?r1(n.tMin):temps.length?r1(Math.min(...temps)):null,
     gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'Back gas':'Gas '+(i+1),...(i===0&&p0!=null&&p1!=null&&p0>=p1?{p0:r1(p0),p1:r1(p1),...(tank.vol>0?{vol:tank.vol}:{})}:{})})),
-    profile:prof.length>=3?prof:null,computer:{model:(drv.brand+' '+model).trim(),serial:n.serial?String(n.serial):'',fw:n.fw?String(n.fw):'',decoSec:n.decoSec>0?n.decoSec:deco},src:'ble'};
+    profile:prof.length>=3?prof:null,computer:{model:dcName(drv,model),serial:n.serial?String(n.serial):'',fw:n.fw?String(n.fw):'',decoSec:n.decoSec>0?n.decoSec:deco},src:'ble'};
   if(n.gf&&n.gf[0]>0&&n.gf[1]>0){d.gfLo=n.gf[0];d.gfHi=n.gf[1]}
   if(n.surfP>=.5&&n.surfP<=1.1)d.surfP=Math.round(n.surfP*1000)/1000;
   return d;
@@ -3862,9 +3864,9 @@ function dcAsk(text){
     const e=$('#dcask');if(e)e.focus()});
 }
 async function dcGo(id,hit){
-  const drv=hit.driver,model=hit.model,dev=BT.devs[id]||{};
+  const drv=hit.driver,dev=BT.devs[id]||{};let model=hit.model;
   const step=(t,sub)=>{if(BT.open&&!BT.ask)tericDlg('Dive computer',trBody(t,sub||''))};
-  const got=[],fps=[];let failed=0;BT.model=(drv.brand+' '+model).trim();
+  const got=[],fps=[];let failed=0;BT.model=dcName(drv,model);
   try{
     BT.ble.stopScan().catch(()=>{});
     step('Connecting…');
@@ -3883,7 +3885,7 @@ async function dcGo(id,hit){
       known:fp=>seen.has(key(fp))||S.dives.some(x=>x.id===('dc-'+drv.id+'-'+dcFp(fp)).slice(0,80)),
       dive:n=>{let d=null;try{d=dcDive(n,drv,model)}catch(e){trLog('dive: '+e.message)}if(d){got.push(d);fps.push(key(n.fp))}else failed++},
       progress:t=>step(t),log:t=>trLog(String(t)),cancelled:()=>!BT.open,
-      ask:t=>dcAsk(t),get:k=>dcStore(drv.id+':'+(dev.name||'')+':'+k),set:(k,v)=>{dcStore(drv.id+':'+(dev.name||'')+':'+k,v)}});
+      setModel:m=>{if(m){model=String(m).slice(0,40);BT.model=dcName(drv,model)}},ask:t=>dcAsk(t),get:k=>dcStore(drv.id+':'+(dev.name||'')+':'+k),set:(k,v)=>{dcStore(drv.id+':'+(dev.name||'')+':'+k,v)}});
     await dcDone(got,fps,failed);
   }catch(e){
     if(got.length){dcKeep(got,fps);BT.busy=false;
@@ -3994,7 +3996,7 @@ async function tericOpen(){
     BT.subs.push(await BT.ble.addListener('device',d=>{
       if(!BT.open||BT.busy||!(isShearwater(d)||(window.SlateDC&&SlateDC.pick(d))))return;
       BT.devs[d.id]=d;const l=$('#trlist');if(!l)return;
-      l.innerHTML=Object.values(BT.devs).map(x=>`<div class="opt"><div class="ot"><b>${esc(x.name||'Dive computer')}</b></div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`).join('')}));
+      l.innerHTML=Object.values(BT.devs).map(x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null;return `<div class="opt"><div class="ot"><b>${esc(h?dcName(h.driver,h.model):x.name||'Dive computer')}</b>${h&&x.name?`<small>${esc(x.name)}</small>`:''}</div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`}).join('')}));
     await BT.ble.scan();
   }catch(e){tericFail(e)}
 }

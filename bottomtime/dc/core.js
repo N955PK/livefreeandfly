@@ -36,6 +36,7 @@
      ctx.dive(d)                 hands over one dive (see below)
      ctx.progress(text)          a line for the person waiting, e.g. 'Downloading dive 3 of 12…'
      ctx.log(text)               a line for the details shown when something goes wrong
+     ctx.setModel(name)          the exact model, once the computer has said which it is, when the advertised name could not tell
      ctx.cancelled()             true once the person has closed the dialog: stop
      ctx.ask(text)               asks the person for something only they can give, such as the code the computer is showing;
                                  resolves to what they typed, or null if they closed the dialog

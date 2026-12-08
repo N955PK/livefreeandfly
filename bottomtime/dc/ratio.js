@@ -185,6 +185,7 @@ async function download(io,ctx){
   const id=await ask(io,ctx,[CMD_ID,0xED],ID_SIZE);
   const info={model:B.u16le(id,0),fw:B.u32le(id,2),serial:String(B.u32le(id,6))};
   const recent=fwMajor(info.fw)>=4;
+  if(ctx.setModel&&MODELS[info.model])ctx.setModel(MODELS[info.model]);
   ctx.log('Ratio '+(MODELS[info.model]||'model 0x'+info.model.toString(16))+', serial '+info.serial+', firmware '+fwText(info.fw)+
     '/'+info.fw%1000);
   const step=recent?SAMPLE_NEW:SAMPLE_OLD,batch=recent?3:1;
