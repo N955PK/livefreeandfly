@@ -1,8 +1,9 @@
-/* Shearwater Teric over Bluetooth LE.
+/* Shearwater dive computers over Bluetooth LE: Teric, Perdix, Perdix AI, Perdix 2, Petrel 2, Petrel 3, Peregrine, Tern, and NERD 2
+   all speak the same protocol and keep their logs in the same format.
    The protocol is the one the Shearwater apps and libdivecomputer speak: SLIP-framed requests, cut into 20-byte Bluetooth packets
    that each begin with [number of packets, packet number]; reads and a download service on top (ISO 14229 style).
    This file knows nothing about Bluetooth itself. The caller gives it  io.write(Uint8Array) -> Promise  and calls  link.feed(Uint8Array)
-   with every packet the Teric sends, so the same code runs against the phone's radio or against a simulated watch in a test. */
+   with every packet the dive computer sends, so the same code runs against the phone's radio or against a simulated watch in a test. */
 (function(root){
 'use strict';
 const END=0xC0,ESC=0xDB,ESC_END=0xDC,ESC_ESC=0xDD,MTU=20;
@@ -35,7 +36,7 @@ class SlipReader{
 
 /* ---- compression of a download: nine-bit values (a literal byte, or a run of zeros), then each 32-byte block xor'd with the one before */
 function lreInto(data,out){
-  if((data.length*8)%9)throw new Error('The Teric sent a block of the wrong size.');
+  if((data.length*8)%9)throw new Error('The dive computer sent a block of the wrong size.');
   const nbits=data.length*8;let off=0;
   while(off+9<=nbits){
     const byte=off>>3,bit=off&7,hi=data[byte]<<8|(data[byte+1]||0),v=(hi>>(16-(bit+9)))&0x1FF;
@@ -58,7 +59,7 @@ class TericLink{
   recv(){
     if(this.dead)return Promise.reject(this.dead);
     if(this.queue.length)return Promise.resolve(this.queue.shift());
-    return new Promise((ok,no)=>{this.wait={ok,no,t:setTimeout(()=>{this.wait=null;no(new Error('The Teric stopped answering.'))},this.timeout)}});
+    return new Promise((ok,no)=>{this.wait={ok,no,t:setTimeout(()=>{this.wait=null;no(new Error('The dive computer stopped answering.'))},this.timeout)}});
   }
   async transfer(payload,answer=true){
     if(payload.length>254)throw new Error('Request too long.');
@@ -67,39 +68,39 @@ class TericLink{
     for(const c of slipChunks(pkt))await this.io.write(c);
     if(!answer)return null;
     const r=await this.recv();
-    if(r.length<4||r[0]!==0x01||r[1]!==0xFF||r[3]!==0x00||r[2]<1||r[2]-1+4!==r.length)throw new Error('The Teric sent something unexpected.');
+    if(r.length<4||r[0]!==0x01||r[1]!==0xFF||r[3]!==0x00||r[2]<1||r[2]-1+4!==r.length)throw new Error('The dive computer sent something unexpected.');
     return r.subarray(4);
   }
   async rdbi(id){
     const r=await this.transfer(Uint8Array.of(0x22,id>>8,id&255));
-    if(r.length>=3&&r[0]===0x7F&&r[1]===0x22)throw new Error('The Teric does not offer that (code '+r[2]+').');
-    if(r.length<3||r[0]!==0x62||r[1]!==(id>>8)||r[2]!==(id&255))throw new Error('The Teric sent something unexpected.');
+    if(r.length>=3&&r[0]===0x7F&&r[1]===0x22)throw new Error('The dive computer does not offer that (code '+r[2]+').');
+    if(r.length<3||r[0]!==0x62||r[1]!==(id>>8)||r[2]!==(id&255))throw new Error('The dive computer sent something unexpected.');
     return r.subarray(3);
   }
   async download(address,size,compressed,progress){
     const init=Uint8Array.of(0x35,compressed?0x10:0,0x34,address>>>24&255,address>>>16&255,address>>>8&255,address&255,size>>>16&255,size>>>8&255,size&255);
     const r=await this.transfer(init);
-    if(r.length<2||r[0]!==0x75)throw new Error('The Teric refused the download.');
-    const n=r[1]>>4;if(n>4||r.length<n+2)throw new Error('The Teric sent something unexpected.');
+    if(r.length<2||r[0]!==0x75)throw new Error('The dive computer refused the download.');
+    const n=r[1]>>4;if(n>4||r.length<n+2)throw new Error('The dive computer sent something unexpected.');
     let max=0;for(let i=0;i<n;i++)max=max*256+r[2+i];
-    if(max>254)throw new Error('The Teric sent something unexpected.');
+    if(max>254)throw new Error('The dive computer sent something unexpected.');
     const out=[];let got=0,done=false,block=1;
     while(got<size&&!done){
       const b=await this.transfer(Uint8Array.of(0x36,block&255));
-      if(b.length<2||b[0]!==0x76||b[1]!==(block&255))throw new Error('The Teric sent something unexpected.');
-      const body=b.subarray(2);if(got+body.length>size)throw new Error('The Teric sent too much.');
+      if(b.length<2||b[0]!==0x76||b[1]!==(block&255))throw new Error('The dive computer sent something unexpected.');
+      const body=b.subarray(2);if(got+body.length>size)throw new Error('The dive computer sent too much.');
       if(compressed){if(lreInto(body,out))done=true}else for(const x of body)out.push(x);
       got+=body.length;block++;if(progress)progress(got);
     }
     const q=await this.transfer(Uint8Array.of(0x37));
-    if(q.length!==2||q[0]!==0x77||q[1]!==0)throw new Error('The Teric did not close the download.');
+    if(q.length!==2||q[0]!==0x77||q[1]!==0)throw new Error('The dive computer did not close the download.');
     const a=Uint8Array.from(out);return compressed?unxor(a):a;
   }
   async identify(){
     const s=await this.rdbi(ID.serial),f=await this.rdbi(ID.firmware),m=await this.rdbi(ID.model),l=await this.rdbi(ID.logbook);
     const ascii=a=>String.fromCharCode(...a).replace(/[^\x20-\x7E]/g,'').trim();
     const base=l.length>=5?((l[1]<<24|l[2]<<16|l[3]<<8|l[4])>>>0):0;
-    return{serial:ascii(s),firmware:ascii(f),model:m[0],modelName:MODELS[m[0]]||'Shearwater',base:base===0x80000000?0x80000000:0xC0000000,logbook:base};
+    return{serial:ascii(s),firmware:ascii(f),model:m[0],modelName:MODELS[m[0]]||'Shearwater',base:base===0x80000000||base===0x90000000?base:0xC0000000,logbook:base};   // where the logs are read from; the computer says which
   }
   /* every dive the watch holds: its start (seconds on the watch's clock), where it lives, and whether it is deleted */
   async manifest(){
@@ -124,7 +125,7 @@ class TericLink{
 
 /* ---- one downloaded log, in the watch's own record format: 32-byte records, 0x10-0x1F opening, 0x01 samples, 0x20-0x2F closing, 0xFF last */
 function parseDive(data){
-  if(data.length<64||(data[0]<<8|data[1])===0xFFFF)throw new Error('This log is in an older format.');
+  if(data.length<64||(data[0]<<8|data[1])===0xFFFF){const e=new Error('This log is in an older format.');e.old=true;throw e}
   const u16=(r,o)=>r[o]<<8|r[o+1],u32=(r,o)=>(r[o]<<24|r[o+1]<<16|r[o+2]<<8|r[o+3])>>>0,i32=(r,o)=>r[o]<<24|r[o+1]<<16|r[o+2]<<8|r[o+3];
   const open={},samples=[];let fin=null;
   for(let o=0;o+RECORD_SIZE<=data.length;o+=RECORD_SIZE){
