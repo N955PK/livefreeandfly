@@ -1,17 +1,22 @@
 import UIKit
 import Capacitor
+import UniformTypeIdentifiers
 
 /// Files shared into Slate from Files, iCloud Drive, Mail, or any share sheet ("Open in Slate"). The file is copied
 /// into the app's temporary folder and handed to the web app, which imports it the same way as the Import button.
 @objc(SlateInboxPlugin)
-public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
+public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
     public let identifier = "SlateInboxPlugin"
     public let jsName = "SlateInbox"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "theme", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "theme", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "backupPick", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "backupInfo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "backupWrite", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "backupForget", returnType: CAPPluginReturnPromise)
     ]
 
     private static var pending: [[String: String]] = []
@@ -61,6 +66,115 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
             let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, done, _, _ in call.resolve(["done": done]) }
             self.bridge?.viewController?.present(sheet, animated: true)
+        }
+    }
+
+    // MARK: Automatic backup
+
+    /// The person picks a folder once, in iCloud Drive or anywhere else Files can reach. The app keeps a bookmark to it, which
+    /// carries the right to write there later without asking again, and saves a backup into it whenever the logbook changes.
+    private static let backupKey = "slateBackupFolder"
+    private static let backupPrefix = "Slate backup "
+    private var picking: CAPPluginCall?
+
+    private func backupFolder() -> URL? {
+        guard let mark = UserDefaults.standard.data(forKey: SlateInboxPlugin.backupKey) else { return nil }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: mark, bookmarkDataIsStale: &stale) else { return nil }
+        if stale, url.startAccessingSecurityScopedResource() {
+            if let fresh = try? url.bookmarkData() { UserDefaults.standard.set(fresh, forKey: SlateInboxPlugin.backupKey) }
+            url.stopAccessingSecurityScopedResource()
+        }
+        return url
+    }
+
+    private static func folderName(_ url: URL) -> String {
+        return FileManager.default.displayName(atPath: url.path)
+    }
+
+    @objc func backupPick(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController else {
+                call.reject("Could not open the folder list.")
+                return
+            }
+            self.picking?.resolve(["name": ""])
+            self.picking = call
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder])
+            picker.delegate = self
+            picker.allowsMultipleSelection = false
+            host.present(picker, animated: true)
+        }
+    }
+
+    public func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let call = picking else { return }
+        picking = nil
+        guard let url = urls.first, url.startAccessingSecurityScopedResource() else {
+            call.reject("Could not open that folder.")
+            return
+        }
+        defer { url.stopAccessingSecurityScopedResource() }
+        guard let mark = try? url.bookmarkData() else {
+            call.reject("Could not remember that folder.")
+            return
+        }
+        UserDefaults.standard.set(mark, forKey: SlateInboxPlugin.backupKey)
+        call.resolve(["name": SlateInboxPlugin.folderName(url)])
+    }
+
+    public func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        picking?.resolve(["name": ""])
+        picking = nil
+    }
+
+    @objc func backupInfo(_ call: CAPPluginCall) {
+        call.resolve(["name": backupFolder().map { SlateInboxPlugin.folderName($0) } ?? ""])
+    }
+
+    @objc func backupForget(_ call: CAPPluginCall) {
+        UserDefaults.standard.removeObject(forKey: SlateInboxPlugin.backupKey)
+        call.resolve()
+    }
+
+    /// Writes one backup file into the chosen folder, then removes the oldest of Slate's own backups beyond the number to keep.
+    @objc func backupWrite(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), let text = call.getString("text") else {
+            call.reject("Nothing to save.")
+            return
+        }
+        let keep = max(1, call.getInt("keep") ?? 10)
+        DispatchQueue.global(qos: .utility).async {
+            guard let folder = self.backupFolder() else {
+                call.reject("No backup folder is chosen.")
+                return
+            }
+            guard folder.startAccessingSecurityScopedResource() else {
+                call.reject("Slate can no longer open the backup folder.")
+                return
+            }
+            defer { folder.stopAccessingSecurityScopedResource() }
+            let file = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
+            let data = Data(text.utf8)
+            var written = false
+            var coordination: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &coordination) { target in
+                if (try? data.write(to: target, options: .atomic)) != nil {
+                    written = true
+                } else if (try? data.write(to: target)) != nil {
+                    written = true
+                }
+            }
+            guard written, coordination == nil else {
+                call.reject("Could not save to the backup folder.")
+                return
+            }
+            if let all = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+                let mine = all.filter { $0.lastPathComponent.hasPrefix(SlateInboxPlugin.backupPrefix) && $0.pathExtension == "json" }
+                    .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                for old in mine.dropLast(keep) { try? FileManager.default.removeItem(at: old) }
+            }
+            call.resolve(["name": SlateInboxPlugin.folderName(folder)])
         }
     }
 

@@ -52,7 +52,7 @@ ios/App/                                the Xcode project (iPhone only, portrait
    needs a return address for the app (`org.livefreeandfly.slate://`) added to the Supabase project's allowed
    redirects, and the Capacitor Browser and App plugins wired in.
 2. **A saved copy outside web storage**, so a logbook survives even if iOS clears the app's web data.
-3. **Share sheet and Files** for exports and backups.
+3. **Share sheet and Files** for exports and backups, and **automatic backup** to a folder picked once (iCloud Drive, for one).
 4. **Bluetooth download from the Teric** (needs the device to test).
 5. TestFlight, then the App Store: privacy policy and the "not for planning dives" statement.
 
