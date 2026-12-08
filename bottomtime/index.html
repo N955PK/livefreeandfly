@@ -613,6 +613,7 @@ div.f>span:first-child{display:block;font-size:.85rem;font-weight:600;color:var(
 .carryd>summary::-webkit-details-marker{display:none}
 .carryd[open]>summary{margin-bottom:8px}
 .carry{margin-bottom:12px}
+.carryb{border:0;font-family:inherit;cursor:pointer;margin-top:6px}
 /* Polish pass */
 .dive .mid span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dive .mid b.un{font-weight:550;color:var(--ink2)}
@@ -1948,8 +1949,9 @@ function carryBlock(d,an,nums){
   const fr=computeAnalysis(d,true),dE=Math.round(an.endSGF-fr.endSGF),dDeco=Math.round((an.modelDecoSec-fr.modelDecoSec)/60);
   const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v);
   const rows=chain.map(c=>`<button class="ins" data-act="open" data-id="${esc(c.p.id)}"><span class="ii">${icon('clock')}</span><span class="ib"><b>Dive ${nums.get(c.p.id)}${c.p.site?' · '+esc(c.p.site):''}</b><small>${fmtG(c.si)} before ${c===chain[0]?'this dive':'the next'} · ${fD(c.pa.maxDepth,1)} for ${fMin(c.pa.durMin)} · surfaced at ${Math.round(c.pa.endSGF)}%</small></span><span class="ic" aria-hidden="true">›</span></button>`).join('');
-  return `<div class="carry"><p><b>Repeat dive.</b> You started ${fmtG(chain[0].si)} after Dive ${nums.get(chain[0].p.id)}, so the slow tissues began already loaded (the left edge below). ${dE===0&&Math.abs(dDeco)<1?'It made no real difference to your exit surface GF.':`It moved your exit surface GF by <b>${sg(dE)} points</b>, from ${Math.round(fr.endSGF)}% to ${Math.round(an.endSGF)}%${Math.abs(dDeco)>=1?` and deco time by ${sg(dDeco)} min`:''}.`}</p>
-<details class="carryd"><summary>Earlier dives counted (${chain.length})</summary><div class="inslist">${rows}</div></details></div>`;
+  /* the detail waits behind a badge beside the summary */
+  CARRY=`<p class="carry" style="margin:0 4px 10px">You started ${fmtG(chain[0].si)} after Dive ${nums.get(chain[0].p.id)}, so the slow tissues began already loaded (the left edge of the chart). ${dE===0&&Math.abs(dDeco)<1?'It made no real difference to your exit surface GF.':`It moved your exit surface GF by <b>${sg(dE)} points</b>, from ${Math.round(fr.endSGF)}% to ${Math.round(an.endSGF)}%${Math.abs(dDeco)>=1?` and deco time by ${sg(dDeco)} min`:''}.`}</p>${rows}`;
+  return `<button class="badge dflt carryb" data-act="carry">Repeat dive</button>`;
 }
 const TFL=-60;
 const tnorm=(v,top)=>(clamp(v,TFL,top)-TFL)/(top-TFL);
@@ -1976,7 +1978,9 @@ function tissueRing(v,lim){
 <circle cx="36" cy="36" r="${R}" class="rv" style="stroke:${heatColor(v)}" stroke-dasharray="${(f*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 36 36)"/>
 <g class="rl">${tick(lim)}</g><g class="rm">${tick(100)}</g><text x="36" y="36" class="rn">${Math.round(v)}%</text></svg>`;
 }
+let CARRY='';
 function tissueCard(an,carry){
+  const badge=carry&&carry.startsWith('<button')?carry:'';if(badge)carry='';
   const n=an.t.length,tm=an.t[n-1]||1,{pk,pi,pr}=tissuePeak(an),lim=an.gfHi,end=Math.max(0,an.endSGF),ok=end<=lim+0.5;
   const st=nice(tm/60,5);let ticks='';for(let v=0;v<=tm/60+1e-9;v+=st)if(v*60/tm<0.88)ticks+=`<span style="left:${(v*60/tm*100).toFixed(2)}%">${v}</span>`;
   const rows=TK.map(r=>`<span style="top:${((r+.5)/16*100).toFixed(2)}%">${hshort(HT_N[r])}</span>`).join('');
@@ -1984,7 +1988,7 @@ function tissueCard(an,carry){
   const md=an.maxDepth||1,pts=an.t.map((t,i)=>(t/tm*100).toFixed(1)+','+(4+an.depth[i]/md*92).toFixed(1)).filter((_,i)=>i%Math.max(1,Math.floor(n/260))===0).join(' ');
   const fm=`margin-left:${(PL/PW*100).toFixed(2)}%;margin-right:${(PR/PW*100).toFixed(2)}%`,lp=(tnorm(lim,130)*100).toFixed(1),mp=(tnorm(100,130)*100).toFixed(1),zp=(tnorm(0,130)*100).toFixed(1);
   return `<div class="card" id="tissue"><div class="row"><h3 class="sp">Tissue loading</h3><button class="lnk" data-act="about-tissue">What is this?</button></div>
-<div class="tsum">${tissueRing(end,lim)}<div><b>${ok?'Surfaced inside your limit':'Surfaced past your limit'}</b><span>Limit ${Math.round(lim)}% (GF high)</span><span>Peak ${Math.round(pk)}% · ${hlab(HT_N[pr])} tissue · ${mmss(an.t[pi])}</span></div></div>
+<div class="tsum">${tissueRing(end,lim)}<div><b>${ok?'Surfaced inside your limit':'Surfaced past your limit'}</b><span>Limit ${Math.round(lim)}% (GF high)</span><span>Peak ${Math.round(pk)}% · ${hlab(HT_N[pr])} tissue · ${mmss(an.t[pi])}</span>${badge}</div></div>
 ${carry||''}
 <div class="hwrap"><div class="hgut" style="width:${(PL/PW*100).toFixed(2)}%" aria-hidden="true">${rows}</div>
 <div class="chartwrap"><div class="heatbox" style="${fm}"><canvas id="heat" role="img" aria-label="Tissue loading through the dive, fast tissues at the top"></canvas>
@@ -3735,6 +3739,7 @@ const ACT={
   import:()=>$('#imp').click(),
   accent:el=>{S.settings.accent=el.dataset.v;applyTheme();save();render()},
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();render()},
+  'carry':el=>openPop('Repeat dive',CARRY,el),
   'file-types':()=>tericDlg('Files Slate can import',`<dl class="rows" style="margin:0"><div><dt>UDDF</dt><dd>.uddf</dd></div><div><dt>Subsurface</dt><dd>.ssrf, .xml</dd></div><div><dt>Garmin</dt><dd>.fit</dd></div><div><dt>Shearwater database</dt><dd>.db</dd></div><div><dt>Spreadsheet</dt><dd>.csv</dd></div><div><dt>Slate backup</dt><dd>.json</dd></div></dl>`),
   'backup-pick':()=>backupPick(),
   'backup-off':()=>{if(S.settings.autoBackup)confirmBox('Turn off automatic backup?',`Slate will stop saving backups to ${S.settings.autoBackup}. The backups already there stay.`,'Turn off',()=>{confirmBox.close();backupOff()})},
