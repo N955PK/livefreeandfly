@@ -1279,20 +1279,26 @@ function computeAnalysis(d,fresh){
     }else prevInfo={id:pr.id,si:null,noProfile:true};
   }
   const n=p.length,r=d.dens>=990&&d.dens<=1040?d.dens*9.80665e-5:rho(water);   // bar per metre, from the density the computer used when known
-  const A={t:new Array(n),depth:new Array(n),temp:new Array(n),ceil:new Array(n),gf99:new Array(n),sgf:new Array(n),ppo2:new Array(n),gi:new Array(n),tiss:new Array(n),cnsA:new Array(n),dens:new Array(n),pres:new Array(n),pres2:new Array(n),amb:new Array(n)};
+  const A={t:new Array(n),depth:new Array(n),temp:new Array(n),ceil:new Array(n),gf99:new Array(n),sgf:new Array(n),ppo2:new Array(n),gi:new Array(n),tiss:new Array(n),cnsA:new Array(n),dens:new Array(n),oc:new Array(n),pres:new Array(n),pres2:new Array(n),amb:new Array(n)};
   let lastP=null,lastP2=null;
-  const noDens=mode==='ccr'||d.mode==='free'||d.mode==='gauge';
+  const noDens=d.mode==='free'||d.mode==='gauge';
+  /* A rebreather log can carry the loop's ppO₂ sample by sample (row[6], bar) and when the diver was off the loop on open
+     circuit (row[7]: 1 bailed out, 0 back on). Both hold until the next entry. Without them the dive's setpoints are used. */
+  let spS=null,ocS=false,bail=0,spSum=0,spT=0;
   let gi=0,cns=cns0,otu=0,maxCeil=0,maxSGF=-100,ampTime=0,ambSum=0,lastTemp=null,tMin=null,tMax=null,maxDepth=0;
   for(let i=0;i<n;i++){
     const s=p[i];const t=s[0],dep=s[1];
     if(s[3]!=null&&s[3]>=0&&s[3]<gases.length)gi=s[3];
     if(s[2]!=null){lastTemp=s[2];tMin=tMin==null?s[2]:Math.min(tMin,s[2]);tMax=tMax==null?s[2]:Math.max(tMax,s[2])}
-    const g=gases[gi];
+    if(s[6]!=null&&s[6]>0)spS=s[6];
+    if(s[7]!=null)ocS=s[7]===1;
+    const g=gases[gi],md=mode==='ccr'&&!ocS?'ccr':'oc';
     if(i>0){
       const dt=(t-p[i-1][0])/60,pa=sf+(dep+p[i-1][1])/2*r;
-      const sp=spAt((dep+p[i-1][1])/2);step(T,pa,g,mode,sp,dt);
-      const po=ppO2(pa,g,mode,sp);cns+=cnsRate(po)*dt;otu+=otuRate(po)*dt;
+      const sp=spS!=null?spS:spAt((dep+p[i-1][1])/2);step(T,pa,g,md,sp,dt);
+      const po=ppO2(pa,g,md,sp);cns+=cnsRate(po)*dt;otu+=otuRate(po)*dt;
       ambSum+=pa*dt;ampTime+=dt;
+      if(mode==='ccr'){if(ocS)bail+=dt*60;else if(dep>1){spSum+=po*dt;spT+=dt}}
     }
     const pa=sf+dep*r;
     if(s[4]!=null&&s[4]>0)lastP=s[4];
@@ -1301,8 +1307,11 @@ function computeAnalysis(d,fresh){
     A.ceil[i]=Math.max(0,(ceilBar(T,gfHi)-sf)/r);
     A.gf99[i]=gfAt(T,pa);
     const row=new Float32Array(16);A.sgf[i]=gfAt(T,sf,row);A.tiss[i]=row;
-    A.ppo2[i]=ppO2(pa,g,mode,spAt(dep));A.cnsA[i]=cns;
-    {const fo=(g.o2==null?21:g.o2)/100,fh=(g.he||0)/100;A.dens[i]=noDens?null:pa/1.01325*(fo*1.429+fh*0.1786+Math.max(0,1-fo-fh)*1.251)}
+    A.oc[i]=mode==='ccr'&&ocS;
+    A.ppo2[i]=ppO2(pa,g,md,spS!=null?spS:spAt(dep));A.cnsA[i]=cns;
+    {let fo=(g.o2==null?21:g.o2)/100,fh=(g.he||0)/100;
+      if(md==='ccr'){const lo=Math.min(1,A.ppo2[i]/pa),il=1-fo;fh=il>0?(1-lo)*fh/il:0;fo=lo}   // on the loop: oxygen at the setpoint, the rest diluent
+      A.dens[i]=noDens?null:pa/1.01325*(fo*1.429+fh*0.1786+Math.max(0,1-fo-fh)*1.251)}
     if(A.ceil[i]>maxCeil)maxCeil=A.ceil[i];if(A.sgf[i]>maxSGF)maxSGF=A.sgf[i];if(dep>maxDepth)maxDepth=dep;
   }
   let dsum=0;for(let i=1;i<n;i++)dsum+=(A.depth[i]+A.depth[i-1])/2*(A.t[i]-A.t[i-1]);
@@ -1338,7 +1347,7 @@ function computeAnalysis(d,fresh){
   A.modelDecoSec=decoSec;if(dcDeco!=null)decoSec=dcDeco;A.decoSrc=dcDeco!=null?'computer':'model';A.deco=decoSec>0;A.surf=sf;
   Object.assign(A,{maxDepth,avgDepth:total>0?dsum/total:null,durMin:total/60,cns,cns0,otu,otuDay:otu+otuPrior,maxCeil,maxSGF:Math.max(0,maxSGF),
     endSGF:Math.max(0,A.sgf[n-1]),endT:T,maxAsc,safetySec:ss,decoSec,avgAmb:ampTime>0?ambSum/ampTime:null,tMin,tMax,residual,prevInfo,gfHi:gfHi*100,
-    maxPO:Math.max(...A.ppo2)});
+    maxPO:Math.max(...A.ppo2),poC:A.ppo2.some(v=>v>1.63)?'bad':A.ppo2.some((v,i)=>v>(A.gi[i]===0?1.4:1.63))?'warn':'',bailSec:bail,loopPO:spT>0?spSum/spT:null,spLogged:spS!=null});
   if(A.gasP&&A.durMin>0&&A.avgAmb)A.gasP.rate=A.gasP.used/(A.durMin*A.avgAmb/1.01325);
   return A;
 }
@@ -1479,13 +1488,17 @@ function parseUDDF(text){
     for(let i=0;i<wps.length;i++){
       const w=wps[i],t=num(tx(w,'divetime')),dep=num(tx(w,'depth'));if(t==null||dep==null)continue;
       let tp=num(tx(w,'temperature'));if(tp!=null&&tp>100)tp-=273.15;
-      const sm=w.getElementsByTagName('switchmix')[0];let gi=null;
+      const sm=w.getElementsByTagName('switchmix')[0];let gi=null;const cc=w.getElementsByTagName('setpo2').length||w.getElementsByTagName('divemode').length;
       if(sm){const ref=sm.getAttribute('ref');gi=mixIdx[ref]!=null?mixIdx[ref]:addMix(ref);if(gi<0)gi=null}
-      if(gi!=null||t-lastT>=4.5||i===wps.length-1||i===0){
+      if(gi!=null||cc||t-lastT>=4.5||i===wps.length-1||i===0){
         const tr=tp==null?null:r1(tp);
         const tps=w.getElementsByTagName('tankpressure');let tpr=tps[0]?num(tps[0].textContent):null;tpr=tpr!=null&&tpr>0?r1(tpr/1e5):null;
         let tq=tps[1]?num(tps[1].textContent):null;tq=tq!=null&&tq>0?r1(tq/1e5):null;
-        const row=[Math.round(t),r1(dep),tr!=null&&tr!==lastTemp?tr:null,gi,tpr!=null&&tpr!==lastPr?tpr:null];if(tq!=null)row.push(tq);prof.push(row);if(tpr!=null)lastPr=tpr;if(tr!=null)lastTemp=tr;lastT=t;
+        const row=[Math.round(t),r1(dep),tr!=null&&tr!==lastTemp?tr:null,gi,tpr!=null&&tpr!==lastPr?tpr:null];if(tq!=null)row.push(tq);
+        {let po=num(tx(w,'setpo2'));if(po==null)po=num(tx(w,'measuredpo2'));if(po!=null&&po>10)po/=1e5;   // pascals, though some writers use bar
+          const dm=w.getElementsByTagName('divemode')[0],ty=dm?(dm.getAttribute('type')||''):'';
+          ccRow(row,po>0.05&&po<3?Math.round(po*100)/100:null,ty?(/open/i.test(ty)?1:0):null)}
+        prof.push(row);if(tpr!=null)lastPr=tpr;if(tr!=null)lastTemp=tr;lastT=t;
       }
     }
     if(prof.length>2){prof.sort((a,b)=>a[0]-b[0]);d.profile=prof}
@@ -1615,6 +1628,10 @@ function parseSubsurface(text){
           ci=d.gases.findIndex(g=>o2&&Math.abs(g.o2-o2.v)<.6&&Math.abs((g.he||0)-(he?he.v:0))<.6)}
         if(t!=null&&ci>=0)sw.push([t,ci])});
       sw.sort((a,b)=>a[0]-b[0]);
+      // a rebreather dive: the setpoint rides on the samples, and a change of circuit is an event
+      const mc=[];$$('event',dc).forEach(ev=>{if(!/modechange/i.test(ev.getAttribute('name')||''))return;
+        const t=mins(ev.getAttribute('time')),dm=ev.getAttribute('divemode'),oc=dm?/^oc|open/i.test(dm):ev.getAttribute('value')==='0';if(t!=null)mc.push([t,oc])});
+      mc.sort((a,b)=>a[0]-b[0]);let mi=0,off=false,lastPo=null,lastOc=null;
       const prof=[];let lastD=0,lastT=null,lastP=[null,null],si=0,gi=0,lastGi=null;const sens=[];
       $$('sample',dc).forEach(sm=>{
         const t=mins(sm.getAttribute('time'));if(t==null)return;
@@ -1629,6 +1646,11 @@ function parseSubsurface(text){
         const row=[t,r1(lastD),tr!=null&&tr!==lastT?tr:null,d.gases.length&&gi!==lastGi?gi:null,pr[0]!=null&&pr[0]!==lastP[0]?pr[0]:null];
         if(pr[1]!=null&&pr[1]!==lastP[1])row.push(pr[1]);
         if(tr!=null)lastT=tr;if(pr[0]!=null)lastP[0]=pr[0];if(pr[1]!=null)lastP[1]=pr[1];lastGi=gi;
+        if(d.mode==='ccr'){while(mi<mc.length&&mc[mi][0]<=t){off=mc[mi][1];mi++}
+          let pn=null,on=null;const po=bar(sm.getAttribute('po2')||sm.getAttribute('setpoint')),pv2=po>0.05&&po<3?Math.round(po*100)/100:null;
+          if(!off&&pv2!=null&&pv2!==lastPo)lastPo=pn=pv2;
+          if(off!==lastOc){if(lastOc!=null||off)on=off?1:0;lastOc=off}
+          ccRow(row,pn,on)}
         prof.push(row);
       });
       if(prof.length>2){prof.sort((a,b)=>a[0]-b[0]);d.profile=prof;
@@ -1703,6 +1725,8 @@ function parseFIT(buf){
   if(sub===55)d.mode='gauge';else if(sub===56||sub===57)d.mode='free';else if(sub===63)d.mode='ccr';
   if(set[2]>0)d.gfLo=set[2];if(set[3]>0)d.gfHi=set[3];
   if(set[4]===0)d.water='fresh';if(set[5]>=990&&set[5]<=1040)d.dens=Math.round(set[5]);
+  if(d.mode==='ccr'){const lo=set[23],hi=set[26],hd=set[27];   // dive_settings: low and high setpoint in hundredths of a bar, switch depth in millimetres
+    if(lo>=40&&lo<=200)d.setpoint=lo/100;if(hi>=40&&hi<=200&&hd>0&&hd<200000&&hi!==lo){d.spHigh=hi/100;d.spSwitch=r1(hd/1000);if(d.setpoint==null)d.setpoint=.7}}
   const semi=x=>x!=null?x*180/2147483648:null;
   const la=semi(ses[3]!=null?ses[3]:null),lo=semi(ses[4]!=null?ses[4]:null);if(la!=null&&lo!=null&&(la||lo)){d.lat=Math.round(la*1e6)/1e6;d.lon=Math.round(lo*1e6)/1e6}
   // gases
@@ -1752,14 +1776,22 @@ async function gunzip(bytes){   // a four-byte length, then a gzip stream
   let n=0;parts.forEach(p=>{n+=p.length});const out=new Uint8Array(n);let o=0;parts.forEach(p=>{out.set(p,o);o+=p.length});return out;
 }
 const SW_MODE={0:'ccr',5:'ccr',1:'oc-tec',4:'oc-tec',2:'gauge',6:'oc-rec',7:'free'},SW_FT=0.3048,SW_PSI=0.0689476;
-function swProfile(rows){   // rows: [seconds, depth m, temp C, o2, he, psi]
-  const gases=[],prof=[],psis=[];let lastTemp=null,cur=null,lastP=null;
-  for(const [t,depth,temp,o2,he,psi] of rows){
-    const key=Math.round(o2)+'/'+Math.round(he);let sw=null;
+/* a profile row gains the loop's ppO₂ (row[6]) and the circuit (row[7]: 1 open, 0 closed) when either changes */
+const ccRow=(row,po,oc)=>{if(po==null&&oc==null)return row;while(row.length<6)row.push(null);row[6]=po;if(oc!=null)row[7]=oc;return row};
+function swProfile(rows,ccr){   // rows: [seconds, depth m, temp C, o2, he, psi, loop ppO2 bar, on open circuit]
+  const gases=[],prof=[],psis=[];let lastTemp=null,cur=null,lastP=null,lastPo=null,lastOc=null;
+  if(ccr&&!rows.some(r=>!r[7]))ccr=false;   // never on the loop: an open-circuit dive on a rebreather computer
+  for(const [t,depth,temp,o2,he,psi,po,oc] of rows){
+    const off=ccr&&!!oc,key=Math.round(o2)+'/'+Math.round(he)+(off?' oc':'');let sw=null;
     if(key!==cur){let k=gases.findIndex(g=>g.key===key);if(k<0){gases.push({key,o2:Math.round(o2),he:Math.round(he)});k=gases.length-1}sw=cur==null?null:k;cur=key}
     let tt=null;if(temp!=null&&r1(temp)!==lastTemp){lastTemp=r1(temp);tt=lastTemp}
     let pb=null;if(psi&&psi>0){psis.push(psi);const v=Math.round(psi*SW_PSI*10)/10;if(v!==lastP){lastP=pb=v}}
-    prof.push([Math.trunc(t),r1(depth),tt,sw,pb]);
+    const row=[Math.trunc(t),r1(depth),tt,sw,pb];
+    if(ccr){let pn=null,on=null;const pv2=po>0.05&&po<3?Math.round(po*100)/100:null;
+      if(!off&&pv2!=null&&pv2!==lastPo)lastPo=pn=pv2;
+      if(off!==lastOc){if(lastOc!=null||off)on=off?1:0;lastOc=off}
+      ccRow(row,pn,on)}
+    prof.push(row);
   }
   let p0=psis.length?Math.round(psis[0]*SW_PSI*10)/10:null,p1=psis.length?Math.round(psis[psis.length-1]*SW_PSI*10)/10:null;
   if(p0!=null&&!(p0>=p1&&p1>0))p0=p1=null;
@@ -1776,7 +1808,7 @@ async function swPnf(b1,b3){
   for(const r of recs){if(r[0]!==0x01)continue;const v=dv(r);
     let depth=v.getUint16(1)/10,temp=v.getInt8(14);const raw=v.getUint16(28),psi=(raw>>12)===0?(raw&0x0FFF)*2:null;
     if(imperial){depth*=SW_FT;temp=(temp-32)*5/9}
-    rows.push([rows.length*10,depth,temp,r[8],r[9],psi]);
+    rows.push([rows.length*10,depth,temp,r[8],r[9],psi,(r[7]||r[19])/100,(r[12]&0x10)!==0]);
   }
   meta.decoSec=10*recs.filter(r=>r[0]===0x01&&dv(r).getUint16(3)>0).length;
   return{meta,gf,sal,rows};
@@ -1785,11 +1817,12 @@ async function swCloud(b1,b2){
   const dec=new TextDecoder(),head=JSON.parse(dec.decode(await gunzip(b1)));let samples=JSON.parse(dec.decode(await gunzip(b2)));
   const imperial=head.imperialUnits===1;
   samples=samples.filter(x=>(x.currentTime||0)>0);   // older logs interleave real samples with zero-filled rows
+  const cs=new Set(samples.map(x=>x.currentCircuitSetting));   // 0 closed, 1 open; told apart only when a dive has both
   const rows=samples.map(x=>{let depth=x.currentDepth,temp=x.waterTemp==null?null:x.waterTemp;
     if(imperial){depth*=SW_FT;temp=temp==null?null:(temp-32)*5/9}
-    return[x.currentTime/3000,depth,temp,x.fractionO2||21,x.fractionHe||0,x.aiSensor0_PressurePSI||null]});
+    return[x.currentTime/3000,depth,temp,x.fractionO2||21,x.fractionHe||0,x.aiSensor0_PressurePSI||null,+x.averagePPO2||null,cs.size>1?x.currentCircuitSetting===1:false]});
   head.decoSec=10*samples.filter(x=>(x.firstStopDepth||0)>0).length;
-  if(rows.length)rows.unshift([0,0,null,rows[0][3],rows[0][4],null]);   // the log starts at the surface at time zero
+  if(rows.length)rows.unshift([0,0,null,rows[0][3],rows[0][4],null,rows[0][6],rows[0][7]]);   // the log starts at the surface at time zero
   return{meta:head,gf:[head.gfMin==null?null:head.gfMin,head.gfMax==null?null:head.gfMax],sal:head.HeaderSalinity==null?null:head.HeaderSalinity,rows};
 }
 async function parseShearwaterDb(buf){
@@ -1807,7 +1840,7 @@ async function parseShearwaterDb(buf){
       const meta=m.meta,mode=SW_MODE[d.format==='sw-pnf'?meta.Mode:meta.HeaderMode]||'oc-rec',length=+d.DiveLengthTime||null;
       let rows=m.rows;if(length)rows=rows.filter(r=>r[0]<=length+30);
       if(rows.length<3){SWSKIP.push('no profile');continue}
-      const {prof,gases,p0,p1}=swProfile(rows);
+      const {prof,gases,p0,p1}=swProfile(rows,mode==='ccr');
       let calc={};try{calc=d.calc?JSON.parse(d.calc):{}}catch(e){}
       const imperial=meta.UnitSystem===1||meta.imperialUnits===1;
       let avg=calc.AverageDepth!=null?+calc.AverageDepth:null,tmin=calc.MinTemp!=null?+calc.MinTemp:null;
@@ -1931,7 +1964,7 @@ function toUDDF(){
     });
     if(d.profile&&d.profile.length){
       x+='<samples>\n';let lt=null;
-      d.profile.forEach(s=>{if(s[2]!=null)lt=s[2];x+=`<waypoint><depth>${s[1]}</depth><divetime>${s[0]}</divetime>${lt!=null?`<temperature>${(lt+273.15).toFixed(2)}</temperature>`:''}${s[4]!=null?`<tankpressure>${Math.round(s[4]*1e5)}</tankpressure>`:''}${s[5]!=null?`<tankpressure>${Math.round(s[5]*1e5)}</tankpressure>`:''}${s[3]!=null&&d.gases[s[3]]?`<switchmix ref="${mk(d.gases[s[3]])}"/>`:''}</waypoint>\n`});
+      d.profile.forEach(s=>{if(s[2]!=null)lt=s[2];x+=`<waypoint><depth>${s[1]}</depth><divetime>${s[0]}</divetime>${lt!=null?`<temperature>${(lt+273.15).toFixed(2)}</temperature>`:''}${s[4]!=null?`<tankpressure>${Math.round(s[4]*1e5)}</tankpressure>`:''}${s[5]!=null?`<tankpressure>${Math.round(s[5]*1e5)}</tankpressure>`:''}${s[6]!=null?`<setpo2 setby="computer">${Math.round(s[6]*1e5)}</setpo2>`:''}${s[7]!=null?`<divemode type="${s[7]===1?'opencircuit':'closedcircuit'}"/>`:''}${s[3]!=null&&d.gases[s[3]]?`<switchmix ref="${mk(d.gases[s[3]])}"/>`:''}</waypoint>\n`});
       x+='</samples>\n';
     }
     x+=`<informationafterdive>${d.maxDepth!=null?`<greatestdepth>${d.maxDepth}</greatestdepth>`:''}${d.avgDepth!=null?`<averagedepth>${d.avgDepth}</averagedepth>`:''}${d.duration!=null?`<diveduration>${Math.round(d.duration*60)}</diveduration>`:''}${d.tMin!=null?`<lowesttemperature>${(d.tMin+273.15).toFixed(2)}</lowesttemperature>`:''}${d.vis!=null?`<visibility>${d.vis}</visibility>`:''}${d.rating?`<rating><ratingvalue>${d.rating}</ratingvalue></rating>`:''}${d.notes?`<notes><para>${esc(d.notes)}</para></notes>`:''}</informationafterdive>\n${uddfExtra(d)}</dive>\n`;
@@ -1970,11 +2003,11 @@ function profChart(an){
   let ceil='';if(an.deco)ceil=`<polygon class="ceil" points="${X(0)},${Y(0)} ${idx.map(i=>pt(i,an.ceil)).join(' ')} ${X(tm).toFixed(1)},${Y(0)}"/>`;
   let hi='',run=[];
   const flush=()=>{if(run.length>1)hi+=`<polyline class="hi" points="${run.join(' ')}"/>`;run=[]};
-  for(let i=0;i<n;i++){if(an.ppo2[i]>(an.gi[i]===0?1.4:1.6))run.push(pt(i,an.depth));else flush()}flush();
+  for(let i=0;i<n;i++){if(an.ppo2[i]>(an.gi[i]===0?1.4:1.63))run.push(pt(i,an.depth));else flush()}flush();
   let fast='',fr=[];
   const fl=()=>{if(fr.length>1)fast+=`<polyline class="fast" points="${fr.join(' ')}"/>`;fr=[]};
   for(let i=0;i<n;i++){if(-an.vs[i]>10&&an.depth[i]>=1)fr.push(pt(i,an.depth));else fl()}fl();
-  let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]){const x=X(an.t[i]/60).toFixed(1);gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(an.gnames[an.gi[i]]||'')}</text></g>`}
+  let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]||an.oc[i]!==an.oc[i-1]){const x=X(an.t[i]/60).toFixed(1),w=an.oc[i]?'OC ':an.oc[i-1]?'CC ':'';gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(w+(an.gnames[an.gi[i]]||''))}</text></g>`}
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
   return `<svg class="chart" id="pc" viewBox="0 0 ${PW} ${H}" role="img" aria-label="Depth profile">
 <defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".05"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".38"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
@@ -2961,14 +2994,14 @@ function viewDive(d){
     profile=`<div class="card"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>
 <div class="chartwrap">${pc}</div>${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
     const lim=an.gfHi,sgfC=an.endSGF>lim+.5?(an.endSGF>100?'bad':'warn'):'ok';
-    const decoC=an.deco?'warn':'ok',ascC=an.maxAsc>12?'bad':an.maxAsc>10?'warn':'ok',poC=an.maxPO>1.6?'bad':an.maxPO>1.4?'warn':'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
+    const decoC=an.deco?'warn':'ok',ascC=an.maxAsc>12?'bad':an.maxAsc>10?'warn':'ok',poC=an.poC||'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
     const stopOk=an.safetySec!=null&&an.safetySec>=120;
     tiles=`<div class="card"><h3>Dive check</h3><div class="tiles">
 <div class="tile ${sgfC}"><span>Surface GF at exit</span><b>${Math.round(an.endSGF)}%</b><small>your limit ${Math.round(lim)}%</small></div>
 <div class="tile ${decoC}"><span>Decompression</span><b>${an.decoSec?fMin(an.decoSec/60):'None'}</b><small>${an.decoSrc==='computer'?'from your computer':'from the model'}</small></div>
 <div class="tile ${ascC}"><span>Fastest ascent</span><b>${an.maxAsc?fD(an.maxAsc,1)+'/min':'–'}</b><small>limit ${fD(10,0)}/min</small></div>
 <div class="tile ${poC}"><span>Peak ppO₂</span><b>${an.maxPO.toFixed(2)}</b><small>bar</small></div>
-<div class="tile ${cnsC}"><span>Oxygen clock</span><b>${an.cns<1?'<1':Math.round(an.cns)}%</b><small>${an.cns0>=1?'incl. '+Math.round(an.cns0)+'% from earlier':'Oxygen clock'}</small></div>
+<div class="tile ${cnsC}"><span>Oxygen clock</span><b>${an.cns<1?'<1':Math.round(an.cns)}%</b><small>${an.cns0>=1?'incl. '+Math.round(an.cns0)+'% from earlier':'of the limit'}</small></div>
 <div class="tile ${an.safetySec==null?'':stopOk?'ok':'warn'}"><span>Safety stop</span><b>${an.safetySec==null?'n/a':fMin(an.safetySec/60)}</b><small>at ${imp()?'10–21 ft':'3–6.5 m'}</small></div></div></div>`;
   }else{
     profile=`<div class="note"><b>No depth profile on this dive.</b> Dives imported from a dive computer show the profile, ceiling, gradient factors, and oxygen clock here.</div>`;
@@ -2977,14 +3010,17 @@ function viewDive(d){
   const photos=d.photos&&d.photos.length?`<div class="card"><h3>Photos</h3><div class="photos" style="margin-top:10px">${d.photos.map((p,i)=>`<img src="${esc(p)}" alt="Dive photo ${i+1}" data-act="photo" data-i="${i}" loading="lazy">`).join('')}</div></div>`:'';
 
   /* ---- gas: cylinders as bars, then the curves ---- */
-  const cyl=gases.map(g=>{
+  /* on a rebreather the first tank is the diluent; a tank breathed on open circuit, or any other, is bailout */
+  const ocGas=new Set();if(an)an.oc.forEach((o,i)=>{if(o)ocGas.add(an.gi[i])});
+  const role=k=>d.mode!=='ccr'?'':ocGas.has(k)?'Bailout':k===0?'Diluent':gases[k].o2>=99?'Oxygen':'Bailout';
+  const cyl=gases.map((g,k)=>{
     const ok=g.p0!=null&&g.p1!=null,used=ok?Math.max(0,g.p0-g.p1):null;
     const vol=ok?(g.vol?(imp()?Math.round((freeL(g.vol,g.p0)-freeL(g.vol,g.p1))/CUFT)+' ft³':Math.round(freeL(g.vol,g.p0)-freeL(g.vol,g.p1))+' L'):fP(used)):null;
     const pr=ok?Math.round(pv(g.p0))+' → '+fP(g.p1):g.p0!=null?fP(g.p0)+' → –':g.p1!=null?'– → '+fP(g.p1):'–';
-    return `<div class="gcyl"><div class="gh"><b>${esc(g.name||'Gas')}</b><span>${esc(gname(g))}</span></div>
+    return `<div class="gcyl"><div class="gh"><b>${esc(g.name||'Gas')}</b><span>${esc((role(k)?role(k)+' · ':'')+gname(g))}</span></div>
 ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style="width:${(used/g.p0*100).toFixed(1)}%"></i><i class="rem" style="width:${(g.p1/g.p0*100).toFixed(1)}%"></i>${g.p0>RES()*1.1?`<u style="left:${((g.p0-RES())/g.p0*100).toFixed(1)}%" title="Reserve ${fP(RES())}"></u>`:''}</div>`:''}
 <div class="gf"><span>${vol?vol+' used':''}</span><span>${pr}</span></div></div>`}).join('');
-  const gasCard=gases.length?`<div class="card"><h3>Tanks</h3><div style="margin-top:12px">${cyl}</div>${d.mode==='ccr'?`<p class="muted small" style="margin-top:10px">${d.spHigh>0&&d.spSwitch>0?`Setpoint ${(d.setpoint||1.3).toFixed(1)} above ${fD(d.spSwitch,0)}, ${d.spHigh.toFixed(1)} below.`:`Setpoint ${(d.setpoint||1.3).toFixed(1)}.`} Diluent shown.</p>`:''}${gases.some(g=>g.p0!=null&&g.p1!=null&&g.p0>RES()*1.1)?`<div class="legend"><span><i style="background:color-mix(in srgb,var(--amber) 50%,transparent)"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`:''}</div>`:'';
+  const gasCard=gases.length?`<div class="card"><h3>Tanks</h3><div style="margin-top:12px">${cyl}</div>${gases.some(g=>g.p0!=null&&g.p1!=null&&g.p0>RES()*1.1)?`<div class="legend"><span><i style="background:color-mix(in srgb,var(--amber) 50%,transparent)"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`:''}</div>`:'';
 
   /* ---- deco: how the numbers were reached ---- */
   const calc=an?`<details class="card fold"><summary><h3>How this was calculated</h3></summary><div class="foldbody"><div class="st3">
@@ -3008,7 +3044,9 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
   let body;
   if(tab==='deco')body=tissueCard(an,carryBlock(d,an,nums))+chartCard(an,'Gradient factors',['sgf','gf99'],'Surface GF is how loaded you would be if you surfaced at that moment. GF99 is how loaded you are at the current depth.')+calc;
   else if(tab==='gas')body=gasCard+(()=>{   // the dive's gas figures in one row, each marked when past its limit
-      const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st(sacTxt.replace(' est.',''),'Breathing rate'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):'',an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.maxPO>1.6?'bad':an.maxPO>1.4?'warn':''):''].join('');
+      const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st(sacTxt.replace(' est.',''),'Breathing rate'):'',
+        d.mode==='ccr'?(an&&an.spLogged&&an.loopPO!=null?st(an.loopPO.toFixed(2)+' bar','Loop ppO₂'):st(d.spHigh>0&&d.spSwitch>0?(d.setpoint||1.3).toFixed(1)+' / '+d.spHigh.toFixed(1):(d.setpoint||1.3).toFixed(1)+' bar','Setpoint')):'',
+        an&&an.bailSec>=30?st(fMin(an.bailSec/60),'On bailout'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):'',an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.poC):''].join('');
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(an?chartCard(an,'Gas over time',['pres','sac','dens'])+chartCard(an,'Oxygen',['ppo2','cns'],'The oxygen clock fills toward 100%.'):'');
   else if(tab==='rates')body=rateCard(an)+chartCard(an,'Speed and temperature',['vs','avgd','tmp']);
   else if(tab==='details')body=detailsCard+sig;
@@ -3480,16 +3518,16 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 <dt id="gl-ss">Safety stop</dt><dd>An optional pause before surfacing, usually three minutes at about ${fD(5,0)}. Slate totals your time between ${fD(3,0)} and ${fD(6.5,1)} on the way up, on dives deeper than ${fD(9,0)}, and counts the stop as done at two minutes.</dd>
 <dt id="gl-tissue">Tissues and half-times</dt><dd>The model treats the body as sixteen imaginary tissues. Each has a <b>half-time</b>: how long it takes to take up or release half the difference between its gas level and the surroundings, from minutes for the fast ones to hours for the slow. See “Reading tissue loading” above.</dd>
 <dt id="gl-res">Residual loading</dt><dd>Gas still in your tissues from an earlier dive. When the surface interval is under 24 hours, Slate carries it, and what is left on the oxygen clock, into the next dive.</dd>
-<dt id="gl-ppo2">ppO₂</dt><dd>The pressure of the oxygen you breathe, in bar: the oxygen fraction times the surrounding pressure. Air at ${fD(30,0)} is about 0.84. Above 1.4 is a caution and above 1.6 a limit.</dd>
+<dt id="gl-ppo2">ppO₂</dt><dd>The pressure of the oxygen you breathe, in bar: the oxygen fraction times the surrounding pressure. Air at ${fD(30,0)} is about 0.84. The usual limits are 1.4 on the gas you breathe at depth and 1.6 on a decompression gas.</dd>
 <dt id="gl-cns">Oxygen clock (CNS)</dt><dd>The share of the allowed oxygen exposure for the central nervous system that you have used, worked out from ppO₂ and time. 100% is the limit. At the surface it halves about every 90 minutes.</dd>
 <dt id="gl-otu">OTU</dt><dd>Oxygen tolerance units, a measure of whole-body oxygen exposure that matters over many days of diving. Slate shows the total for the day when you dive more than once.</dd>
 <dt id="gl-sac">Breathing rate</dt><dd>How much gas you breathe per minute, as a volume at the surface, so that dives at different depths and with different tanks can be compared. Also called RMV or SAC. Slate works it out from the pressure drop and the tank size, and uses your default tank from Settings when a dive has none logged. About ${fRmv(15)} to ${fRmv(20)} ${imp()?'ft³/min':'L/min'} is typical for recreational divers. The chart on a dive’s Gas tab shows it moment to moment: it rises with effort, cold, and stress.</dd>
 <dt id="gl-pres">Tank pressure</dt><dd>Read from the transmitter on your tank and drawn through the dive. Steep drops are deep or hard-working stretches.</dd>
-<dt id="gl-dens">Gas density</dt><dd>How dense the gas you breathe is, in grams per litre. It rises with depth: air is about 1.2 g/L at the surface and 5.2 g/L at ${fD(30,0)}. Dense gas is harder to move through your lungs, so you clear less carbon dioxide, and a build-up of CO₂ brings on breathlessness, narcosis, and panic. Under 5.2 g/L is recommended and 6.2 g/L is the limit. Helium lowers it. Not drawn for rebreather dives.</dd>
+<dt id="gl-dens">Gas density</dt><dd>How dense the gas you breathe is, in grams per litre. It rises with depth: air is about 1.2 g/L at the surface and 5.2 g/L at ${fD(30,0)}. Dense gas is harder to move through your lungs, so you clear less carbon dioxide, and a build-up of CO₂ brings on breathlessness, narcosis, and panic. Under 5.2 g/L is recommended and 6.2 g/L is the limit. Helium lowers it.</dd>
 <dt id="gl-asc">Ascent and descent rate</dt><dd>How fast you rose or sank, smoothed over about twenty seconds. Most agencies ask for ${fD(10,0)}/min or slower on the way up. Slate marks faster stretches in amber on the profile.</dd>
 <dt id="gl-avgd">Average depth</dt><dd>Your mean depth up to each moment of the dive, drawn on the Rates tab.</dd>
 <dt id="gl-lines">Dashed lines on charts</dt><dd>Amber dashes mark a caution level and red dashes a limit, the same on every chart. Gradient factors: your GF high (${Math.round(S.settings.gfHi)}%) and 100%. ppO₂: 1.4 and 1.6 bar. Gas density: 5.2 and 6.2 g/L. Ascent rate: red at ${fD(10,0)}/min. Tank pressure: amber at your reserve (${fP(RES())}), which you can change in Settings.</dd>
-<dt id="gl-mode">OC and CCR</dt><dd><b>Open circuit (OC)</b>: you breathe from a tank and exhale into the water. <b>Closed-circuit rebreather (CCR)</b>: your breath is recycled and oxygen is held at a set point.</dd></dl><p class="muted small" id="gl-none" hidden>No terms match.</p></div></details></div>`;
+<dt id="gl-mode">OC and CCR</dt><dd><b>Open circuit (OC)</b>: you breathe from a tank and exhale into the water. <b>Closed-circuit rebreather (CCR)</b>: your breath is recycled, and oxygen is added to hold its pressure at a setpoint. The diluent is the gas that makes up the rest of the loop, and bailout is a tank you breathe on open circuit if the rebreather fails. Slate uses the loop ppO₂ your computer logged, or the setpoints entered on the dive when the log has none.</dd></dl><p class="muted small" id="gl-none" hidden>No terms match.</p></div></details></div>`;
 }
 
 /* ----- edit dive sheet ----- */
@@ -3957,13 +3995,18 @@ function dcDive(n,drv,model){
   const sm=(n.samples||[]).filter(x=>x&&isFinite(x.t)&&isFinite(x.d)&&x.t>=0&&x.d>=-1).sort((a,b)=>a.t-b.t);
   if(!n.fp||!n.start||!(sm.length>=3||n.maxDepth>0))return null;
   const gases=(n.gases||[]).filter(g=>g&&g.o2>0).map(g=>({o2:Math.round(g.o2),he:Math.round(g.he||0)}));if(!gases.length)gases.push({o2:21,he:0});
-  const prof=[];let lt=null,lp=null,deco=0,pt=null;
+  const prof=[];let lt=null,lp=null,deco=0,pt=null,lpo=null,loc=null;
   sm.forEach((x,i)=>{
     let tt=null;if(x.temp!=null&&isFinite(x.temp)&&r1(x.temp)!==lt){lt=r1(x.temp);tt=lt}
     let pb=null;if(x.p!=null&&isFinite(x.p)&&x.p>0){const v=Math.round(x.p*10)/10;if(v!==lp)lp=pb=v}
     const sw=i>0&&x.gas!=null&&x.gas>=0&&x.gas<gases.length?x.gas:null;
     if(x.deco&&pt!=null)deco+=x.t-pt;pt=x.t;
-    prof.push([Math.trunc(x.t),r1(Math.max(0,x.d)),tt,sw,pb])});
+    const row=[Math.trunc(x.t),r1(Math.max(0,x.d)),tt,sw,pb];
+    if(n.mode==='ccr'){let pn=null,on=null;const pv2=x.po2>0.05&&x.po2<3?Math.round(x.po2*100)/100:null,off=!!x.oc;
+      if(!off&&pv2!=null&&pv2!==lpo)lpo=pn=pv2;
+      if(off!==loc){if(loc!=null||off)on=off?1:0;loc=off}
+      ccRow(row,pn,on)}
+    prof.push(row)});
   const depths=sm.map(x=>Math.max(0,x.d)),temps=sm.map(x=>x.temp).filter(x=>x!=null&&isFinite(x)),ps=sm.map(x=>x.p).filter(x=>x>0);
   const tank=(n.tanks||[])[0]||{},p0=tank.p0>0?tank.p0:ps.length?ps[0]:null,p1=tank.p1>0?tank.p1:ps.length?ps[ps.length-1]:null;
   const dur=n.duration>0?n.duration:sm.length?sm[sm.length-1].t:0;
@@ -3974,6 +4017,7 @@ function dcDive(n,drv,model){
     profile:prof.length>=3?prof:null,computer:{model:dcName(drv,model),serial:n.serial?String(n.serial):'',fw:n.fw?String(n.fw):'',decoSec:n.decoSec>0?n.decoSec:deco},src:'ble'};
   if(n.gf&&n.gf[0]>0&&n.gf[1]>0){d.gfLo=n.gf[0];d.gfHi=n.gf[1]}
   if(n.surfP>=.5&&n.surfP<=1.1)d.surfP=Math.round(n.surfP*1000)/1000;
+  if(d.mode==='ccr'&&n.setpoint>=.4&&n.setpoint<=2)d.setpoint=Math.round(n.setpoint*100)/100;
   return d;
 }
 /* a question only the person can answer, such as the code the dive computer is showing */
@@ -4138,7 +4182,7 @@ const trClose=confirmBox.close;confirmBox.close=()=>{if(BT.open)tericAbort();trC
 const b64e=a=>btoa(String.fromCharCode(...a)),b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 function tericDive(p,info){
   if(!p.start||p.rows.length<3)return null;
-  const {prof,gases,p0,p1}=swProfile(p.rows);
+  const {prof,gases,p0,p1}=swProfile(p.rows,SW_MODE[p.mode]==='ccr');
   const depths=p.rows.map(r=>r[1]),temps=p.rows.map(r=>r[2]).filter(x=>x!=null);
   const d={id:'swb'+p.ticks,start:p.start,site:'',place:'',mode:SW_MODE[p.mode]||'oc-rec',water:p.sal&&p.sal<=1005?'fresh':'salt',
     maxDepth:r1(Math.max(...depths)),avgDepth:r1(depths.reduce((a,b)=>a+b,0)/depths.length),duration:r1(p.rows.length*p.interval/60),

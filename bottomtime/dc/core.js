@@ -57,9 +57,12 @@
        gf: [40, 85],             // optional
        decoSec: 0,               // optional: seconds spent with a decompression obligation
        serial: '1234', fw: '2.1',// optional
+       setpoint: 1.3,            // optional, rebreather dives: bar, when the log has one setpoint and not one per sample
        samples: [{t: 10, d: 3.2, temp: 19, p: 205.3, gas: 1, deco: false}, …] }
                                  // t seconds from the start, d metres; temp °C, p bar (first tank), gas (index into gases, at a
-                                 // switch) and deco are all optional */
+                                 // switch) and deco are all optional
+     On a rebreather dive a sample may also carry po2 (the loop's ppO₂ or the setpoint, in bar) and oc (true while the diver
+     is off the loop on open circuit). */
 (function(root){
 'use strict';
 const BASE='-0000-1000-8000-00805f9b34fb';

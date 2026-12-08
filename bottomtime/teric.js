@@ -143,7 +143,7 @@ function parseDive(data){
   for(const r of samples){
     let depth=u16(r,1)/10,temp=(r[14]<<24)>>24;const raw=u16(r,28),psi=(raw>>12)===0?(raw&0x0FFF)*2:null;
     if(imperial){depth*=FT;temp=(temp-32)*5/9}
-    rows.push([rows.length*interval,depth,temp,r[8],r[9],psi]);
+    rows.push([rows.length*interval,depth,temp,r[8],r[9],psi,(r[7]||r[19])/100,(r[12]&0x10)!==0]);   // loop ppO2 in bar, and whether on open circuit
   }
   const d=new Date((ticks+tz)*1000);
   return{ticks,start:isNaN(d)?null:d.toISOString().slice(0,16),mode:logver>=8&&o4?o4[1]:1,imperial,
