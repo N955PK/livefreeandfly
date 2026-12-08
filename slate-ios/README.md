@@ -51,7 +51,9 @@ ios/App/                                the Xcode project (iPhone only, portrait
 
 ## Not done yet
 
-1. **Trying it on a real phone.** Bluetooth downloads and automatic backup are written but have not been run against real hardware.
+1. **Trying it on a real phone.** Bluetooth downloads, automatic backup, and iCloud sync are written but have not been run against real hardware.
+   iCloud sync needs the iCloud capability, which Apple gives only to paid developer accounts: in Xcode, under Signing & Capabilities, the iCloud
+   entry should show iCloud Documents ticked and the container `iCloud.org.livefreeandfly.slate` (press the + under Containers to create it the first time).
 2. **TestFlight, then the App Store.** What the listing needs is in `APP_STORE.md`.
 
 The CI workflow `.github/workflows/slate-ios.yml` builds this on a Mac runner for every change.

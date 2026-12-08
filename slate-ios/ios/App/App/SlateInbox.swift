@@ -224,11 +224,12 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDele
     }
 }
 
-/// The web view, with the sharing and Bluetooth plugins added.
+/// The web view, with the sharing, Bluetooth, and iCloud plugins added.
 class SlateViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SlateInboxPlugin())
         bridge?.registerPluginInstance(SlateBLEPlugin())
+        bridge?.registerPluginInstance(SlateCloudPlugin())
         // the page coasts after a flick the way lists in other iPhone apps do
         webView?.scrollView.decelerationRate = .normal
     }
