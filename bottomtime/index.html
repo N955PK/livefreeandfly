@@ -947,6 +947,19 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .hl-bub i:nth-child(6){left:91%;width:5px;height:5px;animation-delay:4.4s;animation-duration:13s}
 @keyframes hlrise{0%{transform:translate(0,0);opacity:0}12%{opacity:.55}50%{transform:translate(7px,-150px)}85%{opacity:.35}100%{transform:translate(-5px,-330px);opacity:0}}
 @media (prefers-reduced-motion:reduce){.hl-bub{display:none}}
+.mp-tip{fill:var(--accent);stroke:var(--bg);stroke-width:2}
+/* a milestone: the screen fills with water and bubbles for a moment */
+#cele{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#fff;cursor:pointer;overflow:hidden;
+  background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 66%,#00131a),color-mix(in srgb,var(--accent) 24%,#00131a));animation:celein .35s ease-out}
+#cele.out{opacity:0;transition:opacity .35s}
+#cele b{position:relative;font-size:4.5rem;line-height:1;font-weight:700;letter-spacing:-.03em;animation:celepop .6s cubic-bezier(.2,1.4,.4,1) .15s both}
+#cele .cl{position:relative;font-size:1.125rem;font-weight:600;color:rgba(255,255,255,.85);animation:celepop .6s cubic-bezier(.2,1.2,.4,1) .3s both}
+#cele .cb{position:absolute;inset:0;pointer-events:none}
+#cele .cb i{position:absolute;bottom:-40px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(255,255,255,.12);animation:celerise 3s ease-in both}
+@keyframes celein{from{opacity:0}}
+@keyframes celepop{from{opacity:0;transform:scale(.6)}}
+@keyframes celerise{0%{transform:translate(0,0);opacity:0}10%{opacity:.9}100%{transform:translate(var(--x),-115vh);opacity:.5}}
+@media (prefers-reduced-motion:reduce){#cele .cb{display:none}#cele b,#cele .cl{animation:none}}
 /* FLAT-END */
 </style>
 </head>
@@ -1122,7 +1135,31 @@ function stampTanks(redo){
   if(n)clearAC();
   return n;
 }
-function save(){saveV++;stampTanks();trackChanges();const ok=persist();if(ok)queueCloud();return ok}
+/* Milestones: a round number of dives, or a new deepest or longest dive, gets a moment when the dive is saved or
+   downloaded. Dives that arrive by sync, and a first big import, pass quietly. */
+const MILES=[10,25,50,75,100,150,200,250,300,400,500,600,700,800,900,1000,1250,1500,2000];
+let MST=null,CELE=false;
+const mileStats=()=>{const o={};S.dives.forEach(d=>{const k=disc(d),q=o[k]||(o[k]={n:0,deep:0,long:0});q.n++;if(d.maxDepth>q.deep)q.deep=d.maxDepth;if(d.duration>q.long)q.long=d.duration});
+  if(o.scuba)o.scuba.n+=Math.max(0,Math.round(S.settings.startNum||0));return o};
+function mileCheck(){
+  const was=MST||{},now=mileStats();MST=now;let hit=null;
+  ['scuba','free'].forEach(k=>{const n=now[k],w=was[k]||{n:0,deep:0,long:0};if(!n||hit)return;const add=n.n-w.n,fr=k==='free';
+    if(add>0&&add<=30&&w.n>0){const M=MILES.filter(x=>w.n<x&&n.n>=x).pop();if(M)hit=[String(M),(fr?'freedives':'dives')+' logged'];}
+    if(!hit&&add>=0&&add<=30&&w.n>=5){
+      if(n.deep>w.deep+.05)hit=[fD(n.deep),'New deepest '+(fr?'freedive':'dive')];
+      else if(!fr&&n.long>w.long+.5)hit=[fMin(n.long),'New longest dive']}
+    if(!hit&&w.n===0&&n.n===1)hit=['No. 1','Your first '+(fr?'freedive':'dive')+' is logged']});
+  if(hit)setTimeout(()=>celebrate(hit[0],hit[1]),650);
+}
+function celebrate(big,line){
+  const old=$('#cele');if(old)old.remove();
+  const el=document.createElement('div');el.id='cele';el.setAttribute('role','status');
+  let bub='';for(let i=0;i<34;i++){const sz=6+Math.random()*22;bub+=`<i style="left:${(Math.random()*100).toFixed(1)}%;width:${sz.toFixed(0)}px;height:${sz.toFixed(0)}px;animation-delay:${(Math.random()*1.6).toFixed(2)}s;animation-duration:${(2.6+Math.random()*2.4).toFixed(2)}s;--x:${(Math.random()*60-30).toFixed(0)}px"></i>`}
+  el.innerHTML=`<span class="cb" aria-hidden="true">${bub}</span><b>${esc(big)}</b><span class="cl">${esc(line)}</span>`;
+  const close=()=>{if(!el.isConnected)return;el.classList.add('out');setTimeout(()=>el.remove(),350)};
+  el.addEventListener('click',close);document.body.appendChild(el);buzz('success');setTimeout(close,4600);
+}
+function save(){saveV++;stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok)queueCloud();return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
@@ -1185,7 +1222,7 @@ async function cloudSync(){
     const mine={dives:S.dives,gear:S.gear,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(sig!==cloudSig(mine)){
       S.dives=m.dives;S.gear=m.gear;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
-      persist();if(stampTanks())setTimeout(save,0);
+      persist();MST=mileStats();if(stampTanks())setTimeout(save,0);
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
     if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';
@@ -1492,7 +1529,7 @@ function siteEditSheet(name){
 function mergeDives(list){
   let add=0,skip=0;
   list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);add++}});
-  clearAC();const ok=save();return{add,skip,ok};
+  clearAC();CELE=add>0;const ok=save();return{add,skip,ok};
 }
 function parseUDDF(text){
   const doc=new DOMParser().parseFromString(text,'application/xml');
@@ -2050,7 +2087,7 @@ function profChart(an){
   let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]||an.oc[i]!==an.oc[i-1]){const x=X(an.t[i]/60).toFixed(1),w=an.oc[i]?'OC ':an.oc[i-1]?'CC ':'';gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(w+(an.gnames[an.gi[i]]||''))}</text></g>`}
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
   return `<svg class="chart" id="pc" viewBox="0 0 ${PW} ${H}" role="img" aria-label="Depth profile">
-<defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".05"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".38"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
+<defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0).toFixed(1)}" y2="${Y(dv(40)).toFixed(1)}"><stop offset="0" stop-color="var(--accent)" stop-opacity=".07"/><stop offset=".45" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#00131a)" stop-opacity=".8"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
 <g class="grid">${g}</g><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
 <g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g><g class="ylab">${lab}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="5"/></g></svg>`;
@@ -3213,11 +3250,14 @@ function mapPaint(){
   P.forEach(p=>p.R=rad(p.n));
   const byG=new Map(P.map(p=>[p.g,p])),legs=m.play?at:m.trail?M.visits.length-1:0;
   let trail='';
+  const XY=g=>({X:(mX(g.lon)-v.x)/v.s,Y:(mY(g.lat)-v.y)/v.s}),bow=(a,b)=>({X:(a.X+b.X)/2,Y:(a.Y+b.Y)/2-Math.hypot(b.X-a.X,b.Y-a.Y)*.18});
   for(let k=1;k<=legs;k++){
-    const a=byG.get(M.visits[k-1].g),b=byG.get(M.visits[k].g);
-    const mx=(a.X+b.X)/2,my=(a.Y+b.Y)/2-Math.hypot(b.X-a.X,b.Y-a.Y)*.18;
-    trail+=`<path class="mp-trail" d="M${a.X.toFixed(1)} ${a.Y.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${b.X.toFixed(1)} ${b.Y.toFixed(1)}"/>`;
+    const a=XY(M.visits[k-1].g),b=XY(M.visits[k].g),c=bow(a,b);
+    trail+=`<path class="mp-trail" d="M${a.X.toFixed(1)} ${a.Y.toFixed(1)}Q${c.X.toFixed(1)} ${c.Y.toFixed(1)} ${b.X.toFixed(1)} ${b.Y.toFixed(1)}"/>`;
   }
+  // during a replay the leg being travelled draws itself ahead of the map, a bright point at its tip
+  if(m.play&&m.play.fly){const f=m.play.fly,t=clamp((performance.now()-f.t0)/f.ms,0,1),e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2,a=XY(f.a),b=XY(f.b),c=bow(a,b),L=(p,q)=>({X:p.X+(q.X-p.X)*e,Y:p.Y+(q.Y-p.Y)*e}),c1=L(a,c),tip=L(c1,L(c,b));
+    trail+=`<path class="mp-trail" d="M${a.X.toFixed(1)} ${a.Y.toFixed(1)}Q${c1.X.toFixed(1)} ${c1.Y.toFixed(1)} ${tip.X.toFixed(1)} ${tip.Y.toFixed(1)}"/><circle class="mp-tip" cx="${tip.X.toFixed(1)}" cy="${tip.Y.toFixed(1)}" r="4.5"/>`}
   // pins that would overlap at this zoom merge into one bubble; the open place always stands alone
   const vis=P.filter(p=>p.X>-60&&p.X<v.pw+60&&p.Y>-60&&p.Y<v.ph+60),used=new Set(),cl=[];
   [...vis].sort((a,b)=>(b.sel-a.sel)||b.n-a.n).forEach(p=>{
@@ -3263,8 +3303,9 @@ function mapPlay(){
   const step=()=>{if(m.play!==p)return;
     if(++p.k>=V.length){p.timer=setTimeout(()=>{if(m.play===p)mapStop()},1100);return}
     const q=V[p.k],x=mX(q.g.lon),y=mY(q.g.lat),o=p.k?V[p.k-1].g:null,w=o?Math.max(MAPMIN*2,Math.min(420,Math.hypot(x-mX(o.lon),y-mY(o.lat))*3)):420,d=Math.hypot(x-m.cx,y-m.cy),ms=Math.round((700+Math.min(700,d/3))*pace);
+    p.fly=o&&o!==q.g?{a:o,b:q.g,t0:performance.now(),ms}:null;
     mapFly(x,y,w,ms,Math.max(0,Math.min(3,d*1.5/Math.sqrt(m.w*w)-1)));
-    p.timer=setTimeout(()=>{if(m.play!==p)return;p.at=p.k;m.fresh='cur';mapCap(q);mapPaint();buzz('select');p.timer=setTimeout(step,250+800*pace)},ms+40)};
+    p.timer=setTimeout(()=>{if(m.play!==p)return;p.fly=null;p.at=p.k;m.fresh='cur';mapCap(q);mapPaint();buzz('select');p.timer=setTimeout(step,250+800*pace)},ms+40)};
   step()}
 function mapFit(ms){
   const G=MAPV.M?MAPV.M.groups:[];if(!G.length){mapFly(MW/2,MH/2,MW,ms);return}
@@ -3855,7 +3896,7 @@ const ACT={
     const isNew=!d.id;if(isNew)d.id=uid();
     d.gases=d.gases.filter(g=>g.o2);
     touch(d);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
-    clearAC();
+    clearAC();CELE=true;
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
     const id=d.id;closeSheet();location.hash='dive-'+id;render();toast(isNew?'Dive saved.':'Dive updated.');
   },
@@ -4369,7 +4410,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 /* ============ boot ============ */
 load();
 textScale();document.addEventListener('visibilitychange',()=>{if(!document.hidden){const was=document.documentElement.style.fontSize;textScale();if(was!==document.documentElement.style.fontSize)render()}});
-bootStore().catch(()=>{}).then(()=>{noteSeen();if(stampTanks())save();cloudBoot();applyTheme();lastRoute=location.hash;render();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();applyTheme();lastRoute=location.hash;render();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>landFetch())},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
