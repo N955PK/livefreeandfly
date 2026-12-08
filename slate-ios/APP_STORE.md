@@ -49,7 +49,7 @@ scuba,dive log,logbook,diving,dive computer,Shearwater,deco,gradient factor,free
 
 - Do you or your third-party partners collect data from this app? **No.**
 
-That gives the "Data Not Collected" label. It stays true only while cloud sync is switched off (`CLOUD_ON=false` in `bottomtime/index.html`). Turning sync on means an account, which changes these answers and requires a way to delete the account inside the app.
+That gives the "Data Not Collected" label: the app has no account, no server, and no network calls.
 
 ## Notes for the reviewer
 

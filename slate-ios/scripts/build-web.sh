@@ -10,12 +10,6 @@ cp "$SRC"/icon-*.png "$SRC"/favicon*.png "$SRC"/teric.js www/
 cp "$SRC"/sample-dives.uddf www/   # the dives behind "Try it with sample dives"
 mkdir -p www/dc && cp "$SRC"/dc/*.js www/dc/   # the readers for each brand of dive computer
 cp "$SRC"/vendor/sql-wasm.js "$SRC"/vendor/sql-wasm.wasm www/vendor/
-# the sign-in library ships inside the app instead of coming from a CDN
-if [ -f node_modules/@supabase/supabase-js/dist/umd/supabase.js ]; then
-  cp node_modules/@supabase/supabase-js/dist/umd/supabase.js www/supabase.js
-else
-  echo "run npm install first (the sign-in library is missing)" >&2; exit 1
-fi
 # the page needs Capacitor's own runtime to reach the app's native plugins; the website does not load it
 if [ -f node_modules/@capacitor/core/dist/capacitor.js ]; then
   cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js

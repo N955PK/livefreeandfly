@@ -47,17 +47,12 @@ ios/App/                                the Xcode project (iPhone only, portrait
 
 - The app, icon, launch screen, and portrait iPhone settings are in place.
 - Dives are kept in the app's own web storage, which iOS keeps for an installed app far more reliably than in Safari.
-- The sign-in library and the database reader for Shearwater `.db` files ship inside the app, so both work offline.
+- The database reader for Shearwater `.db` files ships inside the app, so it works offline.
 
 ## Not done yet
 
-1. **Google sign-in and cloud sync.** Google's sign-in comes back to a web address, which an app does not own. It
-   needs a return address for the app (`org.livefreeandfly.slate://`) added to the Supabase project's allowed
-   redirects, and the Capacitor Browser and App plugins wired in.
-2. **A saved copy outside web storage**, so a logbook survives even if iOS clears the app's web data.
-3. **Share sheet and Files** for exports and backups, and **automatic backup** to a folder picked once (iCloud Drive, for one).
-4. **Bluetooth download from the Teric** (needs the device to test).
-5. TestFlight, then the App Store: privacy policy and the "not for planning dives" statement.
+1. **Trying it on a real phone.** Bluetooth downloads and automatic backup are written but have not been run against real hardware.
+2. **TestFlight, then the App Store.** What the listing needs is in `APP_STORE.md`.
 
 The CI workflow `.github/workflows/slate-ios.yml` builds this on a Mac runner for every change.
 

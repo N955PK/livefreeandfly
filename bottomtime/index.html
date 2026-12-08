@@ -458,8 +458,6 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 #strip .sy svg{width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
 #strip .sy.ok,#strip .sy.cog{color:var(--accent)}#strip .sy.wait{color:var(--amber)}#strip .sy.wait i{background:var(--amber)}
 #strip .sy i{position:absolute;right:5px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--coral);border:2px solid var(--bg);box-sizing:content-box}
-#strip .sy.busy svg{animation:sybeat 1.1s ease-in-out infinite}
-@keyframes sybeat{50%{opacity:.35}}
 #strip .appn{grid-area:1/2;align-self:center;font-size:1.7rem;line-height:1;font-weight:700;letter-spacing:-.01em;text-align:center;white-space:nowrap;color:var(--accent)}
 /* a page's own title block: large title in the accent colour, a muted caption, controls at the right */
 :is(#top,.pgtop) .top{height:auto;min-height:var(--sh);padding-top:4px;padding-bottom:4px}
@@ -883,7 +881,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
-let S={dives:[],gear:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038},tomb:[],sync:{}};
+let S={dives:[],gear:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038}};
 let memOnly=false,corrupt=false;
 const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
 const safeId=v=>{v=String(v==null?'':v);return /^[A-Za-z0-9_.:-]{1,80}$/.test(v)?v:''};
@@ -965,7 +963,7 @@ function applyRaw(r,fromIdb){
     return false}
   if(!o||typeof o!=='object'){corrupt=true;return false}
   S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.settings=cleanSettings(o.settings);
-  S.tomb=Array.isArray(o.tomb)?o.tomb.filter(t=>t&&(t.kind==='dive'||t.kind==='gear')&&typeof t.id==='string'&&typeof t.u==='number'):[];S.sync=o.sync&&typeof o.sync==='object'?o.sync:{};SZ=r.length;
+  SZ=r.length;
   return true;
 }
 function load(){
@@ -1007,10 +1005,8 @@ function persist(){
   if(IDBX.ok)return true;   // marker could not be written, but the copy in IndexedDB is the logbook
   toast('Could not save. Storage is full or blocked. Save a backup.');return false;
 }
-function save(){saveV++;const ok=persist();if(ok)queueBackup();if(ok&&SBU){if(SY.busy)SY.again=true;else queueSync(1500)}return ok}
+function save(){saveV++;const ok=persist();if(ok)queueBackup();return ok}
 const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
-function tombstone(kind,id,was){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id));if(SBU||S.sync.uid)S.tomb.push({kind,id,u:Math.max(Date.now(),((was&&was._u)||0)+1)})}
-function untomb(kind,id){S.tomb=S.tomb.filter(t=>!(t.kind===kind&&t.id===id))}
 let toastH;
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toastH);toastH=setTimeout(()=>t.classList.remove('on'),3400)}
 
@@ -1284,7 +1280,7 @@ function siteEditSheet(name){
 }
 function mergeDives(list){
   let add=0,skip=0;
-  list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);untomb('dive',d.id);S.dives.push(d);add++}});
+  list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);add++}});
   clearAC();const ok=save();return{add,skip,ok};
 }
 function parseUDDF(text){
@@ -1681,7 +1677,7 @@ async function doImport(files){
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
-        if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);untomb('gear',g.id);S.gear.push(g)}})}
+        if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
       }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
       else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
       else list=csvToDives(t);
@@ -2159,14 +2155,6 @@ function pageBar(r){
   return `<div class="top">${back}<div class="ttl2"><b>${PAGETITLE[r.name]||''}</b></div>${pb.actions||''}</div>`+(pb.pills?`<div class="top2">${pb.pills}</div>`:'');
 }
 const COG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>';
-const CLOUD='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a4.5 4.5 0 01-.6-8.96A6 6 0 0117.7 8.6 4.7 4.7 0 0117 18z"/>';
-// The cloud shows how syncing stands (crossed out when signed out, a dot when it needs a look); the cog opens More.
-const CLOUD_ON=false;   // sign-in and cloud sync are switched off for now; their code stays, ready to switch back on
-function syncBtn(){
-  if(!CLOUD_ON)return'';
-  const on=!!SBU,bad=on&&(SY.err||SY.allowed===false),lab=!on?'Cloud sync: signed out':bad?'Cloud sync: needs attention':SY.busy?'Cloud sync: syncing':'Cloud sync: up to date';
-  const mark=!on?'<path d="M4 4l16 16"/>':bad?'':'<path d="M9 13.5l2.2 2.2L15.5 11"/>';
-  return `<button class="sy ${on&&!bad?'ok':''} ${on&&SY.busy?'busy':''}" id="sybtn" data-act="sync-menu" aria-haspopup="dialog" aria-label="${lab}">${CLOUD}${mark}</svg>${bad?'<i></i>':''}</button>`}
 /* Flying after diving, by the Divers Alert Network's guidelines: 12 hours after a single dive with no stops, 18 hours after repeated
    dives or several days of diving, and well over 18 (24 here) when any of them needed decompression stops. */
 const PLANE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.800 6.200c-.5-.1-.9.1-1.100.5l-.3.5c-.2.5-.1 1 .3 1.300L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.500 5.300c.3.4.800.5 1.300.3l.5-.2c.4-.3.6-.7.5-1.200z"/></svg>';
@@ -2189,7 +2177,7 @@ function flyOpen(){
 <dl class="rows" style="margin:0 0 14px"><div><dt>A single dive, no stops</dt><dd>12 hours</dd></div><div><dt>Repeated dives or days of diving</dt><dd>18 hours</dd></div><div><dt>Decompression stops</dt><dd>24 hours</dd></div></dl>
 <p class="muted small" style="margin:0">From the Divers Alert Network's guidelines for flying after diving. They lower the risk; they do not remove it.</p>`);
 }
-const toolsHtml=home=>`<div class="tools">${syncBtn()}${home?flyBtn():''}<button class="sy cog" data-act="nav" data-to="more" aria-label="Settings">${COG}</button></div>`;
+const toolsHtml=home=>`<div class="tools">${home?flyBtn():''}<button class="sy cog" data-act="nav" data-to="more" aria-label="Settings">${COG}</button></div>`;
 const brandStrip=n=>`<button class="mk" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo}</button><b class="appn${n==='more'?' long':''}">${PAGETITLE[n]||'Slate'}</b>${toolsHtml(n==='home')}`;
 function topbar(r,title){
   if(r.name==='map')return `<button class="icon-btn" data-act="back-home" aria-label="Back">${ICON.back}</button><div class="ttl">Map</div>`;
@@ -3325,7 +3313,7 @@ function collectGear(){
 function viewMore(){
   const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
   const sw=(k,opts)=>`<div class="sw">${opts.map(([v,l])=>`<button class="btn ${S.settings[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  PGB={pills:jumpPills([['prefs','Preferences'],...(CLOUD_ON?[['sync','Sync']]:[]),['import','Import'],['export','Export'],['help','Help']],'More sections')};
+  PGB={pills:jumpPills([['prefs','Preferences'],['import','Import'],['export','Export'],['help','Help']],'More sections')};
   return `<div class="stack compact grid2">
 <div class="card" data-sec="prefs"><h2>Preferences</h2>
 <div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
@@ -3335,7 +3323,6 @@ function viewMore(){
 <div class="sr"><span>Reserve pressure</span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="Reserve pressure" data-set="reserve" value="${Math.round(pv(RES()))}"><span class="muted small">${pu()}</span></span></div>
 <div class="sr"><span>Default tank</span><select data-set="tank" aria-label="Default tank" style="max-width:58%">${TANKS.map(t=>`<option value="${esc(t[0])}" ${usualTank()===t?'selected':''}>${esc(t[0])}</option>`).join('')}</select></div>
 <div class="sr"><span>Scuba dives before this app</span><input class="mini" type="number" inputmode="numeric" aria-label="Scuba dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
-${CLOUD_ON?`<div data-sec="sync">${syncCard()}</div>`:''}
 <div class="card" data-sec="import"><h2>Import dives</h2>
 <div class="opt"><div class="ot"><b>From file <button class="lnk" data-act="file-types" aria-label="Which files can be imported?">?</button></b></div><button class="btn sm eq" data-act="import"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg>Import</button></div>
 ${BT.on?`<div class="opt"><div class="ot"><b>From computer</b></div><button class="btn sm eq" data-act="teric"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Connect</button></div>`:''}</div>
@@ -3346,7 +3333,7 @@ ${!ABK.on?'':`<div class="opt"><div class="ot"><b>Automatic backup</b><small>${!
 <div class="card"><h2>Logbook</h2>
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename or merge</small></div><button class="btn sm" data-act="sites">Tidy up</button></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</small>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
-<div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item${SBU?' here and in your cloud logbook':' on this device'}. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
+<div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>Erases every dive and gear item on this device. Back up first.</small></div><button class="btn sm danger" data-act="wipe">Delete</button></div>
 ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook on this device could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div>
 <div class="card helph" data-sec="help"><h2>Help</h2></div>
 <details class="card fold" id="about"><summary><h2>About the numbers</h2></summary><div class="foldbody"><p class="muted small">Slate rebuilds ceiling, gradient factors, tissue loading, CNS, and OTU from the samples in each imported dive, using Bühlmann ZHL-16C. It does not read your dive computer over Bluetooth. Sync with Shearwater Cloud, export UDDF, and import it here. The UDDF export gives you a copy of your whole logbook in an open format.</p></div></details>
@@ -3570,111 +3557,6 @@ function confirmBox(title,msg,okLabel,onOk){
 }
 confirmBox.close=()=>{$('#modalRoot').innerHTML='';confirmBox.ok=null;const b=confirmBox.back;confirmBox.back=null;if(b&&document.contains(b))b.focus({preventScroll:true})};
 
-/* ============ cloud sync (Supabase, Google sign-in, one private copy per account) ============ */
-const SB_CFG={url:'https://lzbvkrqdrizgnwpbname.supabase.co',key:'sb_publishable_AfcKk4cO5zTDNSsZThrRHA_kLq8YzYa'};
-const SB_JS='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
-const SB_SRI='sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o';
-let SB=null,SBU=null,sbBoot=null,syncTimer=null;
-const SY={busy:false,msg:'',err:false,allowed:null};
-function loadSB(){
-  if(window.supabase&&window.supabase.createClient)return Promise.resolve();
-  const native=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());   // the iPhone app carries the library inside itself
-  return new Promise((ok,no)=>{const e=document.createElement('script');if(native)e.src='supabase.js';else{e.src=SB_JS;e.integrity=SB_SRI;e.crossOrigin='anonymous'}
-    e.onload=()=>ok();e.onerror=()=>no(new Error('Could not load the sign-in library. Check your connection.'));document.head.appendChild(e)});
-}
-function sbInit(){
-  if(sbBoot)return sbBoot;
-  sbBoot=(async()=>{
-    await loadSB();
-    SB=window.supabase.createClient(SB_CFG.url,SB_CFG.key,{auth:{flowType:'pkce',detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}});
-    const{data}=await SB.auth.getSession();setUser(data&&data.session);
-    SB.auth.onAuthStateChange((ev,sess)=>{const was=SBU&&SBU.id;setUser(sess);if(SBU&&SBU.id!==was)queueSync(300)});
-  })().catch(e=>{sbBoot=null;throw e});
-  return sbBoot;
-}
-function setUser(sess){
-  SBU=sess&&sess.user?{id:sess.user.id,email:sess.user.email||''}:null;
-  if(SBU&&S.sync.uid&&S.sync.uid!==SBU.id){S.sync={};S.tomb=[]}   // a different account on this device starts clean
-  if(SBU)S.sync.uid=SBU.id;else SY.allowed=null;
-  paintSync();
-}
-function syncCard(){
-  const when=S.sync.last?new Date(S.sync.last).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
-  const st=SY.busy?'Syncing…':SY.allowed===false?'Signed in, but not on the approved list':SY.err?'Last sync failed':(when?'Synced '+when:'Not synced yet');
-  const row=SBU
-   ?`<div class="opt stk"><div class="ot"><b class="em">${esc(SBU.email)}</b><small>${esc(st)}</small></div><span class="oa"><button class="btn sm" data-act="sb-sync" ${SY.busy?'disabled':''}>Sync now</button><button class="btn sm" data-act="sb-logout">Sign out</button></span></div>`
-   :`<div class="opt"><div class="ot"><b>Google account</b><small>Sign in to sync across devices. Approved accounts only. Until then, dives stay on this device.</small></div><button class="btn sm primary" data-act="sb-login">Sign in</button></div>`;
-  const notes=(SBU&&SY.allowed===false?'<div class="note warn" style="margin-top:8px">This Google account is not on the list of accounts that can save here. Your dives stay on this device only.</div>':'')
-    +((SBU?SY.err&&SY.msg:SY.msg)?`<div class="note warn" style="margin-top:8px">${esc(SY.msg)}</div>`:'');
-  return `<div class="card" id="synccard"><h2>Cloud sync</h2>${row}${notes}</div>`;
-}
-function paintSync(){const c=$('#synccard');if(c)c.outerHTML=syncCard();const b=$('#sybtn');if(b)b.outerHTML=syncBtn()}
-function syncMenu(el){
-  if($('#pop')){closePop();return}
-  const when=S.sync.last?new Date(S.sync.last).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'',ar='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
-  const st=!SBU?'Dives stay on this device until you sign in.':SY.allowed===false?'Signed in, but not on the approved list.':SY.err?'The last sync failed.':SY.busy?'Syncing now.':when?'Last synced '+when+'.':'Not synced yet.';
-  openPop('Cloud sync',`<p class="muted" style="margin:2px 12px 8px;font-size:.88rem">${esc(SBU?SBU.email+' · '+st:st)}</p>`+(SBU
-    ?`<button role="menuitem" data-act="sb-sync">${ar}<path d="M4 12a8 8 0 0113.7-5.7L20 8M20 4v4h-4M20 12a8 8 0 01-13.7 5.7L4 16M4 20v-4h4"/></svg><span>Sync now</span></button><button role="menuitem" data-act="sb-logout">${ar}<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg><span>Sign out</span></button>`
-    :`<button role="menuitem" data-act="sb-login">${ar}<path d="M10 4H6v16h4M14 8l4 4-4 4M18 12H8"/></svg><span>Sign in with Google</span></button>`),el)}
-function queueSync(ms){clearTimeout(syncTimer);syncTimer=setTimeout(()=>syncNow(false),ms==null?1500:ms)}
-async function syncNow(manual){
-  if(!SB||!SBU||SY.busy)return;
-  SY.busy=true;SY.err=false;SY.msg='';SY.again=false;paintSync();
-  const me=SBU.id,mine=()=>SBU&&SBU.id===me;
-  try{
-    if(SY.allowed==null||manual){const r=await SB.rpc('bottomtime_me');if(r.error)throw r.error;SY.allowed=r.data===true}
-    if(!mine()||!SY.allowed)return;
-    const t0=Date.now(),first=S.sync.pushedAt==null,since=S.sync.pushedAt||0,items=[],sentTomb=[];
-    const have=new Set();
-    S.dives.forEach(d=>{if(first||(d._u||0)>since){items.push({kind:'dive',id:d.id,u:d._u||1,deleted:false,data:d});have.add('dive:'+d.id)}});
-    S.gear.forEach(g=>{if(first||(g._u||0)>since){items.push({kind:'gear',id:g.id,u:g._u||1,deleted:false,data:g});have.add('gear:'+g.id)}});
-    S.tomb.forEach(t=>{if(!have.has(t.kind+':'+t.id)){items.push({kind:t.kind,id:t.id,u:t.u,deleted:true});sentTomb.push(t)}});
-    for(let i=0;i<items.length;i+=15){const r=await SB.rpc('bottomtime_push',{p_items:items.slice(i,i+15)});if(r.error)throw r.error;if(!mine())return}
-    S.sync.pushedAt=t0;S.tomb=S.tomb.filter(t=>!sentTomb.includes(t));
-    const r=await SB.rpc('bottomtime_pull',{p_since:S.sync.cursor||null});if(r.error)throw r.error;if(!mine())return;
-    let changed=0,cur=S.sync.cursor;
-    for(const row of r.data||[]){
-      cur=row.synced_at;
-      const list=row.kind==='dive'?S.dives:S.gear,ix=list.findIndex(x=>x.id===row.id),local=ix>=0?list[ix]:null;
-      const tb=S.tomb.find(t=>t.kind===row.kind&&t.id===row.id);
-      if(tb&&tb.u>=row.u)continue;
-      if(local&&(local._u||1)>=row.u)continue;
-      if(row.deleted){if(local){list.splice(ix,1);changed++}}
-      else if(row.data){const it=(row.kind==='dive'?cleanDive:cleanGear)({...row.data,id:row.id,_u:row.u});if(!it||it.id!==row.id)continue;
-        // The same dive imported separately on two devices arrives under two ids. Both devices keep the lower id, so they agree.
-        if(ix<0&&row.kind==='dive'){const dj=list.findIndex(x=>x.id!==row.id&&samePart(x,it));
-          if(dj>=0){if(row.id<list[dj].id){tombstone('dive',list[dj].id,list[dj]);list.splice(dj,1);SY.again=true}else{tombstone('dive',row.id,{_u:row.u});SY.again=true;continue}}}
-        if(ix>=0)list[ix]=it;else list.push(it);changed++}
-    }
-    S.sync.cursor=cur;S.sync.last=Date.now();
-    if(changed){clearAC();if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
-    if(manual)toast(changed?`Synced. ${changed} change${changed===1?'':'s'} from the cloud.`:'Synced.');
-  }catch(e){
-    SY.err=true;
-    SY.msg=e&&e.code==='42501'?'This Google account is not on the list of accounts that can save here.':e&&e.code==='PGRST202'?'Cloud sync is not set up on the server yet. Your dives are safe on this device.':'Could not sync: '+((e&&e.message)||'network error')+'. Your dives are safe on this device.';
-    if(e&&e.code==='42501')SY.allowed=false;
-  }finally{SY.busy=false;if(mine())persist();paintSync();if(SY.again&&mine())queueSync(800)}
-}
-async function sbLogin(){
-  try{
-    await sbInit();
-    const{error}=await SB.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname.replace(/index\.html$/,'')}});
-    if(error)throw error;
-  }catch(e){SY.msg='Sign-in did not start. '+((e&&e.message)||'');paintSync()}
-}
-async function sbLogout(){
-  try{if(SB)await SB.auth.signOut()}catch(e){}
-  SBU=null;SY.allowed=null;SY.err=false;SY.msg='';S.sync={};S.tomb=[];persist();paintSync();toast('Signed out. Dives stay on this device.');
-}
-function sbStartup(){
-  if(!CLOUD_ON)return;
-  const hasKey=(()=>{try{return !!localStorage.getItem('sb-'+new URL(SB_CFG.url).hostname.split('.')[0]+'-auth-token')}catch(e){return false}})();
-  if(hasKey||/[?&]code=/.test(location.search)||(window.supabase&&window.supabase.createClient)){
-    sbInit().then(()=>{if(SBU)queueSync(200)}).catch(e=>{SY.err=true;SY.msg=e.message;paintSync()});
-  }
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SBU&&(!S.sync.last||Date.now()-S.sync.last>60000))queueSync(300)});
-}
-
 /* ============ actions ============ */
 const ACT={
   nav:el=>{const to=el.dataset.to,r=route();
@@ -3699,20 +3581,19 @@ const ACT={
     const ic=n=>ICON[n];
     openPop('Add',`<button role="menuitem" data-act="new-dive">${ICON.dives}<span>Log a dive</span></button><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg><span>Import dives from file</span></button>${BT.on?`<button role="menuitem" data-act="teric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg><span>Import dives from computer</span></button>`:''}`,el)},
   'pop-close':()=>closePop(),
-  'sync-menu':el=>syncMenu(el),
   'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()},
   'merge-dive':el=>{
     const x=S.dives.find(v=>v.id===el.dataset.id),y=S.dives.find(v=>v.id===el.dataset.with);if(!x||!y)return;
     const a=x.start<=y.start?x:y,b=a===x?y:x,nums=diveNums(),gap=Math.max(0,Math.round((dObj(b.start)-endOf(a))/60000));
     const m=mergeTwo(a,b);
     confirmBox('Merge these dives?',`Dive ${nums.get(a.id)} and Dive ${nums.get(b.id)} become one dive of ${fMin(m.duration)}.${gap>0?` The ${gap} minute${gap===1?'':'s'} between them stays in the profile as time at the surface.`:''} Back up first if you are not sure, because this cannot be undone.`,'Merge dives',()=>{
-      touch(m);S.dives=S.dives.filter(v=>v.id!==b.id).map(v=>v.id===a.id?m:v);tombstone('dive',b.id,b);clearAC();save();confirmBox.close();go('dive-'+a.id);render();toast('Dives merged.')})},
+      touch(m);S.dives=S.dives.filter(v=>v.id!==b.id).map(v=>v.id===a.id?m:v);clearAC();save();confirmBox.close();go('dive-'+a.id);render();toast('Dives merged.')})},
   sites:()=>openSheet(sitesSheet()),
   'site-edit':el=>{const n=SH&&SH.sites&&SH.sites[+el.dataset.i];if(n!=null)openSheet(siteEditSheet(n))},
   'site-save':()=>{const from=SH&&SH.siteEdit,to=($('#se-n').value||'').trim(),pl=($('#se-p').value||'').trim();if(from==null)return;if(!to){toast('Give the site a name.');return}
     const joined=to!==from&&S.dives.some(d=>d.site===to),n=siteJoin(from,to,pl);openSheet(sitesSheet());toast(joined?`Joined ${n} ${n===1?'dive':'dives'} under ${to}.`:'Site saved.')},
   'site-join':el=>{const names=SH&&SH.sites;if(!names)return;const to=names[+el.dataset.i];el.dataset.from.split(',').forEach(i=>{const f=names[+i];if(f!=null&&to!=null)siteJoin(f,to,'')});openSheet(sitesSheet());toast('Sites joined.')},
-  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const was=S.dives.find(x=>x.id===id);S.dives=S.dives.filter(x=>x.id!==id);tombstone('dive',id,was);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
+  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const was=S.dives.find(x=>x.id===id);S.dives=S.dives.filter(x=>x.id!==id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
   'close-sheet':()=>askClose(),
   'save-dive':()=>{
     collectForm();const d=SH.draft;
@@ -3724,7 +3605,7 @@ const ACT={
     if(d.profile&&!d.maxDepth)d.maxDepth=Math.max(...d.profile.map(s=>s[1]));
     const isNew=!d.id;if(isNew)d.id=uid();
     d.gases=d.gases.filter(g=>g.o2);
-    touch(d);untomb('dive',d.id);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
+    touch(d);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
     clearAC();
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
     const id=d.id;closeSheet();location.hash='dive-'+id;render();toast(isNew?'Dive saved.':'Dive updated.');
@@ -3780,19 +3661,16 @@ const ACT={
   'export-json':()=>{saveFile('slate-backup-'+fileStamp()+'.json',backupJson());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
   'export-uddf':()=>saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF()),
   'export-csv':()=>saveFile('slate-dives-'+fileStamp()+'.csv',toCSV()),
-  wipe:()=>confirmBox('Delete everything?',SBU?'All dives and gear will be erased here and from your cloud logbook, and every device you are signed in on will follow. This cannot be undone.':'All dives and gear on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(d=>tombstone('dive',d.id,d));S.gear.forEach(g=>tombstone('gear',g.id,g));S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
+  wipe:()=>confirmBox('Delete everything?','All dives and gear on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:{...g}};openSheet(gearSheet(SH.gear))},
   'save-gear':()=>{
     const g=collectGear();if(!g.name){toast('Give the item a name.');return}
     if(!g.id)g.id=uid();
-    touch(g);untomb('gear',g.id);{const ix=S.gear.findIndex(x=>x.id===g.id);if(ix>=0)S.gear[ix]=g;else S.gear.push(g)}save();closeSheet();render();toast('Gear saved.');
+    touch(g);{const ix=S.gear.findIndex(x=>x.id===g.id);if(ix>=0)S.gear[ix]=g;else S.gear.push(g)}save();closeSheet();render();toast('Gear saved.');
   },
-  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id);S.gear=S.gear.filter(x=>x.id!==id);tombstone('gear',id,was);save();confirmBox.close();closeSheet();render()})},
-  'sb-login':()=>sbLogin(),
-  'sb-logout':()=>sbLogout(),
-  'sb-sync':()=>syncNow(true),
+  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id);S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render()})},
   'about-tissue':()=>{go('more');setTimeout(()=>{const e=$('#about-tissue');if(e){e.open=true;e.scrollIntoView({behavior:'smooth',block:'start'})}},160)},
   'tis-play':()=>tissuePlay(),
   gloss:el=>{const id=el.dataset.t;go('more');setTimeout(()=>{const e=$('#'+id);if(!e)return;const fd=e.tagName==='DETAILS'?e:e.closest('details');if(fd)fd.open=true;e.scrollIntoView({behavior:'smooth',block:'start'});if(id!=='gl'){e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1800)}},160)},
@@ -4181,7 +4059,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
 
 /* ============ boot ============ */
 load();
-bootStore().catch(()=>{}).then(()=>{applyTheme();lastRoute=location.hash;render();sbStartup();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{applyTheme();lastRoute=location.hash;render();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>landFetch())},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
