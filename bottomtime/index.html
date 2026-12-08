@@ -294,7 +294,8 @@ svg.tring{width:72px;height:72px;flex:none}
 .tring .rn{font-size:15px;font-weight:700;fill:var(--ink);text-anchor:middle;dominant-baseline:central;letter-spacing:-.02em}
 .hwrap{position:relative}
 .hgut{position:absolute;left:0;top:0;height:136px}
-.hgut span{position:absolute;right:5px;transform:translateY(-50%);font-size:.66rem;font-weight:600;color:var(--muted);white-space:nowrap}
+.hgut{z-index:2;pointer-events:none}.hgut span:first-child{transform:translateY(-15%)}.hgut span:last-child{transform:translateY(-85%)}
+.hgut span{position:absolute;left:5px;transform:translateY(-50%);font-size:.66rem;font-weight:600;color:#fff;text-shadow:0 0 3px rgba(0,0,0,.8);white-space:nowrap}
 .heatbox{background:var(--surface2);border-radius:10px;position:relative;overflow:hidden}
 .heatbox canvas{width:100%;height:136px;display:block}
 .hdepth{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -831,6 +832,7 @@ html{touch-action:pan-y pinch-zoom}
   #app .hmap>:not(svg){padding-left:16px;padding-right:16px}
   #app .mapwrap{margin:-18px -16px 0;border-radius:0;border-width:0 0 1px}
 }
+.chart .ylab text{paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 /* FLAT-END */
 </style>
 </head>
@@ -1796,14 +1798,15 @@ function sparkSvg(p,maxD,w,h){
   for(let k=0;k<48;k++){const i=Math.round(k/47*(n-1));pts.push((p[i][0]/tm*w).toFixed(1)+','+(3+p[i][1]/dm*(h-6)).toFixed(1))}
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline pathLength="1" points="${pts.join(' ')}"/></svg>`;
 }
-let PW=720,PH=240;const PL=40,PR=10,PB=26;
-const chartW=()=>Math.round(clamp(innerWidth-(innerWidth>=900?208+96:68),300,780));
+/* The plot runs the full width; the scale's numbers sit on the plot, just above their lines. */
+let PW=720,PH=240;const PL=0,PR=0,PB=26;
+const chartW=()=>Math.round(clamp(innerWidth-(innerWidth>=900?208+96:32),300,780));
 function profChart(an){
-  const H=PH,Tp=12,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
+  const H=PH,Tp=16,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
   const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD),topM=dIn(topD);
   const X=m=>PL+m/tm*(PW-PL-PR),Y=m=>Tp+m/topM*(H-Tp-B);
-  let g='';
-  for(let v=0;v<=topD+1e-9;v+=stepD){const y=Y(dIn(v));g+=`<line class="${v?'faint':''}" x1="${PL}" x2="${PW-PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/><text x="${PL-6}" y="${(y+4).toFixed(1)}" text-anchor="end">${Math.round(v)}</text>`}
+  let g='',lab='';
+  for(let v=0;v<=topD+1e-9;v+=stepD){const y=Y(dIn(v));g+=`<line class="${v?'faint':''}" x1="${PL}" x2="${PW-PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;lab+=`<text x="${PL+4}" y="${(y-4).toFixed(1)}">${Math.round(v)}${v?'':' '+du()}</text>`}
   const sT=nice(tm,6);
   for(let t=0;t<=tm+1e-9;t+=sT){const x=X(t);g+=`<line class="tk" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H-B}" y2="${H-B+4}"/>${x<PW-PR-30?`<text x="${x.toFixed(1)}" y="${H-5}" text-anchor="middle">${Math.round(t)}</text>`:''}`}
   const stride=Math.max(1,Math.ceil(n/700)),idx=[];for(let i=0;i<n;i+=stride)idx.push(i);if(idx[idx.length-1]!==n-1)idx.push(n-1);
@@ -1821,8 +1824,8 @@ function profChart(an){
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
   return `<svg class="chart" id="pc" viewBox="0 0 ${PW} ${H}" role="img" aria-label="Depth profile">
 <defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".05"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".38"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
-<g class="grid">${g}</g><text x="2" y="${Tp+3}">${du()}</text><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
-<g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
+<g class="grid">${g}</g><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
+<g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g><g class="ylab">${lab}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="5"/></g></svg>`;
 }
 
@@ -1869,7 +1872,7 @@ const METD={
 Object.keys(METD).forEach(k=>{const m=METD[k];if(m.arr)m.at=(a,i)=>{const v=(m._c&&m._c.a===a?m._c.v:(m._c={a,v:m.arr(a)}).v)[i];return v}});
 const metSet=(an,keys)=>keys.filter(k=>!METD[k].avail||METD[k].avail(an)).map(k=>metChart(an,k)).join('');
 function metChart(an,k){
-  const m=METD[k],H=118,Tp=10,B=8,n=an.t.length,tm=an.t[n-1]/60||1,v=m.arr(an),v2=m.arr2?m.arr2(an):null;
+  const m=METD[k],H=156,Tp=18,B=8,n=an.t.length,tm=an.t[n-1]/60||1,v=m.arr(an),v2=m.arr2?m.arr2(an):null;
   const fin=v.filter(x=>x!=null&&isFinite(x));if(!fin.length)return '';
   let [mn,mx]=m.range(an,v2?v.concat(v2):v);if(mx-mn<1e-9)mx=mn+1;
   const X=t=>PL+t/tm*(PW-PL-PR),Y=y=>Tp+(1-(clamp(y,mn,mx)-mn)/(mx-mn))*(H-Tp-B);
@@ -1879,9 +1882,9 @@ function metChart(an,k){
   const ls=m.lines(an).filter(l=>l.v>=mn&&l.v<=mx).sort((a,b)=>a.v-b.v);
   let g='';
   g+=`<line x1="${PL}" x2="${PW-PR}" y1="${Y(mn)}" y2="${Y(mn)}"/><line class="faint" x1="${PL}" x2="${PW-PR}" y1="${Y(mx)}" y2="${Y(mx)}"/>`;
-  g+=`<text x="${PL-6}" y="${Y(mx)+4}" text-anchor="end">${f(mx)}</text><text x="${PL-6}" y="${Y(mn)+4}" text-anchor="end">${f(mn)}</text>`;
+  let lab=`<text x="${PL+4}" y="${Y(mx)-4}">${f(mx)}</text><text x="${PL+4}" y="${Y(mn)-4}">${f(mn)}</text>`;
   if(m.type==='div'||(mn<0&&mx>0)){g+=`<line x1="${PL}" x2="${PW-PR}" y1="${Y(0)}" y2="${Y(0)}" class="zero"/>`;
-    if(Y(mn)-Y(0)>=15&&Y(0)-Y(mx)>=15)g+=`<text x="${PL-6}" y="${Y(0)+4}" text-anchor="end">0</text>`}
+    if(Y(mn)-Y(0)>=15&&Y(0)-Y(mx)>=15)lab+=`<text x="${PL+4}" y="${Y(0)-4}">0</text>`}
   let body='';
   if(m.type==='div'){
     const z=Y(0).toFixed(1);
@@ -1901,7 +1904,7 @@ function metChart(an,k){
   const bgd=`<polyline class="bgdl" points="${dl}"/>`;
   ls.forEach(l=>{g+=`<line class="thr ${l.cls}" x1="${PL}" x2="${PW-PR}" y1="${Y(l.v)}" y2="${Y(l.v)}"/>`});
   return `<div class="mc"><div class="mc-h"><span><i style="background:${m.col}"></i>${v2?'Cylinder 1 <i style="background:'+m.col2+';margin-left:8px"></i>Cylinder 2':m.name} <em>${m.unit(an)}</em></span><b data-mv="${k}"></b></div>
-<svg class="chart" id="mc-${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${bgd}${body}
+<svg class="chart" id="mc-${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${bgd}${body}<g class="ylab">${lab}</g>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="4"/></g></svg></div>`;
 }
 
@@ -2621,16 +2624,16 @@ function insightsCard(){
 function scatter(rows,o){
   const pts=rows.map(r=>({r,v:o.get(r)})).filter(p=>p.v!=null&&isFinite(p.v));
   if(pts.length<2)return '';
-  const W=PW,H=170,L=38,R=8,T=10,B=22;
+  const W=PW,H=230,L=0,R=0,T=18,B=22;
   const t0=Math.min(...rows.map(r=>r.t)),t1=Math.max(...rows.map(r=>r.t)),span=Math.max(t1-t0,864e5*30);
-  const X=t=>L+(t-t0)/span*(W-L-R);
+  const X=t=>L+30+(t-t0)/span*(W-L-R-36);   /* the dots keep clear of the scale's numbers on the left */
   let mn=Math.min(...pts.map(p=>p.v)),mx=Math.max(...pts.map(p=>p.v));
   (o.lines||[]).forEach(l=>{if(l.v>mx)mx=l.v;if(l.v<mn)mn=l.v});
   const pad=(mx-mn)*.12||1;mx+=pad;mn=o.min0?0:mn-pad;if(mn<0&&!o.neg)mn=0;
   const st=nice(mx-mn,4);mn=Math.floor(mn/st+1e-9)*st;mx=Math.ceil(mx/st-1e-9)*st;
   const Y=v=>T+(1-(clamp(v,mn,mx)-mn)/(mx-mn))*(H-T-B);
-  let g='';
-  for(let v=mn;v<=mx+1e-9;v+=st)g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/><text x="${L-6}" y="${(Y(v)+4).toFixed(1)}" text-anchor="end">${(+v).toFixed(o.dec||0)}</text>`;
+  let g='',lab='';
+  for(let v=mn;v<=mx+1e-9;v+=st){g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>`;lab+=`<text x="${L+4}" y="${(Y(v)-4).toFixed(1)}">${(+v).toFixed(o.dec||0)}</text>`}
   const d0=new Date(t0),d1=new Date(t1);
   if(span>864e5*800){for(let y=d0.getFullYear()+1;y<=d1.getFullYear();y++){const x=X(new Date(y,0,1).getTime());g+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H-B}" opacity=".5"/><text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${y}</text>`}}
   else{const nm=Math.max(1,Math.round(span/864e5/30.4)),stp=Math.max(1,Math.ceil(nm/6));let k=0;
@@ -2640,7 +2643,7 @@ function scatter(rows,o){
   const k=Math.max(2,Math.round(pts.length/9)),sm=pts.map((p,i)=>{const a=pts.slice(Math.max(0,i-k),i+k+1).map(q=>q.v);return X(p.r.t).toFixed(1)+','+Y(mean(a)).toFixed(1)}).join(' ');
   const dots=pts.map(p=>`<g class="tp" data-act="open" data-id="${esc(p.r.id)}"><title>${esc(fDate(p.r.d.start))} · ${esc(p.r.site||'Dive')} · ${esc(o.fmt(p.v))}</title><circle r="13" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" fill="transparent"/><circle class="dot" r="3.3" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" style="fill:${o.col||'var(--accent)'}"/></g>`).join('');
   return `<div class="card" id="${o.id||''}"><div class="mc-h"><span><i style="background:${o.col||'var(--accent)'}"></i>${o.title} <em>${o.unit}</em></span><b>${o.sum}</b></div>
-<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title} over time"><g class="grid">${g}</g>${thr}${pts.length>=6?`<polyline class="trl" points="${sm}"/>`:''}${dots}</svg>
+<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title} over time"><g class="grid">${g}</g>${thr}${pts.length>=6?`<polyline class="trl" points="${sm}"/>`:''}<g class="ylab">${lab}</g>${dots}</svg>
 ${o.note?`<div class="muted small" style="margin-top:4px">${o.note}</div>`:''}</div>`;
 }
 function heatCal(rows,yr){
@@ -2797,7 +2800,7 @@ const bigTime=m=>{if(m==null||!isFinite(m))return '–';const t=Math.round(m);re
 const dtabsFor=(d,an)=>{const t=[['overview','Overview']];if(an)t.push(['deco','Deco']);if(an||(d.gases&&d.gases.length))t.push(['gas','Gas']);if(an)t.push(['rates','Rates']);t.push(['details','Details']);return t};
 const dtabCur=(d,an)=>{const t=dtabsFor(d,an);return(t.find(x=>x[0]===UI.dt)||t[0])[0]};
 function dtabsHtml(d){const an=analysisFor(d),cur=dtabCur(d,an);return `<div class="dtabs-wrap"><div class="sw dtabs" role="tablist" aria-label="Dive sections">${dtabsFor(d,an).map(([k,l])=>`<button class="btn ${k===cur?'on':''}" role="tab" data-act="dtab" data-t="${k}">${l}</button>`).join('')}</div></div>`}
-const chartCard=(an,title,keys,hint)=>{const h=metSet(an,keys);return h?`<div class="card"><div class="row"><h3 class="sp">${title}</h3><button class="lnk" data-act="gloss" data-t="gl-lines">Dashed lines</button></div><div class="chartwrap">${h}</div>${hint?`<div class="muted small" style="margin-top:8px">${hint}</div>`:''}</div>`:''};
+const chartCard=(an,title,keys,hint)=>{const h=metSet(an,keys);return h?`<div class="card"><h3>${title}</h3><div class="chartwrap">${h}</div>${hint?`<div class="muted small" style="margin-top:8px">${hint}</div>`:''}</div>`:''};
 function viewDive(d){
   PW=chartW();
   const an=analysisFor(d),nums=diveNums(),sac=sacInfo(d,an),si=surfaceInterval(d);
