@@ -140,14 +140,15 @@ a{color:var(--accent)}
 .dive .rt b{display:block;color:var(--ink);font-size:1rem}
 .spark{width:84px;height:34px;flex:none}
 .spark polyline{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
-#app.intro .hg>.dive .spark polyline{stroke-dasharray:1;animation:drawon 1.2s cubic-bezier(.4,0,.2,1) both}
+#app.intro .hg>.dive .spark polyline{stroke-dasharray:1;animation:drawon 2.2s cubic-bezier(.45,.05,.2,1) .2s both}
 @keyframes drawon{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 #app.intro .hbar .tr i{transform-origin:left;animation:growx .7s cubic-bezier(.32,.72,0,1) both}
 #app.intro .hbar:nth-child(2) .tr i{animation-delay:.05s}#app.intro .hbar:nth-child(3) .tr i{animation-delay:.1s}#app.intro .hbar:nth-child(4) .tr i{animation-delay:.15s}#app.intro .hbar:nth-child(5) .tr i{animation-delay:.2s}#app.intro .hbar:nth-child(6) .tr i{animation-delay:.25s}
 @keyframes growx{from{transform:scaleX(0)}}
-#app.drawp #pc .dline{stroke-dasharray:1;animation:drawon 1.1s cubic-bezier(.4,0,.2,1) both}
-#app.drawp #pc polygon[fill],#app.drawp #pc .maxm{animation:vin .6s ease-out .7s both}
-@media (prefers-reduced-motion:reduce){#app.drawp #pc *{animation:none!important}}
+/* a dive's profile, traced when the dive is opened: see drawProfile */
+#pc .tip{fill:var(--accent);stroke:var(--surface);stroke-width:2}
+#pc :is(.maxm,.gs,.cur){transition:opacity .7s ease}
+#app.drawp #pc :is(.maxm,.gs,.cur){opacity:0;transition:none}
 .stat b{font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){#app.intro .hg>.dive .spark polyline,#app.intro .hbar .tr i{animation:none}}
 .statrow b{font-variant-numeric:tabular-nums}
@@ -1730,9 +1731,9 @@ function profChart(an){
   let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]){const x=X(an.t[i]/60).toFixed(1);gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(an.gnames[an.gi[i]]||'')}</text></g>`}
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
   return `<svg class="chart" id="pc" viewBox="0 0 ${PW} ${H}" role="img" aria-label="Depth profile">
-<defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".05"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".38"/></linearGradient></defs>
+<defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".05"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".38"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
 <g class="grid">${g}</g><text x="2" y="${Tp+3}">${du()}</text><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
-${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" pathLength="1" points="${line}"/>${fast}${hi}${gs}${mark}
+<g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="5"/></g></svg>`;
 }
 
@@ -1968,6 +1969,21 @@ function bindProfile(an){
     pend=lo;if(!raf)raf=requestAnimationFrame(()=>{raf=0;setAt(pend)});
   };
   wraps.forEach(w=>{w.addEventListener('pointermove',move);w.addEventListener('pointerdown',move)});
+}
+/* When a dive is opened its profile is traced from the start of the dive to the end, at an even, unhurried pace: a dot runs along
+   the line, and the line and the water under it appear behind the dot. The marks on the plot come in once the dot has arrived. */
+function drawProfile(d){
+  const app=$('#app'),pc=$('#pc',app),an=analysisFor(d);if(!pc||!an||!an.t||an.t.length<3||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const r=pc.querySelector('#pcw rect'),tip=pc.querySelector('.tip');if(!r||!tip)return;
+  const H=pc.viewBox.baseVal.height,n=an.t.length,tm=an.t[n-1]||1,top=+pc.dataset.top||an.maxDepth||1,t0=performance.now()+380,D=3200;let i=0;
+  app.classList.add('drawp');r.setAttribute('width',PL);
+  const step=now=>{if(!pc.isConnected)return;
+    const u=Math.max(0,Math.min(1,(now-t0)/D)),e=-(Math.cos(Math.PI*u)-1)/2,t=e*tm;
+    while(i<n-2&&an.t[i+1]<t)i++;
+    const f=Math.max(0,Math.min(1,(t-an.t[i])/((an.t[i+1]-an.t[i])||1))),dep=an.depth[i]+(an.depth[i+1]-an.depth[i])*f,x=PL+e*(PW-PL-PR);
+    r.setAttribute('width',x.toFixed(1));tip.style.display='';tip.setAttribute('cx',x.toFixed(1));tip.setAttribute('cy',(12+dep/top*(H-12-PB)).toFixed(1));
+    if(u<1)requestAnimationFrame(step);else{r.setAttribute('width',PW);tip.style.display='none';app.classList.remove('drawp')}};
+  requestAnimationFrame(step);
 }
 function fitProfile(d){   // before anything is shown: how tall can the plot be and still end above the tab bar?
   const pc=$('#app #pc');if(!pc)return;const card=pc.closest('.card'),nav=$('#nav'),nr=nav&&nav.getBoundingClientRect();
@@ -2267,7 +2283,8 @@ function render(){
   if(r.name==='trends'&&lastTab!=='trends')countUp($$('#tr-stats .stat b',app));
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
   if(r.name!=='dive')UI.drawnDive=null;
-  else if(UI.drawnDive!==r.id){UI.drawnDive=r.id;app.classList.add('drawp');clearTimeout(render.dt);render.dt=setTimeout(()=>app.classList.remove('drawp'),1500)}
+  else if(UI.drawnDive!==r.id){UI.drawnDive=r.id;const d=S.dives.find(x=>x.id===r.id);if(d)drawProfile(d)}
+  else app.classList.remove('drawp');
   if(lastTab!==r.name){if(!NOENTER){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');clearTimeout(render.et);render.et=setTimeout(()=>app.classList.remove('enter'),220)}lastTab=r.name}
   if(r.name==='trends'&&TR.pending){const sc=TR.pending;TR.pending=null;setTimeout(()=>trScroll(sc),80)}
 }
@@ -2282,7 +2299,7 @@ function countUp(els){
 function homeIntro(app){   // once, when the app opens
   if(UI.introDone||!$('.statrow',app))return;UI.introDone=true;
   if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  app.classList.add('intro');setTimeout(()=>app.classList.remove('intro'),1600);
+  app.classList.add('intro');setTimeout(()=>app.classList.remove('intro'),2600);
   countUp($$('.statrow b',app));
 }
 
