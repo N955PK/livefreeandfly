@@ -830,8 +830,6 @@ html{touch-action:pan-y pinch-zoom}
 #app .card.dive{padding:0!important;border-top:0}
 .page{padding-top:18px}
 @media (max-width:859px){
-  #app .hmap{width:calc(100% + 32px);margin-left:-16px;margin-right:-16px}
-  #app .hmap>:not(svg){padding-left:16px;padding-right:16px}
   #app .mapwrap{margin:-18px -16px 0;border-radius:0;border-width:0 0 1px}
 }
 .chart .ylab text{paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
@@ -842,6 +840,12 @@ html{touch-action:pan-y pinch-zoom}
 #hcb{height:162px;display:flex;flex-direction:column}
 #hcb>.hbar,#hcb>.row{flex:0 0 16.666%;margin:0!important}
 #hcb>.bars{flex:1;height:auto;min-height:0}
+#app .shd{display:flex;align-items:center;gap:10px;margin:0 0 10px;color:var(--accent)}
+#app .shd::after{content:"";flex:1;height:1.5px;border-radius:1px;background:var(--line)}
+#app .stack>.tsec{margin-top:34px}
+#app .tsec .card+.card{margin-top:24px}
+.yrb{gap:6px;padding-inline:12px;white-space:nowrap}.yrb i{width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-3px;opacity:.7}
+#app .hmap{border:0;background:none;color:inherit;font:inherit;cursor:pointer}#app .hmap svg{border-radius:12px}#app .hmcap{padding:10px 0 0;border-top:0}
 /* FLAT-END */
 </style>
 </head>
@@ -2701,23 +2705,18 @@ function viewTrends(){
   const tband=[[-99,15,'under '+fT(15)],[15,20,fT(15)+'+'],[20,25,fT(20)+'+'],[25,99,fT(25)+'+']];
   const sites={},inYr=new Set(rows.map(r=>r.id));mapData().groups.forEach(G=>{const c=G.dives.filter(d=>inYr.has(d.id)).length;if(c)sites[G.label]=(sites[G.label]||0)+c});   // places, as on the map
   const ts=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,6),tsm=ts.length?ts[0][1]:1;
-  PGB={actions:discSwitch()+'<button class="icon-btn" data-act="tr-card" aria-label="Share as a picture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>',pills:years.length?`<div class="chips seg" role="group" aria-label="Year">${['all',...years].map(y=>`<button class="chip ${String(TR.year)===String(y)?'on':''}" data-act="tr-year" data-y="${y}">${y==='all'?'All time':y}</button>`).join('')}</div>`:''};
+  PGB={actions:discSwitch()+(years.length>1?`<button class="btn sm yrb" data-act="tr-years" aria-haspopup="menu" aria-label="Year: ${yr||'all time'}">${yr||'All time'}<i aria-hidden="true"></i></button>`:'')+'<button class="icon-btn" data-act="tr-card" aria-label="Share as a picture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>',pills:jumpPills([['highlights','Highlights'],['totals','Totals'],['records','Records'],['activity','Activity'],['dives','Dives'],['breathing','Breathing'],['safety','Safety']],'Trends sections')};
+  /* The page in sections, each under its own heading: what stands out, the totals and records, then the charts by subject. */
+  const sec=(id,title,...parts)=>{const h=parts.filter(Boolean).join('\n');return h?`<section class="tsec" data-sec="${id}"><h3 class="shd">${title}</h3>${h}</section>`:''};
+  const inY=yr?' in '+yr:'';
   return `<div class="stack">
-<div class="card insc"><h3>Highlights</h3><div class="inslist">${insightList(all).slice(0,10).map(insRow).join('')}</div></div>
-<div class="grid g4" id="tr-stats"><div class="stat"><b>${rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0)}</b><span>Dives</span></div><div class="stat"><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div class="stat"><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div><div class="stat"><b>${sa!=null?fSacR(sa):'–'}</b><span>Avg breathing rate</span></div></div>
-<div class="card"><h3>Personal bests${yr?' in '+yr:''}</h3><div class="recs">${recHtml}</div></div>
-<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>
-${heatCal(rows,yr)}
-${scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),note:'Each dot is a dive; tap one to open it. The line is a moving average.'})}
-${scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)})}
-${scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:pu()+'/min',col:'var(--m-sac)',get:r=>r.sac==null?null:pv(r.sac),dec:imp()?0:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?0:1)+' '+pu()+'/min',note:'Pressure used per minute, corrected for depth. Lower means you are breathing more calmly or diving shallower.'})}
-${rmvCard(rows)}
-${scatter(rows,{id:'tr-temp',title:'Water temperature',unit:tu(),col:'var(--m-tmp)',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()})}
-${scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',col:'var(--amber)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'})}
-${scatter(rows,{id:'tr-gf',title:'Surface gradient factor on exit',unit:'%',col:'var(--coral)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',note:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'})}
-${sacBands('Breathing rate by depth',dband,r=>dv(r.depth)==null?null:r.depth,'tr-sacD')}
-${sacBands('Breathing rate by water temperature',tband,r=>r.temp,'tr-sacT')}
-${ts.length?'<div class="card"><h3>Where you dive</h3>':''}${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}${ts.length?'</div>':''}
+<div class="card insc" data-sec="highlights"><h3>Highlights</h3><div class="inslist">${insightList(all).slice(0,10).map(insRow).join('')}</div></div>
+${sec('totals','Totals'+inY,`<div class="grid g4" id="tr-stats"><div class="stat"><b>${rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0)}</b><span>Dives</span></div><div class="stat"><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div class="stat"><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div><div class="stat"><b>${sa!=null?fSacR(sa):'–'}</b><span>Avg breathing rate</span></div></div>`)}
+${sec('records','Records'+inY,recHtml?`<div class="recs">${recHtml}</div>`:'')}
+${sec('activity','Activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'place':'places'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))}
+${sec('dives','Dives',scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),note:'Each dot is a dive; tap one to open it. The line is a moving average.'}),scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{id:'tr-temp',title:'Water temperature',unit:tu(),col:'var(--m-tmp)',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))}
+${sec('breathing','Breathing',scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:pu()+'/min',col:'var(--m-sac)',get:r=>r.sac==null?null:pv(r.sac),dec:imp()?0:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?0:1)+' '+pu()+'/min',note:'Pressure used per minute, corrected for depth. Lower means you are breathing more calmly or diving shallower.'}),rmvCard(rows),sacBands('Breathing rate by depth',dband,r=>dv(r.depth)==null?null:r.depth,'tr-sacD'),sacBands('Breathing rate by water temperature',tband,r=>r.temp,'tr-sacT'))}
+${sec('safety','Safety',scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',col:'var(--amber)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{id:'tr-gf',title:'Surface gradient factor on exit',unit:'%',col:'var(--coral)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',note:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))}
 </div>`;
 }
 const HC={bodies:null};
@@ -3667,6 +3666,7 @@ const ACT={
   'map-all':()=>{MAPV.all=true;mapPanel()},
   'tr-go':el=>{const sec=el.dataset.s;if(route().name==='trends')trScroll(sec);else{TR.pending=sec;go('trends')}},
   'tr-year':el=>{TR.year=el.dataset.y;render()},
+  'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
   back:()=>goBack(),
   open:el=>{location.hash='dive-'+el.dataset.id},
   mode:el=>{UI.mode=el.dataset.m;$$('.chips.seg .chip').forEach(c=>c.classList.toggle('on',c===el));const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
