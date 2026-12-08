@@ -3256,7 +3256,7 @@ function collectGear(){
 function viewMore(){
   const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
   const sw=(k,opts)=>`<div class="sw">${opts.map(([v,l])=>`<button class="btn ${S.settings[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  PGB={pills:jumpPills([['prefs','Preferences'],...(CLOUD_ON?[['sync','Sync']]:[]),['data','Data'],['help','Help']],'More sections')};
+  PGB={pills:jumpPills([['prefs','Preferences'],...(CLOUD_ON?[['sync','Sync']]:[]),['import','Import'],['export','Export'],['help','Help']],'More sections')};
   return `<div class="stack compact grid2">
 <div class="card" data-sec="prefs"><h2>Preferences</h2>
 <div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
@@ -3267,13 +3267,12 @@ function viewMore(){
 <div class="sr"><span>Default tank</span><select data-set="tank" aria-label="Default tank" style="max-width:58%">${TANKS.map(t=>`<option value="${esc(t[0])}" ${usualTank()===t?'selected':''}>${esc(t[0])}</option>`).join('')}</select></div>
 <div class="sr"><span>Scuba dives before this app</span><input class="mini" type="number" inputmode="numeric" aria-label="Scuba dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div></div>
 ${CLOUD_ON?`<div data-sec="sync">${syncCard()}</div>`:''}
-<div class="card" data-sec="data"><h2>Add dives</h2>
+<div class="card" data-sec="import"><h2>Import</h2>
 <div class="opt"><div class="ot"><b>From a file</b><small>UDDF, Subsurface, Garmin FIT, Shearwater, CSV, or a Slate backup</small></div><button class="btn sm" data-act="import"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg>Import file</button></div>
 ${BT.on?`<div class="opt"><div class="ot"><b>From a dive computer</b><small>Over Bluetooth</small></div><button class="btn sm" data-act="teric"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Connect</button></div>`:''}</div>
-<div class="card"><h2>Backup and export</h2>
+<div class="card" data-sec="export"><h2>Export</h2>
 <div class="opt"><div class="ot"><b>Back up now</b><small>${backupText()}</small></div><button class="btn sm primary" data-act="export-json"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save backup</button></div>
-${!ABK.on?'':S.settings.autoBackup?`<div class="opt stk"><div class="ot"><b>Automatic backup</b><small>${ABK.err?'Could not save to '+esc(S.settings.autoBackup)+'. Choose the folder again.':'Saves to '+esc(S.settings.autoBackup)+' whenever the logbook changes'}</small></div><span class="oa"><button class="btn sm" data-act="backup-pick">Change folder</button><button class="btn sm" data-act="backup-off">Turn off</button></span></div>`
-:`<div class="opt"><div class="ot"><b>Automatic backup</b><small>To a folder you choose, such as iCloud Drive</small></div><button class="btn sm" data-act="backup-pick">Choose folder</button></div>`}
+${!ABK.on?'':`<div class="opt"><div class="ot"><b>Automatic backup</b><small>${!S.settings.autoBackup?'To a folder you choose, such as iCloud Drive':ABK.err?'<span class="dng">Could not save to '+esc(S.settings.autoBackup)+'.</span> <button class="lnk" data-act="backup-pick">Choose the folder again</button>':'To '+esc(S.settings.autoBackup)+' · <button class="lnk" data-act="backup-pick">Change</button>'}</small></div><div class="sw" role="group" aria-label="Automatic backup"><button class="btn ${S.settings.autoBackup?'':'on'}" data-act="backup-off" aria-pressed="${!S.settings.autoBackup}">Off</button><button class="btn ${S.settings.autoBackup?'on':''}" data-act="backup-on" aria-pressed="${!!S.settings.autoBackup}">On</button></div></div>`}
 <div class="opt stk"><div class="ot"><b>Export for other apps</b></div><span class="oa"><button class="btn sm" data-act="export-uddf"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save as UDDF</button><button class="btn sm" data-act="export-csv"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Save as CSV</button></span></div></div>
 <div class="card"><h2>Logbook</h2>
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename or merge</small></div><button class="btn sm" data-act="sites">Tidy up</button></div>
@@ -3692,7 +3691,8 @@ const ACT={
   accent:el=>{S.settings.accent=el.dataset.v;applyTheme();save();render()},
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();render()},
   'backup-pick':()=>backupPick(),
-  'backup-off':()=>backupOff(),
+  'backup-off':()=>{if(S.settings.autoBackup)backupOff()},
+  'backup-on':()=>{if(!S.settings.autoBackup)backupPick()},
   'export-json':()=>{saveFile('slate-backup-'+fileStamp()+'.json',backupJson());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
   'backup-later':()=>{S.settings.backupSnooze=Date.now()+7*864e5;save();render()},
   'export-uddf':()=>saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF()),
