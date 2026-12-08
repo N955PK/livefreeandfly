@@ -2060,9 +2060,7 @@ function rateCard(an){
   for(let i=1;i<n;i++){const dt=an.t[i]-an.t[i-1],dd=dv((an.depth[i]+an.depth[i-1])/2);bins[Math.min(nb-1,Math.floor(Math.max(0,dd)/st))]+=dt}
   const bm=Math.max(...bins)||1,tot=bins.reduce((a,b)=>a+b,0)||1;
   const hist=bins.map((b,k)=>`<div class="hb"><span>${Math.round(k*st)}–${Math.round((k+1)*st)}</span><i><u style="width:${(b/bm*100).toFixed(1)}%"></u></i><b>${fMin(b/60)}</b><em>${Math.round(b/tot*100)}%</em></div>`).join('');
-  const cells=[['Avg descent',R.avgDesc?fD(R.avgDesc,1)+'/min':'–'],['Fastest descent',R.maxDesc>.5?fD(R.maxDesc,1)+'/min':'–'],['Avg ascent',R.avgAsc?fD(R.avgAsc,1)+'/min':'–'],['Fastest ascent',an.maxAsc?fD(an.maxAsc,1)+'/min':'–',an.maxAsc>12?'bad':an.maxAsc>10?'warn':''],
-    ['Average depth',fD(an.avgDepth,1)],
-    R.maxDens!=null?['Peak gas density',R.maxDens.toFixed(1)+' g/L',R.maxDens>6.2?'bad':R.maxDens>5.2?'warn':'']:['Dive time',fMin(an.durMin)]];
+  const cells=[['Avg descent',R.avgDesc?fD(R.avgDesc,1)+'/min':'–'],['Fastest descent',R.maxDesc>.5?fD(R.maxDesc,1)+'/min':'–'],['Avg ascent',R.avgAsc?fD(R.avgAsc,1)+'/min':'–'],['Fastest ascent',an.maxAsc?fD(an.maxAsc,1)+'/min':'–',an.maxAsc>12?'bad':an.maxAsc>10?'warn':'']];
   return `<div class="card"><h3>Rates and depth</h3>
 <div class="mc-h" style="margin:10px 0 6px"><span>Phases of the dive<button class="lnk" data-act="phases" data-v="${fMin(sum('d')/60)}|${fMin(sum('l')/60)}|${fMin(sum('a')/60)}" aria-label="About the phases of the dive">?</button></span></div>
 <svg class="phase" viewBox="0 0 ${W} 16" preserveAspectRatio="none" role="img" aria-label="Descent, level, and ascent phases">${ph}</svg>
@@ -2993,7 +2991,9 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
 
   let body;
   if(tab==='deco')body=tissueCard(an,carryBlock(d,an,nums))+chartCard(an,'Gradient factors',['sgf','gf99'],'Surface GF is how loaded you would be if you surfaced at that moment. GF99 is how loaded you are at the current depth.')+calc;
-  else if(tab==='gas')body=gasCard+(an?chartCard(an,'Gas over time',['pres','sac','dens'])+chartCard(an,'Oxygen',['ppo2','cns'],'The oxygen clock fills toward 100%.'):'');
+  else if(tab==='gas')body=gasCard+(()=>{   // the dive's gas figures in one row, each marked when past its limit
+      const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st(sacTxt.replace(' est.',''),'Breathing rate'):'',md!=null?st(md.toFixed(1)+' g/L','Peak gas density',md>6.2?'bad':md>5.2?'warn':''):'',an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.maxPO>1.6?'bad':an.maxPO>1.4?'warn':''):''].join('');
+      return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(an?chartCard(an,'Gas over time',['pres','sac','dens'])+chartCard(an,'Oxygen',['ppo2','cns'],'The oxygen clock fills toward 100%.'):'');
   else if(tab==='rates')body=rateCard(an)+chartCard(an,'Speed and temperature',['vs','avgd','tmp']);
   else if(tab==='details')body=detailsCard+sig;
   else body=hero+profile+factsCard+tiles+notes+photos;
