@@ -716,7 +716,7 @@ button.ins{padding:9px 11px;gap:11px}
    left and a round close button at the top right. A touch outside it puts it away. */
 #popback,.modal{position:fixed;inset:0;z-index:69;background:rgba(15,23,32,.28)}
 #pop,.modal .pcard{box-sizing:border-box;width:calc(100vw - 8px);max-width:520px;max-height:calc(100dvh - var(--popb,96px) - 28px - env(safe-area-inset-top,0px));display:flex;flex-direction:column;overflow:hidden;
-  border-radius:26px;background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 2px 14px rgba(15,23,32,.24);color:var(--ink);animation:popup .38s cubic-bezier(.32,.72,0,1)}
+  border-radius:26px;background:var(--surface);box-shadow:0 2px 14px rgba(15,23,32,.24);color:var(--ink);animation:popup .38s cubic-bezier(.32,.72,0,1)}
 #pop{position:fixed;z-index:70;left:50%;bottom:var(--popb,96px);margin-left:calc(-1*min(100vw - 8px,520px)/2)}
 .modal{z-index:70;display:flex;align-items:flex-end;justify-content:center;padding:0 4px var(--popb,96px)}
 .modal .pcard{margin:0}
@@ -999,6 +999,14 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .budrow input{margin:0}
 .form .photos:empty{display:none}
 .form .photos:not(:empty){margin-bottom:10px}
+#popback,.modal{animation:scrimin .24s ease-out}
+#popback.still,.modal.still{animation:none}
+.modal.still .pcard{animation:none}
+@keyframes scrimin{from{background-color:rgba(15,23,32,0)}}
+.scrimout{position:fixed;inset:0;z-index:68;background:rgba(15,23,32,.28);pointer-events:none;animation:scrimgo .2s ease-in forwards}
+@keyframes scrimgo{to{opacity:0}}
+body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){#popback,.modal,.scrimout{animation:none}.scrimout{display:none}}
 /* FLAT-END */
 </style>
 </head>
@@ -2487,15 +2495,16 @@ function popSide(from){
   document.documentElement.style.setProperty('--popt',Math.round(Math.max(hb,r.bottom)+14)+'px');return 'top'}
 function setPopB(){const n=$('#nav'),wide=matchMedia('(min-width:860px)').matches;
   document.documentElement.style.setProperty('--popb',(wide||!n?24:Math.round(innerHeight-n.getBoundingClientRect().top+14))+'px')}
-function openPop(title,html,from){closePop();setPopB();
-  const b=document.createElement('div');b.id='popback';
+function scrimOut(){const g=document.createElement('div');g.className='scrimout';document.body.appendChild(g);setTimeout(()=>g.remove(),260)}
+function openPop(title,html,from){const had=!!document.getElementById('popback');closePop(true);setPopB();
+  const b=document.createElement('div');b.id='popback';if(had)b.className='still';
   const m=document.createElement('div');m.id='pop';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',title);
   if(popSide(from)==='top')m.classList.add('fromtop');
   m.innerHTML=`<div class="grab"><b>${esc(title)}</b><button data-act="pop-close" aria-label="Close">${XICON}</button></div><div class="popbody" role="menu">${html}</div>`;
   document.body.appendChild(b);document.body.appendChild(m);
   openPop.from=from||null;if(from)from.setAttribute('aria-expanded','true');
   const f=m.querySelector('.popbody button');f&&f.focus({preventScroll:true})}
-function closePop(){const st=!!$('#pop.stay');if(st)setTimeout(render,0);['pop','popback'].forEach(id=>{const e=document.getElementById(id);if(e)e.remove()});const f=openPop.from;openPop.from=null;if(f){f.setAttribute('aria-expanded','false');if(document.contains(f))f.focus({preventScroll:true})}}
+function closePop(swap){const st=!!$('#pop.stay');if(!swap&&document.getElementById('popback'))scrimOut();if(st)setTimeout(render,0);['pop','popback'].forEach(id=>{const e=document.getElementById(id);if(e)e.remove()});const f=openPop.from;openPop.from=null;if(f){f.setAttribute('aria-expanded','false');if(document.contains(f))f.focus({preventScroll:true})}}
 document.addEventListener('click',e=>{if(!$('#pop'))return;if(e.target.id==='popback'||e.target.closest('#pop:not(.stay) .popbody button'))closePop()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#pop')){e.preventDefault();closePop()}});
 document.addEventListener('click',e=>{if(e.target.classList&&e.target.classList.contains('modal')){const c=$('#modalRoot [data-act="modal-cancel"]');if(c)c.click()}});
@@ -3889,12 +3898,13 @@ function safetyNotice(){
 function confirmBox(title,msg,okLabel,onOk){
   setPopB();
   const side=popSide(TAPPED&&document.contains(TAPPED)&&Date.now()-TAPPEDAT<1500?TAPPED:document.activeElement);   // iPhone does not focus a button when it is tapped, so remember the tap itself
-  $('#modalRoot').innerHTML=`<div class="modal${side==='top'?' fromtop':''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="pcard"><div class="grab"><b>${esc(title)}</b><button data-act="modal-cancel" aria-label="Close">${XICON}</button></div><div class="popbody"><p class="muted">${esc(msg)}</p>
+  const had=$('#modalRoot .modal');
+  $('#modalRoot').innerHTML=`<div class="modal${side==='top'?' fromtop':''}${had?' still':''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="pcard"><div class="grab"><b>${esc(title)}</b><button data-act="modal-cancel" aria-label="Close">${XICON}</button></div><div class="popbody"><p class="muted">${esc(msg)}</p>
 <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="modal-cancel">Cancel</button><button class="btn danger" data-act="modal-ok">${esc(okLabel)}</button></div></div></div></div>`;
   confirmBox.ok=onOk;confirmBox.back=TAPPED&&document.contains(TAPPED)?TAPPED:document.activeElement;
   const c=$('#modalRoot [data-act="modal-cancel"]');if(c)c.focus({preventScroll:true});
 }
-confirmBox.close=()=>{$('#modalRoot').innerHTML='';confirmBox.ok=null;const b=confirmBox.back;confirmBox.back=null;if(b&&document.contains(b))b.focus({preventScroll:true})};
+confirmBox.close=()=>{if($('#modalRoot .modal'))scrimOut();$('#modalRoot').innerHTML='';confirmBox.ok=null;const b=confirmBox.back;confirmBox.back=null;if(b&&document.contains(b))b.focus({preventScroll:true})};
 
 /* ============ actions ============ */
 const ACT={
