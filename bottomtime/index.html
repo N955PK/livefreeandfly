@@ -956,6 +956,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 #cele .cl{position:relative;font-size:1.125rem;font-weight:600;color:rgba(255,255,255,.85);animation:celepop .6s cubic-bezier(.2,1.2,.4,1) .3s both}
 #cele .cb{position:absolute;inset:0;pointer-events:none}
 #cele .cb i{position:absolute;bottom:-40px;border-radius:50%;border:1.5px solid rgba(255,255,255,.6);background:rgba(255,255,255,.12);animation:celerise 3s ease-in both}
+#cele .cs{position:relative;margin-top:26px;padding:11px 30px;border:0;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:1rem;font-weight:600;cursor:pointer;animation:celepop .6s cubic-bezier(.2,1.2,.4,1) .5s both}
 @keyframes celein{from{opacity:0}}
 @keyframes celepop{from{opacity:0;transform:scale(.6)}}
 @keyframes celerise{0%{transform:translate(0,0);opacity:0}10%{opacity:.9}100%{transform:translate(var(--x),-115vh);opacity:.5}}
@@ -1162,20 +1163,31 @@ const mileStats=()=>{const o={};S.dives.forEach(d=>{const k=disc(d),q=o[k]||(o[k
 function mileCheck(){
   const was=MST||{},now=mileStats();MST=now;let hit=null;
   ['scuba','free'].forEach(k=>{const n=now[k],w=was[k]||{n:0,deep:0,long:0};if(!n||hit)return;const add=n.n-w.n,fr=k==='free';
-    if(add>0&&add<=30&&w.n>0){const M=MILES.filter(x=>w.n<x&&n.n>=x).pop();if(M)hit=[String(M),(fr?'freedives':'dives')+' logged'];}
+    const mine=S.dives.filter(d=>disc(d)===k),where=d=>d?[d.site&&!/^(Imported|Untitled) dive$/.test(d.site)?d.site:d.place||'',fDate(d.start)].filter(Boolean).join(' · '):'';
+    if(add>0&&add<=30&&w.n>0){const M=MILES.filter(x=>w.n<x&&n.n>=x).pop();if(M)hit=[String(M),(fr?'freedives':'dives')+' logged',where(mine.slice().sort((a,b)=>a.start<b.start?1:-1)[0])];}
     if(!hit&&add>=0&&add<=30&&w.n>=5){
-      if(n.deep>w.deep+.05)hit=[fD(n.deep),'New deepest '+(fr?'freedive':'dive')];
-      else if(!fr&&n.long>w.long+.5)hit=[fMin(n.long),'New longest dive']}
-    if(!hit&&w.n===0&&n.n===1)hit=['No. 1','Your first '+(fr?'freedive':'dive')+' is logged']});
-  if(hit)setTimeout(()=>celebrate(hit[0],hit[1]),650);
+      if(n.deep>w.deep+.05)hit=[fD(n.deep),'New deepest '+(fr?'freedive':'dive'),where(mine.find(d=>d.maxDepth===n.deep))];
+      else if(!fr&&n.long>w.long+.5)hit=[fMin(n.long),'New longest dive',where(mine.find(d=>d.duration===n.long))]}
+    if(!hit&&w.n===0&&n.n===1)hit=['No. 1','Your first '+(fr?'freedive':'dive')+' is logged',where(mine[0])]});
+  if(hit)setTimeout(()=>celebrate(hit[0],hit[1],hit[2]),650);
 }
-function celebrate(big,line){
+async function mileCard(big,line,sub){   // the milestone as a picture: the number in the middle of rising bubbles
+  const {cv,c,W,H,P,font}=await cardBase(discNow()==='free'?'Freediving':'Diving');
+  let sd=big.length*7919+line.length*104729;const rnd=()=>{sd=(sd*1103515245+12345)&0x7fffffff;return sd/0x7fffffff};
+  for(let i=0;i<46;i++){const r=8+rnd()*34,x=rnd()*W,y=230+rnd()*(H-260);c.beginPath();c.arc(x,y,r,0,6.2832);c.fillStyle='rgba(255,255,255,.07)';c.fill();c.lineWidth=3;c.strokeStyle='rgba(255,255,255,.26)';c.stroke()}
+  c.textAlign='center';c.fillStyle='#fff';let fs=330;c.font=`700 ${fs}px ${font}`;while(fs>120&&c.measureText(big).width>W-2*P){fs-=10;c.font=`700 ${fs}px ${font}`}
+  c.fillText(big,W/2,H/2+fs*.28);c.font='600 62px '+font;c.fillStyle='rgba(255,255,255,.92)';c.fillText(line,W/2,H/2+fs*.28+110,W-2*P);
+  if(sub){c.font='500 40px '+font;c.fillStyle='rgba(255,255,255,.75)';let t=sub;while(t.length>3&&c.measureText(t).width>W-2*P)t=t.slice(0,-2);c.fillText(t,W/2,H-P-10)}
+  c.textAlign='left';return cv;
+}
+function celebrate(big,line,sub){
   const old=$('#cele');if(old)old.remove();
   const el=document.createElement('div');el.id='cele';el.setAttribute('role','status');
   let bub='';for(let i=0;i<34;i++){const sz=6+Math.random()*22;bub+=`<i style="left:${(Math.random()*100).toFixed(1)}%;width:${sz.toFixed(0)}px;height:${sz.toFixed(0)}px;animation-delay:${(Math.random()*1.6).toFixed(2)}s;animation-duration:${(2.6+Math.random()*2.4).toFixed(2)}s;--x:${(Math.random()*60-30).toFixed(0)}px"></i>`}
-  el.innerHTML=`<span class="cb" aria-hidden="true">${bub}</span><b>${esc(big)}</b><span class="cl">${esc(line)}</span>`;
-  const close=()=>{if(!el.isConnected)return;el.classList.add('out');setTimeout(()=>el.remove(),350)};
-  el.addEventListener('click',close);document.body.appendChild(el);buzz('success');setTimeout(close,4600);
+  el.innerHTML=`<span class="cb" aria-hidden="true">${bub}</span><b>${esc(big)}</b><span class="cl">${esc(line)}</span><button class="cs" type="button">Share</button>`;
+  let hold=false;const close=()=>{if(!el.isConnected)return;el.classList.add('out');setTimeout(()=>el.remove(),350)};
+  el.addEventListener('click',async e=>{if(e.target.closest('.cs')){e.stopPropagation();if(hold)return;hold=true;const cv=await mileCard(big,line,sub);close();cardsShow([[cv,'milestone']],'Slate','Share your milestone',big+' '+line);return}close()});
+  document.body.appendChild(el);buzz('success');setTimeout(()=>{if(!hold)close()},6500);
 }
 function save(){saveV++;stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok)queueCloud();return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
