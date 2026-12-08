@@ -2009,7 +2009,7 @@ async function parseShearwaterDb(buf){
   }finally{db.close()}
 }
 async function doImport(files){
-  let add=0,skip=0,err=[],bad=0,failed=false,fill=0;
+  let add=0,skip=0,err=[],bad=0,failed=false,fill=0;const got=[];
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
@@ -2021,7 +2021,7 @@ async function doImport(files){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
-        if(o.shared){const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;if(!r.ok)failed=true;continue}
+        if(o.shared){const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;got.push(...r.ids);if(!r.ok)failed=true;continue}
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
       }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
@@ -2032,7 +2032,9 @@ async function doImport(files){
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
-  toast(failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add&&!fill?err[0]:fill&&!add&&!skip&&!err.length?(fill===1?'Added your buddy’s details to your dive.':`Added your buddy’s details to ${fill} dives.`):`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${fill?`, added details to ${fill}`:''}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
+  const msg=failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add&&!fill?err[0]:fill&&!add&&!skip&&!err.length?(fill===1?'Added your buddy’s details to your dive.':`Added your buddy’s details to ${fill} dives.`):`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${fill?`, added details to ${fill}`:''}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`;
+  if(got.length&&!failed&&!err.length){askSender(got,msg);return}
+  toast(msg);
 }
 let dl=null;
 const nativePlugin=n=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.isNativePlatform()))return null;try{return C.registerPlugin?C.registerPlugin(n):(C.Plugins&&C.Plugins[n])||null}catch(e){return null}};
@@ -2053,18 +2055,26 @@ const buddyFile=list=>JSON.stringify({app:'bottomtime',version:1,shared:1,export
 /* Taking a buddy's dive in. If this logbook already has that dive without a profile (logged by hand), the profile and its figures are
    added to it and everything written by hand stays; otherwise it comes in as a new dive. */
 function takeBuddy(list){
-  let add=0,fill=0,skip=0;const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
+  let add=0,fill=0,skip=0;const ids=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
   list.forEach(b=>{b.src='buddy';
     const t=dObj(b.start),mine=S.dives.filter(x=>Math.abs(dObj(x.start)-t)<45*60000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
-    if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();touch(b);S.dives.push(b);add++;return}
+    if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();touch(b);S.dives.push(b);ids.push(b.id);add++;return}
     let ch=false;
     if(!(mine.profile&&mine.profile.length)&&b.profile&&b.profile.length){['start','maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null)mine[k]=b[k]});
       if(!(mine.gases||[]).length)mine.gases=b.gases;mine.buddyProf=1;ch=true}
     ['site','place','lat','lon','vis','entry','current','maxDepth','duration','tMin'].forEach(k=>{if(blank(mine,k)&&!blank(b,k)){mine[k]=b[k];ch=true}});
     const tg=(b.tags||[]).filter(x=>!(mine.tags||[]).includes(x));if(tg.length){mine.tags=[...(mine.tags||[]),...tg];ch=true}
-    if(ch){touch(mine);fill++}else skip++});
-  clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok};
+    if(ch){touch(mine);ids.push(mine.id);fill++}else skip++});
+  clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok,ids};
 }
+/* After a buddy's dives come in: who sent them? The name goes on those dives as a buddy. */
+let SENDER=null,SENDERMSG='';
+function askSender(ids,msg){SENDER=ids;SENDERMSG=msg||'';const kn=knownBuddies().slice(0,12);
+  tericDlg(ids.length===1?'Who sent this dive?':'Who sent these dives?',`${kn.length?`<div class="bchips" style="margin:0 0 12px">${kn.map(n=>`<button type="button" class="bchip s" data-act="sender-pick" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}
+<div class="row budrow" style="gap:8px;align-items:stretch"><input type="text" id="sender-in" aria-label="Their name" placeholder="Their name" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn primary budadd" data-act="sender-add">Add</button></div>`)}
+function setSender(name){name=String(name||'').trim().slice(0,60);const ids=SENDER;SENDER=null;confirmBox.close();if(!name||!ids)return;let n=0;
+  S.dives.forEach(d=>{if(ids.includes(d.id)){const l=buddyList(d.buddy);if(!l.includes(name)){l.push(name);d.buddy=l.join(', ');touch(d);n++}}});
+  if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy.`)}
 const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1);
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'||ext==='slatedive'?'application/json':ext==='csv'?'text/csv':'application/xml';
@@ -2801,7 +2811,7 @@ function thumbs(snap){
 document.addEventListener('click',()=>setTimeout(()=>thumbs(),0));
 window.addEventListener('resize',()=>{thumbs(true);navThumb(true)});
 let lastRoute='';
-document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}if(e.target&&e.target.id==='sender-in'&&e.key==='Enter'){e.preventDefault();ACT['sender-add']()}});
 window.addEventListener('storage',e=>{
   if(e.key!==KEY||e.newValue==null)return;
   if($('#sheetRoot .sheet')){toast('This logbook changed in another tab. Close this form and reopen it before saving.');SH&&(SH.stale=true);return}
@@ -4025,6 +4035,7 @@ const ACT={
       save();confirmBox.close();render();toast('Added to '+ds.length+' '+(ds.length===1?'dive':'dives')+'.')})},
   'hc':el=>{UI.hc=el.dataset.k;$$('.sw[aria-label="Chart"] .btn').forEach(b=>b.classList.toggle('on',b===el));const h=$('#hcb');if(h&&HC.bodies)h.innerHTML=HC.bodies[UI.hc]||''},
   'dive-card':el=>diveCardOpen(el.dataset.id),
+  'sender-pick':el=>setSender(el.dataset.n),'sender-add':()=>{const e=$('#sender-in');if(e&&e.value.trim())setSender(e.value);else if(e)e.focus()},
   'dive-send':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();const day=S.dives.filter(x=>x.start.slice(0,10)===d.start.slice(0,10));
     const all=S.dives.slice().sort((a,b)=>a.start<b.start?-1:1),at=all.indexOf(d),gap=(a,b)=>dObj(b.start)-dObj(a.start)<=3*864e5;let lo=at,hi=at;while(lo>0&&gap(all[lo-1],all[lo]))lo--;while(hi<all.length-1&&gap(all[hi],all[hi+1]))hi++;const trip=all.slice(lo,hi+1);
     const send=(name,list)=>{exDone();saveFile(name,buddyFile(list))},one='Slate dive '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10)+'.slatedive';
@@ -4110,7 +4121,7 @@ const ACT={
     closeSheet();MAPV.sel=label+'|'+lat.toFixed(2)+'|'+lon.toFixed(2);render();toast('Placed on the map.')
   },
   teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),'dc-ask-ok':()=>{const e=$('#dcask');if(BT.ask)BT.ask(e?e.value.trim():'')},
-  'modal-cancel':()=>confirmBox.close(),
+  'modal-cancel':()=>{const m=SENDER&&SENDERMSG;SENDER=null;confirmBox.close();if(m)toast(m)},
   sample:async()=>{try{const r=await fetch('sample-dives.uddf');if(!r.ok)throw 0;await doImport([new File([await r.text()],'sample-dives.uddf')])}catch(e){toast('Could not load the sample dives.')}},
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
 };
