@@ -854,16 +854,20 @@ html{touch-action:pan-y pinch-zoom}
 .fh::after{content:"";flex:1;height:1.5px;border-radius:1px;background:var(--line)}
 /* a link inside a row's subtitle sits in the line of text; its tap area reaches past it */
 .opt .ot small .lnk{display:inline;min-height:0;padding:0;font-size:inherit;position:relative}.opt .ot small .lnk::after{content:"";position:absolute;inset:-12px -8px}
-/* the dive overview: three big numbers, then one size for every label and one for every value */
-:is(#app,#pgin) .hero .big3 span,:is(#app,#pgin) .readout div,:is(#app,#pgin) .facts dt{font-size:.8rem;color:var(--ink2);line-height:1.3;margin:0}
-:is(#app,#pgin) .readout b,:is(#app,#pgin) .facts dd{display:block;font-size:1rem;font-weight:600;color:var(--ink);line-height:1.35;margin:1px 0 0;font-variant-numeric:tabular-nums}
-:is(#app,#pgin) .hero .big3 span{margin-top:3px}
-:is(#app,#pgin) .readout{grid-template-columns:repeat(3,1fr);gap:8px;min-height:0;margin-bottom:10px}
-:is(#app,#pgin) .facts{gap:12px 8px;margin:0;padding:0;border:0}
-:is(#app,#pgin) h3+.facts{margin-top:12px}
-:is(#app,#pgin) .facts dd i{font-style:normal;font-weight:400;color:var(--ink2)}
-:is(#app,#pgin) .facts dd:is(.warn,.bad)::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:.05em;background:var(--amber)}
-:is(#app,#pgin) .facts dd.bad::before{background:var(--coral)}
+/* the dive overview: every figure is a number with its name under it, centred, three to a row */
+:is(#app,#pgin) .hero .big3,:is(#app,#pgin) .st3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;text-align:center}
+:is(#app,#pgin) .st3 b{display:block;font-size:1.05rem;font-weight:650;color:var(--ink);line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(#app,#pgin) .hero .big3 span,:is(#app,#pgin) .st3 span{display:block;font-size:.78rem;color:var(--ink2);line-height:1.3;margin-top:2px}
+:is(#app,#pgin) h3+.st3{margin-top:14px}
+:is(#app,#pgin) .st3 :is(.warn,.bad) b{color:var(--amber)}
+:is(#app,#pgin) .st3 .bad b{color:var(--coral)}
+:is(#app,#pgin) .ovmeta{margin:14px 0 0;text-align:center;font-size:.85rem;color:var(--ink2)}
+:is(#app,#pgin) .ovmeta .stars2{color:var(--amber);letter-spacing:1px;white-space:nowrap}
+:is(#app,#pgin) button.ist{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:center;min-width:0;cursor:pointer;display:block;align-self:start}
+:is(#app,#pgin) .st3 .ist b{white-space:normal}
+:is(#app,#pgin) .readout{display:flex;justify-content:center;gap:18px;min-height:1.3rem;margin:0 0 6px}
+:is(#app,#pgin) .readout b{display:inline;font-size:.85rem;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
+:is(#app,#pgin) .readout.idle{visibility:hidden}
 /* FLAT-END */
 </style>
 </head>
@@ -956,10 +960,11 @@ function cleanGear(g){
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
 /* what was deleted and when, kept so that iCloud sync can pass a deletion on to the other devices */
 const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
+const CLOCK0=(()=>{try{return new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hour12===false?'24':'12'}catch(e){return '12'}})();   // what the device itself uses, until the person chooses
 function cleanSettings(o){
   const d={units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
   x.units=x.units==='metric'?'metric':'imperial';x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
-  x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;delete x.autoBackup;x.cloud=x.cloud===true;
+  x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;delete x.autoBackup;x.cloud=x.cloud===true;x.clock=x.clock==='24'||x.clock==='12'?x.clock:CLOCK0;
   return x;
 }
 let LSHAD=false,IDBONLY=false,SZ=0,QUOTA=0;
@@ -1087,7 +1092,7 @@ async function cloudSync(){
   }catch(e){CL.err=(e&&e.message)||'Could not reach iCloud.'}
   finally{CL.busy=false;paintCloud();if(CL.again)queueCloud(800)}
 }
-const cloudText=()=>!CL.avail?'Turn on iCloud Drive for Slate in the iPhone’s Settings to use this':!S.settings.cloud?'Your logbook on all your devices':CL.err?'<span class="dng">'+esc(CL.err)+'</span>':CL.busy&&!CL.at?'Syncing…':CL.at?'Synced '+new Date(CL.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'On';
+const cloudText=()=>!CL.avail?'Turn on iCloud Drive for Slate in the iPhone’s Settings to use this':!S.settings.cloud?'Your logbook on all your devices':CL.err?'<span class="dng">'+esc(CL.err)+'</span>':CL.busy&&!CL.at?'Syncing…':CL.at?'Synced '+new Date(CL.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',hour12:S.settings.clock!=='24'}):'On';
 function paintCloud(){const e=$('#cloudst');if(e)e.innerHTML=cloudText()}
 function cloudCheck(){return Promise.resolve(CL.P.info()).then(r=>{const a=!!(r&&r.available),ch=!CL.known||a!==CL.avail;CL.known=true;CL.avail=a;if(ch&&route().name==='more'&&!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render();queueCloud(300)}).catch(()=>{})}
 function cloudBoot(){
@@ -1127,7 +1132,7 @@ const fDay=s=>{const d=dObj(s);return isNaN(d)?'–':d.toLocaleDateString(undefi
 const DFMT=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'}),DMEMO=new Map();
 const fRange=(a,b)=>{if(!b||a.slice(0,10)===b.slice(0,10))return fDate(a);try{return DFMT.formatRange(dObj(a),dObj(b))}catch(e){return fDate(a)+' – '+fDate(b)}};
 const fDate=s=>{let v=DMEMO.get(s);if(v===undefined){const d=dObj(s);v=isNaN(d)?'–':DFMT.format(d);if(DMEMO.size>5000)DMEMO.clear();DMEMO.set(s,v)}return v};
-const fTime=s=>{const d=dObj(s);return isNaN(d)?'':d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})};
+const fTime=s=>{const d=dObj(s);return isNaN(d)?'':d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:S.settings.clock!=='24'})};
 const fMonth=s=>{const d=dObj(s+'-01T00:00');return isNaN(d)?s:d.toLocaleDateString(undefined,{month:'long',year:'numeric'})};
 const gname=g=>{const o=Math.round(g.o2),h=Math.round(g.he||0);return h>0?o+'/'+h:o===21?'Air':o===100?'Oxygen':'EAN'+o};
 
@@ -2143,7 +2148,7 @@ function bindProfile(an){
     const xv=(ev.clientX-rect.left)/rect.width*PW;
     const tsec=clamp((xv-PL)/(PW-PL-PR),0,1)*tmx;
     let lo=0,hi=an.t.length-1;while(lo<hi){const m=(lo+hi)>>1;if(an.t[m]<tsec)lo=m+1;else hi=m}
-    pend=lo;if(!raf)raf=requestAnimationFrame(()=>{raf=0;setAt(pend)});
+    pend=lo;ro.classList.remove('idle');if(!raf)raf=requestAnimationFrame(()=>{raf=0;setAt(pend)});
   };
   wraps.forEach(w=>{w.addEventListener('pointermove',move);w.addEventListener('pointerdown',move)});
 }
@@ -2172,7 +2177,7 @@ function fitProfile(d){   // before anything is shown: how tall can the plot be 
 }
 function bindDive(d){
   const an=analysisFor(d);if(!an)return;bindProfile(an);
-  if(SETAT)SETAT(an.depth.indexOf(an.maxDepth));
+  if(SETAT&&!$('#app #ro'))SETAT(an.depth.indexOf(an.maxDepth));
   if($('#tissue')){drawHeat(an);const pi=tissuePeak(an).pi;tissueAt(an,pi);$('#tb-lbl').textContent='Fullest point · '+mmss(an.t[pi])+' · '+fD(an.depth[pi])}
 }
 
@@ -2230,7 +2235,7 @@ function flyStatus(){
   const h=dc?24:n>1?18:12,at=end(L)+h*36e5;
   return{h,at,ok:Date.now()>=at,n,dc,last:L};
 }
-const flyWhen=t=>new Date(t).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+const flyWhen=t=>new Date(t).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:S.settings.clock!=='24'});
 const flyBtn=()=>{const f=flyStatus();if(!f||Date.now()>f.at-f.h*36e5+48*36e5)return '';   // shown for two days after the last dive, then it steps aside
   return `<button class="sy ${f.ok?'ok':'wait'}" data-act="fly" aria-label="${f.ok?'Cleared to fly':'Not yet cleared to fly'}">${PLANE}${f.ok?'':'<i></i>'}</button>`};
 function flyOpen(){
@@ -2629,76 +2634,77 @@ function insightList(rows){
   const mmss=t=>t>0?Math.floor(t/60)+':'+String(Math.round(t%60)).padStart(2,'0'):'None';
   const best=(f,dir)=>{let b=null;rows.forEach(r=>{const v=f(r);if(v!=null&&(b==null||dir*(v-f(b))>0))b=r});return b};
   // is the latest dive a record?
-  if(n>=6)[['deepest dive yet',r=>r.depth,1,r=>fD(r.depth,1)],['longest dive yet',r=>r.dur,1,r=>fMin(r.dur)],['lowest breathing rate yet',r=>r.sac,-1,r=>fSacR(r.sac)],['coldest water yet',r=>r.temp,-1,r=>fT(r.temp)]].forEach(([lab,f,dir,fm],k)=>{
+  if(n>=6)[['Deepest dive yet',r=>r.depth,1,r=>fD(r.depth,1)],['Longest dive yet',r=>r.dur,1,r=>fMin(r.dur)],['Lowest breathing rate yet',r=>r.sac,-1,r=>fSacR(r.sac)],['Coldest water yet',r=>r.temp,-1,r=>fT(r.temp)]].forEach(([lab,f,dir,fm],k)=>{
     const v=f(last);if(v==null)return;const o=rows.slice(0,-1).map(f).filter(x=>x!=null);
-    if(o.length>=5&&(dir>0?v>Math.max(...o):v<Math.min(...o)))add({cat:'rec'+k,score:100,ic:'trophy',tone:'good',title:'Your latest dive was your '+lab+'.',text:fm(last)+' at '+where(last)+'.',id:last.id})});
+    if(o.length>=5&&(dir>0?v>Math.max(...o):v<Math.min(...o)))add({v:fm(last),k:lab,cat:'rec'+k,score:100,ic:'trophy',tone:'good',title:'Your latest dive was your '+lab.toLowerCase()+'.',text:fm(last)+' at '+where(last)+'.',id:last.id})});
   // breathing rate
   const sr=rows.filter(r=>r.sac!=null);
   if(sr.length>=14){
     const rc=mean(sr.slice(-10).map(r=>r.sac)),pr=mean(sr.slice(0,-10).map(r=>r.sac)),p=pctd(rc,pr);
-    if(Math.abs(p)>=5)add({cat:'sac',score:70,ic:'wind',tone:p<0?'good':'info',title:`Your breathing rate is ${p<0?'down':'up'} ${Math.abs(p)}% lately.`,text:`The last 10 dives averaged ${fSacR(rc)}, against ${fSacR(pr)} before that.`,go:'trends',sec:'tr-sac'});
-    else add({cat:'sac',score:35,ic:'wind',tone:'info',title:'Your breathing rate is steady.',text:`About ${fSacR(mean(sr.map(r=>r.sac)))} at the surface across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
-  }else if(sr.length>=3)add({cat:'sac',score:35,ic:'wind',tone:'info',title:`You breathe about ${fSacR(mean(sr.map(r=>r.sac)))}.`,text:`Corrected to surface pressure, across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
+    if(Math.abs(p)>=5)add({v:(p<0?'−':'+')+Math.abs(p)+'%',k:'Breathing rate lately',cat:'sac',score:70,ic:'wind',tone:p<0?'good':'info',title:`Your breathing rate is ${p<0?'down':'up'} ${Math.abs(p)}% lately.`,text:`The last 10 dives averaged ${fSacR(rc)}, against ${fSacR(pr)} before that.`,go:'trends',sec:'tr-sac'});
+    else add({v:fSacR(mean(sr.map(r=>r.sac))),k:'Breathing rate, steady',cat:'sac',score:35,ic:'wind',tone:'info',title:'Your breathing rate is steady.',text:`About ${fSacR(mean(sr.map(r=>r.sac)))} at the surface across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
+  }else if(sr.length>=3)add({v:fSacR(mean(sr.map(r=>r.sac))),k:'Breathing rate',cat:'sac',score:35,ic:'wind',tone:'info',title:`You breathe about ${fSacR(mean(sr.map(r=>r.sac)))}.`,text:`Corrected to surface pressure, across ${sr.length} dives.`,go:'trends',sec:'tr-sac'});
   const rm=rmvNow(rows);
-  if(rm)add({cat:'rmv',score:rm.band[2]==='info'?52:68,ic:'wind',tone:rm.band[2]==='warn'?'info':rm.band[2],title:`Your breathing is ${rm.band[1].toLowerCase()} for a recreational diver.`,text:`About ${fSAC(rm.l)} at the surface over your last ${rm.n} dives. ${fRmv(15)} to ${fRmv(20)} is typical.`,go:'trends',sec:'tr-rmv'});
+  if(rm)add({v:fSAC(rm.l),k:rm.band[1]+' breathing',cat:'rmv',score:rm.band[2]==='info'?52:68,ic:'wind',tone:rm.band[2]==='warn'?'info':rm.band[2],title:`Your breathing is ${rm.band[1].toLowerCase()} for a recreational diver.`,text:`About ${fSAC(rm.l)} at the surface over your last ${rm.n} dives. ${fRmv(15)} to ${fRmv(20)} is typical.`,go:'trends',sec:'tr-rmv'});
   const cold=sr.filter(r=>r.temp!=null&&r.temp<20),warm=sr.filter(r=>r.temp!=null&&r.temp>=20);
   if(cold.length>=5&&warm.length>=5){const c=mean(cold.map(r=>r.sac)),w=mean(warm.map(r=>r.sac)),p=pctd(c,w);
-    if(Math.abs(p)>=8)add({cat:'sactemp',score:55,ic:'thermo',tone:'info',title:`You breathe ${Math.abs(p)}% ${p>0?'faster':'slower'} in cold water.`,text:`${fSacR(c)} below ${fT(20)} against ${fSacR(w)} in warmer water (${cold.length} and ${warm.length} dives).`,go:'trends',sec:'tr-sacT'})}
+    if(Math.abs(p)>=8)add({v:(p>0?'+':'−')+Math.abs(p)+'%',k:'Breathing in cold water',cat:'sactemp',score:55,ic:'thermo',tone:'info',title:`You breathe ${Math.abs(p)}% ${p>0?'faster':'slower'} in cold water.`,text:`${fSacR(c)} below ${fT(20)} against ${fSacR(w)} in warmer water (${cold.length} and ${warm.length} dives).`,go:'trends',sec:'tr-sacT'})}
   // ascents
   const ar=rows.filter(r=>r.asc!=null);
   if(ar.length>=5){const bad=ar.filter(r=>r.asc>10),worst=best(r=>r.asc,1);
-    if(!bad.length)add({cat:'asc',score:60,ic:'up',tone:'good',title:`Every ascent stayed under ${fD(10,0)}/min.`,text:`${ar.length} dives checked. Your fastest was ${fD(worst.asc,1)}/min.`,go:'trends',sec:'tr-asc'});
-    else{add({cat:'asc',score:66,ic:'up',tone:'warn',title:`${bad.length} of ${ar.length} dives had a fast ascent.`,text:`Faster than ${fD(10,0)}/min. The worst was ${fD(worst.asc,1)}/min at ${where(worst)}.`,list:'asc'});
+    if(!bad.length)add({v:ar.length+' of '+ar.length,k:'Slow ascents',cat:'asc',score:60,ic:'up',tone:'good',title:`Every ascent stayed under ${fD(10,0)}/min.`,text:`${ar.length} dives checked. Your fastest was ${fD(worst.asc,1)}/min.`,go:'trends',sec:'tr-asc'});
+    else{add({v:bad.length+' of '+ar.length,k:'Fast ascents',cat:'asc',score:66,ic:'up',tone:'warn',title:`${bad.length} of ${ar.length} dives had a fast ascent.`,text:`Faster than ${fD(10,0)}/min. The worst was ${fD(worst.asc,1)}/min at ${where(worst)}.`,list:'asc'});
       INSL.asc={title:'Fast ascents',items:bad.slice().sort((a,b)=>b.asc-a.asc).map(r=>it(r,fD(r.asc,1)+'/min'))}}}
   // safety stops
   const el=rows.filter(r=>r.ss!=null);
   if(el.length>=5){const dn=el.filter(r=>r.ss>=120).length,p=Math.round(dn/el.length*100);
-    add({cat:'ss',score:p>=90?45:64,ic:'timer',tone:p>=90?'good':'warn',title:`A safety stop on ${dn} of ${el.length} dives past ${fD(9,0)}.`,text:p>=90?`A strong habit. Stops count when you spend at least two minutes between ${fD(3,0)} and ${fD(6.5,1)}.`:`Counted when you spend at least two minutes between ${fD(3,0)} and ${fD(6.5,1)} before surfacing.`,...(dn<el.length?{list:'ss'}:{go:'trends',sec:'tr-asc'})});
+    add({v:dn+' of '+el.length,k:'Safety stops',cat:'ss',score:p>=90?45:64,ic:'timer',tone:p>=90?'good':'warn',title:`A safety stop on ${dn} of ${el.length} dives past ${fD(9,0)}.`,text:p>=90?`A strong habit. Stops count when you spend at least two minutes between ${fD(3,0)} and ${fD(6.5,1)}.`:`Counted when you spend at least two minutes between ${fD(3,0)} and ${fD(6.5,1)} before surfacing.`,...(dn<el.length?{list:'ss'}:{go:'trends',sec:'tr-asc'})});
     if(dn<el.length)INSL.ss={title:'Without a full safety stop',items:newest(el.filter(r=>r.ss<120)).map(r=>it(r,mmss(r.ss)))}}
   // surfacing
   const sg=rows.filter(r=>r.sgf!=null);
   if(sg.length>=5){const w=sg.filter(r=>r.sgf<=r.gfHi).length;
-    add({cat:'gf',score:40,ic:'shield',tone:'info',title:`You surface at about ${Math.round(mean(sg.map(r=>r.sgf)))}% of the limit.`,text:`Average surface gradient factor over ${sg.length} dives. ${w} ended inside your GF high.`,list:'gf'});
+    add({v:Math.round(mean(sg.map(r=>r.sgf)))+'%',k:'Surface GF, average',cat:'gf',score:40,ic:'shield',tone:'info',title:`You surface at about ${Math.round(mean(sg.map(r=>r.sgf)))}% of the limit.`,text:`Average surface gradient factor over ${sg.length} dives. ${w} ended inside your GF high.`,list:'gf'});
     INSL.gf={title:'Closest to the limit',items:top(r=>r.sgf,1,r=>Math.round(r.sgf)+'%')}}
   const dc=rows.filter(r=>r.deco).length;
-  if(dc)add({cat:'deco',score:38,ic:'deco',tone:'info',title:`${dc} ${dc>1?'dives':'dive'} went into decompression.`,text:`Your dive computer showed a stop, or the rebuilt ceiling passed ${fD(DECO_MIN,0)}.`,list:'deco'});
+  if(dc)add({v:dc,k:dc>1?'Deco dives':'Deco dive',cat:'deco',score:38,ic:'deco',tone:'info',title:`${dc} ${dc>1?'dives':'dive'} went into decompression.`,text:`Your dive computer showed a stop, or the rebuilt ceiling passed ${fD(DECO_MIN,0)}.`,list:'deco'});
   if(dc)INSL.deco={title:'Decompression dives',items:newest(rows.filter(r=>r.deco)).map(r=>it(r,fD(r.depth,1)))};
   // records
-  const dp=best(r=>r.depth,1);if(dp&&dp.depth)add({cat:'deep',score:42,ic:'trophy',tone:'info',title:`Your deepest dive was ${fD(dp.depth,1)}.`,text:`${where(dp)} · ${fDate(dp.d.start)}`,list:'deep'});
+  const dp=best(r=>r.depth,1);if(dp&&dp.depth)add({v:fD(dp.depth,1),k:'Deepest dive',cat:'deep',score:42,ic:'trophy',tone:'info',title:`Your deepest dive was ${fD(dp.depth,1)}.`,text:`${where(dp)} · ${fDate(dp.d.start)}`,list:'deep'});
   INSL.deep={title:'Deepest dives',items:top(r=>r.depth||null,1,r=>fD(r.depth,1))};
-  const lg=best(r=>r.dur,1);if(lg&&lg.dur)add({cat:'long',score:32,ic:'clock',tone:'info',title:`Your longest dive was ${fMin(lg.dur)}.`,text:`${where(lg)} · ${fDate(lg.d.start)}`,list:'long'});
+  const lg=best(r=>r.dur,1);if(lg&&lg.dur)add({v:fMin(lg.dur),k:'Longest dive',cat:'long',score:32,ic:'clock',tone:'info',title:`Your longest dive was ${fMin(lg.dur)}.`,text:`${where(lg)} · ${fDate(lg.d.start)}`,list:'long'});
   INSL.long={title:'Longest dives',items:top(r=>r.dur||null,1,r=>fMin(r.dur))};
   const co=best(r=>r.temp,-1),wa=best(r=>r.temp,1);
-  if(co&&wa&&co!==wa&&wa.temp-co.temp>=3)add({cat:'cold',score:28,ic:'thermo',tone:'info',title:`Water from ${fT(co.temp)} to ${fT(wa.temp)}.`,text:`Coldest at ${where(co)}, warmest at ${where(wa)}.`,list:'cold'});
+  if(co&&wa&&co!==wa&&wa.temp-co.temp>=3)add({v:fT(co.temp),k:'Coldest water',cat:'cold',score:28,ic:'thermo',tone:'info',title:`Water from ${fT(co.temp)} to ${fT(wa.temp)}.`,text:`Coldest at ${where(co)}, warmest at ${where(wa)}.`,list:'cold'});
   INSL.cold={title:'Water temperature',items:[{head:'Coldest'},...top(r=>r.temp,-1,r=>fT(r.temp),5),{head:'Warmest'},...top(r=>r.temp,1,r=>fT(r.temp),5)]};
   // calendar
-  if(ago>=30)add({cat:'gap',score:58,ic:'cal',tone:'info',title:`It has been ${ago} days since your last dive.`,text:'After a long break, start shallow and check your gear service dates.',go:'gear'});
+  if(ago>=30)add({v:ago+' days',k:'Since your last dive',cat:'gap',score:58,ic:'cal',tone:'info',title:`It has been ${ago} days since your last dive.`,text:'After a long break, start shallow and check your gear service dates.',go:'gear'});
   const yc={};rows.forEach(r=>{const y=new Date(r.t).getFullYear();(yc[y]=yc[y]||{n:0,m:0}).n++;yc[y].m+=r.dur||0});
   const ys=Object.entries(yc).sort((a,b)=>b[1].n-a[1].n);
-  if(ys.length>1)add({cat:'yr',score:30,ic:'cal',tone:'info',title:`${ys[0][0]} was your biggest year: ${ys[0][1].n} dives.`,text:`${(ys[0][1].m/60).toFixed(1)} hours underwater that year.`,go:'trends',sec:'tr-act'});
+  if(ys.length>1)add({v:ys[0][1].n+' dives',k:'In '+ys[0][0]+', your biggest year',cat:'yr',score:30,ic:'cal',tone:'info',title:`${ys[0][0]} was your biggest year: ${ys[0][1].n} dives.`,text:`${(ys[0][1].m/60).toFixed(1)} hours underwater that year.`,go:'trends',sec:'tr-act'});
   const named=rows.filter(r=>r.site),sites={};named.forEach(r=>sites[r.site]=(sites[r.site]||0)+1);
   const top1=Object.entries(sites).sort((a,b)=>b[1]-a[1])[0],places=new Set(rows.map(r=>r.place).filter(x=>x));
-  if(top1)add({cat:'where',score:25,ic:'pin',tone:'info',title:`${Object.keys(sites).length} sites${places.size?` across ${places.size} places`:''}.`,text:`Most visited: ${top1[0]} (${top1[1]} dives).`,list:'where'});
+  if(top1)add({v:Object.keys(sites).length,k:'Sites',cat:'where',score:25,ic:'pin',tone:'info',title:`${Object.keys(sites).length} sites${places.size?` across ${places.size} places`:''}.`,text:`Most visited: ${top1[0]} (${top1[1]} dives).`,list:'where'});
   if(top1)INSL.where={title:'Most visited',items:Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([k,c])=>{const v=named.filter(r=>r.site===k);return{q:k,name:k,sub:v[v.length-1].place||'Last on '+fDate(v[v.length-1].d.start),val:c+(c>1?' dives':' dive')}})};
   const un=rows.filter(r=>!r.site).length;
-  if(un>=5&&un/n>.2)add({cat:'tip',score:62,ic:'pin',tone:'info',title:`${un} dives have no site name.`,text:'Naming them puts them on the map and unlocks site comparisons.',list:'tip'});
+  if(un>=5&&un/n>.2)add({v:un,k:'Dives with no site name',cat:'tip',score:62,ic:'pin',tone:'info',title:`${un} dives have no site name.`,text:'Naming them puts them on the map and unlocks site comparisons.',list:'tip'});
   if(un>=5&&un/n>.2)INSL.tip={title:'No site name',items:newest(rows.filter(r=>!r.site)).map(r=>({id:r.id,name:r.place||'Unnamed site',sub:fDate(r.d.start),val:fD(r.depth,1)}))};
-  add({cat:'tot',score:22,ic:'clock',tone:'info',title:`${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} hours underwater.`,text:`Across ${n} dives, about ${Math.round(mean(rows.filter(r=>r.dur).map(r=>r.dur))||0)} minutes each.`,go:'trends',sec:'tr-stats'});
+  add({v:(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)+' h',k:'Underwater',cat:'tot',score:22,ic:'clock',tone:'info',title:`${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} hours underwater.`,text:`Across ${n} dives, about ${Math.round(mean(rows.filter(r=>r.dur).map(r=>r.dur))||0)} minutes each.`,go:'trends',sec:'tr-stats'});
   const tot=n+(discNow()==='free'?0:(+S.settings.startNum||0)),MS=[25,50,75,100,150,200,250,300,400,500,750,1000],nx=MS.find(m=>m>tot);
-  if(MS.includes(tot))add({cat:'ms',score:96,ic:'trophy',tone:'good',title:`That was dive ${tot}.`,text:'A round number, worth a moment.',id:last.id});
-  else if(nx&&nx-tot<=Math.max(5,nx*.1))add({cat:'ms',score:58,ic:'trophy',tone:'info',title:`${nx-tot} ${nx-tot===1?'dive':'dives'} to your ${nx}th.`,text:`You have logged ${tot}.`,go:'dives'});
+  if(MS.includes(tot))add({v:'Dive '+tot,k:'Milestone',cat:'ms',score:96,ic:'trophy',tone:'good',title:`That was dive ${tot}.`,text:'A round number, worth a moment.',id:last.id});
+  else if(nx&&nx-tot<=Math.max(5,nx*.1))add({v:nx-tot,k:(nx-tot===1?'Dive':'Dives')+' to your '+nx+'th',cat:'ms',score:58,ic:'trophy',tone:'info',title:`${nx-tot} ${nx-tot===1?'dive':'dives'} to your ${nx}th.`,text:`You have logged ${tot}.`,go:'dives'});
   const td=new Date(),day=String(td.getMonth()+1).padStart(2,'0')+'-'+String(td.getDate()).padStart(2,'0'),otd=rows.filter(r=>r.d.start.slice(5,10)===day&&+r.d.start.slice(0,4)<td.getFullYear());
   if(otd.length){const r=otd[otd.length-1],y=td.getFullYear()-+r.d.start.slice(0,4);
-    add({cat:'otd',score:90,ic:'cal',tone:'info',title:`On this day ${y===1?'last year':y+' years ago'}: ${where(r)}.`,text:`${fD(r.depth,1)} for ${fMin(r.dur)}${otd.length>1?`, one of ${otd.length} dives on this date`:''}.`,...(otd.length>1?{list:'otd'}:{id:r.id})});
+    add({v:fD(r.depth,1),k:'On this day in '+r.d.start.slice(0,4),cat:'otd',score:90,ic:'cal',tone:'info',title:`On this day ${y===1?'last year':y+' years ago'}: ${where(r)}.`,text:`${fD(r.depth,1)} for ${fMin(r.dur)}${otd.length>1?`, one of ${otd.length} dives on this date`:''}.`,...(otd.length>1?{list:'otd'}:{id:r.id})});
     if(otd.length>1)INSL.otd={title:'On this day',items:newest(otd).map(r=>it(r,fD(r.depth,1)))}}
   return out.sort((a,b)=>b.score-a.score);
 }
 /* an insight about several dives opens the list of them, not just one */
 const INSL={};
-const insRow=i=>`<button class="ins ${i.tone}" ${i.list?`data-act="ins-list" data-k="${i.list}"`:i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go||i.list?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
+/* an insight is a figure and its name, set like the figures on a dive; the sentence behind it is read out, and a tap opens what it is about */
+const insRow=i=>`<button class="ist ${i.tone}" ${i.list?`data-act="ins-list" data-k="${i.list}"`:i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'} aria-label="${esc(i.title+' '+i.text)}"><b>${esc(String(i.v))}</b><span>${esc(i.k)}</span></button>`;
 function insightsCard(){
   const list=insightList(trendRows());if(!list.length)return '';
-  return `<div class="card insc"><div class="row"><h3>Insights</h3><span class="sp"></span><button class="lnk" data-act="trends">All trends ›</button></div><div class="inslist">${list.slice(0,3).map(insRow).join('')}</div></div>`;
+  return `<div class="card insc"><div class="row"><h3>Insights</h3><span class="sp"></span><button class="lnk" data-act="trends">All trends ›</button></div><div class="st3">${list.slice(0,3).map(insRow).join('')}</div></div>`;
 }
 
 /* a chart's explanation waits behind a ? beside its name */
@@ -2773,7 +2779,7 @@ function viewTrends(){
   const sec=(id,title,...parts)=>{const h=parts.filter(Boolean).join('\n');return h?`<section class="tsec" data-sec="${id}"><h3 class="shd">${title}</h3>${h}</section>`:''};
   const inY=yr?' in '+yr:'';
   return `<div class="stack">
-<div class="card insc" data-sec="highlights"><h3>Highlights</h3><div class="inslist">${insightList(all).slice(0,10).map(insRow).join('')}</div></div>
+<div class="card insc" data-sec="highlights"><h3>Highlights</h3><div class="st3">${insightList(all).slice(0,9).map(insRow).join('')}</div></div>
 ${sec('totals','Totals'+inY,`<div class="grid g4" id="tr-stats"><div class="stat"><b>${rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0)}</b><span>Dives</span></div><div class="stat"><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div class="stat"><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div><div class="stat"><b>${sa!=null?fSacR(sa):'–'}</b><span>Avg breathing rate</span></div></div>`)}
 ${sec('records','Records'+inY,recHtml?`<div class="recs">${recHtml}</div>`:'')}
 ${sec('activity','Activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'destination':'destinations'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))}
@@ -2831,7 +2837,7 @@ function viewHome(){
  <div style="margin:6px 0 2px;font-size:1.25rem;font-weight:650;letter-spacing:-.01em">${esc(last.site||'Untitled dive')}</div>
  <div class="muted small">${esc(last.place||'')}</div>
  <div style="margin:10px 0 6px">${pf?sparkSvg(pf,last.maxDepth,600,70).replace('class="spark"','class="spark" style="width:100%;height:70px"'):''}</div>
- <div class="kv" style="grid-template-columns:repeat(4,1fr);text-align:center"><div>Depth<b>${fD(last.maxDepth)}</b></div><div>Time<b>${fMin(last.duration)}</b></div><div>Temp<b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b></div><div>Gas<b>${esc((last.gases&&last.gases[0])?gname(last.gases[0]):'–')}</b></div></div>
+ <div class="st3"><div><b>${fD(last.maxDepth)}</b><span>Depth</span></div><div><b>${fMin(last.duration)}</b><span>Time</span></div><div><b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b><span>Water</span></div></div>
 </button>
 ${insHtml?`<div data-sec="insights">${insHtml}</div>`:''}
 ${mapCardHtml}
@@ -2879,38 +2885,32 @@ function viewDive(d){
   const warnUsed=g=>g.p0!=null&&g.p1!=null&&g.p0>=g.p1;
 
   /* ---- overview: the numbers that matter, then the shape of the dive, then the safety checks ---- */
-  const tempTxt=an&&an.tMin!=null?(an.tMin===an.tMax?fT(an.tMin):fT(an.tMin)+' to '+fT(an.tMax)):fT(d.tMin);
+  const tempTxt=fT(an&&an.tMin!=null?an.tMin:d.tMin);
   const usedBar=gases.reduce((a,g)=>warnUsed(g)?a+(g.p0-g.p1):a,0);
   const gasUsedTxt=sac?(imp()?(sac.used/CUFT).toFixed(0)+' cu ft':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):(usedBar>0?fP(usedBar):'–'));
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(an&&an.gasP&&an.gasP.rate!=null?fSacR(an.gasP.rate):'–');
   const bl=buddyList(d.buddy);
-  const kind=`<span style="display:inline-flex;align-items:center;gap:8px;white-space:nowrap">${esc(MODES[d.mode]||'Dive')}${an&&an.deco?'<span class="badge deco">Deco</span>':''}</span>`;
-  const facts=[['Water',tempTxt],['Gas used',gasUsedTxt],['Surface interval',si!=null?fLong(si):'First logged'],['Type',kind],[bl.length>1?'Buddies':'Buddy',esc(bl.join(', '))],
-    ['Tags',esc((d.tags||[]).join(', '))],['Rating',d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:'']]
-    .map(([k,v])=>[k,/^(Rating|Budd|Type|Tags)/.test(k)?v:esc(String(v))]).filter(([,v])=>v&&v!=='–');
-  const clock=(t=>{const m=String(t).match(/^([\d:.]+)\s*([^\d\s].*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
+  /* every figure on the overview is set the same way: the number, its name under it, three to a row */
+  const st=(v,k,c)=>`<div${c==='warn'||c==='bad'?` class="${c}"`:''}><b>${v}</b><span>${k}</span></div>`;
+  const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface interval']].filter(([v])=>v&&v!=='–').map(([v,k])=>st(esc(String(v)),k)).join('');
+  const meta=[bl.length?'With '+esc(bl.join(', ')):'',esc((d.tags||[]).join(', ')),d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''].filter(Boolean).join(' · ');
+  const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
   const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${clock}</b><span>Start</span></div></div></div>`;
-  const factsCard=facts.length?`<div class="card"><dl class="facts">${facts.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div>`:'';
+  const factsCard=facts||meta?`<div class="card">${facts?`<div class="st3">${facts}</div>`:''}${meta?`<p class="ovmeta">${meta}</p>`:''}</div>`:'';
   let profile='',tiles='';
   if(an){
     const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD);
     const pc=profChart(an).replace('id="pc"',`id="pc" data-top="${dIn(topD)}"`);
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.6));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','Ascent over '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
-    profile=`<div class="card"><div class="readout" id="ro" aria-live="off"><div>Time<b data-k="t">–</b></div><div>Depth<b data-k="d">–</b></div>${an.temp.some(v=>v!=null)?'<div>Temp<b data-k="tp">–</b></div>':''}${new Set(an.gi).size>1?'<div>Gas<b data-k="g">–</b></div>':''}</div>
+    profile=`<div class="card"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>
 <div class="chartwrap">${pc}</div>${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
     const lim=an.gfHi,sgfC=an.endSGF>lim+.5?(an.endSGF>100?'bad':'warn'):'ok';
     const decoC=an.deco?'warn':'ok',ascC=an.maxAsc>12?'bad':an.maxAsc>10?'warn':'ok',poC=an.maxPO>1.6?'bad':an.maxPO>1.4?'warn':'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
     const stopOk=an.safetySec!=null&&an.safetySec>=120;
-    /* one line each, in the same type as the facts above; only a figure past its limit is marked */
-    const chk=(c,k,v,q)=>`<div><dt>${k}</dt><dd${c==='warn'||c==='bad'?` class="${c}"`:''}>${v}${q?` <i>${q}</i>`:''}</dd></div>`;
-    tiles=`<div class="card"><h3>Dive check</h3><dl class="facts">
-${chk(sgfC,'Surface GF at exit',Math.round(an.endSGF)+'%','limit '+Math.round(lim)+'%')}
-${chk(decoC,'Decompression',an.decoSec?fMin(an.decoSec/60):'None')}
-${chk(ascC,'Fastest ascent',an.maxAsc?fD(an.maxAsc,1)+'/min':'–','limit '+Math.round(dv(10)))}
-${chk(poC,'Peak ppO₂',an.maxPO.toFixed(2)+' bar')}
-${chk(cnsC,'Oxygen clock',(an.cns<1?'<1':Math.round(an.cns))+'%',an.cns0>=1?Math.round(an.cns0)+'% carried in':'')}
-${chk(an.safetySec==null?'':stopOk?'ok':'warn','Safety stop',an.safetySec==null?'n/a':fMin(an.safetySec/60),'at '+(imp()?'10–21 ft':'3–6.5 m'))}</dl></div>`;
+    tiles=`<div class="card"><h3>Dive check</h3><div class="st3">
+${st(Math.round(an.endSGF)+'%','Surface GF',sgfC)}${st(an.decoSec?fMin(an.decoSec/60):'None','Deco',decoC)}${st(an.maxAsc?fD(an.maxAsc,1)+'/min':'–','Fastest ascent',ascC)}
+${st(an.maxPO.toFixed(2),'Peak ppO₂',poC)}${st((an.cns<1?'<1':Math.round(an.cns))+'%','CNS',cnsC)}${st(an.safetySec==null?'n/a':fMin(an.safetySec/60),'Safety stop',an.safetySec==null||stopOk?'':'warn')}</div></div>`;
   }else{
     profile=`<div class="note"><b>No depth profile on this dive.</b> Dives imported from a dive computer show the profile, ceiling, gradient factors, and CNS here.</div>`;
   }
@@ -2938,7 +2938,7 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
   /* ---- details ---- */
   const tankName=g=>{const i=tankIdx(g);if(i>=0)return tankLabel(TANKS[i]);if(g.vol)return imp()?Math.round(freeL(g.vol,g.rated||200)/CUFT)+' cu ft':r1(g.vol)+' L';return null};
   const groups=[
-    ['Conditions',[['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current?d.current.charAt(0).toUpperCase()+d.current.slice(1):null],['Entry',d.entry],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null],
+    ['Conditions',[['Type',MODES[d.mode]||null],['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current?d.current.charAt(0).toUpperCase()+d.current.slice(1):null],['Entry',d.entry],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null],
       ['Discipline',d.mode==='free'?d.fdDisc:null],['Dives in session',d.mode==='free'?d.fdCount:null],['Longest breath-hold',d.mode==='free'&&d.fdHold?holdText(d.fdHold):null]]],
     ['Equipment',[['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],...gases.map((g,k)=>[gases.length>1?'Tank '+(k+1)+(g.name?' ('+g.name+')':''):'Tank',tankName(g)]),['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')]]],
     ['Dive computer',[['Model',c.model],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial],['Firmware',c.fw]]]
@@ -3377,6 +3377,7 @@ function viewMore(){
   return `<div class="stack compact grid2">
 <div class="card" data-sec="prefs"><h2>Preferences</h2>
 <div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
+<div class="sr"><span>Clock</span>${sw('clock',[['12','12-hour'],['24','24-hour']])}</div>
 <div class="sr"><span>Accent</span><div class="swats" role="radiogroup" aria-label="Accent colour">${Object.entries(ACCENTS).map(([k,a])=>`<button class="swat ${(S.settings.accent||'teal')===k?'on':''}" role="radio" aria-checked="${(S.settings.accent||'teal')===k}" aria-label="${a[0]}" data-act="accent" data-v="${k}" style="--c:${a[1]?a[1][0]:'#087A75'}"></button>`).join('')}</div></div>
 <div class="sr"><span>Theme</span>${sw('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>
 <div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
