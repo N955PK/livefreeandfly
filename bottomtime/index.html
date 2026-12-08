@@ -726,6 +726,7 @@ button.ins{padding:9px 11px;gap:11px}
 .popbody>button svg{width:19px;height:19px;flex:none;color:var(--accent)}
 .popbody>button.danger,.popbody>button.danger svg{color:var(--coral)}
 .popbody>button[hidden]{display:none}
+.popbody>.lrow{justify-content:space-between}.popbody>.lrow span{display:flex;flex-direction:column;min-width:0}.popbody>.lrow small{font-weight:400;color:var(--ink2);font-size:.82rem}.popbody>.lrow em{font-style:normal;flex:none;font-variant-numeric:tabular-nums;color:var(--ink2)}
 .modal .popbody{padding:2px 18px 16px}
 .modal .popbody p{margin:2px 0 16px}
 /* the Add tab in the bottom bar and the sidebar */
@@ -2478,7 +2479,8 @@ function insightList(rows){
   const ar=rows.filter(r=>r.asc!=null);
   if(ar.length>=5){const bad=ar.filter(r=>r.asc>10),worst=best(r=>r.asc,1);
     if(!bad.length)add({cat:'asc',score:60,ic:'up',tone:'good',title:`Every ascent stayed under ${fD(10,0)}/min.`,text:`${ar.length} dives checked. Your fastest was ${fD(worst.asc,1)}/min.`,go:'trends',sec:'tr-asc'});
-    else add({cat:'asc',score:66,ic:'up',tone:'warn',title:`${bad.length} of ${ar.length} dives had a fast ascent.`,text:`Faster than ${fD(10,0)}/min. The worst was ${fD(worst.asc,1)}/min at ${where(worst)}.`,id:worst.id})}
+    else{add({cat:'asc',score:66,ic:'up',tone:'warn',title:`${bad.length} of ${ar.length} dives had a fast ascent.`,text:`Faster than ${fD(10,0)}/min. The worst was ${fD(worst.asc,1)}/min at ${where(worst)}.`,list:'asc'});
+      INSL.asc={title:'Fast ascents',items:bad.slice().sort((a,b)=>b.asc-a.asc).map(r=>({id:r.id,name:r.site||r.place||'Unnamed site',sub:fDate(r.d.start),val:fD(r.asc,1)+'/min'}))}}}
   // safety stops
   const el=rows.filter(r=>r.ss!=null);
   if(el.length>=5){const dn=el.filter(r=>r.ss>=120).length,p=Math.round(dn/el.length*100);
@@ -2513,7 +2515,9 @@ function insightList(rows){
     add({cat:'otd',score:90,ic:'cal',tone:'info',title:`On this day ${y===1?'last year':y+' years ago'}: ${where(r)}.`,text:`${fD(r.depth,1)} for ${fMin(r.dur)}${otd.length>1?`, one of ${otd.length} dives on this date`:''}.`,id:r.id})}
   return out.sort((a,b)=>b.score-a.score);
 }
-const insRow=i=>`<button class="ins ${i.tone}" ${i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
+/* an insight about several dives opens the list of them, not just one */
+const INSL={};
+const insRow=i=>`<button class="ins ${i.tone}" ${i.list?`data-act="ins-list" data-k="${i.list}"`:i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'}><span class="ii">${icon(i.ic)}</span><span class="ib"><b>${esc(i.title)}</b><small>${esc(i.text)}</small></span>${i.id||i.go||i.list?'<span class="ic" aria-hidden="true">›</span>':''}</button>`;
 function insightsCard(){
   const list=insightList(trendRows());if(!list.length)return '';
   return `<div class="card insc"><div class="row"><h3>Insights</h3><span class="sp"></span><button class="lnk" data-act="trends">All trends ›</button></div><div class="inslist">${list.slice(0,3).map(insRow).join('')}</div></div>`;
@@ -3613,6 +3617,7 @@ const ACT={
   'tr-card':()=>trendCardOpen(),
   'card-share':()=>diveCardShare(),
   'fly':()=>flyOpen(),
+  'ins-list':el=>{const L=INSL[el.dataset.k];if(!L)return;openPop(L.title,L.items.map(x=>`<button class="lrow" data-act="open" data-id="${esc(x.id)}"><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);bindDive(d);document.documentElement.scrollTop=0},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
