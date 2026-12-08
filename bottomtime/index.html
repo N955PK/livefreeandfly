@@ -38,6 +38,8 @@
 .mapwrap.sel{height:max(240px,calc(var(--mh)*.5))}
 @media (min-width:860px){.mapwrap{--mh:max(360px,calc(100dvh - var(--ttop) - var(--pinh,102px) - 40px))}}
 #mapsvg,#mappins{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+/* the chart is drawn half a screen wider than the map on every side, so moving it is a slide of what is already drawn */
+#mapsvg{inset:-50%;width:200%;height:200%;transform-origin:0 0;will-change:transform}
 #mappins{z-index:1;pointer-events:none}.pin{pointer-events:auto}
 .mapctl{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:6px;z-index:3}
 .mapctl button{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 84%,transparent);color:var(--ink);font-size:1.25rem;line-height:1;padding:0;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 1px 5px rgba(15,23,32,.2)}
@@ -2657,7 +2659,7 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
 }
 
 /* ----- map ----- */
-const MW=7200,MH=2840,mX=lon=>(lon+180)*20,mY=lat=>(84-lat)*20;
+const MAPMIN=14,MW=7200,MH=2840,mX=lon=>(lon+180)*20,mY=lat=>(84-lat)*20;
 const GAZ=[ // [label, lat, lon, matches text in site/place]
 ['Dahab, Egypt',28.5,34.51,'dahab'],['Sharm el-Sheikh, Egypt',27.85,34.3,'sharm|ras mohammed|tiran'],['Hurghada, Egypt',27.26,33.81,'hurghada|giftun'],
 ['Marsa Alam, Egypt',25.07,34.9,'marsa alam|elphinstone|brothers'],['Red Sea, Egypt',26.5,34.2,'red sea|egypt'],
@@ -2732,14 +2734,22 @@ function mapGrat(){let d='';for(let lo=-150;lo<=150;lo+=30)d+=`M${mX(lo)} ${-3*M
 function mapClamp(){
   const wrap=$('#mapwrap');if(!wrap)return null;
   const pw=wrap.clientWidth||600,ph=wrap.clientHeight||400,m=MAPV;
-  m.w=Math.min(Math.max(m.w,90),MW);   // a tall map can show more than the chart is high: open sea above and below
+  m.w=Math.min(Math.max(m.w,MAPMIN),MW);   // a tall map can show more than the chart is high: open sea above and below
   const h=m.w*ph/pw;
   m.cx=Math.min(Math.max(m.cx,m.w/2),MW-m.w/2);m.cy=h>=MH?MH/2:Math.min(Math.max(m.cy,h/2),MH-h/2);
   return{pw,ph,h,s:m.w/pw,x:m.cx-m.w/2,y:m.cy-h/2};
 }
 function mapPaint(){
   const v=mapClamp();if(!v)return;const m=MAPV,M=m.M;if(!M)return;
-  $('#mapsvg').setAttribute('viewBox',`${v.x} ${v.y} ${m.w} ${v.h}`);
+  /* The coastline is a heavy drawing. While the map moves, the drawing already made is slid and scaled; it is drawn afresh only
+     when the map comes to rest, or when the view runs off what was drawn or gets far enough from its scale to look soft. */
+  const svg=$('#mapsvg'),draw=()=>{const q=mapClamp();if(!q||!svg.isConnected)return;m.base={x:q.x-m.w/2,y:q.y-q.h/2,s:q.s,pw:q.pw,ph:q.ph};
+    svg.setAttribute('viewBox',`${m.base.x} ${m.base.y} ${m.w*2} ${q.h*2}`);svg.style.transform=''};
+  clearTimeout(m.drawT);
+  const B=m.base,k=B?B.s/v.s:0;
+  if(!B||B.pw!==v.pw||B.ph!==v.ph||svg.getAttribute('viewBox')===`0 0 ${MW} ${MH}`||k>2.5||k<.5||v.x<B.x||v.y<B.y||v.x+m.w>B.x+2*v.pw*B.s||v.y+v.h>B.y+2*v.ph*B.s)draw();
+  else{svg.style.transform=`translate3d(${((B.x-v.x)/v.s+v.pw/2).toFixed(2)}px,${((B.y-v.y)/v.s+v.ph/2).toFixed(2)}px,0) scale(${k.toFixed(5)})`;
+    if(Math.abs(k-1)>.001)m.drawT=setTimeout(draw,160)}
   const ps=$('#mappins');ps.setAttribute('viewBox',`0 0 ${v.pw} ${v.ph}`);
   const rad=n=>Math.min(17,Math.max(5,4+1.7*Math.sqrt(n)));
   const P=M.groups.map((g,i)=>({g,i,n:g.dives.length,X:(mX(g.lon)-v.x)/v.s,Y:(mY(g.lat)-v.y)/v.s,sel:g.key===m.sel}));
@@ -2788,7 +2798,7 @@ function mapFit(ms){
 }
 function mapZoomAt(f,px,py){
   const v=mapClamp();if(!v)return;const m=MAPV;m.t++;
-  const wx=v.x+px*v.s,wy=v.y+py*v.s,nw=Math.min(Math.max(m.w/f,90),MW),ns=nw/v.pw;
+  const wx=v.x+px*v.s,wy=v.y+py*v.s,nw=Math.min(Math.max(m.w/f,MAPMIN),MW),ns=nw/v.pw;
   m.w=nw;m.cx=wx-px*ns+nw/2;m.cy=wy-py*ns+(v.ph*ns)/2;mapPaint();
 }
 function mapPanel(){
@@ -2819,7 +2829,8 @@ function initMap(){
   const set=d=>{const l=$('#mapland');if(l&&d)l.setAttribute('d',d);const w=$('#mapwrap');if(w)w.classList.remove('wait')};
   if(MAPV.landLoaded)set(MAPV.land);
   else{wrap.classList.add('wait');landFetch().then(set);setTimeout(()=>set(null),2000)}
-  let pts=new Map(),last=null,pinch=0,moved=0;
+  let pts=new Map(),last=null,pinch=0,moved=0,raf=0;
+  const later=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;mapPaint()})};
   const pos=e=>{const r=wrap.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
   wrap.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl'))return;pts.set(e.pointerId,pos(e));moved=0;MAPV.t++;
     if(pts.size===2){const a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])}wrap.classList.add('drag')});
@@ -2827,7 +2838,7 @@ function initMap(){
     if(!pts.has(e.pointerId)||!document.body.contains(wrap))return;
     const p=pos(e),o=pts.get(e.pointerId);pts.set(e.pointerId,p);
     const v=mapClamp();if(!v)return;
-    if(pts.size===1){moved+=Math.abs(p[0]-o[0])+Math.abs(p[1]-o[1]);MAPV.cx-=(p[0]-o[0])*v.s;MAPV.cy-=(p[1]-o[1])*v.s;mapPaint()}
+    if(pts.size===1){moved+=Math.abs(p[0]-o[0])+Math.abs(p[1]-o[1]);MAPV.cx-=(p[0]-o[0])*v.s;MAPV.cy-=(p[1]-o[1])*v.s;later()}
     else if(pts.size===2){const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0&&d>0)mapZoomAt(d/pinch,(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2);pinch=d;moved+=9}
   };
   const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);pinch=0;if(!pts.size){wrap.classList.remove('drag');if(moved>6)MAPV.dragged=Date.now()}};
@@ -2841,7 +2852,7 @@ function mapSelect(i){MAPV.all=false;
   const g=MAPV.M.groups[i];if(!g)return;MAPV.sel=g.key;mapPanel();
   const pw=($('#mapwrap')||{}).clientWidth||600;let near=1e9;
   MAPV.M.groups.forEach(o=>{if(o!==g)near=Math.min(near,Math.hypot(mX(o.lon)-mX(g.lon),mY(o.lat)-mY(g.lat)))});
-  mapFly(mX(g.lon),mY(g.lat),Math.min(MAPV.w,320,Math.max(90,near/48*pw)));mapPaint();
+  mapFly(mX(g.lon),mY(g.lat),Math.min(MAPV.w,320,Math.max(MAPMIN,near/48*pw)));mapPaint();
 }
 /* place a trip (or fix a group) */
 let MP=null;
@@ -3453,10 +3464,10 @@ const ACT={
   'map-pin':el=>{if(Date.now()-(MAPV.dragged||0)<350)return;mapSelect(+el.dataset.i)},
   'map-cluster':el=>{
     if(Date.now()-(MAPV.dragged||0)<350)return;
-    const G=el.dataset.i.split(',').map(i=>MAPV.M.groups[+i]),xs=G.map(g=>mX(g.lon)),ys=G.map(g=>mY(g.lat));let dmin=1e9;
-    for(let a=0;a<G.length;a++)for(let b=a+1;b<G.length;b++)dmin=Math.min(dmin,Math.hypot(xs[a]-xs[b],ys[a]-ys[b]));
-    const pw=$('#mapwrap').clientWidth;
-    mapFly(xs.reduce((a,b)=>a+b)/xs.length,ys.reduce((a,b)=>a+b)/ys.length,Math.max(90,Math.min(MAPV.w*.6,dmin/46*pw)));
+    // open the bubble: frame every place in it, with room around them for their names
+    const G=el.dataset.i.split(',').map(i=>MAPV.M.groups[+i]),xs=G.map(g=>mX(g.lon)),ys=G.map(g=>mY(g.lat));
+    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=$('#mapwrap'),ar=w.clientHeight/w.clientWidth||1;
+    mapFly((x0+x1)/2,(y0+y1)/2,Math.max(MAPMIN,(x1-x0)*2.2,(y1-y0)*2.2/ar));
   },
   'map-zoom':el=>{const w=$('#mapwrap');mapZoomAt(+el.dataset.z>0?1.7:1/1.7,w.clientWidth/2,w.clientHeight/2)},
   'map-fit':()=>{MAPV.sel=null;mapPanel();mapFit()},
