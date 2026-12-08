@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SRC=../bottomtime
 rm -rf www && mkdir -p www/vendor
-cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$SRC/land.txt" "$SRC/logo.png" www/
+cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$SRC/land.txt" "$SRC/coast.txt" "$SRC/logo.png" www/
 cp "$SRC"/icon-*.png "$SRC"/favicon*.png "$SRC"/teric.js www/
 cp "$SRC"/vendor/sql-wasm.js "$SRC"/vendor/sql-wasm.wasm www/vendor/
 # the sign-in library ships inside the app instead of coming from a CDN
