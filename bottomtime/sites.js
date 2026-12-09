@@ -34,7 +34,11 @@ function regionsOf(c,d){
 }
 function match(c,d,hint=[]){
  const mine=regionsOf(c,d),regs=new Set(mine.length?mine:hint),none={sure:null,maybe:[]};
- if(!regs.size||!norm(d.site))return none;
+ if(!norm(d.site))return none;
+ if(!regs.size){   // nothing says where the dive was: a name only one known site in the world carries is still worth offering, never assumed
+  const n=norm(d.site),hit=search(c).filter(s=>names(s).includes(n));
+  return hit.length===1?{sure:null,maybe:hit}:none;
+ }
  let name=norm(d.site);for(const r of regs){const w=norm(c.regions[r]);if(w&&name!==w)name=(' '+name+' ').replace(' '+w+' ',' ').trim()}
  const tok=n=>n.split(' ').filter(t=>t&&!STOP.has(t)),mt=tok(name);
  const pool=search(c).filter(s=>regs.has(s.region)),exact=pool.filter(s=>names(s).includes(name));

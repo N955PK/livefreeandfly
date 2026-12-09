@@ -82,3 +82,10 @@ test('linking keeps the destination name with the link and changes nothing else'
  const d={site:'Mine',place:''},linked=sites.link(d,catalog.sites[0],catalog.version,'Bonaire');
  assert.equal(linked.siteMatch.regionName,'Bonaire');assert.equal(linked.place,'');assert.deepEqual(sites.unlink(linked),d);
 });
+test('a dive with no place is offered the one known site that carries its name, and nothing when the name is shared',()=>{
+ const base={lat:12.3,lon:-69.1,reviewStatus:'published_unverified'};
+ const c={regions:{a:'Curaçao',b:'Bonaire'},sites:[{...base,id:'w',name:'Black Sand Wreck',aliases:['Pretu'],region:'a'},{...base,id:'p1',name:'Paradise',region:'a'},{...base,id:'p2',name:'Paradise',region:'b'}]};
+ assert.deepEqual(sites.match(c,{site:'Black Sand Wreck'}),{sure:null,maybe:[c.sites[0]]});
+ assert.deepEqual(sites.match(c,{site:'Pretu'}).maybe.map(s=>s.id),['w']);
+ assert.deepEqual(sites.match(c,{site:'Paradise'}),{sure:null,maybe:[]});
+});
