@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,201);   // every bundled record; some are a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,202);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
