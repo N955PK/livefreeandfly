@@ -26,6 +26,7 @@ Compiled 9 December 2026. Phase-1 data review deliverable; not yet imported into
 - [sources.json](sources.json): URLs, publisher/license evidence, original-response hashes, snapshot hashes and transformations.
 - [coverage.json](coverage.json): machine-readable counts.
 - [california.json](california.json): individually transcribed facts and original coordinate strings.
+- [../dive-sites.csv](../dive-sites.csv): the editable master list of every site and destination the app shows.
 - [released.json](released.json): held records released into the app on 2026-12-09 because a Wikipedia/Wikivoyage/Wikidata coordinate places them at the same feature (a plausibility check, not independent verification).
 - [wikimedia.json](wikimedia.json): individually transcribed names and published coordinates from Wikipedia/Wikivoyage, each with its captured revision link. Facts only; article text, maps and media are link-only.
 - [spot-checks.json](spot-checks.json): five targeted Grand Cayman discrepancies against the official January 2023 mooring map.

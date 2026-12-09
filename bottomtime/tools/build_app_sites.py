@@ -4,8 +4,9 @@ The CSV, data/dive-sites/dive-sites.csv, is the list you edit: change a row, add
 "yes" in its `remove` column. Rows from the reviewed pilot that are not in the CSV yet are
 appended to it on the next build, so your edits are never overwritten.
 
-Destinations ("regions") are listed in data/dive-sites/regions.csv: add a line with a short key (lowercase,
-no spaces), the name to show, and the country if it should follow the name ("Cozumel, Mexico").
+A destination ("region") is defined in the same file: a row's `region` is its short key (lowercase, no
+spaces), `region_name` is the name to show and `country`, if filled, follows it ("Cozumel, Mexico"). Fill them
+on one row of a new region; the rest can leave them blank.
 """
 import csv
 import json
@@ -16,13 +17,12 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 CSV_PATH = APP / 'data/dive-sites/dive-sites.csv'
-REGIONS_PATH = APP / 'data/dive-sites/regions.csv'
 # what follows a destination's name where it is shown; Curaçao is a country of its own
 SEED_COUNTRIES = {'monterey': 'California', 'catalina': 'California', 'bonaire': 'Caribbean Netherlands',
              'grand-cayman': 'Cayman Islands', 'cozumel': 'Mexico'}
 SEED_REGIONS = {'monterey': 'Monterey', 'catalina': 'Catalina', 'curacao': 'Curaçao',
            'bonaire': 'Bonaire', 'grand-cayman': 'Grand Cayman', 'cozumel': 'Cozumel'}
-COLUMNS = ['id', 'name', 'region', 'lat', 'lon', 'depth_m', 'entry', 'aliases', 'source', 'source_url',
+COLUMNS = ['id', 'name', 'region', 'region_name', 'country', 'lat', 'lon', 'depth_m', 'entry', 'aliases', 'source', 'source_url',
            'remove', 'role', 'quality', 'draw_lat', 'draw_lon', 'links']
 ENTRIES = {'', 'shore', 'boat'}
 
@@ -63,31 +63,22 @@ def merge_same(sites):
     return out
 
 
-def read_regions():
-    """key -> (name, country) from regions.csv; the file is written from the built-in six the first time."""
-    if not REGIONS_PATH.exists():
-        REGIONS_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with REGIONS_PATH.open('w', newline='', encoding='utf-8') as f:
-            w = csv.writer(f, lineterminator='\n')
-            w.writerow(['key', 'name', 'country'])
-            for k, n in SEED_REGIONS.items():
-                w.writerow([k, n, SEED_COUNTRIES.get(k, '')])
-    with REGIONS_PATH.open(newline='', encoding='utf-8-sig') as f:
-        rows = [{c: (r.get(c) or '').strip() for c in ('key', 'name', 'country')} for r in csv.DictReader(f)]
+def regions_of(rows):
+    """key -> name, and key -> country, from the rows that fill them in; rows that disagree are an error."""
     regions, countries = {}, {}
     for r in rows:
-        if not r['key'] and not r['name']:
-            continue
-        if not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', r['key']):
-            raise SystemExit(f'regions.csv: key {r["key"]!r} must be lowercase letters, digits and hyphens, e.g. "grand-cayman"')
-        if not r['name']:
-            raise SystemExit(f'regions.csv: region {r["key"]!r} has no name')
-        if r['key'] in regions:
-            raise SystemExit(f'regions.csv: duplicate key {r["key"]!r}')
-        regions[r['key']] = r['name']
-        if r['country']:
-            countries[r['key']] = r['country']
-    return regions, countries
+        k = r['region']
+        if not re.fullmatch(r'[a-z0-9]+(-[a-z0-9]+)*', k):
+            raise SystemExit(f'Row "{r["name"]}": region {k!r} must be lowercase letters, digits and hyphens, e.g. "grand-cayman"')
+        for col, into in (('region_name', regions), ('country', countries)):
+            if r[col] and into.setdefault(k, r[col]) != r[col]:
+                raise SystemExit(f'Region {k!r} has two different {col} values: {into[k]!r} and {r[col]!r}')
+    missing = sorted({r['region'] for r in rows} - set(regions))
+    if missing:
+        raise SystemExit(f'Fill in region_name on one row of each new region: {", ".join(missing)}')
+    # the six pilot destinations keep their order; destinations you add follow
+    order = [k for k in SEED_REGIONS if k in regions] + [k for k in regions if k not in SEED_REGIONS]
+    return {k: regions[k] for k in order}, {k: countries[k] for k in order if k in countries}
 
 
 def pilot_rows():
@@ -117,7 +108,8 @@ def pilot_rows():
     rows = []
     for s in merge_same(found):
         at = s.get('at') or ['', '']
-        rows.append({'id': s['id'], 'name': s['name'], 'region': s['region'], 'lat': s['lat'], 'lon': s['lon'],
+        rows.append({'id': s['id'], 'name': s['name'], 'region': s['region'], 'region_name': SEED_REGIONS[s['region']],
+                     'country': SEED_COUNTRIES.get(s['region'], ''), 'lat': s['lat'], 'lon': s['lon'],
                      'depth_m': s.get('depth') or '', 'entry': s.get('entry') or '', 'aliases': '; '.join(s['aliases']),
                      'source': s['source'], 'source_url': s['sourceUrl'], 'remove': '', 'role': s['role'],
                      'quality': s['quality'], 'draw_lat': at[0], 'draw_lon': at[1],
@@ -169,11 +161,9 @@ def sync(rows):
     return rows + fresh, len(fresh)
 
 
-def site(r, REGIONS):
+def site(r):
     lat = number(r['lat'], 'lat', r, -90, 90)
     lon = number(r['lon'], 'lon', r, -180, 180)
-    if r['region'] not in REGIONS:
-        raise SystemExit(f'Unknown region {r["region"]!r} in row "{r["name"]}"; add it to regions.csv or use one of {", ".join(REGIONS)}')
     if r['entry'] not in ENTRIES:
         raise SystemExit(f'entry must be blank, shore or boat in row "{r["name"]}"')
     mine = r['id'].startswith('my:')
@@ -191,17 +181,17 @@ def site(r, REGIONS):
 
 
 def build():
-    REGIONS, COUNTRIES = read_regions()
     rows, added = sync(read_csv())
     for r in rows:
         if not r['name'] and any(r.values()):
             raise SystemExit(f'A row has no name: {r}')
     rows = [r for r in rows if r['name']]
+    REGIONS, COUNTRIES = regions_of(rows)
     ids = [r['id'] for r in rows]
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
         raise SystemExit(f'Duplicate ids in the CSV: {", ".join(dupes)}')
-    sites = [site(r, REGIONS) for r in rows if r['remove'].lower() not in ('yes', 'y', 'true', '1', 'x')]
+    sites = [site(r) for r in rows if r['remove'].lower() not in ('yes', 'y', 'true', '1', 'x')]
     write_csv(rows)
     catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, sites=sites, license='ODbL-1.0',
                    licenseUrl='https://opendatacommons.org/licenses/odbl/1-0/')
