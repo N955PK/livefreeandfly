@@ -783,7 +783,7 @@ a,button,[data-act],label,summary,.dive,.chip,.opt,.ins{touch-action:manipulatio
 html{touch-action:pan-y pinch-zoom}
 /* a page opened from a list slides in over it and slides back off it, as on iPhone */
 #pgold{position:absolute;inset:0;z-index:1;overflow:hidden;pointer-events:none;background:var(--bg);will-change:transform}
-#pgold.over{z-index:3;box-shadow:-12px 0 32px rgba(0,0,0,.12)}
+#pgold.over{z-index:3;box-shadow:-12px 0 32px rgba(0,0,0,.12)}#pgold.fade{box-shadow:none}
 #pgold>*{position:absolute;left:0;right:0}
 #pgold>.doc{top:0}
 #pgold>.dim{inset:0;background:#000;opacity:0;z-index:40}
@@ -2754,6 +2754,11 @@ function zoomTrans(kind,shot,from,y0){
   const finish=()=>{if(done)return;done=true;TRN=null;anims.forEach(x=>{try{x.cancel()}catch(e){}});live.forEach(el=>{el.style.transformOrigin=''});shot.remove();
     SHOT=push?{el:shot,name:from,v:saveV,y:y0}:null;if(SHOT){shot.style.transformOrigin='';shot.classList.remove('over')}};
   TRN={finish};anims[0].finished.then(finish,finish)}
+function fadeTrans(shot){
+  shot.classList.add('over','fade');stage().appendChild(shot);
+  const an=shot.animate([{opacity:1},{opacity:0}],{duration:220,easing:'ease-out',fill:'both'});
+  let done=false;const finish=()=>{if(done)return;done=true;TRN=null;try{an.cancel()}catch(e){}shot.remove()};
+  TRN={finish};an.finished.then(finish,finish)}
 function runTrans(kind,shot,from,y0){
   const to=route().name;if((from==='home'&&to==='map')||(from==='map'&&to==='home'))return zoomTrans(kind,shot,from,y0);
   const live=LIVE(),w=innerWidth,opt={duration:420,easing:'cubic-bezier(.32,.72,0,1)'},anims=[];
@@ -2921,18 +2926,19 @@ window.addEventListener('hashchange',()=>{const h=location.hash;
   const sw=SWIPED,nt=NOTRANS;SWIPED=false;NOTRANS=false;
   if(BK&&sw!=='back')backClear();
   const hadSheet=!!$('#sheetRoot .sheet');if(hadSheet&&h!==lastRoute)closeSheet();
-  let back=0,kind=null,shot=null;const a=nameOf(lastRoute),b=nameOf(h),y0=scrollY;
+  let back=0,kind=null,shot=null,fade=null;const a=nameOf(lastRoute),b=nameOf(h),y0=scrollY;
   if(h!==lastRoute){
     if(LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':'home'):a;
     if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
     if(kind)shot=snap();
+    else if(!sw&&!hadSheet&&a!==b&&motionOK())fade=snap();   // one tab to another: the page that was there fades off the new one, so there is never an empty screen between them
     if(LEVEL[b]<LEVEL[a]&&sw!=='back')SHOT=null;
     const now=tabOf(h);if(a!=='dive')SCROLLAT[a]=scrollY;if(now&&sw!=='tab'&&SCROLLAT[now])back=SCROLLAT[now];else if(!now&&LEVEL[b]<LEVEL[a]&&SCROLLAT[b])back=SCROLLAT[b];window.scrollTo(0,0)}
   const de=document.documentElement;if(back)de.classList.add('cvoff');
-  lastRoute=h;NOENTER=!!(kind||sw);try{render()}finally{NOENTER=false}
+  lastRoute=h;NOENTER=!!(kind||sw||fade);try{render()}finally{NOENTER=false}
   if(back){const to=back;let n=0;/* the page may still be settling its height, so it holds the place for a few frames, unless a finger arrives */const put=()=>{if(PD||n&&!de.classList.contains('cvoff'))return;if(Math.abs(scrollY-to)>1)scrollTo(0,to);if(++n<6)requestAnimationFrame(put);else de.classList.remove('cvoff')};put()}
   if(sw==='back'){backClear();SHOT=null}
-  if(kind)runTrans(kind,shot,a,y0)});
+  if(kind)runTrans(kind,shot,a,y0);else if(fade)fadeTrans(fade)});
 
 const BOWL=`<svg class="bowl" viewBox="0 0 96 96" role="img" aria-label="An empty fishbowl" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4">
 <defs><clipPath id="bowlc"><path d="M48 14A34 34 0 0 1 67.300 76H28.700A34 34 0 0 1 48 14Z"/></clipPath></defs>
