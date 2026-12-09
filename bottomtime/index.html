@@ -1096,6 +1096,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .cardfmt{display:flex;margin:0 0 12px}.cardfmt .btn{flex:1;justify-content:center}
 .cardrow.story .sharecard,.modal.fromtop .cardrow.story .sharecard{max-height:calc(100dvh - var(--popt,70px) - var(--popb,96px) - 270px)}
 /* FLAT-END */
+
+.mapwrap.explore{height:44dvh;min-height:260px;max-height:460px}.mapwrap.explore #mtrail{display:none}.catalog-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}.catalog-list .dive{width:100%;text-align:left}.catalog-list .mid{white-space:normal}
 </style>
 </head>
 <body>
@@ -1111,6 +1113,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 <input type="file" id="imp" accept=".uddf,.xml,.ssrf,.fit,.csv,.json,.slatedive,.txt,.db,.sqlite,.sqlite3,application/x-sqlite3,application/vnd.sqlite3,application/octet-stream,application/json,application/xml,text/*" multiple hidden>
 <input type="file" id="phin" accept="image/*" multiple hidden>
 
+<script src="sites.js"></script>
 <script>
 'use strict';
 /* ============ helpers ============ */
@@ -1134,6 +1137,7 @@ function cleanDive(d){
   const start=typeof d.start==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d.start)?(d.start.length===10?d.start+'T00:00':d.start.slice(0,16).replace(' ','T')):null;
   if(!start||isNaN(new Date(start)))return null;
   const o={...d,id:safeId(d.id)||uid(),start};
+  const match=SlateSites.cleanMatch(o.siteMatch);if(match)o.siteMatch=match;else delete o.siteMatch;
   ['site','place','buddy','suit','entry','current','sigName','src','suitStyle','dryMat','dryUnder'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],200)});
   if(!['wet','dry','other'].includes(o.suitType))delete o.suitType;
   if(o.suitMm!=null){const v=parseThk(o.suitMm);if(v==null)delete o.suitMm;else o.suitMm=v}
@@ -1649,7 +1653,7 @@ function siteList(){
 function siteJoin(from,to,place){
   const ref=S.dives.find(d=>d.site===to&&d.lat!=null)||S.dives.find(d=>d.site===to&&d.place);
   let n=0;
-  S.dives.forEach(d=>{if(d.site!==from)return;d.site=to;
+  S.dives.forEach(d=>{if(d.site!==from)return;if(from!==to||place&&place!==d.place)delete d.siteMatch;d.site=to;
     if(place)d.place=place;
     if(ref&&from!==to){if(!d.place&&ref.place)d.place=ref.place;if(d.lat==null&&ref.lat!=null){d.lat=ref.lat;d.lon=ref.lon}}
     touch(d);n++});
@@ -2204,9 +2208,10 @@ function uddfExtra(d){
 }
 function toUDDF(){
   const ds=sorted(),nums=diveNums(),mixes={},siteIds={};
+  const siteKey=d=>JSON.stringify([d.site,d.place,d.lat,d.lon,d.siteMatch?.id]);
   const mk=g=>{const k=Math.round(g.o2*10)+'_'+Math.round((g.he||0)*10);if(!mixes[k])mixes[k]={id:'m'+k,o2:g.o2,he:g.he||0,name:gname(g)};return mixes[k].id};
   ds.forEach(d=>(d.gases||[]).forEach(mk));
-  ds.forEach(d=>{if(d.site&&!siteIds[d.site])siteIds[d.site]='s'+(Object.keys(siteIds).length+1)});
+  ds.forEach(d=>{if(d.site&&!siteIds[siteKey(d)])siteIds[siteKey(d)]='s'+(Object.keys(siteIds).length+1)});
   let x='<?xml version="1.0" encoding="UTF-8"?>\n<uddf version="3.2.1" xmlns="http://www.streit.cc/uddf/3.2/">\n<generator><name>Slate</name><type>logbook</type></generator>\n<gasdefinitions>\n';
   Object.values(mixes).forEach(m=>{x+=`<mix id="${m.id}"><name>${esc(m.name)}</name><o2>${(m.o2/100).toFixed(3)}</o2><n2>${((100-m.o2-m.he)/100).toFixed(3)}</n2><he>${(m.he/100).toFixed(3)}</he></mix>\n`});
   x+='</gasdefinitions>\n';
@@ -2214,11 +2219,11 @@ function toUDDF(){
   ds.forEach(d=>splitB(d).forEach(bid));
   if(Object.keys(buds).length){x+='<diver>\n';Object.keys(buds).forEach(n=>{x+=`<buddy id="${buds[n]}"><personal><firstname>${esc(n)}</firstname></personal></buddy>\n`});x+='</diver>\n'}
   x+='<divesite>\n';
-  const siteOf={};ds.forEach(d=>{if(d.site&&!siteOf[d.site])siteOf[d.site]=d});
-  Object.keys(siteIds).forEach(n=>{const f=siteOf[n]||{};x+=`<site id="${siteIds[n]}"><name>${esc(n)}</name>${f.place||f.lat!=null?`<geography>${f.place?`<location>${esc(f.place)}</location>`:''}${f.lat!=null&&f.lon!=null?`<latitude>${f.lat}</latitude><longitude>${f.lon}</longitude>`:''}</geography>`:''}</site>\n`});
+  const siteOf={};ds.forEach(d=>{if(d.site&&!siteOf[siteKey(d)])siteOf[siteKey(d)]=d});
+  Object.keys(siteIds).forEach(n=>{const f=siteOf[n]||{};x+=`<site id="${siteIds[n]}"><name>${esc(f.site)}</name>${f.place||f.lat!=null?`<geography>${f.place?`<location>${esc(f.place)}</location>`:''}${f.lat!=null&&f.lon!=null?`<latitude>${f.lat}</latitude><longitude>${f.lon}</longitude>`:''}</geography>`:''}</site>\n`});
   x+='</divesite>\n<profiledata>\n<repetitiongroup id="rg1">\n';
   ds.forEach(d=>{
-    x+=`<dive id="${esc(d.id)}">\n<informationbeforedive><divenumber>${nums.get(d.id)}</divenumber><datetime>${d.start}:00</datetime>${d.site?`<link ref="${siteIds[d.site]}"/>`:''}${splitB(d).map(n=>`<link ref="${buds[n]}"/>`).join('')}${d.weight!=null?`<equipmentused><leadquantity>${d.weight}</leadquantity></equipmentused>`:''}</informationbeforedive>\n`;
+    x+=`<dive id="${esc(d.id)}">\n<informationbeforedive><divenumber>${nums.get(d.id)}</divenumber><datetime>${d.start}:00</datetime>${d.site?`<link ref="${siteIds[siteKey(d)]}"/>`:''}${splitB(d).map(n=>`<link ref="${buds[n]}"/>`).join('')}${d.weight!=null?`<equipmentused><leadquantity>${d.weight}</leadquantity></equipmentused>`:''}</informationbeforedive>\n`;
     (d.gases||[]).forEach(g=>{
       x+=`<tankdata><link ref="${mk(g)}"/>${g.vol?`<tankvolume>${(g.vol/1000).toFixed(5)}</tankvolume>`:''}${g.p0!=null?`<tankpressurebegin>${Math.round(g.p0*1e5)}</tankpressurebegin>`:''}${g.p1!=null?`<tankpressureend>${Math.round(g.p1*1e5)}</tankpressureend>`:''}</tankdata>\n`;
     });
@@ -2951,6 +2956,7 @@ function emptyBlock(){
 <div class="actions"><button class="btn primary" data-act="import" style="justify-content:center"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>Import a dive file</button>
 <button class="btn" data-act="bt-import" style="justify-content:center"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>Import from a dive computer</button>
 <button class="btn" data-act="new-dive" style="justify-content:center"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.500 3.500l4 4-8.500 8.500-4.500 1 1-4.500z"/><path d="M12.500 5.500l4 4"/><path d="M2 21c3-1.500 5-1 7 0s4 1 6-.5c2-1.500 4-1.500 6 0"/></svg>Log a dive by hand</button>
+<button class="btn" data-act="cat-explore">Explore dive sites</button>
 <p class="muted small" style="margin-top:16px;max-width:440px;margin-inline:auto">Slate rebuilds the ceiling, gradient factors, tissue loading, and oxygen clock from each dive profile.</p></div>`;
 }
 
@@ -3228,7 +3234,7 @@ function globePath(l0,p0,R){
 /* where to look from: above the middle of everywhere dived */
 function globeView(G){
   let x=0,y=0,z=0;const K=Math.PI/180;
-  for(const g of G){const w=Math.sqrt(g.dives.length),l=g.lon*K,p=g.lat*K;x+=w*Math.cos(p)*Math.cos(l);y+=w*Math.cos(p)*Math.sin(l);z+=w*Math.sin(p)}
+  for(const g of G){const w=Math.sqrt(g.site?1:g.dives.length),l=g.lon*K,p=g.lat*K;x+=w*Math.cos(p)*Math.cos(l);y+=w*Math.cos(p)*Math.sin(l);z+=w*Math.sin(p)}
   const m=Math.hypot(x,y,z);if(m<1e-6)return [G[0].lon*K,G[0].lat*K];
   return [Math.atan2(y,x),Math.max(-1,Math.min(1,Math.asin(z/m)))];
 }
@@ -3435,7 +3441,7 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(an?chartCard(an,'Gas over time',['pres','sac','dens'])+chartCard(an,'Oxygen',['ppo2','cns'],'The oxygen clock fills toward 100%.'):'');
   else if(tab==='rates')body=rateCard(an)+chartCard(an,'Speed and temperature',['vs','avgd','tmp']);
   else if(tab==='details')body=detailsCard+sig;
-  else body=hero+profile+factsCard+tiles+notes+photos;
+  else body=hero+profile+factsCard+catalogLocation(d)+tiles+notes+photos;
   return `<div class="stack">${body}</div>`;
 }
 
@@ -3475,6 +3481,7 @@ const GAZ_RX=GAZ.map(g=>new RegExp(g[3],'i'));
 const fmtLL=(a,o)=>Math.abs(a).toFixed(2)+'°'+(a>=0?'N':'S')+' '+Math.abs(o).toFixed(2)+'°'+(o>=0?'E':'W');
 function siteGeo(d){
   if(d.lat!=null&&d.lon!=null&&isFinite(d.lat)&&isFinite(d.lon))return{lat:+d.lat,lon:+d.lon,label:d.loc||d.place||fmtLL(+d.lat,+d.lon)};   /* a pinned dive is named for its place when it has one, not its coordinates */
+  if(d.siteMatch)return{lat:d.siteMatch.lat,lon:d.siteMatch.lon,label:d.siteMatch.name,siteId:d.siteMatch.id};
   const t=(d.site||'')+' '+(d.place||'');
   for(let i=0;i<GAZ.length;i++)if(GAZ_RX[i].test(t))return{lat:GAZ[i][1],lon:GAZ[i][2],label:GAZ[i][0]};
   return null;
@@ -3486,10 +3493,10 @@ function mapData(){
     let g=direct[i];
     if(!g){ // no place on it: borrow from a located dive within six days (same trip)
       let bd=6*DAY+1;
-      ds.forEach((o,j)=>{if(direct[j]){const dt=Math.abs(T(o)-T(d));if(dt<bd){bd=dt;g=direct[j]}}});
+      ds.forEach((o,j)=>{if(direct[j]&&!direct[j].siteId){const dt=Math.abs(T(o)-T(d));if(dt<bd){bd=dt;g=direct[j]}}});
     }
     if(!g){lost.push(d);return}
-    const k=g.label+'|'+g.lat.toFixed(2)+'|'+g.lon.toFixed(2);
+    const k=g.siteId||g.label+'|'+g.lat.toFixed(2)+'|'+g.lon.toFixed(2);
     let G=gm.get(k);if(!G){G={key:k,label:g.label,lat:g.lat,lon:g.lon,dives:[]};gm.set(k,G);groups.push(G)}
     G.dives.push(d);
   });
@@ -3504,11 +3511,10 @@ const MAPICO={play:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" 
   stop:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>'};
 const MAPV={cx:MW/2,cy:MH/2,w:MW,sel:null,M:null,trail:false,landLoaded:false,t:0};
 function viewMap(){
-  if(!S.dives.length)return emptyBlock();
-  MAPV.trail=!!S.settings.mapTrail;MAPV.gm=S.settings.mapFlat?0:1;MAPV.cols=null;const M=MAPV.M=mapData();
+  MAPV.trail=!!S.settings.mapTrail;MAPV.gm=S.settings.mapFlat?0:1;MAPV.cols=null;const M=MAPV.M=CAT.mode==='explore'?catalogMapData():mapData();
   if(MAPV.sel&&!M.groups.some(g=>g.key===MAPV.sel))MAPV.sel=null;
-  PGB={actions:discSwitch(),icon:M.groups.length?'<button class="icon-btn" data-act="map-card" aria-label="Share as an image"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>':'',pills:M.groups.length?'<div class="chips" id="mapchips"></div>':''};
-  return `<div class="stack"><div class="mapwrap" id="mapwrap"><canvas id="mapcv" aria-hidden="true"></canvas><canvas id="mapgl" aria-hidden="true"></canvas>
+  PGB={actions:catalogSwitch()+(CAT.mode==='dives'?discSwitch():''),icon:CAT.mode==='dives'&&M.groups.length?'<button class="icon-btn" data-act="map-card" aria-label="Share as an image"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>':'',pills:CAT.mode==='dives'&&M.groups.length?'<div class="chips" id="mapchips"></div>':''};
+  return `<div class="stack">${CAT.mode==='explore'?catalogControls():''}<div class="mapwrap ${CAT.mode==='explore'?'explore':''}" id="mapwrap"><canvas id="mapcv" aria-hidden="true"></canvas><canvas id="mapgl" aria-hidden="true"></canvas>
 <svg id="mappins" role="group" aria-label="Dive locations"></svg>
 <div class="mapctl"><button data-act="map-zoom" data-z="1" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-act="map-zoom" data-z="-1" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button><button data-act="map-3d" id="m3d" class="txt" aria-label="${S.settings.mapFlat?'Show as a globe':'Show as a flat map'}">${S.settings.mapFlat?'3D':'2D'}</button><button data-act="map-fit" aria-label="Home: show all places"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></button><button data-act="map-trail" id="mtrail" aria-label="Show trip trail" aria-pressed="${MAPV.trail}" class="${MAPV.trail?'on':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="1.8"/><circle cx="18.5" cy="6.5" r="1.8"/><path d="M7.3 17.5H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-5h6.7" stroke-dasharray="2 3"/></svg></button>${M.visits.length>1?`<button data-act="map-play" id="mplay" aria-label="Replay your travels" aria-pressed="false">${MAPICO.play}</button>`:''}</div><div class="mapcap" id="mapcap" aria-live="polite"></div></div>
 <div id="mappanel"></div><div id="mapunplaced"></div></div>`;
@@ -3660,7 +3666,7 @@ function mapPaint(){
   // during a replay only the places reached so far are on the map, each counting the dives made there up to now
   const at=m.play?m.play.at:null,seen=new Map();
   if(m.play)for(let k=0;k<=at;k++){const q=M.visits[k];seen.set(q.g,(seen.get(q.g)||0)+q.n)}
-  const P=M.groups.map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,n:m.play?seen.get(g)||0:g.dives.length,X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03);
+  const P=M.groups.map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,n:m.play?seen.get(g)||0:(g.site?1:g.dives.length),X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03);
   P.forEach(p=>p.R=rad(p.n));
   const byG=new Map(P.map(p=>[p.g,p])),legs=m.play?at:m.trail?M.visits.length-1:0;
   let trail='';
@@ -3693,7 +3699,7 @@ function mapPaint(){
   m.sig=sig;const pop=m.fresh;m.fresh=false;
   ps.innerHTML=`<g>${trail}</g>`+cl.map((c,k)=>{
     const multi=c.mem.length>1;
-    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${multi?'map-cluster':'map-pin'}" data-i="${c.mem.map(q=>q.i).join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} dives">
+    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${multi?'map-cluster':'map-pin'}" data-i="${c.mem.map(q=>q.i).join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} ${CAT.mode==='explore'?'sites':'dives'}">
 <circle class="halo" r="${c.R*1.6}" style="animation-delay:${(k*.37)%2.6}s"/>${multi?`<circle class="ring" r="${c.R+5}"/>`:''}<circle class="dot" r="${c.R}"/><circle r="${Math.max(c.R,14)}" fill="transparent"/>${c.R>=9?`<text class="cnt">${c.n}</text>`:''}${c.lab?`<rect x="${-(c.label.length*6+10)/2}" y="${c.R+1}" width="${c.label.length*6+10}" height="18" fill="transparent"/><text class="lbl" y="${c.R+13}">${esc(c.label)}</text>`:''}</g>`;
   }).join('');
 }
@@ -3726,7 +3732,8 @@ function mapFit(ms){
   const G=MAPV.M?MAPV.M.groups:[];if(!G.length){mapFly(MW/2,MH/2,MW,ms);return}
   const xs=G.map(g=>mX(g.lon)),ys=G.map(g=>mY(g.lat)),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
   const wrap=$('#mapwrap'),ar=(wrap?wrap.clientHeight/wrap.clientWidth:.6)||.6;
-  const w=Math.max((x1-x0)*1.45+260,((y1-y0)*1.45+260)/ar,300);
+  const pad=CAT.mode==='explore'?4:260;
+  const w=Math.max((x1-x0)*1.45+pad,((y1-y0)*1.45+pad)/ar,CAT.mode==='explore'?MAPMIN*2:300);
   if(MAPV.gm>0&&w>900){const [l,p]=globeView(G),D=180/Math.PI;mapFly(mX(l*D),mY(p*D),w,ms);return}
   mapFly((x0+x1)/2,(y0+y1)/2,w,ms);
 }
@@ -3737,8 +3744,9 @@ function mapZoomAt(f,px,py){
 }
 function mapPanel(){
   const M=MAPV.M,el=$('#mappanel');if(!el||!M)return;
+  if(CAT.mode==='explore'){catalogPanel();return}
   const g=M.groups.find(x=>x.key===MAPV.sel),nums=diveNums();
-  $('#mapchips').innerHTML=M.groups.map((x,i)=>[x,i]).sort((a,b)=>b[0].dives.length-a[0].dives.length).map(([x,i])=>`<button class="chip ${x.key===MAPV.sel?'on':''}" data-act="map-pin" data-i="${i}">${esc(x.label)} · ${x.dives.length}</button>`).join('');
+  if($('#mapchips'))$('#mapchips').innerHTML=M.groups.map((x,i)=>[x,i]).sort((a,b)=>b[0].dives.length-a[0].dives.length).map(([x,i])=>`<button class="chip ${x.key===MAPV.sel?'on':''}" data-act="map-pin" data-i="${i}">${esc(x.label)} · ${x.dives.length}</button>`).join('');
   const wrap=$('#mapwrap');if(wrap)wrap.classList.toggle('sel',!!g);
   if(!g){el.innerHTML=M.groups.length?'':`<div class="card"><b>No places yet</b></div>`;return}
   const ds=g.dives,i=M.groups.indexOf(g);
@@ -4015,7 +4023,7 @@ ${BT.on?`<div class="opt"><div class="ot"><b>From computer</b></div><button clas
 <div class="card" data-sec="export"><h2>Export</h2>
 ${!CL.known?'':`<div class="opt"><div class="ot"><b>iCloud sync</b><small id="cloudst">${cloudText()}</small></div><div class="sw" role="group" aria-label="iCloud sync"><button class="btn ${S.settings.cloud?'':'on'}" data-act="cloud-off" aria-pressed="${!S.settings.cloud}">Off</button><button class="btn ${S.settings.cloud?'on live':''}" data-act="cloud-on" aria-pressed="${!!S.settings.cloud}">On</button></div></div>`}
 <div class="opt"><div class="ot"><b>Backup and export</b><small>${backupText()}</small></div><span class="oa"><button class="btn sm${backupAge()===0?'':' primary'}" data-act="export"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Export</button></span></div></div>
-<div class="card" data-sec="logbook"><h2>Logbook</h2>
+<div class="card" data-sec="logbook"><h2>Logbook</h2><div class="opt"><div class="ot"><b>Explore dive sites</b><small>Six destinations, with sources and guides</small></div><button class="btn sm" data-act="cat-explore">Explore</button></div>
 <div class="opt"><div class="ot"><b>Dive sites</b><small>Rename or merge</small></div><button class="btn sm" data-act="sites"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 3.5l-8 8"/><path d="M9.5 9l5.5 5.5-2.5 6H5l-1.5-4.5z"/><path d="M8 20.5l1.5-3.5M12 20.5l1-2.5"/></svg>Tidy up</button></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</small>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Erases every dive and gear item on this device and, through iCloud sync, on your other devices.':'Erases every dive and gear item on this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div>
@@ -4170,6 +4178,7 @@ ${fld('f-bat0','Battery start %',c.bat0)}${fld('f-bat1','Battery end %',c.bat1)}
 function collectForm(){
   if(!SH||!$('#frm'))return;
   const d=SH.draft,v=id=>{const e=$('#'+id);return e?e.value:''};
+  if(d.site!==v('f-site').trim()||d.place!==v('f-place').trim())delete d.siteMatch;
   d.start=v('f-start')||d.start;d.site=v('f-site').trim();d.place=v('f-place').trim();d.mode=v('f-mode');d.water=v('f-water');
   const rng=(x,lo,hi)=>x==null||!isFinite(x)?null:clamp(x,lo,hi);
   d.maxDepth=rng(dIn(num(v('f-max'))),0,400);d.avgDepth=rng(dIn(num(v('f-avg'))),0,d.maxDepth||400);d.duration=rng(num(v('f-dur')),0,2000);d.tMin=rng(tIn(num(v('f-tmin'))),-5,45);
@@ -4206,7 +4215,7 @@ function closeSheet(){
     const y=el.scrollTop;g.textContent='';el.classList.add('still');el.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));g.appendChild(el);el.scrollTop=y;
     const an=el.animate([{transform:'none'},{transform:'translate3d(0,100%,0)'}],{duration:280,easing:'cubic-bezier(.4,0,.9,.6)',fill:'forwards'}),gone=()=>el.remove();
     an.finished.then(gone,gone)}
-  $('#sheetRoot').innerHTML='';document.body.style.overflow='';SH=null;
+  $('#sheetRoot').innerHTML='';document.body.style.overflow='';SH=null;CAT.diveId=null;
   if(BACKTO&&document.contains(BACKTO))BACKTO.focus({preventScroll:true});BACKTO=null;
 }
 function askClose(){
@@ -4271,7 +4280,71 @@ function confirmBox(title,msg,okLabel,onOk){
 confirmBox.close=()=>{const m=$('#modalRoot .modal');if(m){m.classList.add('gone');m.inert=true;m.setAttribute('aria-hidden','true');document.body.appendChild(m);setTimeout(()=>m.remove(),230)}$('#modalRoot').innerHTML='';confirmBox.ok=null;const b=confirmBox.back;confirmBox.back=null;if(b&&document.contains(b))b.focus({preventScroll:true})};
 
 /* ============ actions ============ */
+/* Pilot catalog shares the logbook map and sheet components. */
+function catalogSheet(html){openSheet(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Dive site">${html}</div>`)}
+const CAT={mode:'dives',data:null,pending:null,error:false,q:'',region:'',diveId:null};
+async function catalogLoad(){
+  if(CAT.data)return CAT.data;
+  if(CAT.pending)return CAT.pending;
+  CAT.error=false;
+  CAT.pending=fetch('sites.json').then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()}).then(c=>{if(!Array.isArray(c.sites))throw Error('Invalid catalog');CAT.data=c;return c}).catch(()=>{CAT.error=true;return null}).finally(()=>CAT.pending=null);
+  return CAT.pending;
+}
+function catalogRows(){return CAT.data?SlateSites.search(CAT.data,CAT.q,CAT.region):[]}
+function catalogMapData(){return {groups:catalogRows().map(s=>({key:s.id,label:s.name,lat:s.lat,lon:s.lon,site:s,dives:[]})),trips:[],visits:[]}}
+function catalogSwitch(){return `<div class="sw" role="group" aria-label="Map mode"><button class="btn ${CAT.mode==='dives'?'on':''}" data-act="cat-mode" data-mode="dives" aria-pressed="${CAT.mode==='dives'}">My dives</button><button class="btn ${CAT.mode==='explore'?'on':''}" data-act="cat-mode" data-mode="explore" aria-pressed="${CAT.mode==='explore'}">Explore</button></div>`}
+function catalogControls(){return `<div class="card"><div class="fgrid"><label class="f">Destination<select id="cat-region"><option value="">All six destinations</option>${Object.entries(CAT.data?.regions||{}).map(([k,v])=>`<option value="${esc(k)}" ${CAT.region===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label><label class="f">Find a site<input id="cat-q" type="text" inputmode="search" placeholder="Site name or alias" value="${esc(CAT.q)}"></label></div><p class="muted small">Published site references for planning and exploring. Positions have not been independently verified.</p></div>`}
+function catalogStatus(){return CAT.error?'<p>Site catalog could not be loaded.</p><button class="btn" data-act="cat-retry">Try again</button>':'<p class="muted" role="status">Loading dive sites…</p>'}
+const catalogRole=s=>({source_site_point:'Published location',representative_area_point:'General site area',underwater_feature:'Underwater feature',anchorage:'Anchorage',site_reference:'Site reference'}[s.role]||'Site reference');
+function catalogList(rows,matching=false){return rows.length?rows.map(s=>`<button class="dive" data-act="cat-detail" data-id="${esc(s.id)}" data-match="${matching?'1':''}"><span class="mid"><b>${esc(s.name)}</b><span>${esc(CAT.data.regions[s.region]||s.region)} · ${esc(catalogRole(s))}</span></span><span class="muted" aria-hidden="true">›</span></button>`).join(''):'<p class="muted">No sites found. Try another name or destination.</p>'}
+function catalogPanel(){
+ const el=$('#mappanel');if(!el)return;
+ if(!CAT.data){el.innerHTML=`<div class="card">${catalogStatus()}</div>`;return}
+ const s=MAPV.M.groups.find(g=>g.key===MAPV.sel)?.site,rows=catalogRows();
+ el.innerHTML=`${s?`<div class="card"><div class="row"><div style="flex:1"><h2>${esc(s.name)}</h2><p class="muted small">${esc(CAT.data.regions[s.region])}</p></div><button class="btn" data-act="cat-detail" data-id="${esc(s.id)}">Site details</button></div></div>`:''}<div class="card"><h3>${rows.length} ${rows.length===1?'site':'sites'}</h3><div class="catalog-list">${catalogList(rows)}</div><p class="muted small">Pilot coverage · <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">Open Database License</a> · Sources on each site.</p></div>`;
+}
+function catalogRefresh(fit=false){MAPV.sig='';MAPV.M=catalogMapData();MAPV.sel=null;catalogPanel();mapPaint();if(fit)mapFit(0)}
+async function catalogEnter(){
+ CAT.mode='explore';MAPV.started=false;MAPV.sel=null;
+ if(location.hash==='#map')render();else location.hash='map';
+ await catalogLoad();if(UI.tab==='map'&&CAT.mode==='explore'){MAPV.started=false;render()}
+}
+function catalogLocation(d){return `<div class="card"><div class="row" style="gap:12px"><div style="flex:1;min-width:0"><h3>Dive site</h3><p class="muted small">${d.siteMatch?esc(d.siteMatch.name)+' · linked site': 'Find this dive in the site catalog'}</p>${d.siteMatch&&d.lat!=null&&d.lon!=null?'<p class="muted small">Your recorded GPS position is used on the map.</p>':''}</div><button class="btn sm" data-act="cat-match" data-id="${esc(d.id)}">${d.siteMatch?'Change':'Find site'}</button></div>${d.siteMatch?`<button class="lnk" data-act="cat-unlink" data-id="${esc(d.id)}">Remove site link</button>`:''}</div>`}
+async function catalogMatch(id){
+ CAT.diveId=id;const d=S.dives.find(d=>d.id===id);if(!d)return;
+ catalogSheet(`<div class="bar"><b class="sp">Find dive site</b><button class="btn sm" data-act="close-sheet">Close</button></div><div class="body">${catalogStatus()}</div>`);
+ await catalogLoad();if(CAT.diveId!==id||!$('#sheetRoot .sheet'))return;
+ catalogMatchSheet(d);
+}
+function catalogMatchSheet(d){
+ catalogSheet(`<div class="bar"><b class="sp">Find dive site</b><button class="btn sm" data-act="close-sheet">Close</button></div><div class="body"><p class="muted">${esc(d.site||'Untitled dive')}${d.place?' · '+esc(d.place):''}</p><p class="muted small">Choose the matching site, then confirm. Similar names can refer to different places.</p>${CAT.data?`<label class="f">Search the pilot catalog<input id="cat-match-q" type="text" inputmode="search" value="${esc(d.site||'')}" placeholder="Site name or destination"></label><div id="cat-match-results" class="catalog-list">${catalogList(SlateSites.suggest(CAT.data,d),true)}</div>`:catalogStatus()}</div>`);
+}
+function catalogDetail(id,matching){
+ const s=CAT.data?.sites.find(s=>s.id===id);if(!s)return;
+ if(!matching)CAT.diveId=null;
+ const source=SlateSites.url(s.sourceUrl),links=(s.links||[]).filter(l=>SlateSites.url(l.url));
+ const d=S.dives.find(d=>d.id===CAT.diveId);
+ catalogSheet(`<div class="bar"><b class="sp">${esc(s.name)}</b><button class="btn sm" data-act="close-sheet">Close</button></div><div class="body"><p class="muted">${esc(CAT.data.regions[s.region])}</p><div class="card"><h3>Location reference</h3><p>${s.lat.toFixed(5)}°, ${s.lon.toFixed(5)}°</p><p class="muted small">${esc(catalogRole(s))} · ${s.quality==='published_datum_unconfirmed'?'Original coordinate datum unconfirmed.':'Published position, not independently verified.'} This may mark an entry, anchorage, or general site area.</p></div>${s.aliases?.length?`<p class="muted small">Also known as ${esc(s.aliases.join(', '))}</p>`:''}<div class="card"><h3>Sources &amp; guides</h3><p>${source?`<a href="${esc(source)}" target="_blank" rel="noopener noreferrer">${esc(s.source)}</a>`:esc(s.source)}</p>${links.map(l=>`<p><a href="${esc(SlateSites.url(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.type==='guide'?'Site guide':l.type==='map'?'Site map':(l.type||'Site guide').replaceAll('_',' '))}</a></p>`).join('')}<p class="muted small">Catalog: <a href="${esc(SlateSites.url(CAT.data.licenseUrl))}" target="_blank" rel="noopener noreferrer">ODbL 1.0</a>. Guides remain with their publishers.</p></div>${d?`<div class="card"><h3>Link to your dive?</h3><p>${esc(d.site||'Untitled dive')} · ${esc(d.place||fDate(d.start))}</p><p class="muted small">Keeps your original name and recorded coordinates.${d.lat!=null&&d.lon!=null?' Your recorded GPS remains the map position.':' The published position will place this dive on your map.'}</p><div class="actions"><button class="btn primary" data-act="cat-confirm" data-id="${esc(s.id)}">Confirm site</button><button class="btn" data-act="cat-match" data-id="${esc(d.id)}">Back to results</button></div></div>`:`<button class="btn" data-act="cat-show" data-id="${esc(s.id)}">Show on map</button>`}</div>`);
+}
+function catalogSave(id,remove=false){
+ const i=S.dives.findIndex(d=>d.id===id);if(i<0)return;
+ const old=S.dives[i],s=CAT.data?.sites.find(s=>s.id===CAT.selected);
+ if(!remove&&!s)return;
+ S.dives[i]=touch(remove?SlateSites.unlink(old):SlateSites.link(old,s,CAT.data.version));
+ if(!save()){S.dives[i]=old;noteSeen();toast('Site link could not be saved');return}
+ closeSheet();CAT.diveId=null;render();toast(remove?'Site link removed':'Dive site linked');
+}
+
 const ACT={
+  'cat-explore':()=>catalogEnter(),
+  'cat-mode':b=>{if(b.dataset.mode==='explore')catalogEnter();else{CAT.mode='dives';MAPV.started=false;MAPV.sel=null;render()}},
+  'cat-retry':()=>{if(CAT.diveId)catalogMatch(CAT.diveId);else catalogEnter()},
+  'cat-detail':b=>catalogDetail(b.dataset.id,b.dataset.match==='1'),
+  'cat-match':b=>catalogMatch(b.dataset.id),
+  'cat-confirm':b=>{CAT.selected=b.dataset.id;catalogSave(CAT.diveId)},
+  'cat-unlink':b=>catalogSave(b.dataset.id,true),
+  'cat-show':b=>{closeSheet();CAT.q='';CAT.region=CAT.data.sites.find(s=>s.id===b.dataset.id).region;render();catalogRefresh(true);mapSelect(MAPV.M.groups.findIndex(g=>g.key===b.dataset.id))},
+
   nav:el=>{const to=el.dataset.to,r=route();
     if(to===r.name&&scrollY>4){scrollTo({top:0,behavior:'smooth'});return}   // the tab you are on takes you to the top, as on iPhone
     NOTRANS=!(LEVEL[r.name]>0&&to===parentOf(r.name)||LEVEL[to]>LEVEL[r.name]);   // changing tabs is immediate; opening a page from another, and going back to where it was opened from, are animated
@@ -4451,6 +4524,8 @@ function followWater(typing){
 let WT=0;
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id==='cat-q'){CAT.q=t.value;catalogRefresh()}
+  if(t.id==='cat-match-q'&&CAT.data)$('#cat-match-results').innerHTML=catalogList(SlateSites.search(CAT.data,t.value),true);
   if(t.id==='f-tmin'){clearTimeout(WT);WT=setTimeout(()=>followWater(true),250)}
   {const m=/^g-[oh]-(\d+)$/.exec(t.id||'');if(m){const sel=$('#g-g-'+m[1]);if(sel){const i=mixIdx($('#g-o-'+m[1]).value,$('#g-h-'+m[1]).value);sel.value=i<0?'':String(i)}}}   // typed O₂ or He: the Gas menu follows
   if(SH&&t.closest&&t.closest('#sheetRoot')&&t.id!=='mp-q')SH.dirty=true;
@@ -4460,6 +4535,7 @@ document.addEventListener('input',e=>{
   if(t.dataset&&t.dataset.set){const k=t.dataset.set;if(k!=='reserve')S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo')S.settings.gfLo=clamp(S.settings.gfLo||50,5,100);if(k==='gfHi')S.settings.gfHi=clamp(S.settings.gfHi||80,20,120);if(k==='startNum')S.settings.startNum=Math.max(0,Math.round(S.settings.startNum));if(k==='reserve'){const v=pIn(num(t.value));S.settings.reserve=v>=10&&v<=150?v:RES()}if(k==='gfLo'||k==='gfHi'){clearAC(true)}if(k==='tank'){TR.key=null;stampTanks(true)}save()}
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='cat-region'){CAT.region=e.target.value;catalogRefresh(true)}
   const t=e.target;
   if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];delete g.auto;if(g.p0==null||isNaN(g.p0))g.p0=tk[2];showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='mix'){if(t.value!==''){const m=MIXES[+t.value],k=t.dataset.k;$('#g-o-'+k).value=m[0];$('#g-h-'+k).value=m[1];if(SH)SH.dirty=true}}
