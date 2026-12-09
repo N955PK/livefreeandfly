@@ -81,6 +81,7 @@ def regions_of(rows):
     return {k: regions[k] for k in order}, {k: countries[k] for k in order if k in countries}
 
 
+# OpenDiveMap lists every site in four regions as a boat entry: a default, not a fact, so entry stays blank.
 def pilot_rows():
     """The reviewed pilot's published records, as CSV rows."""
     pilot = APP / 'data/dive-sites/pilot'
@@ -110,7 +111,7 @@ def pilot_rows():
         at = s.get('at') or ['', '']
         rows.append({'id': s['id'], 'name': s['name'], 'region': s['region'], 'region_name': SEED_REGIONS[s['region']],
                      'country': SEED_COUNTRIES.get(s['region'], ''), 'lat': s['lat'], 'lon': s['lon'],
-                     'depth_m': s.get('depth') or '', 'entry': ''   # upstream says "boat" for every site it lists, which is a default, not a fact, 'aliases': '; '.join(s['aliases']),
+                     'depth_m': s.get('depth') or '', 'entry': '', 'aliases': '; '.join(s['aliases']),
                      'source': s['source'], 'source_url': s['sourceUrl'], 'remove': '', 'role': s['role'],
                      'quality': s['quality'], 'draw_lat': at[0], 'draw_lon': at[1],
                      'links': json.dumps(s['links'], ensure_ascii=False) if s['links'] else ''})
