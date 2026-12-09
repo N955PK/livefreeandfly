@@ -18,3 +18,13 @@ Four parallel audits (northwest, central west, Willemstad, east end plus Klein C
 - **Marie Pampoen** is a beach entry for Car Pile; left out as a separate site.
 - **Sites with no published coordinates (not added):** Light Tower, Seldom Reef, Pestbaai, Bullenbaai, Rolling Stones, Blue Bay House Reef, Blue Bay South, Vaersenbaai wreck, SS Mediator, Alphen, Scuba Lodge Reef, Lions Dive Reef, Sweet Bottom, Watamula Zuid, Playa Gipy, Cave of Love, Paradise, Korta Pe, Playa Kanoa, Boka Ascencion, Boka Grandi, Kathy's Paradise, Smokey's, Black Rock, Best Reef, Guliaw, Awa Blancu, Fuik Sea, Eastpoint, and the Klein Curaçao sides (Oost, Northwest, West, South Point).
 - **Entry type** is blank everywhere; the audits suggest shore or boat for many sites if you want to fill it in.
+
+## Added from the supplied illustrated map (approximate positions)
+
+The map names 41 Curaçao sites that were not in the app and has no coordinates. Their positions are estimates, marked `approximate_from_map` in the `quality` column:
+
+- **Read from the end of the leader line (14):** Playa Guepi, Watamula Hole, Northpunt, Boca Patrick, Boca Ascension, Houtjesbaai, Playa Kanoa, Boca Labadera, Jorisbaai and five Klein Curaçao sites (The Cave, East, Cannon Pile, The Edge, Easy Going). The map was fitted to the island's outline, which put Klein Curaçao where Wikipedia has it, so these should be within about 0.5-1 km.
+- **Placed between neighbours (26):** sites in the west and south coast bundles, where the leader lines overlap, were placed between the two nearest known sites in the map's order, so they can be 1-2 km off. Examples: Korta Pe, Playa Hulu, Light Tower, Bullenbaai, Marriot Reef, Dive City, Smokey's, Black Rock.
+- **Sponge Forest:** uses curacao.com's published point.
+- **Already in the app:** Watamula Reef, Sweet Bottom, Fisherman's Warf, Vaersenbaai, Punt Kanon and Playa Santu Pretu were added as aliases.
+- **Not added:** "San Juan" is a group label (Playas San Juan, Chiki, Manzalina, Shon Mosa, Largu), not a site.
