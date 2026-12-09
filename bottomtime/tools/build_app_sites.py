@@ -110,7 +110,7 @@ def pilot_rows():
         at = s.get('at') or ['', '']
         rows.append({'id': s['id'], 'name': s['name'], 'region': s['region'], 'region_name': SEED_REGIONS[s['region']],
                      'country': SEED_COUNTRIES.get(s['region'], ''), 'lat': s['lat'], 'lon': s['lon'],
-                     'depth_m': s.get('depth') or '', 'entry': s.get('entry') or '', 'aliases': '; '.join(s['aliases']),
+                     'depth_m': s.get('depth') or '', 'entry': ''   # upstream says "boat" for every site it lists, which is a default, not a fact, 'aliases': '; '.join(s['aliases']),
                      'source': s['source'], 'source_url': s['sourceUrl'], 'remove': '', 'role': s['role'],
                      'quality': s['quality'], 'draw_lat': at[0], 'draw_lon': at[1],
                      'links': json.dumps(s['links'], ensure_ascii=False) if s['links'] else ''})
