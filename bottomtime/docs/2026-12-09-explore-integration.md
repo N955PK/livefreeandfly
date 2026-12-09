@@ -44,3 +44,5 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 - `tools/build_app_sites.py` merges a second listing of the same site (close together, one name contained in the other); the other name is kept as an alias.
 - The middle of the tab bar is an Earth, drawn from the map's own coastlines with the Americas facing, that opens the map; on the map it becomes the map's search. The open site's pin is larger, with a slow ring going out from it.
 - Seen from far off, Curaçao and Bonaire share one name, Dutch Caribbean (`groups` in `sites.json`, set in `tools/build_app_sites.py`); closer in, each island has its own.
+
+- Grouped regions (Curaçao and Bonaire as "Dutch Caribbean") share one name only while they sit less than 90 px apart on screen. Past that, each island has its own name, and the names are tappable to open the location.

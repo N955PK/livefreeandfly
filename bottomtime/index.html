@@ -1148,6 +1148,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sacts .btn{justify-content:center;white-space:nowrap;min-height:40px;padding-left:8px;padding-right:8px;text-align:center}
 .srow .lg{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-size:.75rem;font-weight:700;font-style:normal;display:grid;place-items:center;box-sizing:border-box}
 .srow .pinm{width:16px;height:16px;margin:0 3px}
+.dname[data-act]{pointer-events:auto;cursor:pointer}
 .sdot .eye{fill:var(--accent);pointer-events:none}
 .sdot .glow{fill:var(--accent);opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:mpulse 2.4s ease-out infinite}
 .sdot.done .glow{fill:var(--amber)}
@@ -3845,7 +3846,7 @@ function mapPaint(){
       label:mem.length>1?`${p.g.label} +${mem.length-1}`:p.g.label});
   });
   // from far off, a bubble of dives in the Dutch Caribbean says so, whichever of its islands they were on
-  if(CAT.data&&CAT.data.groups&&!m.play&&v.s>=.6)cl.forEach(c=>{const ns=new Set(c.mem.map(q=>{const r=catRegOf(q.g.lat,q.g.lon);return r&&CAT.data.groups[r.key]||''}));if(ns.size===1&&!ns.has(''))c.label=[...ns][0]});
+  if(CAT.data&&CAT.data.groups&&!m.play&&v.s>=.17)cl.forEach(c=>{const ns=new Set(c.mem.map(q=>{const r=catRegOf(q.g.lat,q.g.lon);return r&&CAT.data.groups[r.key]||''}));if(ns.size===1&&!ns.has(''))c.label=[...ns][0]});
   const hit=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
   const boxes=cl.map(c=>{const r=Math.max(c.R,14);return [c.X-r,c.Y-r,c.X+r,c.Y+r]}),lbx=[];
   cl.forEach((c,k)=>{
@@ -3858,13 +3859,17 @@ function mapPaint(){
   if(CAT.data&&!m.play){
     const R=catRegs(),have=new Set(M.groups.map(g=>g.key)),on=(X,Y)=>X>-30&&X<v.pw+30&&Y>-30&&Y<v.ph+30,tr=(X,Y)=>`translate(${X.toFixed(1)} ${Y.toFixed(1)})`;
     const room=(X,Y,t,dy)=>{const wd=t.length*5.6+8,bx=[X-wd/2,Y+dy-11,X+wd/2,Y+dy+4];if(lbx.some(o=>hit(o,bx))||boxes.some(o=>hit(o,bx)))return false;lbx.push(bx);return true};
+    /* Neighbours that share a name from far off (the Dutch Caribbean) carry it once between them for as long as their own names
+       would lie on top of each other; once the map is close enough to tell them apart, each has its own name, and can be opened by it. */
+    const G={},gof=(CAT.data.groups||{}),joined=new Set(),gat={};
+    for(const k in R)if(gof[k])(G[gof[k]]=G[gof[k]]||[]).push(R[k]);
+    for(const n in G){const rs=G[n];if(rs.length<2){delete G[n];continue}
+      const ps=rs.map(r=>mapXY(r.lon,r.lat,v));let far=0;ps.forEach(a=>ps.forEach(b=>far=Math.max(far,Math.hypot(a[0]-b[0],a[1]-b[1]))));
+      if(far>=90){delete G[n];continue}
+      rs.forEach(r=>joined.add(r));gat[n]=mapXY(rs.reduce((a,r)=>a+r.lon,0)/rs.length,rs.reduce((a,r)=>a+r.lat,0)/rs.length,v)}
     if(v.s>=.6){
       const mine=new Set(M.groups.map(g=>catRegOf(g.lat,g.lon)).filter(Boolean));
-      /* neighbours that share a name from far off (the Dutch Caribbean) carry it once between them; closer in each has its own */
-      const G={},gof=(CAT.data.groups||{}),joined=new Set();
-      for(const k in R)if(gof[k])(G[gof[k]]=G[gof[k]]||[]).push(R[k]);
-      for(const n in G){const rs=G[n];if(rs.length<2)continue;rs.forEach(r=>joined.add(r));
-        const [X,Y,f]=mapXY(rs.reduce((a,r)=>a+r.lon,0)/rs.length,rs.reduce((a,r)=>a+r.lat,0)/rs.length,v);if(f<=.03||!on(X,Y))continue;
+      for(const n in G){const rs=G[n],[X,Y,f]=gat[n];if(f<=.03||!on(X,Y))continue;
         if(!rs.some(r=>mine.has(r)))lay+=`<g class="dest" transform="${tr(X,Y)}" data-act="map-group" data-g="${esc(n)}" tabindex="0" role="button" aria-label="${esc(n)}, ${rs.reduce((a,r)=>a+r.sites.length,0)} dive sites, not dived yet"><circle class="ring" r="5.5"/><circle r="16" fill="transparent"/>${room(X,Y,n,19)?`<text class="lbl" y="19">${esc(n)}</text>`:''}</g>`}
       for(const k in R){const r=R[k];if(!mine.has(r)||joined.has(r))continue;const [X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;lay+=destName(r,v,tr,on,true)}
       for(const k in R){const r=R[k];if(mine.has(r)||joined.has(r))continue;const [X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;
@@ -3872,7 +3877,8 @@ function mapPaint(){
         lay+=`<g class="dest${sel?' on':''}" transform="${tr(X,Y)}" data-act="map-dest" data-r="${esc(k)}" tabindex="0" role="button" aria-label="${esc(r.name)}, ${r.sites.length} dive sites, not dived yet"><circle class="ring" r="5.5"/><circle r="16" fill="transparent"/>${sel||room(X,Y,((CAT.data.regions||{})[k])||r.name,19)?`<text class="lbl" y="19">${esc(((CAT.data.regions||{})[k])||r.name)}</text>`:''}</g>`}
     }else{
       const near=v.s<.07;let specks='';const dots=[];
-      let names='';for(const k in R){const r=R[k],[X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;names+=destName(r,v,tr,on,false)}   // a destination keeps its name at every zoom, dived or not
+      let names='';for(const k in R){const r=R[k],[X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y)||joined.has(r))continue;const t=destName(r,v,tr,on,false);names+=m.dest===k?t:t.replace('<text ',`<text data-act="map-dest" data-r="${esc(k)}" tabindex="0" role="button" `)}
+      for(const n in G){const [X,Y,f]=gat[n];if(f>.03&&on(X,Y)&&!cl.some(c=>c.label===n))names+=`<text class="dname sm" data-act="map-group" data-g="${esc(n)}" tabindex="0" role="button" transform="${tr(X,Y)}" y="4">${esc(n)}</text>`}   // a destination keeps its name at every zoom, dived or not
       for(const k in R)for(const q of R[k].sites){const done=have.has(q.id),[X,Y,f]=mapXY(q.lon,q.lat,v);if(f<=.03||!on(X,Y))continue;
         if(near||done||q.id===m.site)dots.push({q,X,Y,done,sel:q.id===m.site});else specks+=`M${(X-1.6).toFixed(1)} ${Y.toFixed(1)}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0`}
       dots.forEach(d=>boxes.push([d.X-6,d.Y-6,d.X+6,d.Y+6]));
@@ -3881,7 +3887,7 @@ function mapPaint(){
       lay=names+(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
-  const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.mem.map(q=>q.i).join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n).join('|');
+  const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.mem.map(q=>q.i).join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n+c.label).join('|');
   if(sig===m.sig&&ps.children.length===cl.length+1){ps.firstChild.innerHTML=trail+lay;cl.forEach((c,k)=>ps.children[k+1].setAttribute('transform',at2(c)));return}
   m.sig=sig;const pop=m.fresh;m.fresh=false;
   ps.innerHTML=`<g>${trail}${lay}</g>`+cl.map((c,k)=>{
