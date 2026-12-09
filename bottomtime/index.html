@@ -1057,6 +1057,23 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 @keyframes hdpdrop{from{transform:scaleY(0)}}
 @media (prefers-reduced-motion:reduce){#app.intro .hdp-b i,#app.intro .hdp svg,#app.intro .hdp-now,.hdp-now::after{animation:none}}
 .hcard:active{transform:scale(.99)}.htr:active{transform:none}
+.thero{position:relative;display:block;margin:0 0 18px;padding:18px 18px 34px;border-radius:24px;overflow:hidden;color:#fff;isolation:isolate;
+  background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 62%,#00131a) 0%,color-mix(in srgb,var(--accent) 28%,#00131a) 100%);box-shadow:0 10px 26px -14px color-mix(in srgb,var(--accent) 70%,#000)}
+.thero>span{position:relative;display:block}
+.th-top{display:flex!important;align-items:baseline;justify-content:space-between;gap:10px;font-size:.75rem;letter-spacing:.07em;text-transform:uppercase;color:rgba(255,255,255,.78)}
+.th-top b{font-weight:700;color:#fff}
+.th-big{margin-top:10px;display:flex!important;align-items:baseline;gap:10px}
+.th-big b{font-size:clamp(3.4rem,19vw,4.6rem);line-height:1;font-weight:700;letter-spacing:-.04em}
+.th-big i{font-style:normal;font-size:1.125rem;color:rgba(255,255,255,.78)}
+.th-row{margin-top:14px;display:grid!important;grid-template-columns:repeat(3,1fr);gap:8px}
+.th-row>span{display:block;padding:10px 6px;border-radius:14px;text-align:center;background:rgba(255,255,255,.13)}
+.th-row b{display:block;font-size:1.125rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.th-row i{display:block;font-style:normal;font-size:.75rem;color:rgba(255,255,255,.78)}
+.th-sw{position:absolute;left:0;bottom:0;width:200%;height:40px;z-index:-1}
+.th-sw path{fill:rgba(255,255,255,.09)}
+.th-sw .w1{animation:thsw 14s linear infinite}.th-sw .w2{animation:thsw 9s linear infinite reverse;fill:rgba(255,255,255,.07)}
+@keyframes thsw{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.th-sw path{animation:none}}
 /* FLAT-END */
 </style>
 </head>
@@ -2799,7 +2816,7 @@ function render(){
   if(r.name==='map')initMap();
   if(r.name==='home'){homeMapLand();homeIntro(app)}
   thumbs();
-  if(r.name==='trends'&&lastTab!=='trends')countUp($$('#tr-stats .stat b',app));
+  if(r.name==='trends'&&lastTab!=='trends')countUp($$('#tr-stats :is(.th-big,.th-row) b',app));
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
   if(r.name!=='dive')UI.drawnDive=null;
   else if(UI.drawnDive!==r.id){UI.drawnDive=r.id;const d=S.dives.find(x=>x.id===r.id);if(d)drawProfile(d)}
@@ -3048,8 +3065,8 @@ ${o.note?`<div class="muted small" style="margin-top:4px">${o.note}</div>`:''}</
 }
 function heatCal(rows,yr){
   const cnt={};rows.forEach(r=>{const k=r.d.start.slice(0,10);cnt[k]=(cnt[k]||0)+1});
-  const lastT=Math.max(...rows.map(r=>r.t));
-  let end=yr?new Date(yr,11,31):new Date(new Date(lastT).getFullYear(),new Date(lastT).getMonth(),new Date(lastT).getDate());
+  const now=new Date();   // the last twelve months run up to today, not to the latest dive
+  let end=yr?new Date(yr,11,31):new Date(now.getFullYear(),now.getMonth(),now.getDate());
   let start=yr?new Date(yr,0,1):new Date(end.getFullYear(),end.getMonth(),end.getDate()-7*52);
   start=new Date(start.getFullYear(),start.getMonth(),start.getDate()-start.getDay());
   const weeks=Math.round((end-start)/(7*864e5))+1,C=11,G=3,top=16;let cells='',lab='',lm=-1;
@@ -3092,13 +3109,20 @@ function viewTrends(){
   const tdeg=c=>Math.round(tv(c)),tband=[[-99,15,'<'+tdeg(15)+'°'],[15,20,tdeg(15)+'–'+tdeg(20)+'°'],[20,25,tdeg(20)+'–'+tdeg(25)+'°'],[25,99,tdeg(25)+'°+']];
   const sites={},inYr=new Set(rows.map(r=>r.id));mapData().groups.forEach(G=>{const c=G.dives.filter(d=>inYr.has(d.id)).length;if(c)sites[G.label]=(sites[G.label]||0)+c});   // places, as on the map
   const ts=Object.entries(sites).sort((a,b)=>b[1]-a[1]).slice(0,6),tsm=ts.length?ts[0][1]:1;
-  PGB={actions:discSwitch()+(years.length>1?`<button class="btn sm yrb" data-act="tr-years" aria-haspopup="menu" aria-label="Year: ${yr||'all time'}">${yr||'All time'}<i aria-hidden="true"></i></button>`:''),icon:'<button class="icon-btn" data-act="tr-card" aria-label="Share as a picture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>',pills:jumpPills([...(HL.length?[['highlights','Highlights']]:[]),['totals','Totals'],['records','Records'],['activity','Activity'],['dives','Dives'],['breathing','Breathing'],['safety','Safety']],'Trends sections')};
+  PGB={actions:discSwitch()+(years.length>1?`<button class="btn sm yrb" data-act="tr-years" aria-haspopup="menu" aria-label="Year: ${yr||'all time'}">${yr||'All time'}<i aria-hidden="true"></i></button>`:''),icon:'<button class="icon-btn" data-act="tr-card" aria-label="Share as a picture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>',pills:jumpPills([['totals','Totals'],...(HL.length?[['highlights','Highlights']]:[]),['records','Records'],['activity','Activity'],['dives','Dives'],['breathing','Breathing'],['safety','Safety']],'Trends sections')};
   /* The page in sections, each under its own heading: what stands out, the totals and records, then the charts by subject. */
   const sec=(id,title,...parts)=>{const h=parts.filter(Boolean).join('\n');return h?`<section class="tsec" data-sec="${id}"><h3 class="shd">${title}</h3>${h}</section>`:''};
   const inY=yr?' in '+yr:'';
+  /* the page opens on the totals, written large on the water with a slow swell rolling under them */
+  const nDives=rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0),y0=new Date(Math.min(...rows.map(r=>r.t))).getFullYear(),y1=new Date(Math.max(...rows.map(r=>r.t))).getFullYear();
+  const wave=(a,ph)=>{let d='M0 40';for(let x=0;x<=800;x+=20)d+='L'+x+' '+(18+a*Math.sin(x/400*2*Math.PI+ph)+a*.4*Math.sin(x/400*4*Math.PI+ph*2)).toFixed(1);return d+'L800 40Z'};
+  const hero=`<div class="thero" data-sec="totals" id="tr-stats"><svg class="th-sw" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="${wave(7,0)}"/><path class="w2" d="${wave(5,2)}"/></svg>
+<span class="th-top"><b>Totals</b><span>${yr||(y0===y1?y0:y0+' – '+y1)}</span></span>
+<span class="th-big"><b>${nDives}</b><i>${discNow()==='free'?'Freedives':'Dives'}</i></span>
+<span class="th-row"><span><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><i>Underwater</i></span><span><b>${dm!=null?fD(dm,1):'–'}</b><i>Avg max depth</i></span><span><b>${Object.keys(sites).length}</b><i>${Object.keys(sites).length===1?'Place':'Places'}</i></span></span></div>`;
   return `<div class="stack">
+${hero}
 ${HL.length?`<div class="card insc" data-sec="highlights"><h3>Highlights</h3><div class="st3">${HL.slice(0,6).map(i=>insRow(i)).join('')}</div></div>`:''}
-${sec('totals','Totals'+inY,`<div class="st3" id="tr-stats"><div><b>${rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0)}</b><span>Dives</span></div><div><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><span>Underwater</span></div><div><b>${dm!=null?fD(dm,1):'–'}</b><span>Avg max depth</span></div></div>`)}
 ${sec('records','Records'+inY,recHtml?`<div class="st3 two">${recHtml}</div>`:'')}
 ${sec('activity','Activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'destination':'destinations'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))}
 ${sec('dives','Dives',scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a dive; tap one to open it. The line is the smoothed trend.'}),scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{id:'tr-temp',flat:true,title:'Water temperature',unit:tu(),col:'var(--m-tmp)',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))}
