@@ -832,7 +832,8 @@ html{touch-action:pan-y pinch-zoom}
 :is(#app,#pgin,.sheet) .card.dive{padding:0!important;border-top:0}
 .page{padding-top:18px}
 @media (max-width:859px){
-  :is(#app,#pgin,.sheet) .mapwrap{margin:-18px -16px 0;border-radius:0;border-width:0 0 1px}
+  :is(#app,#pgin,.sheet) .mapwrap{--mh:max(300px,calc(100dvh - var(--ttop) - var(--pinh,102px)));margin:-18px -16px 0;border-radius:0;border-width:0}
+  .mapcap{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
 }
 .chart .ylab text{paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .nav button{position:relative}
@@ -1051,18 +1052,9 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .hdp-b{position:absolute;inset:2px 0 0;display:flex;align-items:flex-start;gap:2px}
 .hdp-b i{flex:1;min-width:0;border-radius:0 0 3px 3px;background:linear-gradient(color-mix(in srgb,var(--accent) 30%,transparent),color-mix(in srgb,var(--accent) 16%,transparent))}
 .hdp-b i.dp{background:linear-gradient(color-mix(in srgb,var(--accent) 60%,transparent),color-mix(in srgb,var(--accent) 30%,transparent))}
-.hdp svg{position:absolute;inset:2px 0 0;width:100%;height:calc(100% - 2px);overflow:visible}
-.hdp polyline{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-.hdp-now{position:absolute;width:9px;height:9px;margin:-2.5px -4.5px 0 0;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)}
-.hdp-now::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--accent);animation:hdpbeat 2.8s ease-out infinite}
-@keyframes hdpbeat{from{transform:scale(1);opacity:.55}70%,to{transform:scale(3.2);opacity:0}}
 #app.intro .hdp-b i{transform-origin:top;animation:hdpdrop .7s cubic-bezier(.32,.72,0,1) both;animation-delay:calc(var(--i)*18ms + .15s)}
-.hdp svg{animation:hdpline 16s linear 1s infinite both}
-.hdp-now{animation:hdpin 16s linear 1s infinite both}
-/* the line is drawn slowly, rests, and fades away; nothing shows for a moment before it is drawn again */
-@keyframes hdpline{0%{clip-path:inset(-8px 100% -8px -8px);opacity:1;animation-timing-function:cubic-bezier(.4,0,.3,1)}38%{clip-path:inset(-8px -8px -8px -8px);opacity:1}78%{clip-path:inset(-8px -8px -8px -8px);opacity:1;animation-timing-function:ease-in-out}93%,100%{clip-path:inset(-8px -8px -8px -8px);opacity:0}}
-@keyframes hdpin{0%,36%{opacity:0}42%{opacity:1}78%{opacity:1;animation-timing-function:ease-in-out}93%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){#app.intro .hdp-b i,.hdp svg,.hdp-now,.hdp-now::after{animation:none}}
+@keyframes hdpdrop{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){#app.intro .hdp-b i{animation:none}}
 .hcard:active{transform:scale(.99)}.htr:active{transform:none}
 .thero{position:relative;display:block;margin:0 0 18px;padding:18px 18px 34px;border-radius:24px;overflow:hidden;color:#fff;isolation:isolate;
   background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 62%,#00131a) 0%,color-mix(in srgb,var(--accent) 28%,#00131a) 100%);box-shadow:0 10px 26px -14px color-mix(in srgb,var(--accent) 70%,#000)}
@@ -2736,7 +2728,27 @@ function snap(){   // the page as it stands, copied where it stands
     const a=src.querySelectorAll('canvas'),b=c.querySelectorAll('canvas');a.forEach((cv,k)=>{try{if(cv.width&&cv.height)b[k].getContext('2d').drawImage(cv,0,0)}catch(e){}});
     el.appendChild(c)});
   const dim=document.createElement('div');dim.className='dim';el.appendChild(dim);return el}
+/* Between Home and the Map the page does not slide: it zooms, so that the globe on the Home card grows into the globe of the map,
+   and shrinks back into its card on the way home. hg is the Home globe's box on screen, mc and mr the map globe's middle and radius. */
+function zoomTrans(kind,shot,from,y0){
+  const push=kind==='push',live=LIVE().filter(Boolean),anims=[],opt={duration:620,easing:'cubic-bezier(.3,.6,.1,1)',fill:'both'};
+  shot.classList.toggle('over',!push);(push?stage(true):stage()).appendChild(shot);
+  const home=push?shot:$('#app'),map=push?$('#app'):shot,sv=home.querySelector('.hmp svg'),wr=map.querySelector('#mapwrap');
+  let k=1.06,hx=innerWidth/2,hy=innerHeight/2,mx=hx,my=hy;
+  if(sv&&wr&&MAPV.lastR){const a=sv.getBoundingClientRect(),b=wr.getBoundingClientRect();
+    if(a.width&&a.top<innerHeight&&a.bottom>0){hx=a.left+a.width/2;hy=a.top+a.height/2;mx=b.left+b.width/2;my=b.top+b.height/2;k=Math.max(1.02,Math.min(1.6,2*MAPV.lastR/(a.width*.96)))}}
+  /* Home is scaled about its globe and moved so that globe lands on the map's; the map is scaled the other way about its own. */
+  const T=(els,ox,oy,dx,dy,sc,out)=>els.forEach(el=>{const r=el.getBoundingClientRect();el.style.transformOrigin=`${ox-r.left}px ${oy-r.top}px`;
+    const far={transform:`translate3d(${dx}px,${dy}px,0) scale(${sc})`,opacity:0},near={transform:'translate3d(0,0,0) scale(1)',opacity:1};
+    anims.push(el.animate(out?[near,far]:[far,near],opt))});
+  const homeEls=push?[shot]:live,mapEls=push?live:[shot];
+  T(homeEls,hx,hy,mx-hx,my-hy,k,push);T(mapEls,mx,my,hx-mx,hy-my,1/k,!push);
+  let done=false;
+  const finish=()=>{if(done)return;done=true;TRN=null;anims.forEach(x=>{try{x.cancel()}catch(e){}});live.forEach(el=>{el.style.transformOrigin=''});shot.remove();
+    SHOT=push?{el:shot,name:from,v:saveV,y:y0}:null;if(SHOT){shot.style.transformOrigin='';shot.classList.remove('over')}};
+  TRN={finish};anims[0].finished.then(finish,finish)}
 function runTrans(kind,shot,from,y0){
+  const to=route().name;if((from==='home'&&to==='map')||(from==='map'&&to==='home'))return zoomTrans(kind,shot,from,y0);
   const live=LIVE(),w=innerWidth,opt={duration:420,easing:'cubic-bezier(.32,.72,0,1)'},anims=[];
   const X=(el,a,b)=>anims.push(el.animate([{transform:`translate3d(${a}px,0,0)`},{transform:`translate3d(${b}px,0,0)`}],opt));
   let bg=null;
@@ -3203,13 +3215,11 @@ function globeView(G){
   return [Math.atan2(y,x),Math.max(-1,Math.min(1,Math.asin(z/m)))];
 }
 /* the logbook hung from the surface: a bar for each recent dive, as deep as the dive went, with the deepest picked out;
-   over the bars runs the trend, the average depth of the dives around each one, ending in a beat at today */
+   */
 function homeDepths(ds,deepest){
   const L=ds.slice(-40).filter(d=>d.maxDepth>0),n=L.length;if(n<3||!deepest)return '';
   const pc=L.map(d=>Math.max(8,d.maxDepth/deepest*100));
-  const avg=pc.map((_,i)=>{const a=pc.slice(Math.max(0,i-3),i+4);return a.reduce((x,y)=>x+y,0)/a.length});
-  const pts=avg.map((v,i)=>((i+.5)/n*100).toFixed(1)+' '+v.toFixed(1)),end=avg[n-1];
-  return `<span class="hdp" aria-hidden="true"><span class="hdp-b">${L.map((d,i)=>`<i${d.maxDepth===deepest?' class="dp"':''} style="height:${Math.round(pc[i])}%;--i:${i}"></i>`).join('')}</span><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${pts.join(' ')}"/></svg><b class="hdp-now" style="top:${end.toFixed(1)}%;right:${(.5/n*100).toFixed(2)}%"></b></span>`;
+  return `<span class="hdp" aria-hidden="true"><span class="hdp-b">${L.map((d,i)=>`<i${d.maxDepth===deepest?' class="dp"':''} style="height:${Math.round(pc[i])}%;--i:${i}"></i>`).join('')}</span></span>`;
 }
 function homeMapCard(){
   const M=mapData();if(!M.groups.length)return '';
@@ -3229,7 +3239,7 @@ function homeBub(){
   const up=tr.offsetTop>=hl.offsetTop+hl.offsetHeight-1;st.classList.toggle('bubup',up);if(!up)return;
   const pr=$('.hl-prof',hl),top=hl.offsetTop+(pr?Math.round(pr.getBoundingClientRect().top-hl.getBoundingClientRect().top):Math.round(hl.offsetHeight*.45)),H=tr.offsetTop+tr.offsetHeight-top,hb=hl.offsetTop+hl.offsetHeight-top;
   b.style.top=top+'px';b.style.height=H+'px';b.style.setProperty('--h',H+'px');
-  $('.hb-w',b).style.clipPath=`inset(0 0 ${H-hb}px 0 round 0 0 24px 24px)`;$('.hb-a',b).style.clipPath=`inset(${hb}px 0 0 0)`;
+  $('.hb-w',b).style.clipPath=`inset(0 0 ${H-hb}px 0 round 0 0 24px 24px)`;$('.hb-a',b).style.clipPath=`inset(${tr.offsetTop-top}px 0 0 0 round 24px)`;
 }
 window.addEventListener('resize',()=>homeBub());
 function homeMapLand(){const l=$('#hmland');if(!l)return;
@@ -3493,7 +3503,7 @@ function mapClamp(){
   const wrap=$('#mapwrap');if(!wrap)return null;
   const pw=wrap.clientWidth||600,ph=wrap.clientHeight||400,m=MAPV,gm=m.gm||0;
   const wball=Math.min(MW,GLK*pw/(.46*Math.min(pw,ph)));   // the width at which the whole ball just fits
-  m.w=Math.min(Math.max(m.w,MAPMIN),m.over?MW*6:MW+(wball-MW)*gm);   // a tall map can show more than the chart is high: open sea above and below
+  m.w=Math.min(Math.max(m.w,MAPMIN),MW+(wball-MW)*gm);   // a tall map can show more than the chart is high: open sea above and below
   const h=m.w*ph/pw,z=Math.min(1,Math.max(0,Math.log(m.w/350)/Math.log(900/350))),g=gm*z*z*(3-2*z);
   if(g>0)m.cx=((m.cx%MW)+MW)%MW;else m.cx=Math.min(Math.max(m.cx,m.w/2),MW-m.w/2);
   const lo=h>=MH?MH/2:h/2,hi=h>=MH?MH/2:MH-h/2;
@@ -3622,6 +3632,7 @@ function mapPaint(){
   const cv=$('#mapcv'),gl=$('#mapgl');clearTimeout(m.drawT);
   const wrap=cv.parentNode;if(wrap.classList.contains('ball')!==v.g>0){wrap.classList.toggle('ball',v.g>0);if(!v.g)gl.width=1}
   const B=m.base,k=B?B.s/v.s:0;
+  m.lastR=v.g>.99?v.R:0;
   if(v.g>0)mapGlobe(v);
   else if(!B||!cv.dataset.ok||B.pw!==v.pw||B.ph!==v.ph||k>2.5||k<.5||v.x<B.x||v.y<B.y||v.x+m.w>B.x+2*v.pw*B.s||v.y+v.h>B.y+2*v.ph*B.s)mapDraw();
   else{cv.style.transform=`translate3d(${((B.x-v.x)/v.s+v.pw/2).toFixed(2)}px,${((B.y-v.y)/v.s+v.ph/2).toFixed(2)}px,0) scale(${k.toFixed(5)})`;
@@ -3761,15 +3772,11 @@ function initMap(){
   if(!MAPV.started){MAPV.started=true;mapFit(0)}else mapPaint();
   if(MAPV.gm>0&&!MAPV.sel&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const m=MAPV,to={cx:m.cx,cy:m.cy,w:m.w},hv=m.homeView,D=180/Math.PI;m.homeView=null;
-    if(to.w>900){   // only when the ball is what will be seen
-      const from=hv&&Date.now()-hv.t<1500?{cx:mX(hv.l*D),cy:mY(hv.p*D)}:{cx:to.cx-1400,cy:to.cy};   // carry on from the globe on the home page
-      from.w=GLK*wrap.clientWidth/130;from.cx=to.cx+(((from.cx-to.cx)%MW+MW*1.5)%MW-MW/2);
-      const t0=performance.now(),id=++m.t,ms=2200;m.over=true;
-      const step=now=>{if(id!==m.t||!wrap.isConnected){m.over=false;if(wrap.isConnected)mapPaint();return}
-        const u=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-u,4);   // away quickly, then a long slow settle
-        m.cx=from.cx+(to.cx-from.cx)*e;m.cy=from.cy+(to.cy-from.cy)*e;m.w=Math.exp(Math.log(from.w)+(Math.log(to.w)-Math.log(from.w))*e);
-        if(u>=1)m.over=false;mapPaint();if(u<1)requestAnimationFrame(step)};
-      m.cx=from.cx;m.cy=from.cy;m.w=from.w;mapPaint();requestAnimationFrame(step)}}
+    if(to.w>900&&hv&&Date.now()-hv.t<1500){   // carry on from the globe on the home page: the ball turns the rest of the way to its place
+      const cy0=mY(hv.p*D),cx0=to.cx+(((mX(hv.l*D)-to.cx)%MW+MW*1.5)%MW-MW/2),t0=performance.now(),id=++m.t,ms=1100;
+      const step=now=>{if(id!==m.t||!wrap.isConnected)return;const u=Math.min(1,(now-t0)/ms),e=1-Math.pow(1-u,3);
+        m.cx=cx0+(to.cx-cx0)*e;m.cy=cy0+(to.cy-cy0)*e;mapPaint();if(u<1)requestAnimationFrame(step)};
+      m.cx=cx0;m.cy=cy0;mapPaint();requestAnimationFrame(step)}}
   // Coastlines and pins appear together: pins wait for the land, but never longer than two seconds.
   const set=d=>{if(d&&$('#mapcv'))mapDraw();const w=$('#mapwrap');if(w&&(w.classList.contains('wait')||!MAPV.popped)){w.classList.remove('wait');MAPV.popped=true;MAPV.fresh=true;MAPV.sig='';mapPaint()}};
   if(MAPV.landLoaded)set(MAPV.land);
@@ -4249,7 +4256,7 @@ confirmBox.close=()=>{const m=$('#modalRoot .modal');if(m){m.classList.add('gone
 const ACT={
   nav:el=>{const to=el.dataset.to,r=route();
     if(to===r.name&&scrollY>4){scrollTo({top:0,behavior:'smooth'});return}   // the tab you are on takes you to the top, as on iPhone
-    NOTRANS=!(LEVEL[r.name]>0&&to===parentOf(r.name));   // changing tabs is immediate; only going back to where a page was opened from slides
+    NOTRANS=!(LEVEL[r.name]>0&&to===parentOf(r.name)||LEVEL[to]>LEVEL[r.name]);   // changing tabs is immediate; opening a page from another, and going back to where it was opened from, are animated
     // leaving a dive for another tab and coming back to Dives returns to that dive
     if(to==='dives'&&r.name!=='dive'&&r.name!=='dives'&&UI.lastDive&&S.dives.some(d=>d.id===UI.lastDive)){location.hash='dive-'+UI.lastDive;return}
     if(location.hash.slice(1)===to)NOTRANS=false;
