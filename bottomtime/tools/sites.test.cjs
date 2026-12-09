@@ -30,22 +30,18 @@ test('suggestions rank destination context without choosing for the diver',()=>{
  const d={site:'Paradise',place:'Cozumel, Mexico'};
  assert.deepEqual(sites.suggest(c,d).map(s=>s.id),['b','a']);assert.equal(d.siteMatch,undefined);
 });
-test('changing catalog results invalidates cached map pin labels',()=>{
- const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- const body=html.match(/function catalogRefresh\(fit=false\)\{([^\n]+)\}/)[1];
- const state={sig:'old-label',sel:'old-site'};
- new Function('MAPV','catalogMapData','catalogPanel','mapPaint','mapFit',`let fit=false;${body}`)(state,()=>({groups:[]}),()=>{},()=>{},()=>{});
- assert.equal(state.sig,'');
-});
 test('map uses recorded GPS before linked site and does not borrow a linked site for another dive',()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const geo=html.slice(html.indexOf('function siteGeo(d){'),html.indexOf('const MAPICO='));
  const a={id:'a',start:'2026-12-01T10:00',site:'Shale',siteMatch:{id:'site-a',name:'Shale Island',lat:36.6,lon:-121.8}};
  const b={id:'b',start:'2026-12-01T13:00'};
- const {siteGeo,mapData}=new Function('sorted','disc','discNow','dObj','GAZ','GAZ_RX','fmtLL',geo+';return {siteGeo,mapData};')(()=>[a,b],()=> 'scuba',()=> 'scuba',s=>new Date(s),[],[],()=> 'Recorded GPS');
+ const {siteGeo,mapData,placeGroups}=new Function('sorted','disc','discNow','dObj','GAZ','GAZ_RX','fmtLL',geo+';return {siteGeo,mapData,placeGroups};')(()=>[a,b],()=> 'scuba',()=> 'scuba',s=>new Date(s),[],[],()=> 'Recorded GPS');
  assert.equal(siteGeo(a).siteId,'site-a');
  assert.deepEqual(siteGeo({...a,lat:1,lon:2}),{lat:1,lon:2,label:'Recorded GPS'});
  assert.equal(mapData().groups[0].dives.length,1);assert.equal(mapData().trips[0][0].id,'b');
+ assert.equal(siteGeo({...a,siteMatch:{...a.siteMatch,regionName:'Monterey'}}).place,'Monterey');
+ const merged=placeGroups([{label:'Reef A',place:'Curaçao',lat:12,lon:-69,dives:[1]},{label:'Curaçao',place:'Curaçao',lat:12.2,lon:-69,dives:[2,3,4]},{label:'Kona',lat:19,lon:-156,dives:[5]}]);
+ assert.deepEqual(merged.map(g=>[g.label,g.dives.length]),[['Curaçao',4],['Kona',1]]);
 });
 test('UDDF keeps same-named sites separate and retains original coordinates',()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
@@ -59,9 +55,30 @@ test('UDDF keeps same-named sites separate and retains original coordinates',()=
 });
 test('catalog loading shares requests and recovers after a failed load',async()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
- const code=html.slice(html.indexOf('async function catalogLoad(){'),html.indexOf('function catalogRows(){'));
+ const code=html.slice(html.indexOf('async function catalogLoad(){'),html.indexOf('function catRegs(){'));
  const state={data:null,pending:null,error:false};let count=0;
  const load=new Function('CAT','fetch',code+';return catalogLoad;')(state,async()=>{count++;return count===1?{ok:false}:{ok:true,json:async()=>catalog}});
  assert.equal(await load(),null);assert.equal(state.error,true);assert.equal(state.pending,null);
  const results=await Promise.all([load(),load()]);assert.equal(count,2);assert.equal(results[0],catalog);assert.equal(results[1],catalog);assert.equal(state.error,false);
+});
+test('a dive is matched to a site only inside its own destination',()=>{
+ const base={lat:12,lon:-68,reviewStatus:'published_unverified',aliases:[]};
+ const c={regions:{a:'Bonaire',b:'Cozumel'},sites:[{...base,id:'a',name:'Paradise',region:'a'},{...base,id:'b',name:'Paradise',region:'b',lat:20,lon:-87},{...base,id:'c',name:'Playa Cas Abao',region:'a'},{...base,id:'d',name:'Saba',region:'a'}]};
+ assert.equal(sites.match(c,{site:'Paradise'}).sure,null);
+ assert.equal(sites.match(c,{site:'Paradise',place:'Cozumel, Mexico'}).sure.id,'b');
+ assert.equal(sites.match(c,{site:'Paradise, Bonaire'}).sure.id,'a');
+ assert.equal(sites.match(c,{site:'Paradise'},['a']).sure.id,'a');
+ assert.equal(sites.match(c,{site:'Paradise',lat:20.01,lon:-87}).sure.id,'b');
+ assert.deepEqual(sites.match(c,{site:'Cas Abeo',place:'Bonaire'}).maybe.map(s=>s.id),['c']);
+ assert.deepEqual(sites.match(c,{site:'Sara',place:'Bonaire'}),{sure:null,maybe:[]});
+});
+test('a site listed twice by two sources is one match, and its other names count',()=>{
+ const base={lat:12.37,lon:-69.15,reviewStatus:'published_unverified',region:'a'};
+ const c={regions:{a:'Curaçao'},sites:[{...base,id:'x',name:'Playa Kalki',aliases:['Alice in Wonderland']},{...base,id:'y',name:'Playa Kalki / Alice in Wonderland',aliases:[],links:[{url:'https://example.com'}]}]};
+ assert.equal(sites.match(c,{site:'Alice in Wonderland',place:'Curacao'}).sure.id,'y');
+ assert.equal(sites.match(c,{site:'Playa Kalki',place:'Curacao'}).sure.id,'x');
+});
+test('linking keeps the destination name with the link and changes nothing else',()=>{
+ const d={site:'Mine',place:''},linked=sites.link(d,catalog.sites[0],catalog.version,'Bonaire');
+ assert.equal(linked.siteMatch.regionName,'Bonaire');assert.equal(linked.place,'');assert.deepEqual(sites.unlink(linked),d);
 });

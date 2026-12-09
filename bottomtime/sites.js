@@ -18,18 +18,44 @@ function suggest(c,d){
  };
  return search(c).map(s=>({s,score:score(s)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||a.s.name.localeCompare(b.s.name)).map(x=>x.s);
 }
+/* Matching a logged dive to a site. A name alone is never enough, because the same name turns up in different seas: the dive has to
+   belong to the site's destination as well, by what is written on it, by its recorded position, or (hint) by the trip it was on.
+   sure is the one site whose name is the dive's own; maybe are sites whose names are close to it. */
+const STOP=new Set(['the','and','of','a','at','playa','beach','bay','baai','reef','wreck','dive','site','point']);
+const names=s=>{const out=new Set();for(const n of [s.name,...(s.aliases||[])])for(const part of [n,...String(n).split('/'),String(n).replace(/\([^)]*\)/g,' ')]){const k=norm(part);if(k)out.add(k)}return [...out]};
+const km=(a,b)=>{const K=Math.PI/180,x=(b.lon-a.lon)*K*Math.cos((a.lat+b.lat)/2*K),y=(b.lat-a.lat)*K;return Math.hypot(x,y)*6371};
+const edit1=(a,b)=>{if(a===b)return true;if(Math.min(a.length,b.length)<4||Math.abs(a.length-b.length)>1)return false;
+ let i=0,j=0,e=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++e>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return e+(a.length-i)+(b.length-j)<=1};
+function regionsOf(c,d){
+ const text=' '+norm([d.site,d.place,d.loc].join(' '))+' ',out=new Set();
+ for(const [k,v] of Object.entries(c.regions||{}))if(text.includes(' '+norm(v)+' '))out.add(k);
+ if(point(d))for(const s of c.sites||[])if(point(s)&&km(d,s)<25)out.add(s.region);
+ return [...out];
+}
+function match(c,d,hint=[]){
+ const mine=regionsOf(c,d),regs=new Set(mine.length?mine:hint),none={sure:null,maybe:[]};
+ if(!regs.size||!norm(d.site))return none;
+ let name=norm(d.site);for(const r of regs){const w=norm(c.regions[r]);if(w&&name!==w)name=(' '+name+' ').replace(' '+w+' ',' ').trim()}
+ const tok=n=>n.split(' ').filter(t=>t&&!STOP.has(t)),mt=tok(name);
+ const pool=search(c).filter(s=>regs.has(s.region)),exact=pool.filter(s=>names(s).includes(name));
+ /* the same site listed twice, from two sources, is still one site */
+ if(exact.length&&exact.every(s=>km(s,exact[0])<1.5))return{sure:exact.find(s=>norm(s.name)===name)||exact.find(s=>(s.links||[]).length)||exact[0],maybe:[]};
+ if(!mt.length)return none;
+ const close=s=>names(s).some(n=>{const st=tok(n);if(!st.length)return false;const [few,many]=st.length<=mt.length?[st,mt]:[mt,st];return few.every(t=>many.some(u=>few.length>1?edit1(t,u):t===u))});
+ return{sure:null,maybe:exact.length?exact:pool.filter(close).slice(0,3)};
+}
 function cleanMatch(s){
  if(!point(s)||typeof s.id!=='string'||!s.id||typeof s.name!=='string')return null;
  const o={lat:s.lat,lon:s.lon};
- for(const k of ['id','name','region','source','version','confirmedAt','role','quality'])o[k]=String(s[k]||'').slice(0,300);
+ for(const k of ['id','name','region','regionName','source','version','confirmedAt','role','quality'])o[k]=String(s[k]||'').slice(0,300);
  o.sourceUrl=url(s.sourceUrl);return o;
 }
-function link(d,s,version){
- const siteMatch=cleanMatch({...s,version,confirmedAt:new Date().toISOString()});
+function link(d,s,version,regionName=''){
+ const siteMatch=cleanMatch({...s,regionName,version,confirmedAt:new Date().toISOString()});
  if(!siteMatch||s.reviewStatus!=='published_unverified')throw new Error('Site is not available');
  return {...d,siteMatch};
 }
 function unlink(d){const o={...d};delete o.siteMatch;return o}
-const api={norm,url,search,suggest,cleanMatch,link,unlink};
+const api={norm,url,search,suggest,names,regionsOf,match,cleanMatch,link,unlink};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.SlateSites=api;
 })(globalThis);
