@@ -1102,6 +1102,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .dest.on .ring,.sdot.on .ring{fill:var(--accent);stroke:var(--surface);stroke-width:2.5;stroke-dasharray:none}
 .dest .lbl,.sdot .lbl{font-size:.6875rem;font-weight:600;fill:var(--ink2);text-anchor:middle;paint-order:stroke;stroke:var(--oc1);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
 .sdot.on .lbl,.dest.on .lbl{fill:var(--ink)}
+.dname{font-size:.9375rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;fill:var(--ink2);fill-opacity:.62;text-anchor:middle;paint-order:stroke;stroke:var(--oc1);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
 .specks{fill:var(--accent);fill-opacity:.55;pointer-events:none}
 .mapbar{display:flex;align-items:center;gap:8px;min-width:0}
 .mapbar .yrb{min-width:0;flex:0 1 auto}.mapbar .yrb span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -3813,17 +3814,19 @@ function mapPaint(){
     const room=(X,Y,t,dy)=>{const wd=t.length*5.6+8,bx=[X-wd/2,Y+dy-11,X+wd/2,Y+dy+4];if(lbx.some(o=>hit(o,bx))||boxes.some(o=>hit(o,bx)))return false;lbx.push(bx);return true};
     if(v.s>=.6){
       const mine=new Set(M.groups.map(g=>catRegOf(g.lat,g.lon)).filter(Boolean));
+      for(const k in R){const r=R[k];if(!mine.has(r))continue;const [X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;lay+=`<text class="dname" transform="${tr(X,Y)}">${esc(r.name)}</text>`}
       for(const k in R){const r=R[k];if(mine.has(r))continue;const [X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;
         const sel=m.dest===k&&!m.sel;
         lay+=`<g class="dest${sel?' on':''}" transform="${tr(X,Y)}" data-act="map-dest" data-r="${esc(k)}" tabindex="0" role="button" aria-label="${esc(r.name)}, ${r.sites.length} dive sites, not dived yet"><circle class="ring" r="5.5"/><circle r="16" fill="transparent"/>${sel||room(X,Y,r.name,19)?`<text class="lbl" y="19">${esc(r.name)}</text>`:''}</g>`}
     }else{
       const near=v.s<.07;let specks='';const dots=[];
+      let names='';for(const k in R){const r=R[k],[X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;names+=`<text class="dname" transform="${tr(X,Y)}">${esc(r.name)}</text>`}   // a destination keeps its name at every zoom, dived or not
       for(const k in R)for(const q of R[k].sites){const done=have.has(q.id),[X,Y,f]=mapXY(q.lon,q.lat,v);if(f<=.03||!on(X,Y))continue;
         if(near||done||q.id===m.site)dots.push({q,X,Y,done,sel:q.id===m.site});else specks+=`M${(X-1.6).toFixed(1)} ${Y.toFixed(1)}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0`}
       dots.forEach(d=>boxes.push([d.X-6,d.Y-6,d.X+6,d.Y+6]));
       dots.sort((a,b)=>(b.sel-a.sel)||(b.done-a.done)).forEach(d=>{const r=d.sel?6.5:4,t=d.q.name.length>26?d.q.name.slice(0,25)+'…':d.q.name;
         d.h=`<g class="sdot${d.sel?' on':''}${d.done?' done':''}" transform="${tr(d.X,d.Y)}" data-act="map-site" data-id="${esc(d.q.id)}" tabindex="0" role="button" aria-label="${esc(d.q.name)}, ${d.done?'dived':'not dived yet'}"><path class="ring" transform="scale(${d.sel?1.4:1})" d="M0 0C-4.200-4.600-5-7-5-8.600a5 5 0 0 1 10 0C5-7 4.200-4.600 0 0z"/><circle class="eye" cy="${d.sel?-12:-8.600}" r="${d.sel?2.400:1.700}"/><circle cy="-6" r="11" fill="transparent"/>${d.sel||room(d.X,d.Y,t,13)?`<text class="lbl" y="13">${esc(t)}</text>`:''}</g>`});
-      lay=(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
+      lay=names+(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
   const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.mem.map(q=>q.i).join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n).join('|');
