@@ -38,3 +38,4 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 - Home goes up one level: from a site, or from closer in than the destination's view, to the destination; otherwise to the whole logbook. A double tap zooms in. The trail and replay buttons show only on the whole-logbook view.
 - Every site opens the same small card. Where you have dived it, a tab on the card pulls up your dives there, your deepest, and your rating. Closing a site returns to its destination. The trail hides while a destination or site is open.
 - Over the map are a menu of every location in alphabetical order (known destinations and the logbook's own places) and a search button.
+- Destinations are shown with their country or state (`countries` in `sites.json`, set in `tools/build_app_sites.py`); matching still uses the short name. Any card with a list has a tab that pulls it up over the map.
