@@ -1178,6 +1178,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .srow span u,.sitel u{text-decoration:none;color:var(--amber);margin-right:6px;white-space:nowrap}
 .mapwrap:not(.far) :is(#mtrail,#mplay){display:none}
 .sug{grid-column:1/-1;margin-top:-4px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.sug:empty{display:none}
+.srow .nm{flex:1;min-width:0;display:flex;flex-direction:column}.srow .nm b{flex:none;max-width:100%}.srow .nm small{font-size:.75rem;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sug .srow{width:100%}.sug .srow:last-child{border-bottom:0}
 .siteg h2{margin:0}.siteg .sreg{color:var(--ink2);font-size:.875rem}
 .chip.find{display:flex;align-items:center;padding-left:11px;padding-right:11px}.chip.find svg{width:17px;height:17px}
@@ -3963,7 +3964,7 @@ function findRes(v){
   const q=SlateSites.norm(v),R=catRegs();if(!CAT.data)return '';
   const regs=Object.values(R).filter(r=>!q||SlateSites.norm(r.name).includes(q)),sites=q?SlateSites.search(CAT.data,v).slice(0,40):[];
   return regs.map(r=>`<button class="dive" data-act="find-go" data-r="${esc(r.key)}"><span class="mid"><b>${esc(r.name)}</b><span>${r.sites.length} sites</span></span></button>`).join('')+
-    sites.map(x=>`<button class="dive" data-act="find-go" data-id="${esc(x.id)}"><span class="mid"><b>${PINM}${esc(x.name)}</b><span>${esc(R[x.region]?R[x.region].name:'')}</span></span></button>`).join('')||'<p class="muted">Nothing by that name.</p>';
+    sites.map(x=>`<button class="dive" data-act="find-go" data-id="${esc(x.id)}"><span class="mid"><b>${PINM}${esc(x.name)}</b><span>${esc(R[x.region]?R[x.region].name:'')}${akas(x,v).length?' · also '+esc(akas(x,v).join(' · ')):''}</span></span></button>`).join('')||'<p class="muted">Nothing by that name.</p>';
 }
 /* A destination: how much of it has been dived, and its sites, the dived ones first. */
 function destCard(r){
@@ -4650,6 +4651,12 @@ function siteLink(pick){catRegs();   // pick says which site a dive goes to, if 
 }
 /* Names offered under the Site box of the dive form: known sites first, then names already in the logbook. Choosing one fills in
    where it is as well: a known site is linked, a name from the logbook brings the place last logged with it. */
+/* The other names a site goes by, for under its own: the ones that match what was typed first, so it is clear why it was offered. */
+function akas(x,v){
+  const q=SlateSites.norm(v).split(' ').filter(Boolean),seen=new Set([SlateSites.norm(x.name)]),out=[];
+  for(const a of x.aliases||[]){const k=SlateSites.norm(a);if(!k||seen.has(k))continue;seen.add(k);out.push([a,q.length&&q.every(w=>k.includes(w))?0:1])}
+  return out.sort((a,b)=>a[1]-b[1]).slice(0,3).map(a=>a[0]);
+}
 function siteSug(v){
   const el=$('#site-sug');if(!el)return;const q=SlateSites.norm(v);if(q.length<2){el.innerHTML='';return}
   if(!CAT.data)catalogLoad().then(c=>{const f=$('#f-site');if(c&&f&&f.value===v)siteSug(v)});
@@ -4657,7 +4664,7 @@ function siteSug(v){
   for(const d of sorted()){const k=SlateSites.norm(d.site||'');if(k&&k.includes(q)&&!taken.has(k))own.set(k,d)}
   const mine=[...own.values()].reverse().slice(0,3);
   if(cat.length+mine.length===1&&SlateSites.norm((cat[0]||mine[0]).name||mine[0].site)===q&&(mine.length||SH&&SH.draft.siteMatch)){el.innerHTML='';return}
-  el.innerHTML=cat.map(x=>`<button type="button" class="srow" data-act="sug-pick" data-id="${esc(x.id)}">${PINM}<b>${esc(x.name)}</b><span>${esc(catName(x.region))}</span></button>`).join('')+
+  el.innerHTML=cat.map(x=>`<button type="button" class="srow" data-act="sug-pick" data-id="${esc(x.id)}">${PINM}<div class="nm"><b>${esc(x.name)}</b>${akas(x,v).length?`<small>also ${esc(akas(x,v).join(' · '))}</small>`:''}</div><span>${esc(catName(x.region))}</span></button>`).join('')+
     mine.map(d=>`<button type="button" class="srow" data-act="sug-pick" data-name="${esc(d.site)}" data-place="${esc(d.place||'')}"><b>${esc(d.site)}</b><span>${esc(d.place||'')}</span></button>`).join('');
 }
 const PINM='<svg class="pinm" viewBox="0 0 24 24" fill="currentColor" aria-label="Known site" role="img"><path d="M12 22s7.500-6.600 7.500-12.300A7.500 7.500 0 0 0 4.500 9.700C4.500 15.400 12 22 12 22zm0-9.300a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>';
