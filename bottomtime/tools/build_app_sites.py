@@ -18,6 +18,8 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1]
 CSV_PATH = APP / 'data/dive-sites/dive-sites.csv'
 # what follows a destination's name where it is shown; Curaçao is a country of its own
+# destinations that share one name on the map seen from far off, where their own names would lie on top of each other
+GROUPS = {'curacao': 'Dutch Caribbean', 'bonaire': 'Dutch Caribbean'}
 SEED_COUNTRIES = {'monterey': 'California', 'catalina': 'California', 
              'grand-cayman': 'Cayman Islands', 'cozumel': 'Mexico'}
 SEED_REGIONS = {'monterey': 'Monterey', 'catalina': 'Catalina', 'curacao': 'Curaçao',
@@ -194,7 +196,7 @@ def build():
         raise SystemExit(f'Duplicate ids in the CSV: {", ".join(dupes)}')
     sites = [site(r) for r in rows if r['remove'].lower() not in ('yes', 'y', 'true', '1', 'x')]
     write_csv(rows)
-    catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, sites=sites, license='ODbL-1.0',
+    catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, groups=GROUPS, sites=sites, license='ODbL-1.0',
                    licenseUrl='https://opendatacommons.org/licenses/odbl/1-0/')
     (APP / 'sites.json').write_text(json.dumps(catalog, ensure_ascii=False, separators=(',', ':')) + '\n')
     print(f'Bundled {len(sites)} sites from {CSV_PATH.relative_to(APP)} ({len(rows) - len(sites)} removed, {added} new from the pilot).')
