@@ -26,6 +26,8 @@ Compiled 9 December 2026. Phase-1 data review deliverable; not yet imported into
 - [sources.json](sources.json): URLs, publisher/license evidence, original-response hashes, snapshot hashes and transformations.
 - [coverage.json](coverage.json): machine-readable counts.
 - [california.json](california.json): individually transcribed facts and original coordinate strings.
+- [released.json](released.json): held records released into the app on 2026-12-09 because a Wikipedia/Wikivoyage/Wikidata coordinate places them at the same feature (a plausibility check, not independent verification).
+- [wikimedia.json](wikimedia.json): individually transcribed names and published coordinates from Wikipedia/Wikivoyage, each with its captured revision link. Facts only; article text, maps and media are link-only.
 - [spot-checks.json](spot-checks.json): five targeted Grand Cayman discrepancies against the official January 2023 mooring map.
 - `raw/`: regional factual snapshots used by the build. OpenDiveMap narrative/media were removed; these are documented projections, not byte-identical full responses.
 
@@ -65,4 +67,4 @@ python3 bottomtime/tools/test_dive_site_pilot.py
 
 The build checks snapshot hashes, complete pagination, unique IDs, finite coordinate ranges, attribution and all-six-region inclusion. Five regression tests cover coordinate conversion, name distinctions/cleanup, mainland exclusion, distance calculation, and quarantining known conflicts with datum metadata retained in CSV. The build is deterministic from the checked-in snapshots. Refresh URLs are recorded in the manifest; refreshing requires repeating the source/count/conflict checks.
 
-Public Overpass services were unavailable during collection; the OSM source is therefore an indirect older extract. California coverage, coordinate conflicts and likely duplicate identities need further curation. Slate’s Explore and matching integration now bundles only the 196 `published_unverified` references, preserves original logbook entries and requires confirmation for every association. Rebuild that bundle with `python3 bottomtime/tools/build_app_sites.py`; run `node --test bottomtime/tools/sites.test.cjs` for integration checks. Rich guide formatting remains a later milestone.
+Public Overpass services were unavailable during collection; the OSM source is therefore an indirect older extract. California coverage, coordinate conflicts and likely duplicate identities need further curation. Slate’s Explore and matching integration now bundles only the `published_unverified` references, preserves original logbook entries and requires confirmation for every association. Rebuild that bundle with `python3 bottomtime/tools/build_app_sites.py`; run `node --test bottomtime/tools/sites.test.cjs` for integration checks. Rich guide formatting remains a later milestone.
