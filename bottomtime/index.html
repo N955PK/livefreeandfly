@@ -4013,6 +4013,16 @@ function mapSheet(){
   m.sh={key,dets,yMid:dets.includes(yMid)?yMid:yMin,yMin,pos:was,y:0};m.padL=0;m.padB=Math.max(0,ph-m.sh.yMid);
   sheetSet(was==='full'&&dets[0]===0?0:was==='min'?yMin:m.sh.yMid,true);
 }
+/* The sheet and the map share the screen: as the sheet is pulled down or up, what the map shows is framed again for the part left uncovered,
+   so a destination, or the site that is open, always fits in what can be seen. At the full stop the sheet covers the map and it is left as it was. */
+function sheetFit(y,live){
+  const m=MAPV,wrap=$('#mapwrap'),sh=m.sh;if(!wrap||!sh||m.play)return;
+  const ph=wrap.clientHeight,pad=ph-y;if(pad>ph-110)return;
+  m.padB=Math.max(0,pad);
+  const r=!m.site&&!m.sel?catRegs()[m.dest]:null,q=m.site?catSite(m.site):null;
+  const t=r?destView(r):q?mapAim(mX(q.lon),mY(q.lat),m.w):null;if(!t)return;
+  if(live){m.t++;m.cx=t.cx;m.cy=t.cy;m.w=t.w;mapPaint()}else mapFly(t.cx,t.cy,t.w);
+}
 function sheetSet(y,anim,drag){
   const m=MAPV,el=$('#mappanel'),sh=m.sh;if(!el||!sh)return;sh.y=y;
   el.classList.toggle('go',!!anim);el.style.transform=`translateY(${y.toFixed(1)}px)`;
@@ -4153,10 +4163,10 @@ function initMap(){
   const smv=e=>{const sh=MAPV.sh;if(!sd||e.pointerId!==sd.id||!sh)return;const dy=e.clientY-sd.y0;
     if(!sd.on){if(Math.abs(dy)<7)return;sd.on=true;try{sp.setPointerCapture(sd.id)}catch(_){}}
     const dt=e.timeStamp-sd.lt;if(dt>0)sd.v=.5*sd.v+.5*(e.clientY-sd.ly)/dt;sd.ly=e.clientY;sd.lt=e.timeStamp;
-    sheetSet(Math.min(sh.yMin,Math.max(sh.dets[0],sd.s0+dy)),false,true)};
+    {const y=Math.min(sh.yMin,Math.max(sh.dets[0],sd.s0+dy));sheetSet(y,false,true);sheetFit(y,true)}};
   const sup=e=>{const sh=MAPV.sh;if(!sd||e.pointerId!==sd.id)return;const d=sd;sd=null;if(!sh)return;
-    if(d.on){MAPV.sheetDrag=Date.now();const aim=sh.y+d.v*160;sheetSet(sh.dets.reduce((a,b)=>Math.abs(b-aim)<Math.abs(a-aim)?b:a),true)}
-    else if(d.tab&&e.type==='pointerup'){const i=sh.dets.indexOf(sh.dets.reduce((a,b)=>Math.abs(b-sh.y)<Math.abs(a-sh.y)?b:a));sheetSet(i>0?sh.dets[i-1]:sh.dets[Math.min(1,sh.dets.length-1)],true)}};
+    if(d.on){MAPV.sheetDrag=Date.now();const aim=sh.y+d.v*160;{const y=sh.dets.reduce((a,b)=>Math.abs(b-aim)<Math.abs(a-aim)?b:a);sheetSet(y,true);sheetFit(y,false)}}
+    else if(d.tab&&e.type==='pointerup'){const i=sh.dets.indexOf(sh.dets.reduce((a,b)=>Math.abs(b-sh.y)<Math.abs(a-sh.y)?b:a));{const y=i>0?sh.dets[i-1]:sh.dets[Math.min(1,sh.dets.length-1)];sheetSet(y,true);sheetFit(y,false)}}};
   sp.addEventListener('click',e=>{if(Date.now()-(MAPV.sheetDrag||0)<350){e.stopPropagation();e.preventDefault()}},true);   // a drag that began on a button is not a press of it
   window.addEventListener('pointermove',smv);window.addEventListener('pointerup',sup);window.addEventListener('pointercancel',sup);
   MAPV.cleanup=()=>{MAPV.from=null;window.removeEventListener('pointermove',smv);window.removeEventListener('pointerup',sup);window.removeEventListener('pointercancel',sup);if(MAPV.play){clearTimeout(MAPV.play.timer);MAPV.play=null;MAPV.started=false}MAPV.t++;MAPV.popped=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};
