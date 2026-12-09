@@ -1038,7 +1038,13 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 :is(#app,#pgin) .stack.hg{display:grid;grid-auto-rows:1fr;gap:18px}
 :is(#app,#pgin) .stack.hg>*{margin:0!important}
 .hl{display:flex;flex-direction:column}.hl-prof{flex:1 1 96px;min-height:96px}
-.htr{display:flex;flex-direction:column}.htr .hc-big{margin:auto 0;text-align:center}
+.htr{display:flex;flex-direction:column}.htr .hc-big{text-align:center;padding-bottom:12px}
+.hdp{flex:1 1 44px;min-height:44px;display:flex;align-items:flex-start;gap:2px;margin:0 0 14px;padding-top:2px;border-top:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+.hdp i{flex:1;min-width:0;border-radius:0 0 3px 3px;background:linear-gradient(color-mix(in srgb,var(--accent) 38%,transparent),color-mix(in srgb,var(--accent) 12%,transparent))}
+.hdp i.dp{background:var(--accent)}
+#app.intro .hdp i{transform-origin:top;animation:hdpdrop .7s cubic-bezier(.32,.72,0,1) both;animation-delay:calc(var(--i)*18ms + .15s)}
+@keyframes hdpdrop{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){#app.intro .hdp i{animation:none}}
 .hcard:active{transform:scale(.99)}.htr:active{transform:none}
 /* FLAT-END */
 </style>
@@ -2799,10 +2805,10 @@ function countUp(els){
     b.textContent=m[1]+(0).toFixed(dec)+m[3];requestAnimationFrame(step)});
 }
 function homeIntro(app){   // once, when the app opens
-  if(UI.introDone||!$('.statrow',app))return;UI.introDone=true;
+  if(UI.introDone||!$('.htr',app))return;UI.introDone=true;
   if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   app.classList.add('intro');setTimeout(()=>app.classList.remove('intro'),2600);
-  countUp($$('.statrow b',app));
+  countUp($$('.htr .hc-big b',app));
 }
 
 /* ============ sliding selection thumb for pill groups ============ */
@@ -3122,6 +3128,12 @@ function globeView(G){
   const m=Math.hypot(x,y,z);if(m<1e-6)return [G[0].lon*K,G[0].lat*K];
   return [Math.atan2(y,x),Math.max(-1,Math.min(1,Math.asin(z/m)))];
 }
+/* the logbook as a skyline hung from the surface: one bar for each recent dive, as deep as the dive went, the deepest picked out */
+function homeDepths(ds,deepest){
+  const L=ds.slice(-40).filter(d=>d.maxDepth>0);if(L.length<3||!deepest)return '';
+  const top=deepest;
+  return `<span class="hdp" aria-hidden="true">${L.map((d,i)=>`<i${d.maxDepth===top?' class="dp"':''} style="height:${Math.max(8,Math.round(d.maxDepth/top*100))}%;--i:${i}"></i>`).join('')}</span>`;
+}
 function homeMapCard(){
   const M=mapData();if(!M.groups.length)return '';
   const G=M.groups,K=Math.PI/180,R=96,[l0,p0]=globeView(G);
@@ -3176,6 +3188,7 @@ ${hlProf(last)}
 </button>
 <div class="hcard htr"><button class="hc-head" data-act="trends" aria-label="Open trends"><b>Trends</b><i aria-hidden="true">›</i></button>
 <button class="hc-big" data-act="trends" aria-label="${count} ${what}, ${hrs} underwater, deepest ${fD(deepest)}. Open trends"><span><b>${count}</b><i>${fr?'Freedives':'Dives'}</i></span><span><b>${hrs}</b><i>Underwater</i></span><span><b>${fD(deepest)}</b><i>Deepest</i></span></button>
+${homeDepths(ds,deepest)}
 ${ins.length?`<div class="st3">${ins.map(i=>insRow(i)).join('')}</div>`:''}</div>
 ${homeMapCard()}
 </div>`;
