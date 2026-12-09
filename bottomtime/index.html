@@ -1081,6 +1081,22 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-sw .w1{animation:thsw 14s linear infinite}.th-sw .w2{animation:thsw 9s linear infinite reverse;fill:rgba(255,255,255,.07)}
 @keyframes thsw{to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){.th-sw path{animation:none}}
+.stack.hg{position:relative}
+.hbub{display:none;position:absolute;left:0;right:0;z-index:3;pointer-events:none}
+.bubup>.hbub{display:block}.bubup .hl-bub{display:none}
+.hbub>span{position:absolute;inset:0}
+.hbub i{position:absolute;bottom:14px;border-radius:50%;opacity:0;animation:hbrise 17s linear infinite}
+.hb-w i{border:1.5px solid rgba(255,255,255,.5);background:rgba(255,255,255,.10)}
+.hb-a i{border:1.5px solid color-mix(in srgb,var(--accent) 42%,transparent);background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.hbub i:nth-child(1){left:9%;width:8px;height:8px;animation-delay:0s}
+.hbub i:nth-child(2){left:24%;width:5px;height:5px;animation-delay:-6.2s;animation-duration:20s}
+.hbub i:nth-child(3){left:47%;width:10px;height:10px;animation-delay:-10.5s;animation-duration:18s}
+.hbub i:nth-child(4){left:63%;width:6px;height:6px;animation-delay:-3.6s;animation-duration:22s}
+.hbub i:nth-child(5){left:80%;width:9px;height:9px;animation-delay:-13s}
+.hbub i:nth-child(6){left:91%;width:5px;height:5px;animation-delay:-8.4s;animation-duration:23s}
+/* up from the Trends card, swaying, to break at the surface */
+@keyframes hbrise{0%{transform:translate(0,0);opacity:0}6%{opacity:.6}35%{transform:translate(6px,calc(var(--h,400px)*-.35))}70%{transform:translate(-4px,calc(var(--h,400px)*-.7))}96%{transform:translate(2px,calc(var(--h,400px)*-.985 + 14px)) scale(1);opacity:.5}100%{transform:translate(2px,calc(var(--h,400px)*-1 + 14px)) scale(1.9);opacity:0}}
+@media (prefers-reduced-motion:reduce){.hbub{display:none!important}}
 /* FLAT-END */
 </style>
 </head>
@@ -2821,7 +2837,7 @@ function render(){
   $$('.heatwrap',app).forEach(e=>{e.scrollLeft=e.scrollWidth});
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d){fitProfile(d);bindDive(d)}}
   if(r.name==='map')initMap();
-  if(r.name==='home'){homeMapLand();homeIntro(app)}
+  if(r.name==='home'){homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
   thumbs();
   if(r.name==='trends'&&lastTab!=='trends')countUp($$('#tr-stats :is(.th-big,.th-row) b',app));
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
@@ -3205,6 +3221,17 @@ function homeMapCard(){
 <circle class="hm-glow" r="${R+3}"/><circle r="${R}" fill="url(#hmo)"/><g clip-path="url(#hmclip)"><path class="mp-land" id="hmland" data-l="${l0}" data-p="${p0}" d="${GP[0]}"/><path class="mp-land" id="hmland2" fill-rule="evenodd" d="${GP[1]}"/></g><circle r="${R}" fill="url(#hmsh)"/><circle class="hm-rim" r="${R}"/>${pins}</svg>
 <span class="hc-big"><span><b>${G.length}</b><i>${G.length===1?'Destination':'Destinations'}</i></span></span></button>`;
 }
+/* Bubbles rise out of the Trends card, cross into the latest dive above it, and break at the surface of its profile. They are drawn
+   twice over, pale inside the dark dive card and green below it, each set shown only in its own part, so one bubble seems to change
+   as it crosses. Where the cards sit side by side the bubbles stay inside the dive card as before. */
+function homeBub(){
+  const st=$('#app .stack.hg'),b=st&&$('.hbub',st),hl=st&&$('.hl',st),tr=st&&$('.htr',st);if(!b||!hl||!tr)return;
+  const up=tr.offsetTop>=hl.offsetTop+hl.offsetHeight-1;st.classList.toggle('bubup',up);if(!up)return;
+  const pr=$('.hl-prof',hl),top=hl.offsetTop+(pr?Math.round(pr.getBoundingClientRect().top-hl.getBoundingClientRect().top):Math.round(hl.offsetHeight*.45)),H=tr.offsetTop+tr.offsetHeight-top,hb=hl.offsetTop+hl.offsetHeight-top;
+  b.style.top=top+'px';b.style.height=H+'px';b.style.setProperty('--h',H+'px');
+  $('.hb-w',b).style.clipPath=`inset(0 0 ${H-hb}px 0 round 0 0 24px 24px)`;$('.hb-a',b).style.clipPath=`inset(${hb}px 0 0 0)`;
+}
+window.addEventListener('resize',()=>homeBub());
 function homeMapLand(){const l=$('#hmland');if(!l)return;
   if(l.getAttribute('d'))return globeSpin();
   landFetch().then(d=>{const e=$('#hmland');if(e&&d){globeSet(e,+e.dataset.l,+e.dataset.p);globeSpin()}})}
@@ -3253,6 +3280,7 @@ ${hlProf(last)}
 ${homeDepths(ds,deepest)}
 ${ins.length?`<div class="st3">${ins.map(i=>insRow(i)).join('')}</div>`:''}</div>
 ${homeMapCard()}
+<span class="hbub" aria-hidden="true"><span class="hb-w"><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="hb-a"><i></i><i></i><i></i><i></i><i></i><i></i></span></span>
 </div>`;
 }
 /* the latest dive's shape on the home page: the water above the diver's path, drawn to the card's full width */
