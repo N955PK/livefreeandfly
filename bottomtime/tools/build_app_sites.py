@@ -18,7 +18,7 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1]
 CSV_PATH = APP / 'data/dive-sites/dive-sites.csv'
 # what follows a destination's name where it is shown; Curaçao is a country of its own
-SEED_COUNTRIES = {'monterey': 'California', 'catalina': 'California', 'bonaire': 'Caribbean Netherlands',
+SEED_COUNTRIES = {'monterey': 'California', 'catalina': 'California', 
              'grand-cayman': 'Cayman Islands', 'cozumel': 'Mexico'}
 SEED_REGIONS = {'monterey': 'Monterey', 'catalina': 'Catalina', 'curacao': 'Curaçao',
            'bonaire': 'Bonaire', 'grand-cayman': 'Grand Cayman', 'cozumel': 'Cozumel'}
