@@ -1134,7 +1134,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .siteg .sx{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:var(--wash);color:var(--ink2);font-size:1.2rem;line-height:1;cursor:pointer}
 .siteg .sreg button{border:0;background:none;padding:0;font:inherit;color:var(--accent);font-weight:600;cursor:pointer}
 .mapwrap.sel .maplink{display:none}
-.sfacts{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;text-align:center;margin:12px 0 4px}
+.sfacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;text-align:center;margin:12px 0 4px}
 .sfacts:empty{display:none}
 .sfacts>div{background:var(--wash);border-radius:14px;padding:12px 6px;min-width:0}
 .sfacts b{display:block;font-size:1.125rem;font-weight:700;letter-spacing:-.01em}.sfacts span{font-size:.8125rem;color:var(--ink2)}
@@ -1145,6 +1145,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sdot .eye{fill:var(--accent);pointer-events:none}.sdot.on .eye{fill:var(--surface)}
 .sdot.done .ring{fill:var(--amber);fill-opacity:1;stroke:var(--surface);stroke-width:1.5}.sdot.done .eye{fill:var(--surface)}
 .srow.done .pinm{color:var(--amber)}
+.srow span u,.sitel u{text-decoration:none;color:var(--amber);margin-right:6px;white-space:nowrap}
+.mapwrap:not(.far) :is(#mtrail,#mplay){display:none}
 .sug{grid-column:1/-1;margin-top:-4px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.sug:empty{display:none}
 .sug .srow{width:100%}.sug .srow:last-child{border-bottom:0}
 .mapwrap.sel.one{height:max(240px,calc(var(--mh) - 170px))}
@@ -3748,6 +3750,7 @@ function mapPaint(){
   // during a replay only the places reached so far are on the map, each counting the dives made there up to now
   const at=m.play?m.play.at:null,seen=new Map();
   if(m.play)for(let k=0;k<=at;k++){const q=M.visits[k];seen.set(q.g,(seen.get(q.g)||0)+q.n)}
+  wrap.classList.toggle('far',!!m.play||!(m.site||m.sel||m.dest)&&v.s>=.6);
   const pinned=!!CAT.data&&!m.play&&v.s<.6;   // close in, a dived site is its own pin among the known sites
   const P=M.groups.map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,n:m.play?seen.get(g)||0:g.dives.length,X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03&&!(pinned&&catSite(p.g.key)));
   P.forEach(p=>p.R=rad(p.n));
@@ -3868,14 +3871,15 @@ function mapPanel(){
 }
 /* The guide to a site: where it is, seen from above; how deep it goes; the diver's own dives there; and the way to the full guide
    its source keeps. dive is the dive it was opened from, if any, and sheet whether it stands alone (off the map). */
+const rateOf=ds=>{const r=ds.map(d=>d.rating).filter(Boolean);return r.length?(Math.round(r.reduce((a,b)=>a+b,0)/r.length*10)/10).toString():''};
 function siteGuide(q,dive,sheet){
   const mine=sorted().filter(d=>d.siteMatch&&d.siteMatch.id===q.id),nums=diveNums(),guide=catGuide(q),last=mine[mine.length-1];
-  const deep=mine.length?Math.max(...mine.map(d=>d.maxDepth||0)):0;
-  const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null].filter(Boolean),reg=esc(CAT.data.regions[q.region]||'');
+  const deep=mine.length?Math.max(...mine.map(d=>d.maxDepth||0)):0,rt=rateOf(mine);
+  const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null,rt?['★ '+rt,'Your rating']:null].filter(Boolean),reg=esc(CAT.data.regions[q.region]||'');
   return `<div class="${sheet?'':'card '}siteg">${sheet?`<div class="sitehero" data-id="${esc(q.id)}"></div>`:''}
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${esc(q.name)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}</span></div>${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
 <div class="sfacts">${facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>
-${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,5).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}
+${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,5).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}
 <div class="sacts">${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-unlink" data-id="${esc(dive)}">Unlink</button>`:''}</div></div>`;
 }
 function satFill(){
@@ -3902,11 +3906,12 @@ function findRes(v){
 /* A destination: how much of it has been dived, and its sites, the dived ones first. */
 function destCard(r){
   const M=MAPV.M,at=new Map(M.groups.map((g,i)=>[g.key,i])),n=q=>at.has(q.id)?M.groups[at.get(q.id)].dives.length:0;
+  const rate=q=>at.has(q.id)?rateOf(M.groups[at.get(q.id)].dives):'';
   const rows=[...r.sites].sort((a,b)=>n(b)-n(a)||a.name.localeCompare(b.name)),done=rows.filter(q=>n(q)).length;
   const loose=M.groups.map((g,i)=>[g,i]).filter(([g])=>!catSite(g.key)&&catRegOf(g.lat,g.lon)===r);
   return `<div class="card destc"><div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(r.name)}</h2><span class="cnt">${done} of ${rows.length} sites</span></div>
 <div class="meter" role="img" aria-label="${done} of ${rows.length} sites dived"><i style="width:${(done/rows.length*100).toFixed(1)}%"></i></div>
-<div class="srows">${loose.map(([g,i])=>`<button class="srow" data-act="map-pin" data-i="${i}"><i class="lg">${g.dives.length}</i><b>${esc(g.label)}</b><span>${g.dives.length===1?'dive':'dives'} logged</span></button>`).join('')}${rows.map(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${esc(q.name)}</b>${n(q)?`<span>${n(q)}</span>`:''}</button>`).join('')}</div>
+<div class="srows">${loose.map(([g,i])=>`<button class="srow" data-act="map-grp" data-i="${i}"><i class="lg">${g.dives.length}</i><b>${esc(g.label)}</b><span>${g.dives.length===1?'dive':'dives'} logged</span></button>`).join('')}${rows.map(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${esc(q.name)}</b>${n(q)?`<span>${rate(q)?`<u>★ ${rate(q)}</u>`:''}${n(q)}</span>`:''}</button>`).join('')}</div>
 <p class="muted small sitecred">Sites and shoreline from OpenDiveMap and OpenStreetMap contributors, under the <a href="${esc(SlateSites.url(CAT.data.licenseUrl)||'https://opendatacommons.org/licenses/odbl/1-0/')}" target="_blank" rel="noopener noreferrer">Open Database License</a></p></div>`;
 }
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
@@ -3917,17 +3922,26 @@ function mapPush(next){const m=MAPV,k=mapKey();if(m.noPush||k===next)return;(m.s
 function mapBack(){const m=MAPV,st=m.stack||[];if(!st.length&&!mapKey())return false;
   const k=st.length?st.pop():'',id=k.slice(1);m.noPush=true;
   try{const gi=k[0]==='g'?m.M.groups.findIndex(g=>g.key===id):-1;
-    if(k[0]==='s'&&catSite(id))mapSite(id);else if(gi>=0)mapSelect(gi);else if(k[0]==='d'&&catRegs()[id])mapDest(id);
+    if(k[0]==='s'&&catSite(id))mapSite(id);else if(gi>=0)mapSelect(gi,true);else if(k[0]==='d'&&catRegs()[id])mapDest(id);
     else{m.site=m.sel=m.dest=null;m.sig='';mapPanel();mapFit()}}finally{m.noPush=false}
   return true}
 function mapDest(k){
   const r=catRegs()[k],m=MAPV;if(!r)return;mapPush('d'+k);m.dest=k;m.sel=null;m.site=null;m.all=false;mapPanel();mapTop();
-  const w=$('#mapwrap'),ar=(w&&w.clientHeight/w.clientWidth)||1;
-  mapFly((r.x0+r.x1)/2,(r.y0+r.y1)/2,Math.max((r.x1-r.x0)*1.5+1.5,((r.y1-r.y0)*1.5+1.5)/ar,MAPMIN));mapPaint();
+  const t=destView(r);mapFly(t.cx,t.cy,t.w);mapPaint();
 }
+/* how a destination is framed: all of its sites with a margin, in the map as it stands with the destination's card open */
+function destView(r){const w=$('#mapwrap'),ar=(w&&w.clientHeight/w.clientWidth)||1;
+  return{cx:(r.x0+r.x1)/2,cy:(r.y0+r.y1)/2,w:Math.max((r.x1-r.x0)*1.5+1.5,((r.y1-r.y0)*1.5+1.5)/ar,MAPMIN)}}
+/* Home goes up one level: from a site, or from anywhere closer in than a destination's own view, to that destination; from there, or from
+   anywhere else, to the whole logbook. */
+function mapHome(){const m=MAPV,v=mapClamp();mapStop(true);
+  const r=catRegs()[m.dest]||(v&&v.s<.6?catRegOf(84-m.cy/20,m.cx/20-180):null);
+  if(r){const t=destView(r),off=Math.hypot(m.cx-t.cx,m.cy-t.cy);
+    if(m.site||m.sel||m.dest!==r.key||m.w<t.w*.8||off>t.w*.25){mapDest(r.key);return}}
+  m.stack=[];m.sel=m.site=m.dest=null;m.sig='';mapPanel();mapFit()}
 function mapSite(id){
   const m=MAPV,q=catSite(id);if(!q)return;mapPush('s'+id);m.site=id;m.sel=null;m.dest=q.region;m.all=false;mapPanel();mapTop();
-  mapFly(mX(q.lon),mY(q.lat),Math.min(m.w,2.5));mapPaint();
+  mapFly(mX(q.lon),mY(q.lat),.0065*(($('#mapwrap')||{}).clientWidth||390));mapPaint();   // always the same closeness, however the site was reached
 }
 function mapUnplaced(){
   const M=MAPV.M,el=$('#mapunplaced');if(!el||!M)return;
@@ -4011,7 +4025,11 @@ function initMap(){
     else if(pts.size===2){const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0&&d>0)mapZoomAt(d/pinch,(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2);pinch=d;moved+=9}
   };
   const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);pinch=0;if(!pts.size){wrap.classList.remove('drag');if(moved>6)MAPV.dragged=Date.now();
-    else if(!two&&e.type==='pointerup'&&e.target.closest&&e.target.closest('#mapwrap')&&!e.target.closest('.pin,.dest,.sdot,.mapctl,.maplink'))mapBack();
+    else if(!two&&e.type==='pointerup'&&e.target.closest&&e.target.closest('#mapwrap')&&!e.target.closest('.pin,.dest,.sdot,.mapctl,.maplink')){
+      const p=pos(e),l=MAPV.tap;clearTimeout(MAPV.tapT);
+      if(l&&e.timeStamp-l[2]<320&&Math.hypot(p[0]-l[0],p[1]-l[1])<36){MAPV.tap=null;const v=mapClamp(),m=MAPV,nw=Math.max(m.w/2.2,MAPMIN),ns=nw/v.pw;
+        mapFly(v.x+p[0]*v.s-p[0]*ns+nw/2,v.y+p[1]*v.s-p[1]*ns+v.ph*ns/2,nw,260)}
+      else{MAPV.tap=[p[0],p[1],e.timeStamp];MAPV.tapT=setTimeout(()=>{MAPV.tap=null;if($('#mapwrap')===wrap)mapBack()},330)}}
     // let go while moving, the map carries on and eases to a stop
     const a=hist[0],b=hist[hist.length-1],dt=b&&a?b[2]-a[2]:0;
     if(!two&&dt>8&&e.timeStamp-b[2]<60){let vx=(b[0]-a[0])/dt,vy=(b[1]-a[1])/dt;
@@ -4021,12 +4039,11 @@ function initMap(){
         requestAnimationFrame(glide)}}}};
   window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
   MAPV.cleanup=()=>{MAPV.from=null;if(MAPV.play){clearTimeout(MAPV.play.timer);MAPV.play=null;MAPV.started=false}MAPV.t++;MAPV.popped=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};
-  wrap.addEventListener('dblclick',e=>{if(e.target.closest('.pin,.mapctl'))return;const [x,y]=pos(e);mapZoomAt(2,x,y)});
   wrap.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=pos(e);mapZoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)),x,y)},{passive:false});
 }
 window.addEventListener('resize',()=>{if($('#mapwrap'))mapPaint()});
-function mapSelect(i){MAPV.all=false;
-  const g=MAPV.M.groups[i];if(!g)return;if(catSite(g.key)){mapSite(g.key);return}mapPush('g'+g.key);MAPV.sel=g.key;MAPV.site=null;{const r=catRegOf(g.lat,g.lon);MAPV.dest=r?r.key:null}mapPanel();
+function mapSelect(i,own){MAPV.all=false;   // own: open the place's own dives even where it lies in a known destination
+  const g=MAPV.M.groups[i];if(!g)return;if(catSite(g.key)){mapSite(g.key);return}{const r=!own&&CAT.data&&catRegOf(g.lat,g.lon);if(r){mapDest(r.key);return}}mapPush('g'+g.key);MAPV.sel=g.key;MAPV.site=null;{const r=catRegOf(g.lat,g.lon);MAPV.dest=r?r.key:null}mapPanel();
   const pw=($('#mapwrap')||{}).clientWidth||600;let near=1e9;
   MAPV.M.groups.forEach(o=>{if(o!==g)near=Math.min(near,Math.hypot(mX(o.lon)-mX(g.lon),mY(o.lat)-mY(g.lat)))});
   mapFly(mX(g.lon),mY(g.lat),Math.min(MAPV.w,320,Math.max(MAPMIN,near/48*pw)));mapPaint();
@@ -4683,16 +4700,18 @@ const ACT={
   'about-tissue':()=>{go('more');setTimeout(()=>{const e=$('#about-tissue');if(e){e.open=true;e.scrollIntoView({behavior:'smooth',block:'start'})}},160)},
   'tis-play':()=>tissuePlay(),
   gloss:el=>{const id=el.dataset.t;closePop();go('more');setTimeout(()=>{const e=$('#'+id);if(!e)return;const fd=e.tagName==='DETAILS'?e:e.closest('details');if(fd)fd.open=true;e.scrollIntoView({behavior:'smooth',block:'start'});if(id!=='gl'){e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1800)}},160)},
+  'map-grp':el=>mapSelect(+el.dataset.i,true),
   'map-pin':el=>{if(Date.now()-(MAPV.dragged||0)<350)return;mapStop(true);mapSelect(+el.dataset.i)},
   'map-cluster':el=>{
     if(Date.now()-(MAPV.dragged||0)<350)return;mapStop(true);
     // open the bubble: frame every place in it, with room around them for their names
     const G=el.dataset.i.split(',').map(i=>MAPV.M.groups[+i]),xs=G.map(g=>mX(g.lon)),ys=G.map(g=>mY(g.lat));
     const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=$('#mapwrap'),ar=w.clientHeight/w.clientWidth||1;
+    {const rs=new Set(G.map(g=>CAT.data?catRegOf(g.lat,g.lon):null));if(rs.size===1&&!rs.has(null)){mapDest([...rs][0].key);return}}
     mapFly((x0+x1)/2,(y0+y1)/2,Math.max(MAPMIN,(x1-x0)*2.2,(y1-y0)*2.2/ar));
   },
   'map-zoom':el=>{const w=$('#mapwrap');mapZoomAt(+el.dataset.z>0?1.7:1/1.7,w.clientWidth/2,w.clientHeight/2)},
-  'map-fit':()=>{mapStop(true);MAPV.stack=[];MAPV.sel=null;MAPV.site=null;MAPV.dest=null;mapPanel();mapFit()},
+  'map-fit':()=>mapHome(),
   'map-play':()=>mapPlay(),
   'map-3d':()=>{mapStop(true);mapMode(!S.settings.mapFlat)},
   'map-trail':()=>{MAPV.trail=!MAPV.trail;S.settings.mapTrail=MAPV.trail;save();const b=$('#mtrail');b.classList.toggle('on',MAPV.trail);b.setAttribute('aria-pressed',MAPV.trail);mapPaint()},
