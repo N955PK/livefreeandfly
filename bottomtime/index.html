@@ -1038,7 +1038,22 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 :is(#app,#pgin) .stack.hg{display:grid;grid-auto-rows:1fr;gap:18px}
 :is(#app,#pgin) .stack.hg>*{margin:0!important}
 .hl{display:flex;flex-direction:column}.hl-prof{flex:1 1 96px;min-height:96px}
-.htr{display:flex;flex-direction:column}.htr .hc-big{margin:auto 0;text-align:center}
+.htr{display:flex;flex-direction:column}.htr .hc-big{text-align:center;padding-bottom:12px}
+.hdp{position:relative;flex:1 1 48px;min-height:48px;display:block;margin:0 0 14px;border-top:1.5px solid color-mix(in srgb,var(--accent) 45%,transparent)}
+.hdp-b{position:absolute;inset:2px 0 0;display:flex;align-items:flex-start;gap:2px}
+.hdp-b i{flex:1;min-width:0;border-radius:0 0 3px 3px;background:linear-gradient(color-mix(in srgb,var(--accent) 30%,transparent),color-mix(in srgb,var(--accent) 16%,transparent))}
+.hdp-b i.dp{background:linear-gradient(color-mix(in srgb,var(--accent) 60%,transparent),color-mix(in srgb,var(--accent) 30%,transparent))}
+.hdp svg{position:absolute;inset:2px 0 0;width:100%;height:calc(100% - 2px);overflow:visible}
+.hdp polyline{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.hdp-now{position:absolute;width:9px;height:9px;margin:-2.5px -4.5px 0 0;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)}
+.hdp-now::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--accent);animation:hdpbeat 2.8s ease-out infinite}
+@keyframes hdpbeat{from{transform:scale(1);opacity:.55}70%,to{transform:scale(3.2);opacity:0}}
+#app.intro .hdp-b i{transform-origin:top;animation:hdpdrop .7s cubic-bezier(.32,.72,0,1) both;animation-delay:calc(var(--i)*18ms + .15s)}
+#app.intro .hdp svg{animation:hdpline 1.6s cubic-bezier(.45,.05,.2,1) .5s both}
+#app.intro .hdp-now{animation:hdpin .4s 2s both}
+@keyframes hdpline{from{clip-path:inset(-8px 100% -8px -8px)}to{clip-path:inset(-8px)}}@keyframes hdpin{from{opacity:0}}
+@keyframes hdpdrop{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){#app.intro .hdp-b i,#app.intro .hdp svg,#app.intro .hdp-now,.hdp-now::after{animation:none}}
 .hcard:active{transform:scale(.99)}.htr:active{transform:none}
 /* FLAT-END */
 </style>
@@ -3122,6 +3137,15 @@ function globeView(G){
   const m=Math.hypot(x,y,z);if(m<1e-6)return [G[0].lon*K,G[0].lat*K];
   return [Math.atan2(y,x),Math.max(-1,Math.min(1,Math.asin(z/m)))];
 }
+/* the logbook hung from the surface: a bar for each recent dive, as deep as the dive went, with the deepest picked out;
+   over the bars runs the trend, the average depth of the dives around each one, ending in a beat at today */
+function homeDepths(ds,deepest){
+  const L=ds.slice(-40).filter(d=>d.maxDepth>0),n=L.length;if(n<3||!deepest)return '';
+  const pc=L.map(d=>Math.max(8,d.maxDepth/deepest*100));
+  const avg=pc.map((_,i)=>{const a=pc.slice(Math.max(0,i-3),i+4);return a.reduce((x,y)=>x+y,0)/a.length});
+  const pts=avg.map((v,i)=>((i+.5)/n*100).toFixed(1)+' '+v.toFixed(1)),end=avg[n-1];
+  return `<span class="hdp" aria-hidden="true"><span class="hdp-b">${L.map((d,i)=>`<i${d.maxDepth===deepest?' class="dp"':''} style="height:${Math.round(pc[i])}%;--i:${i}"></i>`).join('')}</span><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="${pts.join(' ')}"/></svg><b class="hdp-now" style="top:${end.toFixed(1)}%;right:${(.5/n*100).toFixed(2)}%"></b></span>`;
+}
 function homeMapCard(){
   const M=mapData();if(!M.groups.length)return '';
   const G=M.groups,K=Math.PI/180,R=96,[l0,p0]=globeView(G);
@@ -3176,6 +3200,7 @@ ${hlProf(last)}
 </button>
 <div class="hcard htr"><button class="hc-head" data-act="trends" aria-label="Open trends"><b>Trends</b><i aria-hidden="true">›</i></button>
 <button class="hc-big" data-act="trends" aria-label="${count} ${what}, ${hrs} underwater, deepest ${fD(deepest)}. Open trends"><span><b>${count}</b><i>${fr?'Freedives':'Dives'}</i></span><span><b>${hrs}</b><i>Underwater</i></span><span><b>${fD(deepest)}</b><i>Deepest</i></span></button>
+${homeDepths(ds,deepest)}
 ${ins.length?`<div class="st3">${ins.map(i=>insRow(i)).join('')}</div>`:''}</div>
 ${homeMapCard()}
 </div>`;
