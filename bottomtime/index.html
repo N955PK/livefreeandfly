@@ -1028,7 +1028,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .hc-big i{display:block;font-style:normal;font-size:.85rem;color:var(--ink2);margin-top:3px}
 :is(#app,#pgin) .htr .st3>*{background:var(--surface)}
 .hmp{padding:16px;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;min-height:250px;background:linear-gradient(168deg,var(--oc1),var(--oc2))}
-.hmp svg{position:absolute;right:14px;top:50%;height:calc(100% - 28px);max-width:calc(100% - 28px);aspect-ratio:1;transform:translateY(-50%);overflow:visible}
+.hmp svg{position:absolute;left:50%;top:50%;height:calc(100% - 28px);max-width:calc(100% - 28px);aspect-ratio:1;transform:translate(-50%,-50%);overflow:visible}
 .hmp .hc-head,.hmp .hc-big{position:relative;z-index:1;pointer-events:none}
 .hmp .hc-big{display:block;padding:0}
 .hmp .hc-big b,.hmp .hc-head b{text-shadow:0 0 10px var(--oc1),0 0 4px var(--oc1)}
@@ -1038,7 +1038,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 :is(#app,#pgin) .stack.hg{display:grid;grid-auto-rows:1fr;gap:18px}
 :is(#app,#pgin) .stack.hg>*{margin:0!important}
 .hl{display:flex;flex-direction:column}.hl-prof{flex:1 1 96px;min-height:96px}
-.htr{display:flex;flex-direction:column}.htr .st3{margin-top:auto}
+.htr{display:flex;flex-direction:column}.htr .hc-big{margin:auto 0;text-align:center}
 .hcard:active{transform:scale(.99)}.htr:active{transform:none}
 /* FLAT-END */
 </style>
@@ -3095,9 +3095,10 @@ function globeRings(){
   if(MAPV.rings||!MAPV.landLoaded)return MAPV.rings||[];
   const K=Math.PI/180;
   return MAPV.rings=MAPV.land.split('z').map(t=>{const n=t.match(/-?\d+/g);if(!n||n.length<6)return null;
-    const a=new Float32Array(n.length);let x=0,y=0;
-    for(let i=0;i<n.length;i+=2){x+=+n[i];y+=+n[i+1];a[i]=(x/200-180)*K;a[i+1]=(84-y/200)*K}
-    return a}).filter(Boolean);
+    /* the ball is small, so a point every third of a degree is plenty; small islands keep every point */
+    const a=[],tol=n.length<24?0:60;let x=0,y=0,kx=1e9,ky=1e9;
+    for(let i=0;i<n.length;i+=2){x+=+n[i];y+=+n[i+1];if(Math.abs(x-kx)+Math.abs(y-ky)<tol)continue;kx=x;ky=y;a.push((x/200-180)*K,(84-y/200)*K)}
+    return a.length>=6?Float32Array.from(a):null}).filter(Boolean);
 }
 /* a point on the ball, seen from above (l0, p0): [x, y, facing] where facing below zero is the far side */
 const globePt=(l,p,l0,p0,R)=>{const cp=Math.cos(p),sp=Math.sin(p),dl=l-l0,c0=Math.cos(p0),s0=Math.sin(p0);
@@ -3124,14 +3125,34 @@ function globeView(G){
 function homeMapCard(){
   const M=mapData();if(!M.groups.length)return '';
   const G=M.groups,K=Math.PI/180,R=96,[l0,p0]=globeView(G);
-  const pins=G.map(g=>{const [x,y,f]=globePt(g.lon*K,g.lat*K,l0,p0,R);if(f<.05)return '';
-    return `<circle class="hm-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2.6+.8*Math.sqrt(g.dives.length)).toFixed(1)}"/>`}).join('');
+  const pins=G.map(g=>{const [x,y,f]=globePt(g.lon*K,g.lat*K,l0,p0,R);
+    return `<circle class="hm-dot" data-l="${g.lon*K}" data-p="${g.lat*K}" ${f<.05?'style="display:none" ':''}cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2.6+.8*Math.sqrt(g.dives.length)).toFixed(1)}"/>`}).join('');
   return `<button class="hcard hmp" data-act="nav" data-to="map" aria-label="Open the map: ${G.length} ${G.length===1?'destination':'destinations'}"><span class="hc-head"><b>Map</b><i aria-hidden="true">›</i></span>
 <svg viewBox="-100 -100 200 200" aria-hidden="true"><defs><radialGradient id="hmo" cx=".36" cy=".3" r=".8"><stop class="mp-o1" offset="0"/><stop class="mp-o2" offset="1"/></radialGradient><radialGradient id="hmsh" cx=".36" cy=".3" r=".78"><stop offset=".55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></radialGradient><clipPath id="hmclip"><circle r="${R}"/></clipPath></defs>
 <circle class="hm-glow" r="${R+3}"/><circle r="${R}" fill="url(#hmo)"/><g clip-path="url(#hmclip)"><path class="mp-land" id="hmland" data-l="${l0}" data-p="${p0}" d="${globePath(l0,p0,R)}"/></g><circle r="${R}" fill="url(#hmsh)"/><circle class="hm-rim" r="${R}"/>${pins}</svg>
 <span class="hc-big"><span><b>${G.length}</b><i>${G.length===1?'Destination':'Destinations'}</i></span></span></button>`;
 }
-function homeMapLand(){const l=$('#hmland');if(!l||l.getAttribute('d'))return;landFetch().then(d=>{const e=$('#hmland');if(e&&d)e.setAttribute('d',globePath(+e.dataset.l,+e.dataset.p,96))})}
+function homeMapLand(){const l=$('#hmland');if(!l)return;
+  if(l.getAttribute('d'))return globeSpin();
+  landFetch().then(d=>{const e=$('#hmland');if(e&&d){e.setAttribute('d',globePath(+e.dataset.l,+e.dataset.p,96));globeSpin()}})}
+/* the globe turns slowly, one turn in about three minutes, and rests while it is off screen or behind a popup */
+function globeSpin(){
+  if(MAPV.spin||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  let t0=0,last=0,turned=0;
+  const step=t=>{
+    const e=$('#hmland');if(!e||!e.isConnected){MAPV.spin=0;return}
+    MAPV.spin=requestAnimationFrame(step);
+    if(t-last<48)return;const dt=Math.min(t-last,100);last=t;
+    if(document.hidden||route().name!=='home'||$('#popback,.modal'))return;
+    const b=e.ownerSVGElement.getBoundingClientRect();if(!b.width||b.bottom<0||b.top>innerHeight)return;
+    turned+=dt*Math.PI*2/180000;
+    const l0=+e.dataset.l-turned,p0=+e.dataset.p;
+    e.setAttribute('d',globePath(l0,p0,96));
+    for(const c of e.ownerSVGElement.querySelectorAll('.hm-dot')){const [x,y,f]=globePt(+c.dataset.l,+c.dataset.p,l0,p0,96);
+      c.style.display=f<.05?'none':'';if(f>=.05){c.setAttribute('cx',x.toFixed(1));c.setAttribute('cy',y.toFixed(1))}}
+  };
+  MAPV.spin=requestAnimationFrame(step);
+}
 /* how long since a backup file was saved */
 const backupAge=()=>S.settings.lastBackup?Math.floor((Date.now()-Date.parse(S.settings.lastBackup))/864e5):null;
 const backupText=()=>{const a=backupAge();return a==null?'Never backed up':a<1?'Backed up today':a===1?'Backed up yesterday':'Backed up '+a+' days ago'};
