@@ -40,3 +40,5 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 - Over the map are a menu of every location in alphabetical order (known destinations and the logbook's own places) and a search button.
 - Destinations are shown with their country or state (`countries` in `sites.json`, set in `tools/build_app_sites.py`); matching still uses the short name.
 - The map never changes size. What is open lies over it: on a phone, a sheet with three stops (name only, its natural size, the whole screen) moved by dragging its tab or name, or by a touch on the tab; on a wide screen, a card at the map's left. Destinations and sites are centered in the part of the map left open.
+- A touch on the map goes to the marker nearest the finger, worked out from the markers' positions. A site touched on the map opens where it is; the map moves only when the site would be hidden. Open water does nothing (twice quickly zooms in).
+- `tools/build_app_sites.py` merges a second listing of the same site (close together, one name contained in the other); the other name is kept as an alias.

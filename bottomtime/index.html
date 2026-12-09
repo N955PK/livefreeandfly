@@ -3940,7 +3940,7 @@ function destCard(r){
 <p class="muted small sitecred">Sites and shoreline from OpenDiveMap and OpenStreetMap contributors, under the <a href="${esc(SlateSites.url(CAT.data.licenseUrl)||'https://opendatacommons.org/licenses/odbl/1-0/')}" target="_blank" rel="noopener noreferrer">Open Database License</a></p></div>`;
 }
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
-/* Back, the cross on a card and a touch on open water all go up a level: from a site to its destination, from there to the whole
+/* Back and the cross on a card go up a level: from a site to its destination, from there to the whole
    logbook. Only Back, at the top, leaves the map. */
 const mapKey=()=>{const m=MAPV;return m.site?'s'+m.site:m.sel?'g'+m.sel:m.dest?'d'+m.dest:''};
 function mapPush(next){const m=MAPV,k=mapKey();if(m.noPush||k===next)return;(m.stack=m.stack||[]).push(k);if(m.stack.length>40)m.stack.shift()}
@@ -3989,9 +3989,13 @@ function mapHome(){const m=MAPV,v=mapClamp();mapStop(true);
   if(r){const t=destView(r),off=Math.hypot(m.cx-t.cx,m.cy-t.cy);
     if(m.site||m.sel||m.dest!==r.key||m.w<t.w*.8||off>t.w*.25){mapDest(r.key);return}}
   m.stack=[];m.sel=m.site=m.dest=null;m.sig='';mapPanel();mapFit()}
-function mapSite(id){
-  const m=MAPV,q=catSite(id);if(!q)return;mapPush('s'+id);m.site=id;m.sel=null;m.dest=q.region;m.all=false;mapPanel();mapTop();
-  {const t=mapAim(mX(q.lon),mY(q.lat),.0065*(($('#mapwrap')||{}).clientWidth||390));mapFly(t.cx,t.cy,t.w)}mapPaint();   // always the same closeness, however the site was reached
+function mapSite(id,stay){   // stay: touched on the map itself, so the map is left as it is where the site can already be seen
+  const m=MAPV,q=catSite(id);if(!q)return;if(stay&&m.site===id)return;
+  mapPush('s'+id);m.site=id;m.sel=null;m.dest=q.region;m.all=false;mapPanel();mapTop();
+  const std=.0065*(($('#mapwrap')||{}).clientWidth||390),v=mapClamp();   // from a list or a search, always the same closeness
+  if(stay&&v){const [X,Y]=mapXY(q.lon,q.lat,v);
+    if(m.w<=std*1.6&&X>24&&X<v.pw-24-(m.padL||0)*0&&X>(m.padL||0)+24&&Y>50&&Y<v.ph-(m.padB||0)-16){m.t++;m.sig='';mapPaint();return}}
+  const t=mapAim(mX(q.lon),mY(q.lat),stay?Math.min(m.w,std):std);mapFly(t.cx,t.cy,t.w);mapPaint();
 }
 function mapUnplaced(){
   const M=MAPV.M,el=$('#mapunplaced');if(!el||!M)return;
@@ -4061,25 +4065,37 @@ function initMap(){
   const set=d=>{if(d&&$('#mapcv'))mapDraw();const w=$('#mapwrap');if(w&&(w.classList.contains('wait')||!MAPV.popped)){w.classList.remove('wait');MAPV.popped=true;MAPV.fresh=true;MAPV.sig='';mapPaint()}};
   if(MAPV.landLoaded)set(MAPV.land);
   else{wrap.classList.add('wait');landFetch().then(set);setTimeout(()=>set(null),2000)}
-  let pts=new Map(),pinch=0,moved=0,raf=0,hist=[],two=false;
+  let pts=new Map(),pinch=0,moved=0,raf=0,hist=[],two=false,far=0,st0=[0,0];
   const later=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;mapPaint()})};
   const pos=e=>{const r=wrap.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  wrap.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl,#mappanel'))return;if(MAPV.play)mapStop(true);pts.set(e.pointerId,pos(e));moved=0;MAPV.t++;hist=[];two=pts.size>1;
+  wrap.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl,#mappanel'))return;if(MAPV.play)mapStop(true);pts.set(e.pointerId,pos(e));moved=0;far=0;st0=pos(e);hist=[];two=pts.size>1;if(two)MAPV.t++;
     if(pts.size===2){const a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])}wrap.classList.add('drag')});
   const mv=e=>{
     if(!pts.has(e.pointerId)||!document.body.contains(wrap))return;
     const p=pos(e),o=pts.get(e.pointerId);pts.set(e.pointerId,p);
     const v=mapClamp();if(!v)return;
-    if(pts.size===1){moved+=Math.abs(p[0]-o[0])+Math.abs(p[1]-o[1]);MAPV.cx-=(p[0]-o[0])*v.s*v.kx;MAPV.cy-=(p[1]-o[1])*v.s;later();
+    if(pts.size===1){const was=far;far=Math.max(far,Math.hypot(p[0]-st0[0],p[1]-st0[1]));if(far<9)return;if(was<9)MAPV.t++;
+      moved+=Math.abs(p[0]-o[0])+Math.abs(p[1]-o[1]);MAPV.cx-=(p[0]-o[0])*v.s*v.kx;MAPV.cy-=(p[1]-o[1])*v.s;later();
       hist.push([p[0],p[1],e.timeStamp]);while(hist.length>2&&e.timeStamp-hist[0][2]>90)hist.shift()}
-    else if(pts.size===2){const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0&&d>0)mapZoomAt(d/pinch,(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2);pinch=d;moved+=9}
+    else if(pts.size===2){const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(pinch>0&&d>0)mapZoomAt(d/pinch,(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2);pinch=d;moved+=9;far=99}
   };
-  const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);pinch=0;if(!pts.size){wrap.classList.remove('drag');if(moved>6)MAPV.dragged=Date.now();
-    else if(!two&&e.type==='pointerup'&&e.target.closest&&e.target.closest('#mapwrap')&&!e.target.closest('.pin,.dest,.sdot,.mapctl,.maplink,#mappanel')){
-      const p=pos(e),l=MAPV.tap;clearTimeout(MAPV.tapT);
-      if(l&&e.timeStamp-l[2]<320&&Math.hypot(p[0]-l[0],p[1]-l[1])<36){MAPV.tap=null;const v=mapClamp(),m=MAPV,nw=Math.max(m.w/2.2,MAPMIN),ns=nw/v.pw;
-        mapFly(v.x+p[0]*v.s-p[0]*ns+nw/2,v.y+p[1]*v.s-p[1]*ns+v.ph*ns/2,nw,260)}
-      else{MAPV.tap=[p[0],p[1],e.timeStamp];MAPV.tapT=setTimeout(()=>{MAPV.tap=null;if($('#mapwrap')===wrap)mapBack()},330)}}
+  const up=e=>{if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);pinch=0;if(!pts.size){wrap.classList.remove('drag');if(far>=9||two)MAPV.dragged=Date.now();
+    else if(e.type==='pointerup'){
+      /* A touch goes to the marker nearest the finger, within a fingertip of it: worked out from where the markers are, not from which
+         one the browser says was hit, so close neighbours and markers redrawn in mid-flight all answer. Open water does nothing;
+         touched twice quickly, it zooms in. */
+      const p=pos(e),m=MAPV;let best=null,bd=28;
+      wrap.querySelectorAll('#mappins [data-act]').forEach(el=>{const t=/translate\(([-\d.]+)[ ,]+([-\d.]+)\)/.exec(el.getAttribute('transform')||'');if(!t)return;
+        const d=Math.hypot(p[0]-t[1],p[1]-(+t[2]-(el.classList.contains('sdot')?7:0)));if(d<bd){bd=d;best=el}});
+      clearTimeout(m.tapT);
+      if(best){m.tap=null;m.tapped=Date.now();
+        if(best.classList.contains('on')||best.classList.contains('sel')){}
+        else if(best.classList.contains('sdot')){mapStop(true);mapSite(best.dataset.id,true)}
+        else{m.dragged=0;ACT[best.dataset.act](best)}}
+      else{const l=m.tap;
+        if(l&&e.timeStamp-l[2]<320&&Math.hypot(p[0]-l[0],p[1]-l[1])<36){m.tap=null;const v=mapClamp(),nw=Math.max(m.w/2.2,MAPMIN),ns=nw/v.pw;
+          mapFly(v.x+p[0]*v.s-p[0]*ns+nw/2,v.y+p[1]*v.s-p[1]*ns+v.ph*ns/2,nw,260)}
+        else m.tap=[p[0],p[1],e.timeStamp]}}
     // let go while moving, the map carries on and eases to a stop
     const a=hist[0],b=hist[hist.length-1],dt=b&&a?b[2]-a[2]:0;
     if(!two&&dt>8&&e.timeStamp-b[2]<60){let vx=(b[0]-a[0])/dt,vy=(b[1]-a[1])/dt;
@@ -4090,6 +4106,7 @@ function initMap(){
   window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
   /* The sheet is dragged by its tab or its name; at a stop short of full, by any part of it. Let go, it settles on the nearest stop,
      carried on by a flick. A touch on the tab steps it up, or back down from the top. */
+  wrap.addEventListener('click',e=>{if(Date.now()-(MAPV.tapped||0)<450&&e.target.closest('#mappins')){e.stopPropagation();e.preventDefault()}},true);   // the touch has been answered already
   const sp=$('#mappanel');let sd=null;
   sp.addEventListener('pointerdown',e=>{const sh=MAPV.sh;if(!sh||e.button)return;
     const body=sp.querySelector('.shb'),head=e.target.closest('.pull')||(body&&!body.scrollTop&&e.target.closest('.row')===body.querySelector('.row'));
