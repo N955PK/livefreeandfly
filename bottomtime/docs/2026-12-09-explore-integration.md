@@ -22,3 +22,12 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 - The catalog's "entry" field is unreliable in the source and is not shown.
 - Attribution and the Open Database License link are on each destination.
 - Checked in a simulated browser at phone and wide sizes, light and dark. Not checked on an iPhone.
+
+## Shoreline, imagery, and the site guide
+
+- `shore.txt` holds the true shoreline of each destination, cut from OpenStreetMap land polygons by `tools/build_site_shores.py`. The map switches to it when zoomed in on a destination, and it can zoom about six times closer than before.
+- The same tool writes `data/dive-sites/pilot/offshore.json`: a display position about 120 m off the shore for sites whose catalog coordinates fall on land (the parking lot or entry). The catalog coordinates are kept as they are.
+- `sat/` holds one satellite picture per destination (about 1.3 MB in all), built by `tools/build_site_imagery.py` from Sentinel-2 cloudless 2016 by EOX (CC BY 4.0). It is bundled with the app; nothing is fetched from a map service while it runs.
+- A linked dive shows a pin in the Log and in its title. Tapping the title opens the site guide: the satellite view, the deepest point, your dives there, and Log a dive, Show on map, Full guide, and Unlink.
+- The guide text and photos on OpenDiveMap come from SSI and are not copied into the app; "Full guide" links to them.
+- The magnifier in the tab bar opens the Map; pressing it again there opens the site search. Add moved to the top left.
