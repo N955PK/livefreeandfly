@@ -1102,6 +1102,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .dest.on .ring,.sdot.on .ring{fill:var(--accent);stroke:var(--surface);stroke-width:2.5;stroke-dasharray:none}
 .dest .lbl,.sdot .lbl{font-size:.6875rem;font-weight:600;fill:var(--ink2);text-anchor:middle;paint-order:stroke;stroke:var(--oc1);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
 .sdot.on .lbl,.dest.on .lbl{fill:var(--ink)}
+.dname{font-size:.9375rem;font-weight:700;letter-spacing:.18em;text-transform:uppercase;fill:var(--ink2);fill-opacity:.55;text-anchor:middle;paint-order:stroke;stroke:var(--oc1);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.dname.sm{font-size:.6875rem;font-weight:600;letter-spacing:.02em;text-transform:none;fill-opacity:.9}
 .specks{fill:var(--accent);fill-opacity:.55;pointer-events:none}
 .mapbar{display:flex;align-items:center;gap:8px;min-width:0}
 .mapbar .yrb{min-width:0;flex:0 1 auto}.mapbar .yrb span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1183,6 +1185,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .srow span u,.sitel u{text-decoration:none;color:var(--amber);margin-right:6px;white-space:nowrap}
 .mapwrap:not(.far) :is(#mtrail,#mplay){display:none}
 .sug{grid-column:1/-1;margin-top:-4px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.sug:empty{display:none}
+.srow .nm{flex:1;min-width:0;display:flex;flex-direction:column}.srow .nm b{flex:none;max-width:100%}.srow .nm small{font-size:.75rem;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sug .srow{width:100%}.sug .srow:last-child{border-bottom:0}
 .siteg h2{margin:0}.siteg .sreg{color:var(--ink2);font-size:.875rem}
 .chip.find{display:flex;align-items:center;padding-left:11px;padding-right:11px}.chip.find svg{width:17px;height:17px}
@@ -3767,6 +3770,39 @@ function mapMode(flat){
     m.gm=a+(b-a)*ub;m.cx=cx0+(cx1-cx0)*ua;m.cy=cy0+(cy1-cy0)*ua;m.w=Math.exp(Math.log(w0)+(Math.log(w1)-Math.log(w0))*ua);mapPaint();if(u<1)requestAnimationFrame(step)};
   requestAnimationFrame(step);
 }
+/* The name of a destination, set where it can be read: on the island itself, clear of the pins, turned to run along the island, and sized to
+   fit it. Where a destination is too small on the screen for that, it is a plain name just under its pins. */
+let LABCX=null;
+function destLab(r){   // where on the map, and along which line, the name sits; worked out once the shore is there
+  const sh=SHORE.regs&&SHORE.regs.find(t=>t.k===r.key);
+  if(r.lab&&(r.lab.sh||!sh))return r.lab;
+  const P=r.sites.map(q=>[mX(q.lon),mY(q.lat)]),n=P.length;let cx=0,cy=0,sxx=0,syy=0,sxy=0;
+  P.forEach(q=>{cx+=q[0];cy+=q[1]});cx/=n;cy/=n;P.forEach(q=>{const a=q[0]-cx,b=q[1]-cy;sxx+=a*a;syy+=b*b;sxy+=a*b});
+  const th=.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(th),uy=Math.sin(th);
+  let lo=0,hi=0,b0=0,b1=0;P.forEach(q=>{const a=(q[0]-cx)*ux+(q[1]-cy)*uy,b=-(q[0]-cx)*uy+(q[1]-cy)*ux;lo=Math.min(lo,a);hi=Math.max(hi,a);b0=Math.min(b0,b);b1=Math.max(b1,b)});
+  const ctx=LABCX||(LABCX=document.createElement('canvas').getContext('2d'));
+  const land=(x,y)=>{if(!sh)return false;sh.path=sh.path||new Path2D(sh.d);return ctx.isPointInPath(sh.path,(x-sh.x0)*2000,(y-sh.y0)*2000)};
+  /* The name goes in the water beside the pins, running the way the island runs: on whichever side of the pins is the sea. */
+  const h=Math.max((hi-lo)/2,.4)*.8,mid=(lo+hi)/2;let best=null;
+  for(const [b,out] of [[b1+.7,1],[b0-.7,-1]])for(let i=-2;i<=2;i++){
+    const a=mid+i*(hi-lo)/10,x=cx+a*ux-b*uy,y=cy+a*uy+b*ux;let on=0;for(let t=-3;t<=3;t++)if(land(x+ux*h*t/3,y+uy*h*t/3))on++;
+    let near=9;for(const q of P)near=Math.min(near,Math.hypot(q[0]-x,q[1]-y));
+    const sc=-on*10+Math.min(near,1.5)*4-Math.abs(i)+(y<cy?.5:0);
+    if(!best||sc>best.sc)best={sc,x,y}}
+  return r.lab={x:best.x,y:best.y,ux,uy,half:h,sh:!!sh};
+}
+function destName(r,v,tr,on,compact){   // the name as drawn; compact is for a destination seen from far off
+  if(!SHORE.regs&&!SHORE.p)shoreFetch().then(t=>{if(t){MAPV.sig='';if($('#mapwrap'))mapPaint()}});
+  const name=((CAT.data||{}).regions||{})[r.key]||r.name,L=destLab(r),c=[L.x/20-180,84-L.y/20];
+  const [X,Y,f]=mapXY(c[0],c[1],v);if(f<=.03||!on(X,Y))return'';
+  const a=mapXY(c[0]-L.ux*L.half/20,c[1]+L.uy*L.half/20,v),b=mapXY(c[0]+L.ux*L.half/20,c[1]-L.uy*L.half/20,v);
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1])*(compact?0:1);let deg=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+  if(deg>90)deg-=180;if(deg<=-90)deg+=180;
+  const fit=len/(name.length*.82);   // the size at which the spaced capitals run the length of the island
+  if(compact||fit<9.5){const [Px,Py]=mapXY(r.lon,r.lat,v);return`<text class="dname sm" transform="${tr(Px,Py)}" y="22">${esc(name)}</text>`}
+  const fs=Math.min(19,fit);
+  return`<text class="dname" transform="${tr(X,Y)} rotate(${deg.toFixed(1)})" style="font-size:${fs.toFixed(1)}px" dy=".35em">${esc(name)}</text>`;
+}
 function mapPaint(){
   const v=mapClamp();if(!v)return;const m=MAPV,M=m.M;if(!M)return;
   /* The chart is a picture on a canvas, drawn half a screen wider than the map on every side. While the map moves the picture is only
@@ -3822,17 +3858,19 @@ function mapPaint(){
     const room=(X,Y,t,dy)=>{const wd=t.length*5.6+8,bx=[X-wd/2,Y+dy-11,X+wd/2,Y+dy+4];if(lbx.some(o=>hit(o,bx))||boxes.some(o=>hit(o,bx)))return false;lbx.push(bx);return true};
     if(v.s>=.6){
       const mine=new Set(M.groups.map(g=>catRegOf(g.lat,g.lon)).filter(Boolean));
+      for(const k in R){const r=R[k];if(!mine.has(r))continue;const [X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;lay+=destName(r,v,tr,on,true)}
       for(const k in R){const r=R[k];if(mine.has(r))continue;const [X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;
         const sel=m.dest===k&&!m.sel;
-        lay+=`<g class="dest${sel?' on':''}" transform="${tr(X,Y)}" data-act="map-dest" data-r="${esc(k)}" tabindex="0" role="button" aria-label="${esc(r.name)}, ${r.sites.length} dive sites, not dived yet"><circle class="ring" r="5.5"/><circle r="16" fill="transparent"/>${sel||room(X,Y,r.name,19)?`<text class="lbl" y="19">${esc(r.name)}</text>`:''}</g>`}
+        lay+=`<g class="dest${sel?' on':''}" transform="${tr(X,Y)}" data-act="map-dest" data-r="${esc(k)}" tabindex="0" role="button" aria-label="${esc(r.name)}, ${r.sites.length} dive sites, not dived yet"><circle class="ring" r="5.5"/><circle r="16" fill="transparent"/>${sel||room(X,Y,((CAT.data.regions||{})[k])||r.name,19)?`<text class="lbl" y="19">${esc(((CAT.data.regions||{})[k])||r.name)}</text>`:''}</g>`}
     }else{
       const near=v.s<.07;let specks='';const dots=[];
+      let names='';for(const k in R){const r=R[k],[X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03||!on(X,Y))continue;names+=destName(r,v,tr,on,false)}   // a destination keeps its name at every zoom, dived or not
       for(const k in R)for(const q of R[k].sites){const done=have.has(q.id),[X,Y,f]=mapXY(q.lon,q.lat,v);if(f<=.03||!on(X,Y))continue;
         if(near||done||q.id===m.site)dots.push({q,X,Y,done,sel:q.id===m.site});else specks+=`M${(X-1.6).toFixed(1)} ${Y.toFixed(1)}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0`}
       dots.forEach(d=>boxes.push([d.X-6,d.Y-6,d.X+6,d.Y+6]));
       dots.sort((a,b)=>(b.sel-a.sel)||(b.done-a.done)).forEach(d=>{const r=d.sel?6.5:4,t=d.q.name.length>26?d.q.name.slice(0,25)+'…':d.q.name;
         d.h=`<g class="sdot${d.sel?' on':''}${d.done?' done':''}" transform="${tr(d.X,d.Y)}" data-act="map-site" data-id="${esc(d.q.id)}" tabindex="0" role="button" aria-label="${esc(d.q.name)}, ${d.done?'dived':'not dived yet'}">${d.sel?'<circle class="glow" cy="-13" r="17"/>':''}<path class="ring" transform="scale(${d.sel?1.7:1})" d="M0 0C-4.200-4.600-5-7-5-8.600a5 5 0 0 1 10 0C5-7 4.200-4.600 0 0z"/><circle class="eye" cy="${d.sel?-14.600:-8.600}" r="${d.sel?2.900:1.700}"/><circle cy="-6" r="11" fill="transparent"/>${d.sel||room(d.X,d.Y,t,13)?`<text class="lbl" y="${d.sel?15:13}">${esc(t)}</text>`:''}</g>`});
-      lay=(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
+      lay=names+(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
   const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.mem.map(q=>q.i).join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n).join('|');
@@ -3934,9 +3972,8 @@ function siteSheet(id,dive){
 function findRes(v){
   const q=SlateSites.norm(v),R=catRegs();if(!CAT.data)return '';
   const regs=Object.values(R).filter(r=>!q||SlateSites.norm(r.name).includes(q)),sites=q?SlateSites.search(CAT.data,v).slice(0,40):[];
-  const mine=new Set(S.dives.map(d=>d.siteMatch&&d.siteMatch.id).filter(Boolean));
-  return regs.map(r=>`<button class="srow" data-act="find-go" data-r="${esc(r.key)}">${ICON.globe}<b>${esc(r.name)}</b><span>${r.sites.length} sites</span></button>`).join('')+
-    sites.map(x=>`<button class="srow${mine.has(x.id)?' done':' yet'}" data-act="find-go" data-id="${esc(x.id)}">${PINM}<b>${esc(x.name)}</b><span>${esc(R[x.region]?R[x.region].name:'')}</span></button>`).join('')||'<p class="muted">Nothing by that name.</p>';
+  return regs.map(r=>`<button class="dive" data-act="find-go" data-r="${esc(r.key)}"><span class="mid"><b>${esc(r.name)}</b><span>${r.sites.length} sites</span></span></button>`).join('')+
+    sites.map(x=>`<button class="dive" data-act="find-go" data-id="${esc(x.id)}"><span class="mid"><b>${PINM}${esc(x.name)}</b><span>${esc(R[x.region]?R[x.region].name:'')}${akas(x,v).length?' · also '+esc(akas(x,v).join(' · ')):''}</span></span></button>`).join('')||'<p class="muted">Nothing by that name.</p>';
 }
 /* A destination: how much of it has been dived, and its sites, the dived ones first. */
 function destCard(r){
@@ -3984,6 +4021,16 @@ function mapSheet(){
   const key=mapKey(),was=m.sh&&m.sh.key===key?m.sh.pos:'mid';
   m.sh={key,dets,yMid:dets.includes(yMid)?yMid:yMin,yMin,pos:was,y:0};m.padL=0;m.padB=Math.max(0,ph-m.sh.yMid);
   sheetSet(was==='full'&&dets[0]===0?0:was==='min'?yMin:m.sh.yMid,true);
+}
+/* The sheet and the map share the screen: as the sheet is pulled down or up, what the map shows is framed again for the part left uncovered,
+   so a destination, or the site that is open, always fits in what can be seen. At the full stop the sheet covers the map and it is left as it was. */
+function sheetFit(y,live){
+  const m=MAPV,wrap=$('#mapwrap'),sh=m.sh;if(!wrap||!sh||m.play)return;
+  const ph=wrap.clientHeight,pad=ph-y;if(pad>ph-110)return;
+  m.padB=Math.max(0,pad);
+  const r=!m.site&&!m.sel?catRegs()[m.dest]:null,q=m.site?catSite(m.site):null;
+  const t=r?destView(r):q?mapAim(mX(q.lon),mY(q.lat),m.w):null;if(!t)return;
+  if(live){m.t++;m.cx=t.cx;m.cy=t.cy;m.w=t.w;mapPaint()}else mapFly(t.cx,t.cy,t.w);
 }
 function sheetSet(y,anim,drag){
   const m=MAPV,el=$('#mappanel'),sh=m.sh;if(!el||!sh)return;sh.y=y;
@@ -4125,10 +4172,10 @@ function initMap(){
   const smv=e=>{const sh=MAPV.sh;if(!sd||e.pointerId!==sd.id||!sh)return;const dy=e.clientY-sd.y0;
     if(!sd.on){if(Math.abs(dy)<7)return;sd.on=true;try{sp.setPointerCapture(sd.id)}catch(_){}}
     const dt=e.timeStamp-sd.lt;if(dt>0)sd.v=.5*sd.v+.5*(e.clientY-sd.ly)/dt;sd.ly=e.clientY;sd.lt=e.timeStamp;
-    sheetSet(Math.min(sh.yMin,Math.max(sh.dets[0],sd.s0+dy)),false,true)};
+    {const y=Math.min(sh.yMin,Math.max(sh.dets[0],sd.s0+dy));sheetSet(y,false,true);sheetFit(y,true)}};
   const sup=e=>{const sh=MAPV.sh;if(!sd||e.pointerId!==sd.id)return;const d=sd;sd=null;if(!sh)return;
-    if(d.on){MAPV.sheetDrag=Date.now();const aim=sh.y+d.v*160;sheetSet(sh.dets.reduce((a,b)=>Math.abs(b-aim)<Math.abs(a-aim)?b:a),true)}
-    else if(d.tab&&e.type==='pointerup'){const i=sh.dets.indexOf(sh.dets.reduce((a,b)=>Math.abs(b-sh.y)<Math.abs(a-sh.y)?b:a));sheetSet(i>0?sh.dets[i-1]:sh.dets[Math.min(1,sh.dets.length-1)],true)}};
+    if(d.on){MAPV.sheetDrag=Date.now();const aim=sh.y+d.v*160;{const y=sh.dets.reduce((a,b)=>Math.abs(b-aim)<Math.abs(a-aim)?b:a);sheetSet(y,true);sheetFit(y,false)}}
+    else if(d.tab&&e.type==='pointerup'){const i=sh.dets.indexOf(sh.dets.reduce((a,b)=>Math.abs(b-sh.y)<Math.abs(a-sh.y)?b:a));{const y=i>0?sh.dets[i-1]:sh.dets[Math.min(1,sh.dets.length-1)];sheetSet(y,true);sheetFit(y,false)}}};
   sp.addEventListener('click',e=>{if(Date.now()-(MAPV.sheetDrag||0)<350){e.stopPropagation();e.preventDefault()}},true);   // a drag that began on a button is not a press of it
   window.addEventListener('pointermove',smv);window.addEventListener('pointerup',sup);window.addEventListener('pointercancel',sup);
   MAPV.cleanup=()=>{MAPV.from=null;window.removeEventListener('pointermove',smv);window.removeEventListener('pointerup',sup);window.removeEventListener('pointercancel',sup);if(MAPV.play){clearTimeout(MAPV.play.timer);MAPV.play=null;MAPV.started=false}MAPV.t++;MAPV.popped=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};
@@ -4588,7 +4635,7 @@ async function catalogLoad(){
   if(CAT.data)return CAT.data;
   if(CAT.pending)return CAT.pending;
   CAT.error=false;
-  CAT.pending=fetch('sites.json').then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()}).then(c=>{if(!Array.isArray(c.sites))throw Error('Invalid catalog');CAT.data=c;return c}).catch(()=>{CAT.error=true;return null}).finally(()=>CAT.pending=null);
+  CAT.pending=fetch('sites.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()}).then(c=>{if(!Array.isArray(c.sites))throw Error('Invalid catalog');CAT.data=c;return c}).catch(()=>{CAT.error=true;return null}).finally(()=>CAT.pending=null);
   return CAT.pending;
 }
 function catRegs(){   // each destination: its sites, and the box on the chart that holds them
@@ -4623,6 +4670,12 @@ function siteLink(pick){catRegs();   // pick says which site a dive goes to, if 
 }
 /* Names offered under the Site box of the dive form: known sites first, then names already in the logbook. Choosing one fills in
    where it is as well: a known site is linked, a name from the logbook brings the place last logged with it. */
+/* The other names a site goes by, for under its own: the ones that match what was typed first, so it is clear why it was offered. */
+function akas(x,v){
+  const q=SlateSites.norm(v).split(' ').filter(Boolean),seen=new Set([SlateSites.norm(x.name)]),out=[];
+  for(const a of x.aliases||[]){const k=SlateSites.norm(a);if(!k||seen.has(k))continue;seen.add(k);out.push([a,q.length&&q.every(w=>k.includes(w))?0:1])}
+  return out.sort((a,b)=>a[1]-b[1]).slice(0,3).map(a=>a[0]);
+}
 function siteSug(v){
   const el=$('#site-sug');if(!el)return;const q=SlateSites.norm(v);if(q.length<2){el.innerHTML='';return}
   if(!CAT.data)catalogLoad().then(c=>{const f=$('#f-site');if(c&&f&&f.value===v)siteSug(v)});
@@ -4630,7 +4683,7 @@ function siteSug(v){
   for(const d of sorted()){const k=SlateSites.norm(d.site||'');if(k&&k.includes(q)&&!taken.has(k))own.set(k,d)}
   const mine=[...own.values()].reverse().slice(0,3);
   if(cat.length+mine.length===1&&SlateSites.norm((cat[0]||mine[0]).name||mine[0].site)===q&&(mine.length||SH&&SH.draft.siteMatch)){el.innerHTML='';return}
-  el.innerHTML=cat.map(x=>`<button type="button" class="srow" data-act="sug-pick" data-id="${esc(x.id)}">${PINM}<b>${esc(x.name)}</b><span>${esc(catName(x.region))}</span></button>`).join('')+
+  el.innerHTML=cat.map(x=>`<button type="button" class="srow" data-act="sug-pick" data-id="${esc(x.id)}">${PINM}<div class="nm"><b>${esc(x.name)}</b>${akas(x,v).length?`<small>also ${esc(akas(x,v).join(' · '))}</small>`:''}</div><span>${esc(catName(x.region))}</span></button>`).join('')+
     mine.map(d=>`<button type="button" class="srow" data-act="sug-pick" data-name="${esc(d.site)}" data-place="${esc(d.place||'')}"><b>${esc(d.site)}</b><span>${esc(d.place||'')}</span></button>`).join('');
 }
 const PINM='<svg class="pinm" viewBox="0 0 24 24" fill="currentColor" aria-label="Known site" role="img"><path d="M12 22s7.500-6.600 7.500-12.300A7.500 7.500 0 0 0 4.500 9.700C4.500 15.400 12 22 12 22zm0-9.300a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>';

@@ -185,6 +185,16 @@ def build():
                    additional_positions=p.get('additional_positions',[]))
         row['guide_links'] = [{'url':p['url'],'type':'guide','reuse':'link_only'}]
         sites.append(row)
+    wiki = read('wikimedia.json')
+    for p in wiki['records']:
+        row = record('wiki:'+p['id'],p['name'],p['region'],[p['longitude'],p['latitude']],
+                     p['source'],p['url'],p['coordinate_role'])
+        row.update(aliases=p['aliases'], coordinate_quality='published_unverified',
+                   datum_assumption='WGS84_assumed_not_transformed',
+                   rights_basis='Individual factual transcription; article text, maps and media not copied',
+                   retrieved_on=wiki['retrieved_on'])
+        row['guide_links'] = [{'url':p['url'],'type':'guide','reuse':'link_only'}]
+        sites.append(row)
     # Review proximity and repeated-name issues separately; never collapse geometry.
     for a,b in combinations(sites,2):
         if a['region'] != b['region']:
@@ -206,6 +216,13 @@ def build():
             row['review_ids'] = [item['review_id'] for item in review
                                 if row['id'] in item['ids'] or any(m['id']==row['id'] for m in item.get('possible_matches',[]))]
             row['review_status'] = 'needs_review' if row['review_ids'] else status
+    released = {r['id']:r for r in read('released.json')['records']}
+    for row in sites:
+        if row['id'] in released:
+            row['review_status'] = 'published_unverified'
+            row['release_note'] = 'Held by name/proximity review; released with a Wikimedia coordinate at the same feature'
+            row['wikimedia_reference'] = {'url':released[row['id']]['wiki'],'point':released[row['id']]['wiki_point']}
+    assert released.keys() <= {r['id'] for r in sites}, 'released id is not a main record'
     for group in [sites,candidates,excluded]:
         group.sort(key=lambda r:(r['region'],r['name'].casefold(),r['id']))
     all_rows = sites+candidates+excluded

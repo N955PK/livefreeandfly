@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,191);   // 196 records, five of them a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,253);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
@@ -81,4 +81,11 @@ test('a site listed twice by two sources is one match, and its other names count
 test('linking keeps the destination name with the link and changes nothing else',()=>{
  const d={site:'Mine',place:''},linked=sites.link(d,catalog.sites[0],catalog.version,'Bonaire');
  assert.equal(linked.siteMatch.regionName,'Bonaire');assert.equal(linked.place,'');assert.deepEqual(sites.unlink(linked),d);
+});
+test('a dive with no place is offered the one known site that carries its name, and nothing when the name is shared',()=>{
+ const base={lat:12.3,lon:-69.1,reviewStatus:'published_unverified'};
+ const c={regions:{a:'Curaçao',b:'Bonaire'},sites:[{...base,id:'w',name:'Black Sand Wreck',aliases:['Pretu'],region:'a'},{...base,id:'p1',name:'Paradise',region:'a'},{...base,id:'p2',name:'Paradise',region:'b'}]};
+ assert.deepEqual(sites.match(c,{site:'Black Sand Wreck'}),{sure:null,maybe:[c.sites[0]]});
+ assert.deepEqual(sites.match(c,{site:'Pretu'}).maybe.map(s=>s.id),['w']);
+ assert.deepEqual(sites.match(c,{site:'Paradise'}),{sure:null,maybe:[]});
 });
