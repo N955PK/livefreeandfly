@@ -36,3 +36,5 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 - The dive form offers site names as you type: known sites first, then names already in the logbook. Choosing a known site fills in the place and links the dive.
 - A logbook place that lies in a known destination opens the destination; its dives are a row in the destination's list. Your own ratings show beside dived sites and in the site card.
 - Home goes up one level: from a site, or from closer in than the destination's view, to the destination; otherwise to the whole logbook. A double tap zooms in. The trail and replay buttons show only on the whole-logbook view.
+- Every site opens the same small card. Where you have dived it, a tab on the card pulls up your dives there, your deepest, and your rating. Closing a site returns to its destination. The trail hides while a destination or site is open.
+- Over the map are a menu of every location in alphabetical order (known destinations and the logbook's own places) and a search button.
