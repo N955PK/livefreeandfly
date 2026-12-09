@@ -1141,7 +1141,13 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sfacts:empty{display:none}
 .sfacts>div{background:var(--wash);border-radius:14px;padding:12px 6px;min-width:0}
 .sfacts b{display:block;font-size:1.125rem;font-weight:700;letter-spacing:-.01em}.sfacts span{font-size:.8125rem;color:var(--ink2)}
-.sacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:12px}
+.sacts .btn{justify-content:center;white-space:nowrap;min-height:40px;padding-left:8px;padding-right:8px;text-align:center}
+.srow .lg{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-size:.75rem;font-weight:700;font-style:normal;display:grid;place-items:center;box-sizing:border-box}
+.srow .pinm{width:16px;height:16px;margin:0 3px}
+.sdot .eye{fill:var(--accent);pointer-events:none}.sdot.on .eye{fill:var(--surface)}
+.mapwrap.sel.one{height:max(240px,calc(var(--mh) - 170px))}
+@media (max-width:859px){:is(#app,#pgin,.sheet) .mapwrap.sel.one{height:max(240px,calc(var(--mh) - 285px))}}
 .siteg h2{margin:0}.siteg .sreg{color:var(--ink2);font-size:.875rem}
 .chip.find{display:flex;align-items:center;padding-left:11px;padding-right:11px}.chip.find svg{width:17px;height:17px}
 #site-res{display:flex;flex-direction:column;gap:6px;margin-top:10px}
@@ -3783,7 +3789,7 @@ function mapPaint(){
         if(near||q.id===m.site)dots.push({q,X,Y,sel:q.id===m.site});else specks+=`M${(X-1.6).toFixed(1)} ${Y.toFixed(1)}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0`}
       dots.forEach(d=>boxes.push([d.X-6,d.Y-6,d.X+6,d.Y+6]));
       dots.sort((a,b)=>b.sel-a.sel).forEach(d=>{const r=d.sel?6.5:4,t=d.q.name.length>26?d.q.name.slice(0,25)+'…':d.q.name;
-        d.h=`<g class="sdot${d.sel?' on':''}" transform="${tr(d.X,d.Y)}" data-act="map-site" data-id="${esc(d.q.id)}" tabindex="0" role="button" aria-label="${esc(d.q.name)}, not dived yet"><circle class="ring" r="${r}"/><circle r="11" fill="transparent"/>${d.sel||room(d.X,d.Y,t,r+12)?`<text class="lbl" y="${r+12}">${esc(t)}</text>`:''}</g>`});
+        d.h=`<g class="sdot${d.sel?' on':''}" transform="${tr(d.X,d.Y)}" data-act="map-site" data-id="${esc(d.q.id)}" tabindex="0" role="button" aria-label="${esc(d.q.name)}, not dived yet"><path class="ring" transform="scale(${d.sel?1.4:1})" d="M0 0C-4.200-4.600-5-7-5-8.600a5 5 0 0 1 10 0C5-7 4.200-4.600 0 0z"/><circle class="eye" cy="${d.sel?-12:-8.600}" r="${d.sel?2.400:1.700}"/><circle cy="-6" r="11" fill="transparent"/>${d.sel||room(d.X,d.Y,t,13)?`<text class="lbl" y="13">${esc(t)}</text>`:''}</g>`});
       lay=(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
@@ -3846,14 +3852,14 @@ function mapPanel(){
     for(const k in by)own.push([by[k],dest(k,by[k])]);
     $('#mapchips').innerHTML=(CAT.data?`<button class="chip find" data-act="map-find" aria-label="Search sites and destinations">${ICON.find}</button>`:'')+own.sort((a,b)=>b[0]-a[0]).map(x=>x[1]).join('')+Object.keys(R).filter(k=>!by[k]).map(k=>dest(k,0)).join('')}
   const site=!g&&catSite(MAPV.site),reg=!g&&R[MAPV.dest];
-  const wrap=$('#mapwrap');if(wrap)wrap.classList.toggle('sel',!!(g||site||reg));
+  const wrap=$('#mapwrap');if(wrap){wrap.classList.toggle('sel',!!(g||site||reg));wrap.classList.toggle('one',!!site)}
   {const u=$('#mapunplaced');if(u)u.hidden=!!(g||site||reg)}
   const lk=$('#maplink');if(lk){const n=MAPV.play?0:siteSure().length;
     lk.innerHTML=n?`<button data-act="site-linkall"><svg class="spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>${n} ${n===1?'dive matches a known site':'dives match known sites'}<b>Link</b></button><button class="ml-x" data-act="site-quiet" aria-label="Dismiss">×</button>`:''}
   if(!g){el.innerHTML=(site?siteGuide(site):reg?destCard(reg):'')||(M.groups.length||CAT.data?'':`<div class="card"><b>No places yet</b></div>`);satFill();return}
-  const ds=g.dives,i=M.groups.indexOf(g);
-  el.innerHTML=`<div class="card"><div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(g.label)}</h2>
-${catSite(g.key)?`<button class="btn sm" data-act="site-sheet" data-id="${esc(g.key)}">Site guide</button>`:''}<button class="btn sm" data-act="mp-open" data-g="${i}">Change place</button></div>
+  const ds=g.dives,i=M.groups.indexOf(g),reg0=R[MAPV.dest];
+  el.innerHTML=`<div class="card siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>${reg0?`<span class="sreg"><button data-act="map-dest" data-r="${esc(reg0.key)}">${esc(reg0.name)}</button> · ${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`:''}</div><button class="sx" data-act="map-back" aria-label="Close">×</button></div>
+<div class="sacts">${catSite(g.key)?`<button class="btn sm" data-act="site-sheet" data-id="${esc(g.key)}">Site guide</button>`:''}<button class="btn sm" data-act="mp-open" data-g="${i}">Change place</button></div>
 <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().slice(0,MAPV.all?999:6).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}${ds.length>6&&!MAPV.all?`<button class="btn sm" data-act="map-all">Show all ${ds.length} dives</button>`:''}</div></div>`;
 }
 /* The guide to a site: where it is, seen from above; how deep it goes; the diver's own dives there; and the way to the full guide
@@ -3866,7 +3872,7 @@ function siteGuide(q,dive,sheet){
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${esc(q.name)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}</span></div>${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
 <div class="sfacts">${facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,5).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}
-<div class="sacts"><button class="btn sm primary" data-act="site-log" data-id="${esc(q.id)}">Log a dive</button>${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-unlink" data-id="${esc(dive)}">Unlink</button>`:''}</div></div>`;
+<div class="sacts"><button class="btn sm primary" data-act="site-log" data-id="${esc(q.id)}">Log a dive</button>${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-unlink" data-id="${esc(dive)}">Unlink</button>`:''}</div></div>`;
 }
 /* Pictures from above. One satellite picture is kept for each destination, laid out as the chart is; a site's is the part of it round the site. */
 const SAT={p:null,idx:null};
@@ -3905,12 +3911,12 @@ function destCard(r){
   return `<div class="card destc"><div class="desthero" data-r="${esc(r.key)}"></div>
 <div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(r.name)}</h2><span class="cnt">${done} of ${rows.length} sites</span></div>
 <div class="meter" role="img" aria-label="${done} of ${rows.length} sites dived"><i style="width:${(done/rows.length*100).toFixed(1)}%"></i></div>
-<div class="srows">${loose.map(([g,i])=>`<button class="srow" data-act="map-pin" data-i="${i}">${PINM}<b>${esc(g.label)}</b><span>${g.dives.length}</span></button>`).join('')}${rows.map(q=>`<button class="srow${n(q)?'':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${esc(q.name)}</b>${n(q)?`<span>${n(q)}</span>`:''}</button>`).join('')}</div>
+<div class="srows">${loose.map(([g,i])=>`<button class="srow" data-act="map-pin" data-i="${i}"><i class="lg">${g.dives.length}</i><b>${esc(g.label)}</b><span>${g.dives.length===1?'dive':'dives'} logged</span></button>`).join('')}${rows.map(q=>`<button class="srow${n(q)?'':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${esc(q.name)}</b>${n(q)?`<span>${n(q)}</span>`:''}</button>`).join('')}</div>
 <p class="muted small sitecred">Sites and shoreline from OpenDiveMap and OpenStreetMap contributors, under the <a href="${esc(SlateSites.url(CAT.data.licenseUrl)||'https://opendatacommons.org/licenses/odbl/1-0/')}" target="_blank" rel="noopener noreferrer">Open Database License</a></p></div>`;
 }
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
 /* a touch on open water closes what is open: the site first, then the place or destination */
-function mapBack(){const m=MAPV;if(m.site&&m.dest){mapDest(m.dest);return}if(!(m.site||m.sel||m.dest))return;m.site=m.sel=m.dest=null;m.sig='';mapPanel();mapPaint()}
+function mapBack(){const m=MAPV;if((m.site||m.sel)&&m.dest){mapDest(m.dest);return}if(!(m.site||m.sel||m.dest))return;m.site=m.sel=m.dest=null;m.sig='';mapPanel();mapPaint()}
 function mapDest(k){
   const r=catRegs()[k],m=MAPV;if(!r)return;m.dest=k;m.sel=null;m.site=null;m.all=false;mapPanel();mapTop();
   const w=$('#mapwrap'),ar=(w&&w.clientHeight/w.clientWidth)||1;
