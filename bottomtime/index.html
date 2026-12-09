@@ -1103,6 +1103,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .dest .lbl,.sdot .lbl{font-size:.6875rem;font-weight:600;fill:var(--ink2);text-anchor:middle;paint-order:stroke;stroke:var(--oc1);stroke-width:3.5px;stroke-linejoin:round;pointer-events:none}
 .sdot.on .lbl,.dest.on .lbl{fill:var(--ink)}
 .dname{font-size:.9375rem;font-weight:700;letter-spacing:.18em;text-transform:uppercase;fill:var(--ink2);fill-opacity:.55;text-anchor:middle;paint-order:stroke;stroke:var(--oc1);stroke-width:3px;stroke-linejoin:round;pointer-events:none}
+.dname[data-act]{pointer-events:all;cursor:pointer}
 .dname.sm{font-size:.6875rem;font-weight:600;letter-spacing:.02em;text-transform:none;fill-opacity:.9}
 .specks{fill:var(--accent);fill-opacity:.55;pointer-events:none}
 .mapbar{display:flex;align-items:center;gap:8px;min-width:0}
@@ -3846,7 +3847,7 @@ function mapPaint(){
       label:mem.length>1?`${p.g.label} +${mem.length-1}`:p.g.label});
   });
   // from far off, a bubble of dives in the Dutch Caribbean says so, whichever of its islands they were on
-  if(CAT.data&&CAT.data.groups&&!m.play&&v.s>=.17)cl.forEach(c=>{const ns=new Set(c.mem.map(q=>{const r=catRegOf(q.g.lat,q.g.lon);return r&&CAT.data.groups[r.key]||''}));if(ns.size===1&&!ns.has(''))c.label=[...ns][0]});
+  if(CAT.data&&CAT.data.groups&&!m.play&&v.s>=.17)cl.forEach(c=>{const ns=new Set(c.mem.map(q=>{const r=catRegOf(q.g.lat,q.g.lon);return r&&CAT.data.groups[r.key]||''}));if(ns.size===1&&!ns.has('')){c.label=c.grp=[...ns][0]}});
   const hit=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1];
   const boxes=cl.map(c=>{const r=Math.max(c.R,14);return [c.X-r,c.Y-r,c.X+r,c.Y+r]}),lbx=[];
   cl.forEach((c,k)=>{
@@ -3887,12 +3888,12 @@ function mapPaint(){
       lay=names+(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
-  const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.mem.map(q=>q.i).join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n+c.label).join('|');
+  const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.mem.map(q=>q.i).join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n+c.label+(c.grp?'g':'')).join('|');
   if(sig===m.sig&&ps.children.length===cl.length+1){ps.firstChild.innerHTML=trail+lay;cl.forEach((c,k)=>ps.children[k+1].setAttribute('transform',at2(c)));return}
   m.sig=sig;const pop=m.fresh;m.fresh=false;
   ps.innerHTML=`<g>${trail}${lay}</g>`+cl.map((c,k)=>{
     const multi=c.mem.length>1;
-    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${multi?'map-cluster':'map-pin'}" data-i="${c.mem.map(q=>q.i).join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} dives">
+    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${c.grp&&!c.sel?'map-group':multi?'map-cluster':'map-pin'}"${c.grp&&!c.sel?` data-g="${esc(c.grp)}"`:''} data-i="${c.mem.map(q=>q.i).join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} dives">
 <circle class="halo" r="${c.R*1.6}" style="animation-delay:${(k*.37)%2.6}s"/>${multi?`<circle class="ring" r="${c.R+5}"/>`:''}<circle class="dot" r="${c.R}"/><circle r="${Math.max(c.R,14)}" fill="transparent"/>${c.R>=9?`<text class="cnt">${c.n}</text>`:''}${c.lab?`<rect x="${-(c.label.length*6+10)/2}" y="${c.R+1}" width="${c.label.length*6+10}" height="18" fill="transparent"/><text class="lbl" y="${c.R+13}">${esc(c.label)}</text>`:''}</g>`;
   }).join('');
 }
