@@ -24,7 +24,9 @@ Four parallel audits (northwest, central west, Willemstad, east end plus Klein C
 The map names 41 Curaçao sites that were not in the app and has no coordinates. Their positions are estimates, marked `approximate_from_map` in the `quality` column:
 
 - **Read from the end of the leader line (14):** Playa Guepi, Watamula Hole, Northpunt, Boca Patrick, Boca Ascension, Houtjesbaai, Playa Kanoa, Boca Labadera, Jorisbaai and five Klein Curaçao sites (The Cave, East, Cannon Pile, The Edge, Easy Going). The map was fitted to the island's outline, which put Klein Curaçao where Wikipedia has it, so these should be within about 0.5-1 km.
-- **Placed between neighbours (26):** sites in the west and south coast bundles, where the leader lines overlap, were placed between the two nearest known sites in the map's order, so they can be 1-2 km off. Examples: Korta Pe, Playa Hulu, Light Tower, Bullenbaai, Marriot Reef, Dive City, Smokey's, Black Rock.
+- **Placed between neighbours (26):** sites in the west and south coast bundles, where the leader lines overlap, were placed along the coastline between the two nearest known sites in the map's order, so they can be 1-2 km off. Examples: Korta Pe, Playa Hulu, Light Tower, Bullenbaai, Marriot Reef, Dive City, Smokey's, Black Rock.
 - **Sponge Forest:** uses curacao.com's published point.
 - **Already in the app:** Watamula Reef, Sweet Bottom, Fisherman's Warf, Vaersenbaai, Punt Kanon and Playa Santu Pretu were added as aliases.
 - **Not added:** "San Juan" is a group label (Playas San Juan, Chiki, Manzalina, Shon Mosa, Largu), not a site.
+
+All 41 were then moved into open water, about 150 m off the shore, using the app's own coastline (`shore.txt`). My first placement put about 25 of them on land; they sat on the map's leader-line ends, which are on the coast, and on chords that cut across the island.
