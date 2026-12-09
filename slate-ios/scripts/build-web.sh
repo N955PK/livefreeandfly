@@ -7,7 +7,6 @@ SRC=../bottomtime
 rm -rf www && mkdir -p www/vendor
 cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$SRC/sites.js" "$SRC/sites.json" "$SRC/shore.txt" "$SRC/land.txt" "$SRC/coast.txt" "$SRC/logo.png" www/
 cp "$SRC"/icon-*.png "$SRC"/favicon*.png "$SRC"/teric.js www/
-mkdir -p www/sat && cp "$SRC"/sat/*.jpg "$SRC"/sat/index.json www/sat/   # a picture from above of each destination in the site list
 cp "$SRC"/sample-dives.uddf www/   # the dives behind "Try it with sample dives"
 mkdir -p www/dc && cp "$SRC"/dc/*.js www/dc/   # the readers for each brand of dive computer
 cp "$SRC"/vendor/sql-wasm.js "$SRC"/vendor/sql-wasm.wasm www/vendor/

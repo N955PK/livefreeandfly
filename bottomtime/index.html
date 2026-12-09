@@ -1126,9 +1126,6 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sitehero .ld{fill:var(--land);stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .sitehero .nb{fill:var(--surface);stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke;opacity:.8}
 .sitehero .me{fill:var(--accent);stroke:#fff;stroke-width:2.5;vector-effect:non-scaling-stroke}
-.desthero small{position:absolute;right:6px;bottom:4px;font-size:.625rem;color:rgba(255,255,255,.75);text-shadow:0 1px 2px #000}
-.desthero small a{color:inherit}
-.desthero{position:relative;margin:0 auto 12px;max-width:100%;max-height:300px;border-radius:14px;overflow:hidden;background:#0d2136 center/100% 100% no-repeat}
 .srows{margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));column-gap:28px}
 .srow{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .srow b{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1146,6 +1143,10 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .srow .lg{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--accent);color:var(--accent-ink);font-size:.75rem;font-weight:700;font-style:normal;display:grid;place-items:center;box-sizing:border-box}
 .srow .pinm{width:16px;height:16px;margin:0 3px}
 .sdot .eye{fill:var(--accent);pointer-events:none}.sdot.on .eye{fill:var(--surface)}
+.sdot.done .ring{fill:var(--amber);fill-opacity:1;stroke:var(--surface);stroke-width:1.5}.sdot.done .eye{fill:var(--surface)}
+.srow.done .pinm{color:var(--amber)}
+.sug{grid-column:1/-1;margin-top:-4px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.sug:empty{display:none}
+.sug .srow{width:100%}.sug .srow:last-child{border-bottom:0}
 .mapwrap.sel.one{height:max(240px,calc(var(--mh) - 170px))}
 @media (max-width:859px){:is(#app,#pgin,.sheet) .mapwrap.sel.one{height:max(240px,calc(var(--mh) - 285px))}}
 .siteg h2{margin:0}.siteg .sreg{color:var(--ink2);font-size:.875rem}
@@ -2798,7 +2799,9 @@ const nameOf=h=>{const x=String(h||'').replace(/^#/,'')||'home';return x.startsW
 const parentOf=n=>PARENT[n]||(n==='dive'?'dives':'home');
 const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!!document.body.animate;
 let SHOT=null,TRN=null,BK=null;
-function goBack(){const n=route().name;if(n==='dive')UI.lastDive=null;go(parentOf(n))}
+function goBack(){const n=route().name;
+  if(n==='map'){if(((MAPV.stack||[]).length||!MAPV.from)&&mapBack())return;if(MAPV.from){const f=MAPV.from;MAPV.from=null;MAPV.site=MAPV.sel=MAPV.dest=null;go(f);return}}
+ if(n==='dive')UI.lastDive=null;go(parentOf(n))}
 function snap(){   // the page as it stands, copied where it stands
   const live=LIVE(),rects=live.map(e=>e.getBoundingClientRect()),el=document.createElement('div');el.id='pgold';el.setAttribute('aria-hidden','true');
   live.forEach((src,i)=>{const c=src.cloneNode(true);c.classList.remove('enter');c.style.top=rects[i].top+'px';
@@ -3745,7 +3748,8 @@ function mapPaint(){
   // during a replay only the places reached so far are on the map, each counting the dives made there up to now
   const at=m.play?m.play.at:null,seen=new Map();
   if(m.play)for(let k=0;k<=at;k++){const q=M.visits[k];seen.set(q.g,(seen.get(q.g)||0)+q.n)}
-  const P=M.groups.map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,n:m.play?seen.get(g)||0:g.dives.length,X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03);
+  const pinned=!!CAT.data&&!m.play&&v.s<.6;   // close in, a dived site is its own pin among the known sites
+  const P=M.groups.map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,n:m.play?seen.get(g)||0:g.dives.length,X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03&&!(pinned&&catSite(p.g.key)));
   P.forEach(p=>p.R=rad(p.n));
   const byG=new Map(P.map(p=>[p.g,p])),legs=m.play?at:m.trail?M.visits.length-1:0;
   let trail='';
@@ -3785,11 +3789,11 @@ function mapPaint(){
         lay+=`<g class="dest${sel?' on':''}" transform="${tr(X,Y)}" data-act="map-dest" data-r="${esc(k)}" tabindex="0" role="button" aria-label="${esc(r.name)}, ${r.sites.length} dive sites, not dived yet"><circle class="ring" r="5.5"/><circle r="16" fill="transparent"/>${sel||room(X,Y,r.name,19)?`<text class="lbl" y="19">${esc(r.name)}</text>`:''}</g>`}
     }else{
       const near=v.s<.07;let specks='';const dots=[];
-      for(const k in R)for(const q of R[k].sites){if(have.has(q.id))continue;const [X,Y,f]=mapXY(q.lon,q.lat,v);if(f<=.03||!on(X,Y))continue;
-        if(near||q.id===m.site)dots.push({q,X,Y,sel:q.id===m.site});else specks+=`M${(X-1.6).toFixed(1)} ${Y.toFixed(1)}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0`}
+      for(const k in R)for(const q of R[k].sites){const done=have.has(q.id),[X,Y,f]=mapXY(q.lon,q.lat,v);if(f<=.03||!on(X,Y))continue;
+        if(near||done||q.id===m.site)dots.push({q,X,Y,done,sel:q.id===m.site});else specks+=`M${(X-1.6).toFixed(1)} ${Y.toFixed(1)}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0`}
       dots.forEach(d=>boxes.push([d.X-6,d.Y-6,d.X+6,d.Y+6]));
-      dots.sort((a,b)=>b.sel-a.sel).forEach(d=>{const r=d.sel?6.5:4,t=d.q.name.length>26?d.q.name.slice(0,25)+'…':d.q.name;
-        d.h=`<g class="sdot${d.sel?' on':''}" transform="${tr(d.X,d.Y)}" data-act="map-site" data-id="${esc(d.q.id)}" tabindex="0" role="button" aria-label="${esc(d.q.name)}, not dived yet"><path class="ring" transform="scale(${d.sel?1.4:1})" d="M0 0C-4.200-4.600-5-7-5-8.600a5 5 0 0 1 10 0C5-7 4.200-4.600 0 0z"/><circle class="eye" cy="${d.sel?-12:-8.600}" r="${d.sel?2.400:1.700}"/><circle cy="-6" r="11" fill="transparent"/>${d.sel||room(d.X,d.Y,t,13)?`<text class="lbl" y="13">${esc(t)}</text>`:''}</g>`});
+      dots.sort((a,b)=>(b.sel-a.sel)||(b.done-a.done)).forEach(d=>{const r=d.sel?6.5:4,t=d.q.name.length>26?d.q.name.slice(0,25)+'…':d.q.name;
+        d.h=`<g class="sdot${d.sel?' on':''}${d.done?' done':''}" transform="${tr(d.X,d.Y)}" data-act="map-site" data-id="${esc(d.q.id)}" tabindex="0" role="button" aria-label="${esc(d.q.name)}, ${d.done?'dived':'not dived yet'}"><path class="ring" transform="scale(${d.sel?1.4:1})" d="M0 0C-4.200-4.600-5-7-5-8.600a5 5 0 0 1 10 0C5-7 4.200-4.600 0 0z"/><circle class="eye" cy="${d.sel?-12:-8.600}" r="${d.sel?2.400:1.700}"/><circle cy="-6" r="11" fill="transparent"/>${d.sel||room(d.X,d.Y,t,13)?`<text class="lbl" y="13">${esc(t)}</text>`:''}</g>`});
       lay=(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
@@ -3852,14 +3856,14 @@ function mapPanel(){
     for(const k in by)own.push([by[k],dest(k,by[k])]);
     $('#mapchips').innerHTML=(CAT.data?`<button class="chip find" data-act="map-find" aria-label="Search sites and destinations">${ICON.find}</button>`:'')+own.sort((a,b)=>b[0]-a[0]).map(x=>x[1]).join('')+Object.keys(R).filter(k=>!by[k]).map(k=>dest(k,0)).join('')}
   const site=!g&&catSite(MAPV.site),reg=!g&&R[MAPV.dest];
-  const wrap=$('#mapwrap');if(wrap){wrap.classList.toggle('sel',!!(g||site||reg));wrap.classList.toggle('one',!!site)}
+  const wrap=$('#mapwrap');if(wrap){wrap.classList.toggle('sel',!!(g||site||reg));wrap.classList.toggle('one',!!site&&!M.groups.some(x=>x.key===site.id))}
   {const u=$('#mapunplaced');if(u)u.hidden=!!(g||site||reg)}
   const lk=$('#maplink');if(lk){const n=MAPV.play?0:siteSure().length;
     lk.innerHTML=n?`<button data-act="site-linkall"><svg class="spin" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>${n} ${n===1?'dive matches a known site':'dives match known sites'}<b>Link</b></button><button class="ml-x" data-act="site-quiet" aria-label="Dismiss">×</button>`:''}
   if(!g){el.innerHTML=(site?siteGuide(site):reg?destCard(reg):'')||(M.groups.length||CAT.data?'':`<div class="card"><b>No places yet</b></div>`);satFill();return}
   const ds=g.dives,i=M.groups.indexOf(g),reg0=R[MAPV.dest];
   el.innerHTML=`<div class="card siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>${reg0?`<span class="sreg"><button data-act="map-dest" data-r="${esc(reg0.key)}">${esc(reg0.name)}</button> · ${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`:''}</div><button class="sx" data-act="map-back" aria-label="Close">×</button></div>
-<div class="sacts">${catSite(g.key)?`<button class="btn sm" data-act="site-sheet" data-id="${esc(g.key)}">Site guide</button>`:''}<button class="btn sm" data-act="mp-open" data-g="${i}">Change place</button></div>
+
 <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().slice(0,MAPV.all?999:6).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}${ds.length>6&&!MAPV.all?`<button class="btn sm" data-act="map-all">Show all ${ds.length} dives</button>`:''}</div></div>`;
 }
 /* The guide to a site: where it is, seen from above; how deep it goes; the diver's own dives there; and the way to the full guide
@@ -3872,18 +3876,10 @@ function siteGuide(q,dive,sheet){
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${esc(q.name)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}</span></div>${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
 <div class="sfacts">${facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,5).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}
-<div class="sacts"><button class="btn sm primary" data-act="site-log" data-id="${esc(q.id)}">Log a dive</button>${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-unlink" data-id="${esc(dive)}">Unlink</button>`:''}</div></div>`;
+<div class="sacts">${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-unlink" data-id="${esc(dive)}">Unlink</button>`:''}</div></div>`;
 }
-/* Pictures from above. One satellite picture is kept for each destination, laid out as the chart is; a site's is the part of it round the site. */
-const SAT={p:null,idx:null};
-function satLoad(){return SAT.p||(SAT.p=fetch('sat/index.json').then(r=>r.ok?r.json():Promise.reject()).then(j=>{SAT.idx=j;return j}).catch(()=>{SAT.p=null;return null}))}
 function satFill(){
-  const hs=$$('.desthero[data-r]:not(.ok)');
-  if(hs.length){if(!SAT.idx)satLoad().then(j=>{if(j)satFill()});
-    else hs.forEach(el=>{const g=SAT.idx.regions[el.dataset.r];if(!g){el.remove();return}
-      el.classList.add('ok');el.style.aspectRatio=g.w+'/'+g.h;el.style.width=`min(100%,${Math.round(300*g.w/g.h)}px)`;el.style.backgroundImage=`url(sat/${el.dataset.r}.jpg)`;
-      el.innerHTML=`<small><a href="${esc(SAT.idx.creditUrl)}" target="_blank" rel="noopener noreferrer">Sentinel-2 cloudless, EOX</a></small>`})}
-  /* a site's own picture is a chart of the shore round it, about four miles across, with its neighbours: sharp at any size, which no free picture from space is */
+  /* a site's own picture is a chart of the shore round it, about four miles across, with its neighbours: sharp at any size */
   const cs=$$('.sitehero[data-id]:not(.ok)');if(!cs.length)return;
   if(!SHORE.regs){shoreFetch().then(t=>{if(t)satFill()});return}
   cs.forEach(el=>{const q=catSite(el.dataset.id),r=q&&SHORE.regs.find(x=>x.k===q.region),W=el.clientWidth,H=el.clientHeight;if(!r||!W){if(!r)el.remove();return}
@@ -3908,23 +3904,29 @@ function destCard(r){
   const M=MAPV.M,at=new Map(M.groups.map((g,i)=>[g.key,i])),n=q=>at.has(q.id)?M.groups[at.get(q.id)].dives.length:0;
   const rows=[...r.sites].sort((a,b)=>n(b)-n(a)||a.name.localeCompare(b.name)),done=rows.filter(q=>n(q)).length;
   const loose=M.groups.map((g,i)=>[g,i]).filter(([g])=>!catSite(g.key)&&catRegOf(g.lat,g.lon)===r);
-  return `<div class="card destc"><div class="desthero" data-r="${esc(r.key)}"></div>
-<div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(r.name)}</h2><span class="cnt">${done} of ${rows.length} sites</span></div>
+  return `<div class="card destc"><div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(r.name)}</h2><span class="cnt">${done} of ${rows.length} sites</span></div>
 <div class="meter" role="img" aria-label="${done} of ${rows.length} sites dived"><i style="width:${(done/rows.length*100).toFixed(1)}%"></i></div>
-<div class="srows">${loose.map(([g,i])=>`<button class="srow" data-act="map-pin" data-i="${i}"><i class="lg">${g.dives.length}</i><b>${esc(g.label)}</b><span>${g.dives.length===1?'dive':'dives'} logged</span></button>`).join('')}${rows.map(q=>`<button class="srow${n(q)?'':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${esc(q.name)}</b>${n(q)?`<span>${n(q)}</span>`:''}</button>`).join('')}</div>
+<div class="srows">${loose.map(([g,i])=>`<button class="srow" data-act="map-pin" data-i="${i}"><i class="lg">${g.dives.length}</i><b>${esc(g.label)}</b><span>${g.dives.length===1?'dive':'dives'} logged</span></button>`).join('')}${rows.map(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${esc(q.name)}</b>${n(q)?`<span>${n(q)}</span>`:''}</button>`).join('')}</div>
 <p class="muted small sitecred">Sites and shoreline from OpenDiveMap and OpenStreetMap contributors, under the <a href="${esc(SlateSites.url(CAT.data.licenseUrl)||'https://opendatacommons.org/licenses/odbl/1-0/')}" target="_blank" rel="noopener noreferrer">Open Database License</a></p></div>`;
 }
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
-/* a touch on open water closes what is open: the site first, then the place or destination */
-function mapBack(){const m=MAPV;if((m.site||m.sel)&&m.dest){mapDest(m.dest);return}if(!(m.site||m.sel||m.dest))return;m.site=m.sel=m.dest=null;m.sig='';mapPanel();mapPaint()}
+/* The map remembers the screens it has shown. Back, the cross on a card and a touch on open water all go to the one before;
+   only Back, with none left, leaves the map. */
+const mapKey=()=>{const m=MAPV;return m.site?'s'+m.site:m.sel?'g'+m.sel:m.dest?'d'+m.dest:''};
+function mapPush(next){const m=MAPV,k=mapKey();if(m.noPush||k===next)return;(m.stack=m.stack||[]).push(k);if(m.stack.length>40)m.stack.shift()}
+function mapBack(){const m=MAPV,st=m.stack||[];if(!st.length&&!mapKey())return false;
+  const k=st.length?st.pop():'',id=k.slice(1);m.noPush=true;
+  try{const gi=k[0]==='g'?m.M.groups.findIndex(g=>g.key===id):-1;
+    if(k[0]==='s'&&catSite(id))mapSite(id);else if(gi>=0)mapSelect(gi);else if(k[0]==='d'&&catRegs()[id])mapDest(id);
+    else{m.site=m.sel=m.dest=null;m.sig='';mapPanel();mapFit()}}finally{m.noPush=false}
+  return true}
 function mapDest(k){
-  const r=catRegs()[k],m=MAPV;if(!r)return;m.dest=k;m.sel=null;m.site=null;m.all=false;mapPanel();mapTop();
+  const r=catRegs()[k],m=MAPV;if(!r)return;mapPush('d'+k);m.dest=k;m.sel=null;m.site=null;m.all=false;mapPanel();mapTop();
   const w=$('#mapwrap'),ar=(w&&w.clientHeight/w.clientWidth)||1;
   mapFly((r.x0+r.x1)/2,(r.y0+r.y1)/2,Math.max((r.x1-r.x0)*1.5+1.5,((r.y1-r.y0)*1.5+1.5)/ar,MAPMIN));mapPaint();
 }
 function mapSite(id){
-  const m=MAPV,i=m.M.groups.findIndex(g=>g.key===id);if(i>=0){mapSelect(i);return}
-  const q=catSite(id);if(!q)return;m.site=id;m.sel=null;m.dest=q.region;m.all=false;mapPanel();mapTop();
+  const m=MAPV,q=catSite(id);if(!q)return;mapPush('s'+id);m.site=id;m.sel=null;m.dest=q.region;m.all=false;mapPanel();mapTop();
   mapFly(mX(q.lon),mY(q.lat),Math.min(m.w,2.5));mapPaint();
 }
 function mapUnplaced(){
@@ -3982,8 +3984,8 @@ function initMap(){
   if(!MAPV.started){MAPV.started=true;mapFit(0)}else mapPaint();
   // the known sites arrive after the map is up; a site asked for from a dive is opened once they have
   const want=MAPV.want;MAPV.want=null;
-  if(CAT.data){if(want)mapSite(want)}
-  else catalogLoad().then(c=>{if(!c||$('#mapwrap')!==wrap)return;if(!$('#mapchips')){MAPV.want=want;MAPV.started=false;render();return}MAPV.sig='';mapPanel();mapPaint();if(want)mapSite(want);else if(!MAPV.M.groups.length)mapFit()});
+  if(CAT.data){if(want){MAPV.noPush=true;mapSite(want);MAPV.noPush=false}}
+  else catalogLoad().then(c=>{if(!c||$('#mapwrap')!==wrap)return;if(!$('#mapchips')){MAPV.want=want;MAPV.started=false;render();return}MAPV.sig='';mapPanel();mapPaint();if(want){MAPV.noPush=true;mapSite(want);MAPV.noPush=false}else if(!MAPV.M.groups.length)mapFit()});
   if(MAPV.gm>0&&!MAPV.sel&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     const m=MAPV,to={cx:m.cx,cy:m.cy,w:m.w},hv=m.homeView,D=180/Math.PI;m.homeView=null;
     if(to.w>900&&hv&&Date.now()-hv.t<1500){   // carry on from the globe on the home page: the ball turns the rest of the way to its place
@@ -4018,13 +4020,13 @@ function initMap(){
           MAPV.cx-=vx*d*v.s*v.kx;MAPV.cy-=vy*d*v.s;const f=Math.exp(-d/300);vx*=f;vy*=f;mapPaint();if(Math.hypot(vx,vy)>.02)requestAnimationFrame(glide)};
         requestAnimationFrame(glide)}}}};
   window.addEventListener('pointermove',mv);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
-  MAPV.cleanup=()=>{if(MAPV.play){clearTimeout(MAPV.play.timer);MAPV.play=null;MAPV.started=false}MAPV.t++;MAPV.popped=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};
+  MAPV.cleanup=()=>{MAPV.from=null;if(MAPV.play){clearTimeout(MAPV.play.timer);MAPV.play=null;MAPV.started=false}MAPV.t++;MAPV.popped=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};
   wrap.addEventListener('dblclick',e=>{if(e.target.closest('.pin,.mapctl'))return;const [x,y]=pos(e);mapZoomAt(2,x,y)});
   wrap.addEventListener('wheel',e=>{e.preventDefault();const [x,y]=pos(e);mapZoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)),x,y)},{passive:false});
 }
 window.addEventListener('resize',()=>{if($('#mapwrap'))mapPaint()});
 function mapSelect(i){MAPV.all=false;
-  const g=MAPV.M.groups[i];if(!g)return;MAPV.sel=g.key;MAPV.site=null;{const r=catRegOf(g.lat,g.lon);MAPV.dest=r?r.key:null}mapPanel();
+  const g=MAPV.M.groups[i];if(!g)return;if(catSite(g.key)){mapSite(g.key);return}mapPush('g'+g.key);MAPV.sel=g.key;MAPV.site=null;{const r=catRegOf(g.lat,g.lon);MAPV.dest=r?r.key:null}mapPanel();
   const pw=($('#mapwrap')||{}).clientWidth||600;let near=1e9;
   MAPV.M.groups.forEach(o=>{if(o!==g)near=Math.min(near,Math.hypot(mX(o.lon)-mX(g.lon),mY(o.lat)-mY(g.lat)))});
   mapFly(mX(g.lon),mY(g.lat),Math.min(MAPV.w,320,Math.max(MAPMIN,near/48*pw)));mapPaint();
@@ -4324,11 +4326,11 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Log a dive':'Edit dive'}"><div class="bar"><button class="btn ghost" data-act="close-sheet">Cancel</button><b class="sp" style="text-align:center">${isNew?'Log a dive':'Edit dive'}</b><button class="btn primary" data-act="save-dive">Save</button></div>
 <div class="body" id="frm"><div class="stack form">
 <section class="fsec"><div class="fgrid"><div class="full">${fld('f-start','Date and time',d.start,'datetime-local')}</div>
-<label class="f full">Site<input type="text" id="f-site" list="dl-sites" value="${esc(d.site||'')}" placeholder="Palancar Gardens"></label>
+<label class="f full">Site<input type="text" id="f-site" autocomplete="off" value="${esc(d.site||'')}" placeholder="Palancar Gardens"></label><div class="sug" id="site-sug"></div>
 <label class="f full">Place<input type="text" id="f-place" value="${esc(d.place||'')}" placeholder="Cozumel, Mexico"></label>
 <label class="f">Mode<select id="f-mode" data-change="mode">${Object.entries(MODES).map(([k,l])=>`<option value="${k}" ${d.mode===k?'selected':''}>${l}</option>`).join('')}</select></label>
 <label class="f">Water<select id="f-water"><option value="salt" ${d.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${d.water==='fresh'?'selected':''}>Fresh</option></select></label></div>
-<datalist id="dl-sites">${sites.map(s=>`<option value="${esc(s)}">`).join('')}${CAT.data?SlateSites.search(CAT.data).filter(q=>!sites.includes(q.name)).map(q=>`<option value="${esc(q.name)}" label="${esc(CAT.data.regions[q.region]||'')}">`).join(''):''}</datalist></section>
+</section>
 <section class="fsec"><h3 class="fh">Numbers</h3><div class="fgrid c4">${fld('f-max','Max depth ('+du()+')',d.maxDepth!=null?r1(dv(d.maxDepth)):'')}${fld('f-avg','Avg depth ('+du()+')',d.avgDepth!=null?r1(dv(d.avgDepth)):'')}
 ${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'','number','data-change="watertemp"')}</div>
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
@@ -4508,6 +4510,18 @@ function siteLink(pick){catRegs();   // pick says which site a dive goes to, if 
   if(n&&!save()){S.dives=old;noteSeen();toast('Could not save');return 0}
   return n;
 }
+/* Names offered under the Site box of the dive form: known sites first, then names already in the logbook. Choosing one fills in
+   where it is as well: a known site is linked, a name from the logbook brings the place last logged with it. */
+function siteSug(v){
+  const el=$('#site-sug');if(!el)return;const q=SlateSites.norm(v);if(q.length<2){el.innerHTML='';return}
+  if(!CAT.data)catalogLoad().then(c=>{const f=$('#f-site');if(c&&f&&f.value===v)siteSug(v)});
+  catRegs();const cat=CAT.data?SlateSites.search(CAT.data,v).slice(0,5):[],taken=new Set(cat.map(x=>SlateSites.norm(x.name))),own=new Map();
+  for(const d of sorted()){const k=SlateSites.norm(d.site||'');if(k&&k.includes(q)&&!taken.has(k))own.set(k,d)}
+  const mine=[...own.values()].reverse().slice(0,3);
+  if(cat.length+mine.length===1&&SlateSites.norm((cat[0]||mine[0]).name||mine[0].site)===q&&(mine.length||SH&&SH.draft.siteMatch)){el.innerHTML='';return}
+  el.innerHTML=cat.map(x=>`<button type="button" class="srow" data-act="sug-pick" data-id="${esc(x.id)}">${PINM}<b>${esc(x.name)}</b><span>${esc(CAT.data.regions[x.region]||'')}</span></button>`).join('')+
+    mine.map(d=>`<button type="button" class="srow" data-act="sug-pick" data-name="${esc(d.site)}" data-place="${esc(d.place||'')}"><b>${esc(d.site)}</b><span>${esc(d.place||'')}</span></button>`).join('');
+}
 const PINM='<svg class="pinm" viewBox="0 0 24 24" fill="currentColor" aria-label="Known site" role="img"><path d="M12 22s7.500-6.600 7.500-12.300A7.500 7.500 0 0 0 4.500 9.700C4.500 15.400 12 22 12 22zm0-9.300a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>';
 const diveSiteRow=d=>d.site&&!d.siteMatch?`<div id="dsite" data-id="${esc(d.id)}"></div>`:'';   // a linked dive carries its pin in its title; one that only looks like a known site is offered it here
 function diveSiteFill(){   // a dive that looks like a known site is offered it
@@ -4528,9 +4542,13 @@ const ACT={
     if(!save()){S.dives[i]=old;noteSeen();toast('Could not save');return}closeSheet();render()},
   'site-linkall':()=>{const pick=new Map(siteSure().map(o=>[o.d.id,o.sure])),n=siteLink(d=>pick.get(d.id));if(n){MAPV.popped=false;render();toast(n+(n===1?' dive linked':' dives linked'))}},
   'site-quiet':()=>{S.settings.siteQuiet=[...new Set([...(S.settings.siteQuiet||[]),...siteOffers().filter(o=>o.sure).map(o=>o.d.id)])].slice(-2000);save();mapPanel()},
-  'site-open':el=>{closeSheet();MAPV.want=el.dataset.id;if(route().name==='map'){const w=MAPV.want;MAPV.want=null;mapSite(w)}else location.hash='map'},
+  'site-open':el=>{closeSheet();MAPV.want=el.dataset.id;if(route().name!=='map'){MAPV.from=location.hash.slice(1);MAPV.stack=[];MAPV.site=MAPV.sel=MAPV.dest=null}if(route().name==='map'){const w=MAPV.want;MAPV.want=null;mapSite(w)}else location.hash='map'},
+  'sug-pick':el=>{if(!SH)return;collectForm();const d=SH.draft,fs=$('#f-site'),fp=$('#f-place');
+    if(el.dataset.id){catRegs();const q=catSite(el.dataset.id);if(!q)return;const name=CAT.data.regions[q.region]||'';Object.assign(d,SlateSites.link({...d,site:q.name,place:name},q,CAT.data.version,name));fs.value=q.name;fp.value=name}
+    else{fs.value=d.site=el.dataset.name;if(el.dataset.place&&!fp.value.trim())fp.value=d.place=el.dataset.place}
+    SH.dirty=true;$('#site-sug').innerHTML='';buzz('select')},
   'site-sheet':el=>{const id=el.dataset.id,dive=el.dataset.dive||'';catalogLoad().then(c=>{if(c)siteSheet(id,dive);else toast('The site list could not be loaded')})},
-  'map-find':()=>{if(!CAT.data)return;openSheet(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Search the map"><div class="bar"><b class="sp">Search</b><button class="btn sm" data-act="close-sheet">Close</button></div><div class="body"><label class="f"><input type="text" id="site-q" inputmode="search" placeholder="Site or destination" autocomplete="off" aria-label="Site or destination"></label><div id="site-res">${findRes('')}</div></div></div>`);setTimeout(()=>{const e=$('#site-q');if(e)e.focus()},350)},
+  'map-find':()=>{if(!CAT.data)return;openSheet(`<div class="sheet" role="dialog" aria-modal="true" aria-label="Search the map"><div class="bar"><b class="sp">Search</b><button class="btn sm" data-act="close-sheet">Close</button></div><div class="body"><label class="f"><input type="text" id="site-q" inputmode="search" placeholder="Site or destination" autocomplete="off" aria-label="Site or destination"></label><div id="site-res">${findRes('')}</div></div></div>`)},   // the list is there to be picked from; the keyboard comes when the box is touched
   'find-go':el=>{const r=el.dataset.r,id=el.dataset.id;closeSheet();if(route().name!=='map'){MAPV.want=id||null;location.hash='map';return}if(r)mapDest(r);else mapSite(id)},
 
   nav:el=>{const to=el.dataset.to,r=route();
@@ -4674,7 +4692,7 @@ const ACT={
     mapFly((x0+x1)/2,(y0+y1)/2,Math.max(MAPMIN,(x1-x0)*2.2,(y1-y0)*2.2/ar));
   },
   'map-zoom':el=>{const w=$('#mapwrap');mapZoomAt(+el.dataset.z>0?1.7:1/1.7,w.clientWidth/2,w.clientHeight/2)},
-  'map-fit':()=>{mapStop(true);MAPV.sel=null;MAPV.site=null;MAPV.dest=null;mapPanel();mapFit()},
+  'map-fit':()=>{mapStop(true);MAPV.stack=[];MAPV.sel=null;MAPV.site=null;MAPV.dest=null;mapPanel();mapFit()},
   'map-play':()=>mapPlay(),
   'map-3d':()=>{mapStop(true);mapMode(!S.settings.mapFlat)},
   'map-trail':()=>{MAPV.trail=!MAPV.trail;S.settings.mapTrail=MAPV.trail;save();const b=$('#mtrail');b.classList.toggle('on',MAPV.trail);b.setAttribute('aria-pressed',MAPV.trail);mapPaint()},
@@ -4716,6 +4734,7 @@ document.addEventListener('input',e=>{
   if(t.id==='f-tmin'){clearTimeout(WT);WT=setTimeout(()=>followWater(true),250)}
   {const m=/^g-[oh]-(\d+)$/.exec(t.id||'');if(m){const sel=$('#g-g-'+m[1]);if(sel){const i=mixIdx($('#g-o-'+m[1]).value,$('#g-h-'+m[1]).value);sel.value=i<0?'':String(i)}}}   // typed O₂ or He: the Gas menu follows
   if(SH&&t.closest&&t.closest('#sheetRoot')&&t.id!=='mp-q')SH.dirty=true;
+  if(t.id==='f-site')siteSug(t.value);
   if(t.id==='site-q'){$('#site-res').innerHTML=findRes(t.value);return}
   if(t.id==='mp-q'&&MP){const q=t.value.toLowerCase().trim();$('#mp-res').innerHTML=mpRes(GAZ.map((g,i)=>[g,i]).filter(([g])=>!q||g[0].toLowerCase().includes(q)).slice(0,14))}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}

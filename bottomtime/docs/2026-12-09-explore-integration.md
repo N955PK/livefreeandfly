@@ -27,8 +27,10 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 
 - `shore.txt` holds the true shoreline of each destination, cut from OpenStreetMap land polygons by `tools/build_site_shores.py`. The map switches to it when zoomed in on a destination, and it can zoom about six times closer than before.
 - The same tool writes `data/dive-sites/pilot/offshore.json`: a display position about 120 m off the shore for sites whose catalog coordinates fall on land (the parking lot or entry). The catalog coordinates are kept as they are.
-- `sat/` holds one satellite picture per destination (about 1.3 MB in all), built by `tools/build_site_imagery.py` from Sentinel-2 cloudless 2016 by EOX (CC BY 4.0). It is bundled with the app; nothing is fetched from a map service while it runs.
-- A linked dive shows a pin in the Log and in its title. Tapping the title opens the site guide: a chart of the shore around the site with its neighbors, your dives there, and Log a dive, Show on map, Full guide, and Unlink. The satellite picture is used for the destination only; it is too coarse (10 m to a pixel) for a single site.
+- A linked dive shows a pin in the Log and in its title. Tapping the title opens the site guide: a chart of the shore around the site with its neighbors, your dives there, and Show on map, Google Maps, Full guide, and Unlink.
 - On the map one thing is open at a time: a destination with all of its sites listed, or a site. A touch on open water closes the site, then the destination.
 - The guide text and photos on OpenDiveMap come from SSI and are not copied into the app; "Full guide" links to them.
 - The magnifier in the tab bar opens the Map; pressing it again there opens the site search. Add moved to the top left.
+- The map only shows things; nothing on it changes a dive. Back, the cross on a card, and a touch on open water each return to the map's previous screen; Back leaves the map only when there is none.
+- Close in, a site you have dived is the same pin as any other site, in amber.
+- The dive form offers site names as you type: known sites first, then names already in the logbook. Choosing a known site fills in the place and links the dive.
