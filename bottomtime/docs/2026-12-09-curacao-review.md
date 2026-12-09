@@ -30,3 +30,5 @@ The map names 41 Curaçao sites that were not in the app and has no coordinates.
 - **Not added:** "San Juan" is a group label (Playas San Juan, Chiki, Manzalina, Shon Mosa, Largu), not a site.
 
 All 41 were then moved into open water, about 150 m off the shore, using the app's own coastline (`shore.txt`). My first placement put about 25 of them on land; they sat on the map's leader-line ends, which are on the coast, and on chords that cut across the island.
+
+Klein Curaçao's five sites were then re-placed against the island itself: the map's island outline (18 x 49 px) was stretched onto the real outline (0.85 x 2.4 km) and each site's position relative to it was carried across, then moved about 130 m off the shore. The island is small, so they should be within roughly 100-300 m of where the map draws them.
