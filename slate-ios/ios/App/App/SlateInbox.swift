@@ -121,5 +121,32 @@ class SlateViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(SlateCloudPlugin())
         // the page coasts after a flick the way lists in other iPhone apps do
         webView?.scrollView.decelerationRate = .normal
+        // the cover comes off once the page has loaded, with a moment for it to be drawn
+        loading = webView?.observe(\.isLoading, options: [.new]) { [weak self] web, _ in
+            if !web.isLoading { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self?.uncover() } }
+        }
+    }
+
+    /* The launch screen stays up, as a cover over the page, until the page has drawn its own opening screen, which looks the same.
+       Without it the empty web view shows for a moment in between, as a flash. */
+    private var cover: UIView?
+    private var loading: NSKeyValueObservation?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        guard let launch = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view else { return }
+        launch.frame = view.bounds
+        launch.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        launch.isUserInteractionEnabled = false
+        view.addSubview(launch)
+        cover = launch
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.uncover() }   // whatever happens, it does not stay
+    }
+
+    private func uncover() {
+        guard let launch = cover else { return }
+        cover = nil
+        loading = nil
+        UIView.animate(withDuration: 0.2, animations: { launch.alpha = 0 }) { _ in launch.removeFromSuperview() }
     }
 }
