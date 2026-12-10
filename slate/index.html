@@ -3750,8 +3750,9 @@ function mapGlobe(v){
   const half=Math.hypot(v.pw,v.ph)/2,see=Math.min(PI/2,Math.max(Math.asin(Math.min(1,half/R)),g<1?half/sc*1.2+.1:0))+.05;   // how far from the middle anything on screen can be
   let buf=m.gbuf||(m.gbuf=new Float32Array(16384)),n=0,ld=0,lo=0,hi=0;   // five numbers to a point: chart x, y; ball x, y; 1 if it is coast (not horizon)
   const put=(fx,fy,gx,gy,k)=>{if(n+5>buf.length){const b=new Float32Array(buf.length*2);b.set(buf);buf=m.gbuf=b}buf[n++]=fx;buf[n++]=fy;buf[n++]=gx;buf[n++]=gy;buf[n++]=k};
+  let rpf=pfy,rpg=pgy;   // the pole a ring that runs over the slit goes round: its own, so the southern land is not closed through the northern pole
   const emit=(dl,fy,gx,gy,k)=>{
-    if(n&&Math.abs(dl-ld)>PI){const t=Math.round((dl-ld)/TAU)*TAU;put(ld*sc,pfy,0,pgy,0);put((ld+t)*sc,pfy,0,pgy,0)}   // round by the pole
+    if(n&&Math.abs(dl-ld)>PI){const t=Math.round((dl-ld)/TAU)*TAU;put(ld*sc,rpf,0,rpg,0);put((ld+t)*sc,rpf,0,rpg,0)}   // round by the pole
     put(dl*sc,fy,gx,gy,k);ld=dl;if(dl<lo)lo=dl;if(dl>hi)hi=dl};
   const hz=(t,near)=>{const st=Math.sin(t),ct=Math.cos(t);let dl=Math.atan2(ct,st*s0);dl-=Math.round((dl-near)/TAU)*TAU;   // the place on the horizon in that direction
     emit(dl,(p0-Math.asin(Math.max(-1,Math.min(1,-st*c0))))*sc,R*ct,R*st,0)};
@@ -3761,7 +3762,7 @@ function mapGlobe(v){
     const x=bx(buf[j]+off,buf[j+2]),y=by(buf[j+1],buf[j+3]);if(on)lineP.lineTo(x,y);else{lineP.moveTo(x,y);on=true}}};
   for(const r of mapRings(v.s<1?2:v.s<4?1:0)){
     const d=r.vx*c0*cl0+r.vy*c0*sl0+r.vz*s0;if(d<Math.cos(Math.min(PI,see+r.reach)))continue;
-    const a=r.a;let pd=0,pa=null,seen=false,qx=1e9,qy=1e9;n=0;lo=1e9;hi=-1e9;
+    const a=r.a;let pd=0,pa=null,seen=false,qx=1e9,qy=1e9;n=0;lo=1e9;hi=-1e9;const ps=r.vz<0?-1:1;rpf=(p0-ps*PI/2)*sc;rpg=-R*c0*ps;
     for(let i=0;i<a.length;i+=4){
       let dl=a[i]-l0;dl-=Math.round((dl-(i?pd:0))/TAU)*TAU;pd=dl;   // longitude is followed along the ring without a jump
       const sp=a[i+1],cp=a[i+2],cd=Math.cos(dl),f=s0*sp+c0*cp*cd,gx=R*cp*Math.sin(dl),gy=-R*(c0*sp-s0*cp*cd);
@@ -3773,7 +3774,7 @@ function mapGlobe(v){
       if(n&&Math.abs(ex-qx)+Math.abs(ey-qy)<.8)continue;
       emit(dl,fy,gx,gy,1);qx=ex;qy=ey}
     if(!seen||n<15)continue;
-    if(Math.abs(buf[n-5]-buf[0])>PI*sc){const t=Math.round((buf[0]-buf[n-5])/(TAU*sc))*TAU*sc;put(buf[n-5],pfy,0,pgy,0);put(buf[n-5]+t,pfy,0,pgy,0)}   // and the way back to the start
+    if(Math.abs(buf[n-5]-buf[0])>PI*sc){const t=Math.round((buf[0]-buf[n-5])/(TAU*sc))*TAU*sc;put(buf[n-5],rpf,0,rpg,0);put(buf[n-5]+t,rpf,0,rpg,0)}   // and the way back to the start
     let Wd=0,t0=Math.atan2(buf[n-2],buf[n-3]);
     for(let i=0;i<n;i+=5){const t=Math.atan2(buf[i+3],buf[i+2]);let da=t-t0;da-=Math.round(da/TAU)*TAU;Wd+=da;t0=t}
     /* a land that reaches right round the back comes out as a loop about the whole face, which would paint the sea as land:
