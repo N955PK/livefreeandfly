@@ -21,6 +21,7 @@ The lease members, roughly six to twelve people, on their phones, about once a w
 - Headcount includes guests. Occupancy text is normal for 0–7 people, amber for 8–11, and red for 12 or more. Night details say “Getting crowded” or “Very crowded.” These are informational: there is no occupancy or per-member guest cap.
 - Ikon blackout nights are striped. They're the dates the Ikon Base and Ikon Session passes are blacked out at Palisades Tahoe (the full Ikon Pass has none), from ikonpass.com. The list is `IKON_BLACKOUTS` near the top of the calendar code in `index.html`; update it each season. Opening a striped night says so.
 - Holidays (MLK Day, Valentine's, Presidents' Day, Mardi Gras, St. Patrick's Day, Easter, and a few more) show a soft emoji on the night and are named when you open it. They're worked out for any year, so there's nothing to update.
+- The **+** at the top left opens a sheet under the header for adding a stay, an expense, or a payment (the one for the tab you're on comes first). Your profile, behind your picture at the top right, opens the same way.
 - The month arrows sit either side of the month title, which leaves out the year when it's the lease's own year.
 - **Who can change a night.** You can add, change, or remove only your own nights, and only inside the lease dates; an admin can change anyone's. The member who collects can mark another member's guests as paid, and nothing else on that night. The nightly guest fee is stamped by the database from House, so it can't be set from the browser, and a night keeps the rate it was first booked at (`migrations/20261119_tighten_rules.sql`).
 - **Who can change an entry.** Whoever enters an expense has to be the payer or one of the people it's split between, and whoever enters a payment has to be the one paying or being paid, so nobody can put a charge on two other people. An entry can be edited only by the person who entered it or by an admin; the member who collects can also look after pot expenses. Anyone named in an ordinary entry can also delete it, so a wrong charge on you doesn't have to wait for an admin: tapping it shows the details and a Delete button (`migrations/20261119_entry_parties.sql`). In the app, entries you can't change simply aren't tappable. In the database (`migrations/20261118_entry_owners.sql`) the owner is stamped from the sign-in and can't be faked or reassigned. Entries made before that update have no recorded owner, so only admins can change those.
@@ -68,7 +69,7 @@ In your profile, **Calendar** makes a private link that your phone's calendar su
 
 ### Snow
 
-- A fourth tab shows the Turbo Snow forecast (`livefreeandfly.org/snow/`) full-screen over this app, with its own tabs. It is the public page itself, opened as `../snow/?host`; its skier button at the top left comes back here, and its loading animation still plays while the forecast and map load.
+- A fourth tab shows the Turbo Snow forecast (`livefreeandfly.org/snow/`) full-screen over this app, with its own tabs. It is the public page itself, opened as `../snow/?host`; its house button at the top left comes back here, and its loading animation still plays while the forecast and map load.
 - The page follows this app's accent color, including when it changes, and takes this app's safe edges at the top and bottom. Snow amounts keep the forecast's own colors, since those carry meaning. When the region's name will not fit on the header's one line beside the skier, the search, the snowflake and the pin, "Turbo Snow" is left off and the region stands alone.
 - The frame sits outside `main`, so the app's redraws never reload it, and it loads the first time the tab is opened.
 - It needs a signal the first time. The snow page then keeps itself, its maps, and the last forecast it loaded on the device (its own `sw.js`), so the tab opens offline with that forecast, marked as offline with its time. Road status and avalanche danger are never saved, so they are never shown out of date.
@@ -161,19 +162,19 @@ The function reads with the service role key Supabase gives every edge function,
 
 ## Type
 
-One type scale, defined once at the top of the stylesheet in `cabin/index.html` (the `--t-…` variables). The rule is simple: mono is for titles, labels, tabs, and codes; sans is for everything you read. Every screen and panel uses these jobs and nothing else, and the privacy page matches.
+One type scale, defined once at the top of the stylesheet in `cabin/index.html` (the `--t-…` variables). The rule is simple: Lexend (the face the name is drawn from) is for titles, labels, tabs, and the calendar; mono is only for codes; sans is for everything you read. Every screen and panel uses these jobs and nothing else, and the privacy page matches.
 
 | Job | Font | Size and weight |
 |---|---|---|
-| Page title | mono | 24, semibold |
-| Panel title | mono | 17, semibold |
-| Calendar month title | mono | 15, semibold |
-| Section label (every heading inside a page or panel, and guest group labels) | mono | 14, semibold, capitals, grey |
+| Page title | Lexend | 24, semibold |
+| Panel title | Lexend | 17, semibold |
+| Calendar month title | Lexend | 15, semibold |
+| Section label (every heading inside a page or panel, and guest group labels) | Lexend | 14, semibold, capitals, grey |
 | Body (names, values, form text) | sans | 16 |
 | Amounts | sans | 16, semibold (the big balance at the top is 36, bold) |
 | Secondary text | sans | 14, grey |
 | Captions and field labels | sans | 13, grey |
 | Buttons | sans | 15 semibold (quiet buttons 500); small buttons 13 semibold (quiet 500) |
-| Codes (door code, Wi-Fi password) | mono | 16, spaced |
+| Codes (door code, Wi-Fi password) | Lexend | 16, spaced |
 
 When adding something new, pick the job it does and use that style rather than choosing a size.
