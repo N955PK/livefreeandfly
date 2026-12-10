@@ -1,12 +1,12 @@
 /* Shared catalog rules. Coordinates are published references, not surveyed navigation fixes. */
 (function(root){
 'use strict';
-const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’‘`´]/g,'').replace(/[^a-z0-9]+/g,' ').trim();   // an apostrophe is no gap: Bari's is baris
 const point=s=>s&&Number.isFinite(s.lat)&&Math.abs(s.lat)<=90&&Number.isFinite(s.lon)&&Math.abs(s.lon)<=180;
 const url=s=>{try{const u=new URL(s);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 function search(c,q='',region=''){
  const words=norm(q).split(' ').filter(Boolean);
- return (c.sites||[]).filter(s=>point(s)&&s.reviewStatus==='published_unverified'&&(!region||s.region===region)&&words.every(w=>norm([s.name,...(s.aliases||[]),s.region].join(' ')).includes(w))).sort((a,b)=>a.name.localeCompare(b.name));
+ return (c.sites||[]).filter(s=>point(s)&&s.reviewStatus==='published_unverified'&&(!region||s.region===region)&&words.every(w=>norm([s.name,s.num||'',...(s.aliases||[]),s.region].join(' ')).includes(w))).sort((a,b)=>a.name.localeCompare(b.name));
 }
 function suggest(c,d){
  const name=norm(d.site),place=norm(d.place);
@@ -23,6 +23,10 @@ function suggest(c,d){
    sure is the one site whose name is the dive's own; maybe are sites whose names are close to it. */
 const STOP=new Set(['the','and','of','a','at','playa','beach','bay','baai','reef','wreck','dive','site','point']);
 const names=s=>{const out=new Set();for(const n of [s.name,...(s.aliases||[])])for(const part of [n,...String(n).split('/'),String(n).replace(/\([^)]*\)/g,' ')]){const k=norm(part);if(k)out.add(k)}return [...out]};
+/* Names are compared by what they say, not how they are written: "The Cliff" is Cliff, and "Baris Reef", "Bari Reef" and
+   "Bari's Reef" are one name. */
+const stem=t=>t.length>3&&t.endsWith('s')?t.slice(0,-1):t;
+const key=n=>n.split(' ').filter(t=>t&&t!=='the').map(stem).join(' ');
 const km=(a,b)=>{const K=Math.PI/180,x=(b.lon-a.lon)*K*Math.cos((a.lat+b.lat)/2*K),y=(b.lat-a.lat)*K;return Math.hypot(x,y)*6371};
 const edit1=(a,b)=>{if(a===b)return true;if(Math.min(a.length,b.length)<4||Math.abs(a.length-b.length)>1)return false;
  let i=0,j=0,e=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++e>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return e+(a.length-i)+(b.length-j)<=1};
@@ -40,13 +44,17 @@ function match(c,d,hint=[]){
   return hit.length===1?{sure:null,maybe:hit}:none;
  }
  let name=norm(d.site);for(const r of regs){const w=norm(c.regions[r]);if(w&&name!==w)name=(' '+name+' ').replace(' '+w+' ',' ').trim()}
- const tok=n=>n.split(' ').filter(t=>t&&!STOP.has(t)),mt=tok(name);
- const pool=search(c).filter(s=>regs.has(s.region)),exact=pool.filter(s=>names(s).includes(name));
+ const tok=n=>n.split(' ').filter(t=>t&&!STOP.has(t)).map(stem),mt=tok(name),kn=key(name);
+ const pool=search(c).filter(s=>regs.has(s.region)),exact=pool.filter(s=>names(s).some(n=>n===name||kn&&key(n)===kn));
  /* the same site listed twice, from two sources, is still one site */
  if(exact.length&&exact.every(s=>km(s,exact[0])<1.5))return{sure:exact.find(s=>norm(s.name)===name)||exact.find(s=>(s.links||[]).length)||exact[0],maybe:[]};
  if(!mt.length)return none;
  const close=s=>names(s).some(n=>{const st=tok(n);if(!st.length)return false;const [few,many]=st.length<=mt.length?[st,mt]:[mt,st];return few.every(t=>many.some(u=>few.length>1?edit1(t,u):t===u))});
- return{sure:null,maybe:exact.length?exact:pool.filter(close).slice(0,3)};
+ if(exact.length)return{sure:null,maybe:exact};
+ /* A name that is most of one site's, and of no other's, is that site: "Oil Slick" for Oil Slick Leap, "Karpata Reef" for Karpata. */
+ const near=pool.filter(close),whole=s=>names(s).some(n=>{const st=tok(n);return mt.length>=2&&mt.every(t=>st.includes(t))||st.length>=2&&st.every(t=>mt.includes(t))||mt.length===1&&st.length===1&&mt[0]===st[0]}),one=near.filter(whole);
+ if(one.length&&one.every(s=>km(s,one[0])<1.5))return{sure:one.find(s=>(s.links||[]).length)||one[0],maybe:[]};
+ return{sure:null,maybe:near.slice(0,3)};
 }
 function cleanMatch(s){
  if(!point(s)||typeof s.id!=='string'||!s.id||typeof s.name!=='string')return null;

@@ -178,6 +178,10 @@ def site(r):
                entry=r['entry'] or None,
                depth=int(number(r['depth_m'], 'depth_m', r, 0, 400)) if r['depth_m'] else None,
                reviewStatus='published_unverified')
+    # Bonaire numbers its shore sites and letters Klein Bonaire's: "Salt Pier (49)". The name is the name; the number is kept beside it.
+    m = re.match(r'^(.*\S)\s*\(([0-9]{1,2}|[A-Z])\)$', r['name'])
+    if m:
+        out['name'], out['num'] = m.group(1), m.group(2)
     if r['draw_lat'] and r['draw_lon']:
         out['at'] = [number(r['draw_lat'], 'draw_lat', r, -90, 90), number(r['draw_lon'], 'draw_lon', r, -180, 180)]
     return out

@@ -35,7 +35,7 @@ test('map uses recorded GPS before linked site and does not borrow a linked site
  const geo=html.slice(html.indexOf('function siteGeo(d){'),html.indexOf('const MAPICO='));
  const a={id:'a',start:'2026-12-01T10:00',site:'Shale',siteMatch:{id:'site-a',name:'Shale Island',lat:36.6,lon:-121.8}};
  const b={id:'b',start:'2026-12-01T13:00'};
- const {siteGeo,mapData,placeGroups}=new Function('sorted','disc','discNow','dObj','GAZ','GAZ_RX','fmtLL',geo+';return {siteGeo,mapData,placeGroups};')(()=>[a,b],()=> 'scuba',()=> 'scuba',s=>new Date(s),[],[],()=> 'Recorded GPS');
+ const {siteGeo,mapData,placeGroups}=new Function('sorted','disc','discNow','dObj','GAZ','GAZ_RX','fmtLL','siteOfficial',geo+';return {siteGeo,mapData,placeGroups};')(()=>[a,b],()=> 'scuba',()=> 'scuba',s=>new Date(s),[],[],()=> 'Recorded GPS',()=>'');
  assert.equal(siteGeo(a).siteId,'site-a');
  assert.deepEqual(siteGeo({...a,lat:1,lon:2}),{lat:1,lon:2,label:'Recorded GPS'});
  assert.equal(mapData().groups[0].dives.length,1);assert.equal(mapData().trips[0][0].id,'b');
