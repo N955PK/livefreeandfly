@@ -337,15 +337,17 @@ dialog input,dialog select,dialog textarea{min-width:0;max-width:100%}
 input[type="date"]{-webkit-appearance:none;appearance:none;text-align:left}
 input[type="date"]::-webkit-date-and-time-value{text-align:left}
 html:has(dialog[open]){overflow:hidden}
-/* The dimming is a huge shadow on the dialog itself rather than its ::backdrop, so it fades in and out together with the panel. */
+/* The dimming is a layer of its own (#dim) that only changes opacity, on its own gentle timing, so it never snaps with the panel's slide. The dialog's ::backdrop stays transparent and just catches taps. */
 dialog::backdrop{background:transparent;touch-action:none}
-dialog{box-shadow:0 0 0 100vmax rgba(5,8,11,.62)}
+#dim{position:fixed;top:0;left:0;width:100%;height:100%;height:100lvh;z-index:2147482000;background:rgb(5 8 11 / .62);opacity:0;pointer-events:none;transition:opacity .38s ease}
+#dim.on{opacity:1}
+@media (prefers-reduced-motion:reduce){#dim{transition:none}}
 dialog{will-change:transform;-webkit-backface-visibility:hidden;backface-visibility:hidden}
 /* The panel only slides, in from the edge it hangs from and back out again; the dimming behind it is what fades. */
 dialog[open]{animation:up .32s cubic-bezier(.22,.9,.3,1) backwards}
 dialog.closing[open]{animation:out .24s cubic-bezier(.5,0,.8,.4) forwards}
-@keyframes up{from{transform:translateY(var(--from,100%));box-shadow:0 0 0 100vmax rgba(5,8,11,0)}to{transform:none;box-shadow:0 0 0 100vmax rgba(5,8,11,.62)}}
-@keyframes out{from{transform:none;box-shadow:0 0 0 100vmax rgba(5,8,11,.62)}to{transform:translateY(var(--from,100%));box-shadow:0 0 0 100vmax rgba(5,8,11,0)}}
+@keyframes up{from{transform:translateY(var(--from,100%))}to{transform:none}}
+@keyframes out{from{transform:none}to{transform:translateY(var(--from,100%))}}
 /* The panels opened from the buttons in the header (+ and your profile) hang just under the header, as Turbo Snow's do; --drop is the header's bottom edge. */
 dialog.drop{margin:calc(var(--drop,0px) + 8px) auto auto;max-height:calc(100% - var(--drop,0px) - 20px);border-radius:26px;border:1px solid var(--line);padding:20px 18px}
 dialog.drop{--from:calc(-100% - var(--drop,0px) - 24px)}
@@ -421,6 +423,7 @@ input[type="checkbox"]{display:inline-block;width:24px;height:24px;min-height:24
   <button data-act="tab" data-view="house">House</button>
   <button data-act="tab" data-view="snow">Snow</button>
 </div></nav>
+<div id="dim" aria-hidden="true"></div>
 <dialog id="sheet" tabindex="-1"></dialog>
 <dialog id="confirm" tabindex="-1"></dialog>
 <dialog id="photo" tabindex="-1" aria-label="Picture"></dialog>
@@ -1307,7 +1310,8 @@ function customColors(hex){
 function paintToolbar(){                                                                       // the color the browser paints behind its own toolbars
   const dark = !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);       // light or dark is the device's choice, never the app's
   // While a popup is open the toolbar is dimmed the same amount as the page (the page is covered at 62% of #05080b).
-  const dim = [...document.querySelectorAll('dialog[open]:not(.closing)')].length > 0;
+  const dim = document.querySelector('dialog[open]:not(.closing)') !== null;
+  $('#dim').classList.toggle('on', document.querySelector('dialog[open]:not(.closing):not(#photo)') !== null);
   const base = dark ? [22, 26, 31] : [255, 255, 255], k = dim ? .38 : 1, d = [5, 8, 11];
   const hex = base.map((v, i) => Math.round(v * k + d[i] * (1 - k)).toString(16).padStart(2, '0')).join('');
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', '#' + hex);
