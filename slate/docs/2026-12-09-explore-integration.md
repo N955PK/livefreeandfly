@@ -73,3 +73,11 @@ Back from one of a group of neighbours (Bonaire, Curaçao) returns to the group 
 - Dives at places with no known site are listed under the names they were logged under (or "No site named"), not under the destination again.
 - The offer to link dives to known sites sits at the top of the map on a phone, clear of the tab bar.
 - The close-in coastline of a destination is cut off at the edge of its piece of chart. The edge is no coast and is no longer stroked, which had drawn a rectangle across the land at Monterey, Cozumel, and the other destinations.
+
+## Map is a globe at every scale (2026-12-10)
+
+The flat chart and the 2D/3D button are gone. The map is the ball at all zooms; close in it is so near it looks flat. The finer coasts
+(`coast.txt` tiles, `shore.txt` surveyed shores) are read into unit-vector rings (`coastRings`) and laid over the ball inside their own
+outlines (`mapGlobe`). Where the tiles cover the view the plain land is not drawn at all, and a run of points well off screen is passed
+over in two points, so close-in frames stay cheap. Pieces lap half a pixel and clear the sea half a pixel short of their edge, so no seam
+or rectangle shows. Zoom keeps the spot under the fingers where it is close in and works about the middle far out.
