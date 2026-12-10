@@ -5,12 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#161a1f">
 <meta name="robots" content="noindex">
-<title>ski/lease</title>
+<title>cabin</title>
 <link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
 <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="ski/lease">
+<meta name="apple-mobile-web-app-title" content="cabin">
+<link rel="preload" href="lexend-600.woff" as="font" type="font/woff" crossorigin>
 <style>
+@font-face{font-family:"Lexend";font-weight:400;font-display:swap;src:url(lexend-400.woff) format("woff")}
+@font-face{font-family:"Lexend";font-weight:600;font-display:swap;src:url(lexend-600.woff) format("woff")}
+@font-face{font-family:"Lexend";font-weight:700;font-display:swap;src:url(lexend-700.woff) format("woff")}
 :root{
   /* The page, card, and line colors are Turbo Snow's own (its surface, wash, and border), so the two apps read as one
      when Snow opens inside this one. */
@@ -19,7 +23,8 @@
   --pos:#0b7d5e; --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%2355606c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); --neg:#a85a00; --crowded:#8a5700; --very-crowded:#b42318; --field:#ffffff;
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-  /* TYPE SCALE: one size per job. Mono is for titles, labels, tabs, and codes; sans is for everything you read. */
+  --display:"Lexend",var(--sans);
+  /* TYPE SCALE: one size per job. Lexend (the name's own face) is for titles, labels, tabs, and the calendar; mono is for codes; sans is for everything you read. */
   --t-title:24px; --t-panel:17px; --t-widget:15px; --t-body:16px; --t-sub:14px; --t-cap:13px; --t-label:14px; --t-btn:15px; --t-btn-sm:13px;
   color-scheme:light;
   box-sizing:border-box;
@@ -61,24 +66,42 @@ a{color:var(--accent-ink)}
 :focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px;border-radius:8px}
 
 /* ---- frame ---- */
-/* The header is one short row laid out as Turbo Snow's is: the skier at the left, the name in the middle, and at the
+/* The header is one short row laid out as Turbo Snow's is: the name in the middle, and at the
    right your own picture, which is the button for your profile (a ring marks it as something to press). */
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);
   display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;
   max-width:620px;min-height:50px;margin:0 auto;padding:12px 19px}
-/* The sizes are Turbo Snow's header exactly (a 50px row, 26px-tall marks 12px down and 19px in, a 19px name), so the
-   skier stays where it is, the same size, when Snow opens over this app and when it hands the screen back. */
-.top .mark{justify-self:start;display:block;width:42px;height:26px;background:url(skier-mark.png) center/contain no-repeat}
-:root[data-accent]:not([data-accent="chairlift"]) .top .mark{background:var(--logo-color,var(--accent));-webkit-mask:url(skier-mark.png) center/contain no-repeat;mask:url(skier-mark.png) center/contain no-repeat}
-.brand{grid-column:2;font-family:var(--mono);font-size:19px;line-height:26px;font-weight:600;letter-spacing:.05em;color:var(--ink);text-align:center;white-space:nowrap;-webkit-user-select:none;user-select:none}
-.brand .slash{color:var(--accent-ink);font-weight:700}
+/* The sizes are Turbo Snow's header exactly (a 50px row, 12px down and 19px in), so the two headers line up when Snow
+   opens over this app and when it hands the screen back. */
+/* The name is a drawn wordmark: "cab" in Lexend Bold outlines, then a little house standing in for the "in", its
+   chimney the stem of the i and the smoke (in the accent) its dot. It is drawn as paths so the app loads no font for it. */
+.brand{grid-column:2;display:flex;justify-content:center;align-items:center;height:26px;color:var(--ink);-webkit-user-select:none;user-select:none}
+.brand svg{display:block;height:24px;width:auto;overflow:visible;transform:translateY(-6px)}
 .who{grid-column:3;justify-self:end;display:flex;padding:3px;margin:-6px 0;border-radius:50%;box-shadow:0 0 0 1.5px var(--line)}
 .who .chip{width:32px;height:32px;font-size:12px}
 .who .chip.emo{font-size:18px}
 .who[hidden]{display:none}
+/* The + at the left of the header is the quick way to add something from any tab: a stay, an expense, or a payment. It
+   is round like the picture at the right, and turns into an x while its menu is open. */
+.plus{grid-column:1;justify-self:start;display:grid;place-items:center;width:38px;height:38px;margin:-6px 0;border-radius:50%;box-shadow:0 0 0 1.5px var(--line);color:var(--accent-ink);transition:box-shadow .2s}
+.plus[hidden]{display:none}
+.plus i{position:relative;display:block;width:16px;height:16px}
+.plus i::before,.plus i::after{content:"";position:absolute;left:0;top:50%;width:100%;height:2.4px;margin-top:-1.2px;border-radius:2px;background:currentColor}
+.plus i::after{transform:rotate(90deg)}
+.pmlist{display:grid;gap:8px;margin-top:14px}
+.pm{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 16px 10px 10px;border-radius:999px;background:var(--panel);text-align:left}
+.pm:active{background:var(--line)}
+@media (hover:hover){.pm:hover{background:var(--line)}}
+.pm .ic{flex:0 0 auto;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-ink)}
+.pm.first .ic{background:var(--accent);color:var(--on-accent)}
+.pm .ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.pm b{display:block;font-family:var(--display);font-size:15px;font-weight:600;letter-spacing:.01em;line-height:1.25}
+.pm small{display:block;font-size:var(--t-cap);color:var(--dim);line-height:1.3}
+/* The profile sheet: its extra sections sit under a hairline so the details form reads first. */
+form[data-form="member"] h2:not(:first-child){margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
 main{max-width:620px;margin:0 auto;padding:6px 18px 110px}
 /* The Snow tab is the whole Turbo Snow page, with its own tabs, over the full screen: this app's header and tabs are
-   under it, and Snow's skier button (top left) comes back here. It lives outside main so a redraw never reloads it. */
+   under it, and Snow's house button (top left) comes back here. It lives outside main so a redraw never reloads it. */
 .snowframe{position:fixed;inset:0;z-index:12;background:var(--bg)}
 .snowframe[hidden]{display:none}
 /* Going from one tab to the next by dragging the page: the page going out (main) and the one coming in (a copy drawn
@@ -106,7 +129,7 @@ main.sliding{will-change:transform}
 .tabs div:has(button:nth-child(2)[aria-current])::before{transform:translateX(100%)}
 .tabs div:has(button:nth-child(3)[aria-current])::before{transform:translateX(200%)}
 .tabs div:has(button:nth-child(4)[aria-current])::before{transform:translateX(300%)}
-.tabs button{position:relative;z-index:1;height:46px;padding:0 4px;border-radius:999px;font-family:var(--mono);font-size:13px;letter-spacing:.03em;color:var(--dim);white-space:nowrap}
+.tabs button{position:relative;z-index:1;height:46px;padding:0 4px;border-radius:999px;font-family:var(--display);font-size:13px;letter-spacing:.03em;color:var(--dim);white-space:nowrap}
 .tabs button[aria-current="page"]{color:var(--ink)}
 /* Snow is a different site that opens over this one, so it is tinted in the theme color to say so. */
 .tabs button[data-view="snow"]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-ink)}
@@ -114,14 +137,14 @@ main.sliding{will-change:transform}
 @media (prefers-reduced-motion:reduce){.tabs div::before{transition:none}}
 
 /* ---- type ---- */
-h1{font-family:var(--mono);font-size:var(--t-title);font-weight:600;letter-spacing:.01em;line-height:1.2;margin-top:10px}
-h2{font-family:var(--mono);font-size:var(--t-label);font-weight:600;letter-spacing:.08em;margin:30px 0 10px;text-transform:uppercase;color:var(--dim)}
+h1{font-family:var(--display);font-size:var(--t-title);font-weight:600;letter-spacing:.01em;line-height:1.2;margin-top:10px}
+h2{font-family:var(--display);font-size:var(--t-label);font-weight:600;letter-spacing:.06em;margin:30px 0 10px;text-transform:uppercase;color:var(--dim)}
 .sub{color:var(--dim);font-size:var(--t-sub);margin-top:4px}
 .demo{font-size:var(--t-cap);color:var(--dim);border:1px dashed var(--line);border-radius:6px;padding:8px 12px;margin-bottom:8px}
 
 /* ---- member chip ---- */
 .chip{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:28px;height:28px;border-radius:50%;
-  font-family:var(--mono);font-size:11px;font-weight:700;color:#0a0e13;letter-spacing:0}
+  font-family:var(--display);font-size:11px;font-weight:700;color:#0a0e13;letter-spacing:0}
 .chip.sm{width:12px;height:12px;font-size:7.5px;line-height:1}
 .chip.emo{font-size:16px}
 .chip.lg{width:68px;height:68px;font-size:23px}
@@ -134,7 +157,7 @@ h2{font-family:var(--mono);font-size:var(--t-label);font-weight:600;letter-spaci
 #photo{margin:auto;width:auto;max-width:92vw;max-height:none;padding:0;background:transparent;border:0;border-radius:0;overflow:visible;text-align:center;animation:none}
 #photo[open]{animation:fadein .14s ease-out}
 #photo::backdrop{background:rgba(5,8,11,.86)}
-#photo .nm{font-family:var(--mono);font-size:var(--t-panel);font-weight:600;color:#fff;margin-top:18px;letter-spacing:.04em}
+#photo .nm{font-family:var(--display);font-size:var(--t-panel);font-weight:600;color:#fff;margin-top:18px;letter-spacing:.04em}
 #photo .tip{font-size:var(--t-cap);color:rgba(255,255,255,.6);margin-top:6px}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#photo[open]{animation:none}}
@@ -157,29 +180,29 @@ a.btn{text-decoration:none}
 .pay-btns{display:flex;flex-wrap:wrap;gap:8px;padding:0 2px 14px}
 .note.center{text-align:center}
 .note{font-size:var(--t-cap);color:var(--dim);margin:8px 2px 0}
-.tag{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--accent-ink);border:1px solid currentColor;border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:2px;white-space:nowrap}
+.tag{display:inline-block;font-family:var(--display);font-size:11px;font-weight:600;letter-spacing:.04em;color:var(--accent-ink);border:1px solid currentColor;border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:2px;white-space:nowrap}
 .guest-add{display:flex;gap:8px;margin-top:8px}
 .guest-add input{flex:1;margin-top:0}
 .pick button.plain{padding:0 14px}
-.grp{display:flex;align-items:center;gap:10px;margin:24px 0 8px;font-family:var(--mono);font-size:var(--t-label);font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.grp{display:flex;align-items:center;gap:10px;margin:24px 0 8px;font-family:var(--display);font-size:var(--t-label);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 .grp .amt{margin-left:auto;font-weight:600;font-family:var(--sans);font-size:var(--t-body);text-transform:none;letter-spacing:0;color:var(--ink2)}
 
 /* ---- month ---- */
 .mnav{display:flex;align-items:center;justify-content:space-between;margin:20px 0 10px}
-.mnav button{font-family:var(--mono);font-size:18px;width:44px;height:40px;border:1px solid var(--line);border-radius:999px;color:var(--ink)}
+.mnav button{font-family:var(--display);font-size:18px;width:44px;height:40px;border:1px solid var(--line);border-radius:999px;color:var(--ink)}
 .mnav button:disabled{opacity:.25;cursor:default}
 .mnav h2{margin:0;font-size:var(--t-widget);text-transform:none;letter-spacing:.04em;color:var(--ink)}
 .dow,.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .pager{position:relative;overflow:hidden;margin:-2px -4px;padding:2px 4px;touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none}
 .track{position:relative}
 .mpage.side{position:absolute;top:0;width:100%}
-.dow span{font-family:var(--mono);font-size:11px;color:var(--dim);text-align:center;padding-bottom:4px}
+.dow span{font-family:var(--display);font-size:11px;color:var(--dim);text-align:center;padding-bottom:4px}
 .day{position:relative;aspect-ratio:1/1.12;border:1px solid var(--line);border-radius:14px;background:var(--panel);
   padding:5px 5px 4px;display:flex;flex-direction:column;align-items:flex-start;min-width:0;text-align:left}
-.day .num{font-family:var(--mono);font-size:12.5px;font-weight:600;line-height:1}
-.day .cnt{position:absolute;top:5px;right:6px;font-family:var(--mono);font-size:11px;color:var(--dim);line-height:1}
+.day .num{font-family:var(--display);font-size:12.5px;font-weight:600;line-height:1}
+.day .cnt{position:absolute;top:5px;right:6px;font-family:var(--display);font-size:11px;color:var(--dim);line-height:1}
 .day .dots{margin:auto -3px 0;display:flex;flex-wrap:wrap;gap:1px;max-height:25px;overflow:hidden}
-.day .more{font-family:var(--mono);font-size:7.5px;font-weight:700;color:var(--dim);width:12px;height:12px;display:inline-flex;align-items:center;justify-content:center}
+.day .more{font-family:var(--display);font-size:7.5px;font-weight:700;color:var(--dim);width:12px;height:12px;display:inline-flex;align-items:center;justify-content:center}
 .day.past{opacity:.5}
 .day.today .num{color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px}
 .day.mine{border-color:var(--accent);box-shadow:inset 0 -4px 0 var(--accent)}
@@ -337,8 +360,8 @@ input[type="checkbox"]{display:inline-block;width:24px;height:24px;min-height:24
 .err{color:var(--neg)}
 .err:empty{display:none}
 .step{display:flex;align-items:center;gap:14px;margin-top:6px}
-.step button{width:46px;height:46px;border:1px solid var(--line);border-radius:50%;font-size:20px;font-family:var(--mono)}
-.step output{font-family:var(--mono);font-size:20px;min-width:24px;text-align:center}
+.step button{width:46px;height:46px;border:1px solid var(--line);border-radius:50%;font-size:20px;font-family:var(--display)}
+.step output{font-family:var(--display);font-size:20px;min-width:24px;text-align:center}
 
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:20;
   background:var(--ink);color:var(--bg);font-size:var(--t-sub);padding:10px 16px;border-radius:11px;max-width:88%;
@@ -351,16 +374,15 @@ input[type="checkbox"]{display:inline-block;width:24px;height:24px;min-height:24
   background:var(--bg);color:var(--ink);transition:opacity .2s ease,visibility .2s}
 #splash.done{opacity:0;visibility:hidden}
 /* As in Turbo Snow: the logo alone, no name under it, sitting a little above the middle of the screen. */
-#splash .skier{display:block;width:min(38vw,170px);aspect-ratio:120/75;transform:translateY(-4vh);background:url(skier-mark.png) center/contain no-repeat}
-:root[data-accent]:not([data-accent="chairlift"]) #splash .skier{background:var(--logo-color,var(--accent));-webkit-mask:url(skier-mark.png) center/contain no-repeat;mask:url(skier-mark.png) center/contain no-repeat}
+#splash .house{display:block;width:min(24vw,104px);aspect-ratio:786/1096;transform:translateY(-4vh);background:var(--logo-color,var(--accent));-webkit-mask:url(house-mark.svg) center/contain no-repeat;mask:url(house-mark.svg) center/contain no-repeat}
 @media (min-width:700px){ .day{aspect-ratio:1/.9;padding:8px} .day .cnt{top:8px;right:9px} .chip.sm{width:18px;height:18px;font-size:10px} .day .dots{gap:2px;max-height:38px} .day .more{width:18px;height:18px;font-size:10px} }
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true"><span class="skier"></span></div>
+<div id="splash" aria-hidden="true"><span class="house"></span></div>
 <header class="top">
-  <span class="mark" aria-hidden="true"></span>
-  <span class="brand">ski<span class="slash">/</span>lease</span>
+  <button class="plus" id="plus" data-act="plus" aria-haspopup="dialog" aria-label="Add a stay, an expense, or a payment" hidden><i aria-hidden="true"></i></button>
+  <span class="brand" role="img" aria-label="cabin"><svg viewBox="20 -1115.5 2621.9 1140.5" aria-hidden="true" focusable="false"><path fill="currentColor" d="M304 10Q227 10 166 -26Q105 -62 69.5 -124.5Q34 -187 34 -266Q34 -345 69.5 -407.5Q105 -470 166 -506Q227 -542 304 -542Q375 -542 434.5 -517Q494 -492 529 -447L442 -343Q428 -359 409 -373Q390 -387 367 -395Q344 -403 319 -403Q281 -403 252 -385.5Q223 -368 207 -337Q191 -306 191 -266Q191 -228 207.5 -197Q224 -166 253 -148Q282 -130 319 -130Q345 -130 367 -136.5Q389 -143 407.5 -156Q426 -169 442 -188L528 -83Q494 -40 433.5 -15Q373 10 304 10Z M792 9Q725 9 672.5 -26.5Q620 -62 589 -124.5Q558 -187 558 -266Q558 -347 589 -409Q620 -471 674 -506.5Q728 -542 797 -542Q835 -542 866.5 -531Q898 -520 922 -500.5Q946 -481 963 -455.5Q980 -430 988 -401L955 -405V-531H1114V0H952V-128L988 -129Q980 -101 962 -76Q944 -51 918 -32Q892 -13 860 -2Q828 9 792 9ZM836 -126Q873 -126 900 -143Q927 -160 942 -191.5Q957 -223 957 -266Q957 -309 942 -340.5Q927 -372 900 -389.5Q873 -407 836 -407Q800 -407 773.5 -389.5Q747 -372 732 -340.5Q717 -309 717 -266Q717 -223 732 -191.5Q747 -160 773.5 -143Q800 -126 836 -126Z M1554 11Q1518 11 1485 1Q1452 -9 1425.5 -26Q1399 -43 1381.5 -65.5Q1364 -88 1358 -112L1393 -124L1384 -1H1235V-740H1396V-404L1363 -416Q1369 -442 1386 -464.5Q1403 -487 1429 -504.5Q1455 -522 1486 -532Q1517 -542 1550 -542Q1619 -542 1672.5 -506.5Q1726 -471 1757 -408.5Q1788 -346 1788 -266Q1788 -185 1757.5 -122.5Q1727 -60 1674 -24.5Q1621 11 1554 11ZM1512 -124Q1548 -124 1575 -142Q1602 -160 1616.5 -191.5Q1631 -223 1631 -266Q1631 -308 1616.5 -340Q1602 -372 1575 -389Q1548 -406 1512 -406Q1475 -406 1448 -389Q1421 -372 1406 -340Q1391 -308 1391 -266Q1391 -223 1406 -191.5Q1421 -160 1448 -142Q1475 -124 1512 -124Z"/><path fill="currentColor" fill-rule="evenodd" d="M1862 0 V-531 H2022 V-351 L2247 -531 L2631.9 -223 V0 Z M2167.3 0 V-223 H2326.6 V0Z"/><g fill="var(--accent-ink)"><circle cx="1942" cy="-694.2" r="96"/><circle cx="2105.2" cy="-895.8" r="76.8"/><circle cx="2268.4" cy="-1039.8" r="55.7"/></g></svg></span>
   <button class="who" id="who" data-act="me-edit" aria-label="Change your name and details" hidden></button>
 </header>
 <main id="main"></main>
@@ -976,11 +998,30 @@ function reveal(){
 }
 setTimeout(reveal, 8000);
 
+// The + menu: a stay, an expense, or a payment from wherever you are. The one that belongs to the tab you're on comes first.
+const PLUS_ICON = {
+  stay: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4a8.2 8.2 0 1 0 10.2 10.2z"/></svg>',
+  expense: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9.5 8.5h5M9.5 12h5"/></svg>',
+  payment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8.5h13m0 0-3-3m3 3-3 3"/><path d="M19 15.5H6m0 0 3-3m-3 3 3 3"/></svg>'
+};
+const PLUS_ITEM = {
+  stay: { title:'Add a stay', hint:'Pick the nights you’re in' },
+  expense: { title:'Add an expense', hint:'Something you paid for the house' },
+  payment: { title:'Add a payment', hint:'Pay someone back, or log one' }
+};
+const plusOrder = () => S.view === 'money' ? ['expense', 'payment', 'stay'] : ['stay', 'expense', 'payment'];
+function sheetPlus(){
+  return `<h2>Add</h2><p class="sub">What are you adding?</p><div class="pmlist">${plusOrder().map((k, i) => `<button class="pm${i ? '' : ' first'}" data-act="plus-${k}"><span class="ic">${PLUS_ICON[k]}</span><span><b>${PLUS_ITEM[k].title}</b><small>${PLUS_ITEM[k].hint}</small></span></button>`).join('')}</div>
+    <div class="actions"><button type="button" class="btn" data-act="sheet-close">Cancel</button></div>`;
+}
+
 function render(){
   if (S.gate !== 'loading') reveal();
   const gated = !!S.gate;
   $('#tabs').hidden = gated;
   $('#who').hidden = gated || !S.me;
+  $('#plus').hidden = gated || !S.me;
+  
   $('#who').innerHTML = (!gated && S.me) ? chip(S.me) : '';
   $('#main').innerHTML = gated ? viewGate() : offlineNote() + (S.view === 'money' ? viewMoney() : S.view === 'house' ? viewHouse() : S.view === 'snow' ? viewSnow() : viewNights());
   showSnow(!gated && S.view === 'snow' && snowReady());
@@ -1479,7 +1520,7 @@ function financeTables(){
   const cut = pt.heads ? Math.ceil(pt.withheld / pt.heads) : 0, depBack = Math.max(0, pt.each - cut), share = Math.floor((pt.guests + pt.leases) / n);
 
   tab('Members');
-  add('ski/lease finances'); add('House', S.house.name || ''); add('Exported', new Date().toLocaleString('en-US'));
+  add('cabin finances'); add('House', S.house.name || ''); add('Exported', new Date().toLocaleString('en-US'));
   add('Lease', leaseText()); add('Guest fee per night', num(guestRate())); add('Guests and part-timers pay', col ? col.name : 'Not set');
   add('Pot paid out', yes(pt.paidOut)); gap();
   add('Member', 'Role', 'Balance now', 'Deposit due back', 'Share of guest fees and leases', 'Share of house bills', 'Due back from the pot', 'Lease', 'Lease received');
@@ -1612,6 +1653,10 @@ const actions = {
     S.calToken = token; refreshCal(); toast('New calendar link ready');
   },
   tab(el){ go(el.dataset.view); },
+  plus(){ openSheet(sheetPlus(), {type:'plus'}); },
+  'plus-stay'(){ closeSheet(); S.pick = new Set(); go('nights'); },
+  'plus-expense'(){ closeSheet(); actions['exp-new'](); },
+  'plus-payment'(){ closeSheet(); actions['pay-blank'](); },
   month(el){ goMonth(Number(el.dataset.d)); },
   'night-open'(el){ openSheet(sheetNight(el.dataset.night), { type:'night', night:el.dataset.night }); celebrate(el.dataset.night); },
   'night-toggle'(el){ toggleNight(el.dataset.night); },
@@ -1729,7 +1774,7 @@ const actions = {
   },
   async 'export-csv'(){
     if (!isAdmin()) return;
-    const tabs = financeTables(), base = `ski-lease-finances-${iso(today())}`; let blob, name;
+    const tabs = financeTables(), base = `cabin-finances-${iso(today())}`; let blob, name;
     try { await loadXlsx(); blob = new Blob([financeXlsx(tabs)], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }); name = base + '.xlsx'; }
     catch(e){ console.error(e); blob = new Blob(['\uFEFF' + financeCsv(tabs)], { type:'text/csv;charset=utf-8' }); name = base + '.csv'; }
     // On a phone, hand the file to the share sheet so it can go straight to Sheets, Numbers, Files, or Mail.
