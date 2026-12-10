@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes sample-dives.uddf: six made-up dives at well-known sites, for trying Slate without a logbook of your own.
-Run from bottomtime/:  python3 tools/make-sample.py"""
+Run from slate/:  python3 tools/make-sample.py"""
 import math, random
 random.seed(7)
 SITES = [  # id, name, place, latitude, longitude

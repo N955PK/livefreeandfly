@@ -20,8 +20,8 @@ What to paste into App Store Connect, and what is already handled in the project
 - **Name:** Slate: Dive Logbook (plain "Slate" is likely taken)
 - **Subtitle:** Log, review, and learn from dives
 - **Category:** Sports. Secondary: Health & Fitness.
-- **Privacy policy URL:** https://livefreeandfly.org/bottomtime/privacy.html
-- **Support URL:** https://livefreeandfly.org/bottomtime/support.html
+- **Privacy policy URL:** https://livefreeandfly.org/slate/privacy.html
+- **Support URL:** https://livefreeandfly.org/slate/support.html
 - **Age rating:** answer "None" to every content question.
 - **Price:** Free.
 
