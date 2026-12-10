@@ -121,16 +121,20 @@ main.sliding{will-change:transform}
   background:linear-gradient(color-mix(in srgb,var(--sheet) 50%,transparent),color-mix(in srgb,var(--sheet) 38%,transparent));
   -webkit-backdrop-filter:blur(16px) saturate(1.9);backdrop-filter:blur(16px) saturate(1.9);
   box-shadow:0 8px 28px rgba(5,8,11,.18),0 1px 3px rgba(5,8,11,.1),inset 0 1px 0 color-mix(in srgb,#fff 55%,transparent),inset 0 -1px 0 color-mix(in srgb,#fff 12%,transparent)}
-.tabs div{position:relative;display:grid;grid-template-columns:repeat(4,1fr)}
-.tabs div::before{content:"";position:absolute;top:0;left:0;width:25%;height:46px;border-radius:999px;
+.tabs div{position:relative;display:grid;grid-template-columns:repeat(5,1fr)}
+.tabs div::before{content:"";position:absolute;top:0;left:0;width:20%;height:46px;border-radius:999px;
   background:color-mix(in srgb,var(--ink) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 9%,transparent);
   transition:transform .34s cubic-bezier(.3,1.25,.4,1)}
 .tabs div:not(:has([aria-current]))::before{opacity:0}
 .tabs div:has(button:nth-child(2)[aria-current])::before{transform:translateX(100%)}
-.tabs div:has(button:nth-child(3)[aria-current])::before{transform:translateX(200%)}
 .tabs div:has(button:nth-child(4)[aria-current])::before{transform:translateX(300%)}
+.tabs div:has(button:nth-child(5)[aria-current])::before{transform:translateX(400%)}
 .tabs button{position:relative;z-index:1;height:46px;padding:0 4px;border-radius:999px;font-family:var(--display);font-size:13px;letter-spacing:.03em;color:var(--dim);white-space:nowrap}
 .tabs button[aria-current="page"]{color:var(--ink)}
+/* The + in the middle of the bar is Slate's: an accent pill that opens the same Add panel as the + at the top, from just above the bar. */
+.tabs .addtab{justify-self:center;align-self:center;display:grid;place-items:center;width:52px;height:40px;padding:0;background:var(--accent);color:var(--on-accent)}
+.tabs .addtab[hidden]{display:none}
+.tabs .addtab svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 /* Snow is a different site that opens over this one, so it is tinted in the theme color to say so. */
 .tabs button[data-view="snow"]{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-ink)}
 @media (max-width:380px){.tabs button{font-size:var(--t-tiny);letter-spacing:0}}
@@ -338,6 +342,8 @@ dialog[open]{animation:up .14s ease-out backwards}
 /* The panels opened from the buttons in the header (+ and your profile) hang just under the header, as Turbo Snow's do; --drop is the header's bottom edge. */
 dialog.drop{margin:calc(var(--drop,0px) + 8px) auto auto;max-height:calc(100% - var(--drop,0px) - 20px);border-radius:26px;border:1px solid var(--line);padding:20px 18px}
 dialog.drop[open]{animation:down .14s ease-out backwards}
+/* From the + in the tab bar the panel floats just above the bar. */
+dialog.rise{margin:auto auto calc(var(--rise,0px) + 8px);max-height:calc(100% - var(--rise,0px) - 24px);border-radius:26px;border:1px solid var(--line);padding:20px 18px}
 dialog h2:first-child{padding-right:44px}
 .xclose{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--dim)}
 .xclose i{position:relative;display:block;width:16px;height:16px}
@@ -402,6 +408,7 @@ input[type="checkbox"]{display:inline-block;width:24px;height:24px;min-height:24
 <nav class="tabs" id="tabs" aria-label="Sections" hidden><div>
   <button data-act="tab" data-view="nights">Calendar</button>
   <button data-act="tab" data-view="money">Money</button>
+  <button class="addtab" id="plus2" data-act="plus" data-from="tab" aria-haspopup="dialog" aria-label="Add a stay, an expense, or a payment" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
   <button data-act="tab" data-view="house">House</button>
   <button data-act="tab" data-view="snow">Snow</button>
 </div></nav>
@@ -1031,7 +1038,7 @@ function render(){
   const gated = !!S.gate;
   $('#tabs').hidden = gated;
   $('#who').hidden = gated || !S.me;
-  $('#plus').hidden = gated || !S.me;
+  $('#plus').hidden = $('#plus2').hidden = gated || !S.me;
   
   $('#who').innerHTML = (!gated && S.me) ? chip(S.me) : '';
   $('#main').innerHTML = gated ? viewGate() : offlineNote() + (S.view === 'money' ? viewMoney() : S.view === 'house' ? viewHouse() : S.view === 'snow' ? viewSnow() : viewNights());
@@ -1049,10 +1056,16 @@ function render(){
 // Every popup has a round X at its top right.
 const X_CLOSE = '<button type="button" class="xclose" ACT aria-label="Close"><i aria-hidden="true"></i></button>';
 function setSheet(html){ const d = $('#sheet'); d.innerHTML = html; d.insertAdjacentHTML('beforeend', X_CLOSE.replace('ACT', 'data-act="sheet-close"')); }
-function openSheet(html, state){ const d = $('#sheet'); S.sheet = state || {type:'form'}; if (!d.open){   // a panel opened from inside another keeps its place, so the swap doesn't jump
-    d.classList.toggle('drop', !!(state && state.top));
-    if (state && state.top) d.style.setProperty('--drop', Math.round($('.top').getBoundingClientRect().bottom) + 'px');
-  } setSheet(html); d.scrollTop = 0;   // the panel is finished before it is shown, so nothing shifts as it appears
+function openSheet(html, state){ const d = $('#sheet'); S.sheet = state || {type:'form'};
+  // Where it sits: under the header (top), floating above the tab bar (rise), or at the bottom. A panel opened from inside
+  // another keeps its place unless it asks for one, so the swap doesn't jump.
+  const st = state || {};
+  if (st.top || st.rise || !d.open){
+    d.classList.toggle('drop', !!st.top); d.classList.toggle('rise', !!st.rise);
+    if (st.top) d.style.setProperty('--drop', Math.round($('.top').getBoundingClientRect().bottom) + 'px');
+    if (st.rise) d.style.setProperty('--rise', Math.max(0, Math.round(innerHeight - $('#tabs').getBoundingClientRect().top)) + 'px');
+  }
+  setSheet(html); d.scrollTop = 0;   // the panel is finished before it is shown, so nothing shifts as it appears
   // Opening a panel shouldn't highlight whichever button happens to come first.
   if (!d.open){ d.showModal(); if (!d.querySelector('[autofocus]')) d.focus(); } }
 function closeSheet(){ const d = $('#sheet'); if (d.open) d.close(); S.sheet = null; }
@@ -1669,7 +1682,7 @@ const actions = {
     S.calToken = token; refreshCal(); toast('New calendar link ready');
   },
   tab(el){ go(el.dataset.view); },
-  plus(){ openSheet(sheetPlus(), {type:'plus', top:true}); },
+  plus(el){ openSheet(sheetPlus(), el && el.dataset.from === 'tab' ? {type:'plus', rise:true} : {type:'plus', top:true}); },
   'plus-stay'(){ closeSheet(); S.pick = new Set(); go('nights'); },
   'plus-expense'(){ actions['exp-new'](); },
   'plus-payment'(){ actions['pay-blank'](); },
@@ -1860,7 +1873,7 @@ const actions = {
   },
   'sheet-close'(){ closeSheet(); },
   'history-open'(){ openSheet(sheetHistory(), { type:'history' }); },
-  'exp-new'(){ S.backToHistory = false; openSheet(sheetExpense()); updateEach(); },
+  'exp-new'(){ S.backToHistory = false; openSheet(sheetExpense(), {type:'form', top:true}); updateEach(); },
   'exp-edit'(el){ S.backToHistory = !!el.closest('#sheet'); const e = S.expenses.find(x => x.id === el.dataset.id); if (!e) return; if (mayEdit(e)){ openSheet(sheetExpense(e)); updateEach(); } else if (mayDelete(e)) openSheet(sheetEntryView(e)); },
   async 'exp-del'(el){
     const e = S.expenses.find(x => x.id === el.dataset.id); if (!e || !mayDelete(e)) return;
@@ -1874,7 +1887,7 @@ const actions = {
   'settle-open'(){ if (S.me) openSheet(sheetSettle(), { type:'settle' }); },
   'pay-new'(el){ S.backToSettle = !!el.closest('#sheet'); openSheet(sheetPayment({ from_member:el.dataset.from, to_member:el.dataset.to, amount_cents:Number(el.dataset.amt), paid_on:iso(today()), note:'' }, true)); },
   'pay-venmo'(el){ S.backToSettle = !!el.closest('#sheet'); openSheet(sheetPayment({ from_member:el.dataset.from, to_member:el.dataset.to, amount_cents:Number(el.dataset.amt), paid_on:iso(today()), note:'Venmo' }, true, true)); },
-  'pay-blank'(){ S.backToSettle = false; S.backToHistory = false; if (S.me) openSheet(sheetPayment({ from_member:S.me.id, to_member:'', amount_cents:0, paid_on:iso(today()), note:'' }, true)); },
+  'pay-blank'(){ S.backToSettle = false; S.backToHistory = false; if (S.me) openSheet(sheetPayment({ from_member:S.me.id, to_member:'', amount_cents:0, paid_on:iso(today()), note:'' }, true), {type:'form', top:true}); },
   'pay-edit'(el){ S.backToHistory = !!el.closest('#sheet'); const p = S.payments.find(x => x.id === el.dataset.id); if (!p) return; if (mayEdit(p)) openSheet(sheetPayment(p, false)); else if (mayDelete(p)) openSheet(sheetEntryView(p)); },
   async 'pay-del'(el){
     const p = S.payments.find(x => x.id === el.dataset.id); if (!p || !mayDelete(p)) return;
@@ -2318,7 +2331,8 @@ function slideMove(dx, still){
     el.style.transform = `translate3d(${dx + (el === inn ? sign * w : 0)}px,0,0)`;
   }
   const part = Math.max(0, Math.min(1, -dx * sign / w)), a = VIEWS.indexOf(from), b = VIEWS.indexOf(to);
-  $('#tabs div').style.setProperty('--dragx', (a + (b - a) * part) * 100 + '%');
+  const col = i => i + (i >= 2 ? 1 : 0);   // the + sits in the third column
+  $('#tabs div').style.setProperty('--dragx', (col(a) + (col(b) - col(a)) * part) * 100 + '%');
 }
 function slideSettle(goOn){
   if (!slide || slide.busy) return;
