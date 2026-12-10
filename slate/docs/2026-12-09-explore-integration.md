@@ -66,3 +66,10 @@ Back from one of a group of neighbours (Bonaire, Curaçao) returns to the group 
 - Matching compares names by what they say: apostrophes, a leading "The", and a plural or possessive "s" make no difference, and a name that is most of one site's and of no other's is that site ("Oil Slick" is Oil Slick Leap). A name that fits two sites ("Salt", "Andrea") is still only offered.
 - A linked dive logged under another name shows the site's listed name in its subtitle. Linking offers to rename such dives to the listed name, and the site sheet has the same offer for one dive. Renaming changes only the dive's site name.
 - Bonaire's numbers were checked against STINAPA's own dive site map (01 to 61 on Bonaire, A to Z round Klein Bonaire); every number in the app agrees with it. The nine official sites the sources lacked were added at approximate positions: Town Pier (33), and Jerry's Reef (C), Just a Nice Dive (D), Nearest Point (E), South West Corner (O), Twixt (Q), Valerie's Hill (S), Yellow Man (U), and Ebo's Special (W), each placed from the map between its lettered neighbours. Sites still without a number are not on the official list.
+
+## Tidying (2026-12-10)
+
+- The top bar is search only, so it no longer has a dropdown chevron. The "Dives logged" row has an arrow.
+- Dives at places with no known site are listed under the names they were logged under (or "No site named"), not under the destination again.
+- The offer to link dives to known sites sits at the top of the map on a phone, clear of the tab bar.
+- The close-in coastline of a destination is cut off at the edge of its piece of chart. The edge is no coast and is no longer stroked, which had drawn a rectangle across the land at Monterey, Cozumel, and the other destinations.

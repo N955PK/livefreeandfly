@@ -1131,6 +1131,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sitel{margin-top:10px;display:flex;flex-direction:column;gap:8px}
 .sitel .n{display:flex;align-items:center;min-width:1.6rem}.sitel .n i{width:9px;height:9px;border-radius:50%;border:1.8px solid var(--muted);opacity:.6}
 #mappanel .destc .shd{margin:20px 0 4px;font-size:.8125rem}
+.srow b small{display:block;font-size:.8125rem;font-weight:400;color:var(--ink2)}
+.srow .chev{flex:none;margin-left:auto;color:var(--muted)}
 .destc .shd .cnt{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--amber);font-size:.8125rem}
 .destc .meter{margin-top:10px;height:6px}.destc .cnt{font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:600;white-space:nowrap}
 .sitecred{margin-top:12px}
@@ -1207,7 +1209,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 @media (min-width:860px){#strip .mk.add{display:none}}
 
 a.btn{text-decoration:none}
-@media (max-width:859px){.maplink{bottom:calc(104px + env(safe-area-inset-bottom,0px))}.mapwrap.sel .maplink{bottom:12px}}
+@media (max-width:859px){.maplink{top:12px;bottom:auto;left:12px;transform:none;max-width:calc(100% - 76px)}}
 
 </style>
 </head>
@@ -3943,7 +3945,7 @@ function mapPanel(){
   /* the places along the top: a destination the catalog knows is one place, however many of its sites have been dived, and the
      destinations not dived yet follow the ones that have been */
   if($('#mapchips')){const at=R[MAPV.dest]?R[MAPV.dest].name:g?g.label:MAPV.grp||'All locations';
-    $('#mapchips').innerHTML=`<button class="btn sm yrb" data-act="map-find" aria-haspopup="dialog" aria-label="Search places and sites. Showing ${esc(at)}">${ICON.find}<span>${esc(at)}</span><i aria-hidden="true"></i></button>`}
+    $('#mapchips').innerHTML=`<button class="btn sm yrb" data-act="map-find" aria-haspopup="dialog" aria-label="Search places and sites. Showing ${esc(at)}">${ICON.find}<span>${esc(at)}</span></button>`}
   const site=!g&&catSite(MAPV.site),reg=!g&&R[MAPV.dest];
   const wrap=$('#mapwrap');if(wrap){wrap.classList.toggle('sel',!!(g||site||reg))}
   {const u=$('#mapunplaced');if(u)u.hidden=!!(g||site||reg)}
@@ -4008,10 +4010,13 @@ function mapGlobe0(){const m=MAPV;mapStop(true);m.stack=[];m.sel=m.site=m.dest=m
 function dvCard(r){
   const M=MAPV.M,gs=M.groups.map((g,i)=>[g,i]).filter(([g])=>catRegOf(g.lat,g.lon)===r),by=(a,b)=>b[0].dives.length-a[0].dives.length||a[0].label.localeCompare(b[0].label);
   const paired=gs.filter(([g])=>catSite(g.key)).sort(by),other=gs.filter(([g])=>!catSite(g.key)).sort(by),n=l=>l.reduce((a,[g])=>a+g.dives.length,0),total=n(paired)+n(other);
+  const unk=[];other.forEach(([g,i])=>{const by=new Map();g.dives.forEach(d=>{const k=(d.site||'').trim()||g.label;by.set(k,(by.get(k)||0)+1)});by.forEach((c,k)=>unk.push({k,c,i,g}))});
+  unk.sort((a,b)=>b.c-a.c||a.k.localeCompare(b.k));
+  const secU=l=>l.length?`<h3 class="shd">Unknown dive sites<span class="cnt">${n(other)}</span></h3><div class="srows">${l.map(u=>`<button class="srow done" data-act="map-grp" data-i="${u.i}"><b>${SlateSites.norm(u.k)===SlateSites.norm(u.g.label)?'No site named':esc(u.k)}${SlateSites.norm(u.g.label)!==SlateSites.norm(r.name)&&SlateSites.norm(u.k)!==SlateSites.norm(u.g.label)?`<small>${esc(u.g.label)}</small>`:''}</b><span>${u.c}</span></button>`).join('')}</div>`:'';
   const sec=(t,l,row)=>l.length?`<h3 class="shd">${t}<span class="cnt">${n(l)}</span></h3><div class="srows">${l.map(row).join('')}</div>`:'';
   return `<div class="card destc siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${total===1?'Dive':'Dives'} logged</h2><span class="sreg"><button data-act="map-dest" data-r="${esc(r.key)}">${esc(r.name)}</button> · ${total} ${total===1?'dive':'dives'}</span></div><button class="sx" data-act="map-back" aria-label="Close">×</button></div>
 ${sec('Known dive sites',paired,([g])=>{const q=catSite(g.key),rt=rateOf(g.dives);return `<button class="srow done" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${siteNm(q)}</b><span>${rt?`<u>★ ${rt}</u>`:''}${g.dives.length}</span></button>`})}
-${sec('Unknown dive sites',other,([g,i])=>`<button class="srow done" data-act="map-grp" data-i="${i}"><b>${esc(g.label)}</b><span>${g.dives.length}</span></button>`)}</div>`;
+${secU(unk)}</div>`;
 }
 /* A destination: how much of it has been dived, and its sites, the dived ones first. */
 function destCard(r){
@@ -4021,7 +4026,7 @@ function destCard(r){
   const all=M.groups.filter(g=>catRegOf(g.lat,g.lon)===r),total=all.reduce((a,g)=>a+g.dives.length,0);
   return `<div class="card destc"><div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(r.name)}</h2><span class="sub">${done?`${done} of ${rows.length} dived`:`${rows.length} sites`}</span></div>
 ${done?`<div class="meter" role="img" aria-label="${done} of ${rows.length} sites dived"><i style="width:${(done/rows.length*100).toFixed(1)}%"></i></div>`:''}
-<div class="srows">${total?`<button class="srow" data-act="map-dives" data-r="${esc(r.key)}"><i class="lg">${total}</i><b>${total===1?'Dive':'Dives'} logged</b></button>`:''}${rows.map(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${siteNm(q)}</b>${n(q)?`<span>${rate(q)?`<u>★ ${rate(q)}</u>`:''}${n(q)}</span>`:''}</button>`).join('')}</div>
+<div class="srows">${total?`<button class="srow" data-act="map-dives" data-r="${esc(r.key)}"><i class="lg">${total}</i><b>${total===1?'Dive':'Dives'} logged</b><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`:''}${rows.map(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${PINM}<b>${siteNm(q)}</b>${n(q)?`<span>${rate(q)?`<u>★ ${rate(q)}</u>`:''}${n(q)}</span>`:''}</button>`).join('')}</div>
 <p class="muted small sitecred">Sites and shoreline from OpenDiveMap and OpenStreetMap contributors, under the <a href="${esc(SlateSites.url(CAT.data.licenseUrl)||'https://opendatacommons.org/licenses/odbl/1-0/')}" target="_blank" rel="noopener noreferrer">Open Database License</a></p></div>`;
 }
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
@@ -4122,7 +4127,10 @@ function mapDraw(){
   const sea=c.createLinearGradient(0,0,0,MH);sea.addColorStop(0,col('--oc1'));sea.addColorStop(1,col('--oc2'));
   c.fillStyle=sea;c.fillRect(B.x,B.y,cw*B.s,ch*B.s);
   c.strokeStyle=col('--coast');c.lineJoin='round';const landCol=col('--land');
-  const land=(path,unit)=>{c.save();c.scale(unit,unit);c.lineWidth=.9*dpr/(k*unit);c.fillStyle=landCol;c.fill(path);c.stroke(path);c.restore()};
+  /* box: where the path is cut off by the edge of a chart piece, the edge is no coast and is left unstroked (a line would cross the land) */
+  const land=(path,unit,box)=>{c.save();c.scale(unit,unit);c.lineWidth=.9*dpr/(k*unit);c.fillStyle=landCol;c.fill(path);
+    if(box){c.restore();c.save();const i=1.5*B.s;c.beginPath();c.rect(box.x0+i,box.y0+i,box.x1-box.x0-2*i,box.y1-box.y0-2*i);c.clip();c.translate(box.x0,box.y0);c.scale(unit,unit);c.lineWidth=.9*dpr/(k*unit)}
+    c.stroke(path);c.restore()};
   if(m.land){m.landPath=m.landPath||new Path2D(m.land);land(m.landPath,.1)}
   if(B.s<=FINE.at){
     if(!FINE.tiles)fineFetch().then(t=>{if(t&&cv.isConnected)mapDraw()});
@@ -4137,7 +4145,7 @@ function mapDraw(){
     if(!SHORE.regs)shoreFetch().then(t=>{if(t&&cv.isConnected)mapDraw()});
     else for(const r of SHORE.regs){if(r.x1<B.x||r.x0>B.x+cw*B.s||r.y1<B.y||r.y0>B.y+ch*B.s)continue;
       c.save();c.beginPath();c.rect(r.x0,r.y0,r.x1-r.x0,r.y1-r.y0);c.clip();c.fillStyle=sea;c.fillRect(r.x0,r.y0,r.x1-r.x0,r.y1-r.y0);
-      c.translate(r.x0,r.y0);r.path=r.path||new Path2D(r.d);land(r.path,1/2000);c.restore()}}
+      c.translate(r.x0,r.y0);r.path=r.path||new Path2D(r.d);land(r.path,1/2000,r);c.restore()}}
   cv.dataset.ok='1';cv.style.transform='';
 }
 const SHORE={at:.2,p:null,regs:null};
