@@ -658,6 +658,7 @@ button.ins{padding:9px 11px;gap:11px}
 .swat::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid var(--ink);opacity:0;transform:scale(.8);transition:opacity .18s,transform .18s}
 .swat.on::after{opacity:1;transform:none}
 .swat:active{transform:scale(.9)}
+.swat.cust{overflow:visible;background:conic-gradient(#e0393e,#f59e0b,#eab308,#22a559,#0ea5e9,#6366f1,#c026d3,#e0393e)}.swat.cust.set{background:var(--c)}.swat.cust input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
 .nthumb{position:absolute;left:0;top:0;border-radius:999px;background:var(--accent-soft);z-index:0;pointer-events:none;transition:transform .42s cubic-bezier(.32,.72,0,1),width .42s cubic-bezier(.32,.72,0,1),height .42s}
 .nav.hasnt button{position:relative;z-index:1;transition:color .2s}
 .nav.hasnt button.on{background:none}
@@ -1314,7 +1315,7 @@ function textScale(){
 }
 function cleanSettings(o){
   const d={units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
-  x.units=x.units==='metric'?'metric':'imperial';x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
+  x.units=x.units==='metric'?'metric':'imperial';x.accentCustom=/^#[0-9a-f]{6}$/i.test(x.accentCustom)?x.accentCustom.toLowerCase():undefined;if(x.accentCustom===undefined)delete x.accentCustom;x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
   x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;delete x.autoBackup;x.cloud=x.cloud===true;x.clock=x.clock==='24'||x.clock==='12'?x.clock:CLOCK0;
   return x;
 }
@@ -2212,7 +2213,7 @@ async function doImport(files){
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
         if(o.shared){const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;got.push(...r.ids);if(!r.ok)failed=true;continue}
-        if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
+        if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent,accentCustom:S.settings.accentCustom,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
       }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
       else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
@@ -4429,7 +4430,7 @@ function prefsHtml(){
   const sw=(k,opts)=>`<div class="sw">${opts.map(([v,l])=>`<button class="btn ${S.settings[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   return `<div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
 <div class="sr"><span>Clock</span>${sw('clock',[['12','12-hour'],['24','24-hour']])}</div>
-<div class="sr"><span>Accent</span><div class="swats" role="radiogroup" aria-label="Accent colour">${Object.entries(ACCENTS).map(([k,a])=>`<button class="swat ${(S.settings.accent||'teal')===k?'on':''}" role="radio" aria-checked="${(S.settings.accent||'teal')===k}" aria-label="${a[0]}" data-act="accent" data-v="${k}" style="--c:${a[1]?a[1][0]:'#087A75'}"></button>`).join('')}</div></div>
+<div class="sr"><span>Accent</span><div class="swats" role="radiogroup" aria-label="Accent colour">${Object.entries(ACCENTS).map(([k,a])=>`<button class="swat ${accKey()===k?'on':''}" role="radio" aria-checked="${accKey()===k}" aria-label="${a[0]}" data-act="accent" data-v="${k}" style="--c:${a[1]?a[1][0]:'#087A75'}"></button>`).join('')}<label class="swat cust ${accKey()==='custom'?'on set':''}" role="radio" aria-checked="${accKey()==='custom'}" aria-label="Custom colour" style="--c:${S.settings.accentCustom||'#087A75'}"><input type="color" id="accent-custom" value="${S.settings.accentCustom||'#087A75'}" aria-label="Pick a custom accent colour"></label></div></div>
 <div class="sr"><span>Theme</span>${sw('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>
 <div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
 <div class="sr"><span>Reserve pressure</span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="Reserve pressure" data-set="reserve" value="${Math.round(pv(RES()))}"><span class="unit">${pu()}</span></span></div>
@@ -4990,6 +4991,9 @@ function followWater(typing){
 let WT=0;
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(t.id==='accent-custom'&&/^#[0-9a-f]{6}$/i.test(t.value)){S.settings.accent='custom';S.settings.accentCustom=t.value.toLowerCase();applyTheme();   // live, without redrawing the page under the picker
+    const sw=t.closest('.swat');if(sw){sw.style.setProperty('--c',t.value);sw.classList.add('on','set');sw.setAttribute('aria-checked','true');document.querySelectorAll('.swats .swat:not(.cust)').forEach(b=>{b.classList.remove('on');b.setAttribute('aria-checked','false')})}
+    clearTimeout(t._sv);t._sv=setTimeout(save,400);return}
   if(t.id==='f-tmin'){clearTimeout(WT);WT=setTimeout(()=>followWater(true),250)}
   {const m=/^g-[oh]-(\d+)$/.exec(t.id||'');if(m){const sel=$('#g-g-'+m[1]);if(sel){const i=mixIdx($('#g-o-'+m[1]).value,$('#g-h-'+m[1]).value);sel.value=i<0?'':String(i)}}}   // typed O₂ or He: the Gas menu follows
   if(SH&&t.closest&&t.closest('#sheetRoot')&&t.id!=='mp-q')SH.dirty=true;
@@ -5022,9 +5026,21 @@ $('#phin').addEventListener('change',async e=>{
   for(const f of fs){if(d.photos.length>=6)break;try{d.photos.push(await shrinkImage(f))}catch(err){toast('Could not read one of the photos.')}}
   showDiveSheet(true);
 });
-const ACCENTS={teal:['Teal',null,null],blue:['Blue',['#2563EB','#fff','#dde7fd'],['#6AA2FF','#06152e','#16253f']],violet:['Violet',['#7C3AED','#fff','#ebe1fd'],['#A78BFA','#1a0f35','#272040']],pink:['Pink',['#DB2777','#fff','#fbdfeb'],['#F472B6','#3a0a20','#3a1a2b']],red:['Red',['#DC2626','#fff','#fbe0de'],['#FF7A70','#3a0a07','#3b1c1a']],orange:['Orange',['#B45309','#fff','#fbe7d3'],['#FFA04D','#2e1500','#3a2614']]};
+/* the accent: one of the named ones, or one the user picked. From a picked colour come the three the page uses: the colour itself (lifted
+   a little in the dark, where a deep one would not show), the ink on it, white or near black by whichever reads better, and a soft wash of it. */
+const accKey=()=>{const a=S.settings.accent||'teal';return a==='custom'&&S.settings.accentCustom?'custom':ACCENTS[a]?a:a==='pink'?'red':'teal'};
+function accMake(hex){
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),hx=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join(''),
+    mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),lum=c=>{const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2])},
+    ink=c=>lum(c)>.36?'#111111':'#ffffff',base=rgb(hex);
+  let lt=base;while(lum(lt)>.55)lt=mix(lt,[0,0,0],.12);   // a colour too pale to show on white is deepened
+  let dk=base;while(lum(dk)<.2)dk=mix(dk,[255,255,255],.12);
+  return [['',hx(lt),ink(lt),hx(mix(lt,[255,255,255],.86))].slice(1),[hx(dk),ink(dk),hx(mix(dk,[24,26,28],.84))]];
+}
+function accPair(){const k=accKey();if(k==='custom'){const m=accMake(S.settings.accentCustom);return[null,m[0],m[1]]}return ACCENTS[k]}
+const ACCENTS={teal:['Teal',null,null],blue:['Blue',['#2563EB','#fff','#dde7fd'],['#6AA2FF','#06152e','#16253f']],violet:['Violet',['#7C3AED','#fff','#ebe1fd'],['#A78BFA','#1a0f35','#272040']],red:['Red',['#DC2626','#fff','#fbe0de'],['#FF7A70','#3a0a07','#3b1c1a']],orange:['Orange',['#B45309','#fff','#fbe7d3'],['#FFA04D','#2e1500','#3a2614']]};
 function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t==='light'||t==='dark')de.setAttribute('data-theme',t);else de.removeAttribute('data-theme');
-  const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches),a=ACCENTS[S.settings.accent||'teal']||ACCENTS.teal,c=a&&a[dark?2:1];
+  const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches),a=accPair(),c=a&&a[dark?2:1];
   ['--accent','--accent-ink','--accent-soft'].forEach((k,i)=>c?de.style.setProperty(k,c[i]):de.style.removeProperty(k));
   /* the phone takes the color of its top strip from the page's theme color, so keep it equal to the page color the strip paints */
   const bg=getComputedStyle(de).getPropertyValue('--bg').trim();if(bg)document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',bg));
