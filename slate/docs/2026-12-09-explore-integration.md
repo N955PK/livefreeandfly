@@ -53,3 +53,9 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 - A destination's name is a flat chip above its sites (below when a neighbour's name is in the way). It stays in view while any of the destination is, and opens the destination. The angled lettering is gone.
 - The top bar is one control: it shows where the map is and opens search. Search lists "My dives" (places and sites from the logbook) and "Dive sites" (the catalog) separately, and typing filters both.
 - The middle tab is always the globe and always returns to the whole-logbook globe view.
+
+## Held sites released (2026-12-10)
+
+Most of Bonaire's west coast (Salt Pier among them) was held back by the pilot's name review, usually only because OpenStreetMap lists the same site nearby. 61 held records are now in `data/dive-sites/dive-sites.csv`: 54 on Bonaire, 4 on Grand Cayman, 2 on Cozumel, and 1 on Curaçao. Each row's `source` says why it was released: a second source within 500 m, a similarly named record that is clearly another site, a position that fits the official numbered order along Bonaire's coast, or one of the adjoining house reefs. Positions stay published and unverified. Still held: Cozumel and Curaçao records whose two sources disagree by a kilometre or more, and Eagles Nest and Jax Dax on Grand Cayman.
+
+Back from one of a group of neighbours (Bonaire, Curaçao) returns to the group (Dutch Caribbean), then to the globe. A destination's name chip is shown only over its own sites.

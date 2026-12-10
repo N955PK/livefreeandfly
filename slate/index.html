@@ -3869,7 +3869,7 @@ function mapPaint(){
         if(a[2]<=.03||b[1]<-10||a[1]>v.ph+40||r2[0]<-10||l[0]>v.pw+10)return'';
         const wd=Math.round(chipW(name)+(n?chipW(String(n))+8:0)+44),yb=Math.max(22,v.ph-(m.padB||0)-34),lo=wd/2+8+(m.padL||0);
         let X,Y,bx,ok=false;
-        for(const y of [a[1]-32,b[1]+24]){Y=clamp(y,22,yb);const hi=v.pw-wd/2-(Y<350?64:8);X=hi<lo?lo:clamp(a[0],lo,hi);bx=[X-wd/2-4,Y-17,X+wd/2+4,Y+17];if(!chips.some(o=>hit(o,bx))){ok=true;break}}   // above the sites, or under them where a neighbour's name is in the way
+        for(const y of [a[1]-32,b[1]+24]){Y=clamp(y,22,yb);const hi=v.pw-wd/2-(Y<350?64:8);X=hi<lo?lo:clamp(a[0],lo,hi);if(Math.abs(Y-y)>40||Math.abs(X-a[0])>wd/2+20)continue;bx=[X-wd/2-4,Y-17,X+wd/2+4,Y+17];if(!chips.some(o=>hit(o,bx))){ok=true;break}}   // above the sites, or under them where a neighbour's name is in the way
         if(!ok)return'';chips.push(bx);lbx.push(bx);
         return`<g class="dchip" transform="${tr(X,Y)}" data-w="${wd}" ${attr} tabindex="0" role="button" aria-label="${esc(name)}${n?`, ${n} ${n===1?'dive':'dives'} logged`:''}"><rect x="${-wd/2}" y="-14" width="${wd}" height="28" rx="14"/><text x="${-wd/2+14}" y="4.5">${esc(name)}${n?`<tspan class="n" dx="8">${n}</tspan>`:''}</text><path d="M${wd/2-19} -4.5l4.5 4.5l-4.5 4.5"/></g>`};
       let names='';
@@ -3937,7 +3937,7 @@ function mapPanel(){
   const g=M.groups.find(x=>x.key===MAPV.sel),nums=diveNums(),R=catRegs();
   /* the places along the top: a destination the catalog knows is one place, however many of its sites have been dived, and the
      destinations not dived yet follow the ones that have been */
-  if($('#mapchips')){const at=R[MAPV.dest]?R[MAPV.dest].name:g?g.label:'All locations';
+  if($('#mapchips')){const at=R[MAPV.dest]?R[MAPV.dest].name:g?g.label:MAPV.grp||'All locations';
     $('#mapchips').innerHTML=`<button class="btn sm yrb" data-act="map-find" aria-haspopup="dialog" aria-label="Search places and sites. Showing ${esc(at)}">${ICON.find}<span>${esc(at)}</span><i aria-hidden="true"></i></button>`}
   const site=!g&&catSite(MAPV.site),reg=!g&&R[MAPV.dest];
   const wrap=$('#mapwrap');if(wrap){wrap.classList.toggle('sel',!!(g||site||reg))}
@@ -3996,7 +3996,7 @@ function findRes(v){   // everything the map can go to, in two lists: where the 
     sites.map(x=>row(`data-id="${esc(x.id)}"`,x.name,esc(R[x.region]?R[x.region].name:'')+(akas(x,v).length?' · also '+esc(akas(x,v).join(' · ')):''),true)).join('');
   return ((q?'':row('data-all="1"','All locations',''))+(a?`<h3 class="shd">My dives</h3>${a}`:'')+(b?`<h3 class="shd">Dive sites</h3>${b}`:''))||'<p class="muted">Nothing by that name.</p>';
 }
-function mapGlobe0(){const m=MAPV;mapStop(true);m.stack=[];m.sel=m.site=m.dest=null;m.from=null;m.sig='';mapPanel();mapFit()}   // the whole logbook on the globe, nothing open
+function mapGlobe0(){const m=MAPV;mapStop(true);m.stack=[];m.sel=m.site=m.dest=m.grp=null;m.from=null;m.sig='';mapPanel();mapFit()}   // the whole logbook on the globe, nothing open
 /* A destination: how much of it has been dived, and its sites, the dived ones first. */
 function destCard(r){
   const M=MAPV.M,at=new Map(M.groups.map((g,i)=>[g.key,i])),n=q=>at.has(q.id)?M.groups[at.get(q.id)].dives.length:0;
@@ -4011,14 +4011,21 @@ ${done?`<div class="meter" role="img" aria-label="${done} of ${rows.length} site
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
 /* Back and the cross on a card go up a level: from a site to its destination, from there to the whole
    logbook. Only Back, at the top, leaves the map. */
-const mapKey=()=>{const m=MAPV;return m.site?'s'+m.site:m.sel?'g'+m.sel:m.dest?'d'+m.dest:''};
+const mapKey=()=>{const m=MAPV;return m.site?'s'+m.site:m.sel?'g'+m.sel:m.dest?'d'+m.dest:m.grp?'G'+m.grp:''};
 function mapPush(next){const m=MAPV,k=mapKey();if(m.noPush||k===next)return;(m.stack=m.stack||[]).push(k);if(m.stack.length>40)m.stack.shift()}
 function mapBack(){const m=MAPV;if(!mapKey())return false;
   if((m.site||m.sel)&&catRegs()[m.dest])mapDest(m.dest);
-  else{m.site=m.sel=m.dest=null;m.sig='';mapPanel();mapFit()}
+  else if(m.dest&&mapGrpOf(m.dest))mapGroup(mapGrpOf(m.dest));   // one of a group of neighbours goes back to the group
+  else{m.site=m.sel=m.dest=m.grp=null;m.sig='';mapPanel();mapFit()}
   return true}
+const mapGrpOf=k=>{const n=CAT.data&&(CAT.data.groups||{})[k];return n&&Object.values(catRegs()).filter(r=>CAT.data.groups[r.key]===n).length>1?n:''};
+function mapGroup(n){   // neighbours that share a name, framed together, each with its own name to open it by
+  const m=MAPV,rs=Object.values(catRegs()).filter(r=>(CAT.data.groups||{})[r.key]===n);if(!rs.length)return;
+  mapPush('G'+n);m.grp=n;m.site=m.sel=m.dest=null;m.sig='';mapPanel();
+  const x0=Math.min(...rs.map(r=>r.x0)),x1=Math.max(...rs.map(r=>r.x1)),y0=Math.min(...rs.map(r=>r.y0)),y1=Math.max(...rs.map(r=>r.y1)),w=$('#mapwrap'),ar=w.clientHeight/w.clientWidth||1;
+  mapFly((x0+x1)/2,(y0+y1)/2,Math.max((x1-x0)*1.4+2,((y1-y0)*1.4+2)/ar));mapPaint()}
 function mapDest(k){
-  const r=catRegs()[k],m=MAPV;if(!r)return;mapPush('d'+k);m.dest=k;m.sel=null;m.site=null;m.all=false;mapPanel();mapTop();
+  const r=catRegs()[k],m=MAPV;if(!r)return;mapPush('d'+k);m.dest=k;m.grp=null;m.sel=null;m.site=null;m.all=false;mapPanel();mapTop();
   const t=destView(r);mapFly(t.cx,t.cy,t.w);mapPaint();
 }
 /* how a destination is framed: all of its sites with a margin, in the map as it stands with the destination's card open */
@@ -4067,7 +4074,7 @@ function mapHome(){const m=MAPV,v=mapClamp();mapStop(true);
   const r=catRegs()[m.dest]||(v&&v.s<.6?catRegOf(84-m.cy/20,m.cx/20-180):null);
   if(r){const t=destView(r),off=Math.hypot(m.cx-t.cx,m.cy-t.cy);
     if(m.site||m.sel||m.dest!==r.key||m.w<t.w*.8||off>t.w*.25){mapDest(r.key);return}}
-  m.stack=[];m.sel=m.site=m.dest=null;m.sig='';mapPanel();mapFit()}
+  m.stack=[];m.sel=m.site=m.dest=m.grp=null;m.sig='';mapPanel();mapFit()}
 function mapSite(id,stay){   // stay: touched on the map itself, so the map is left as it is where the site can already be seen
   const m=MAPV,q=catSite(id);if(!q)return;if(stay&&m.site===id)return;
   mapPush('s'+id);m.site=id;m.sel=null;m.dest=q.region;m.all=false;mapPanel();mapTop();
@@ -4721,10 +4728,7 @@ const ACT={
   'cat-explore':()=>{location.hash='map'},
   'map-back':()=>mapBack(),
   /* every place the map can go to, by name: the destinations with known sites and the places of the logbook */
-  'map-group':el=>{if(Date.now()-(MAPV.dragged||0)<350)return;mapStop(true);   // close in on the neighbours together, where each shows its own name
-    const R=catRegs(),rs=Object.values(R).filter(r=>(CAT.data.groups||{})[r.key]===el.dataset.g);if(!rs.length)return;
-    const x0=Math.min(...rs.map(r=>r.x0)),x1=Math.max(...rs.map(r=>r.x1)),y0=Math.min(...rs.map(r=>r.y0)),y1=Math.max(...rs.map(r=>r.y1)),w=$('#mapwrap'),ar=w.clientHeight/w.clientWidth||1;
-    mapFly((x0+x1)/2,(y0+y1)/2,Math.max((x1-x0)*1.4+2,((y1-y0)*1.4+2)/ar))},
+  'map-group':el=>{if(Date.now()-(MAPV.dragged||0)<350)return;mapStop(true);mapGroup(el.dataset.g)},
   'map-dest':el=>{if(Date.now()-(MAPV.dragged||0)<350)return;mapStop(true);mapDest(el.dataset.r)},
   'map-site':el=>{if(Date.now()-(MAPV.dragged||0)<350)return;mapStop(true);mapSite(el.dataset.id)},
   'site-log':el=>{catRegs();const q=catSite(el.dataset.id);if(!q)return;closeSheet();const name=CAT.data.regions[q.region]||'';SH={draft:SlateSites.link({...newDraft(),site:q.name,place:name},q,CAT.data.version,name)};showDiveSheet()},
@@ -4744,7 +4748,7 @@ const ACT={
     if(r)mapDest(r);else if(id)mapSite(id);else if(i!=null)mapSelect(+i,true);else mapGlobe0()},
 
   nav:el=>{const to=el.dataset.to,r=route();
-    if(to==='map'){if(r.name==='map'){closeSheet();mapGlobe0();return}MAPV.stack=[];MAPV.site=MAPV.sel=MAPV.dest=null;MAPV.from=null;MAPV.started=false}   // the globe always goes to the globe
+    if(to==='map'){if(r.name==='map'){closeSheet();mapGlobe0();return}MAPV.stack=[];MAPV.site=MAPV.sel=MAPV.dest=MAPV.grp=null;MAPV.from=null;MAPV.started=false}   // the globe always goes to the globe
     if(to===r.name&&scrollY>4){scrollTo({top:0,behavior:'smooth'});return}   // the tab you are on takes you to the top, as on iPhone
     NOTRANS=!(LEVEL[r.name]>0&&to===parentOf(r.name)||LEVEL[to]>LEVEL[r.name]);   // changing tabs is immediate; opening a page from another, and going back to where it was opened from, are animated
     // leaving a dive for another tab and coming back to Dives returns to that dive
