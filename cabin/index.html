@@ -158,6 +158,7 @@ h2{font-family:var(--display);font-size:var(--t-label);font-weight:600;letter-sp
 #photo[open]{animation:fadein .14s ease-out}
 #photo::backdrop{background:rgba(5,8,11,.86)}
 #photo .nm{font-family:var(--display);font-size:var(--t-panel);font-weight:600;color:#fff;margin-top:18px;letter-spacing:.04em}
+#photo .xclose{position:fixed;top:calc(env(safe-area-inset-top,0px) + 12px);right:12px;color:#fff}
 #photo .tip{font-size:var(--t-cap);color:rgba(255,255,255,.6);margin-top:6px}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#photo[open]{animation:none}}
@@ -336,7 +337,7 @@ dialog[open]{animation:up .14s ease-out}
 /* The panels opened from the buttons in the header (+ and your profile) hang just under the header, as Turbo Snow's do; --drop is the header's bottom edge. */
 dialog.drop{margin:calc(var(--drop,0px) + 8px) auto auto;max-height:calc(100% - var(--drop,0px) - 20px);border-radius:26px;border:1px solid var(--line);padding:20px 18px}
 dialog.drop[open]{animation:down .14s ease-out}
-dialog.drop h2:first-child{padding-right:44px}
+dialog h2:first-child{padding-right:44px}
 .xclose{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--dim)}
 .xclose i{position:relative;display:block;width:16px;height:16px}
 .xclose i::before,.xclose i::after{content:"";position:absolute;left:0;top:50%;width:100%;height:2.2px;margin-top:-1.1px;border-radius:2px;background:currentColor;transform:rotate(45deg)}
@@ -482,7 +483,7 @@ const pic = m => m ? chip(m, false, '', `data-photo="${esc(m.id)}" role="button"
 function openPhoto(id, from){
   const m = member(id); if (!m) return;
   S.photoFrom = from || null;
-  const d = $('#photo'); d.innerHTML = `<div style="display:flex;justify-content:center">${chip(m, false, 'xl')}</div><p class="nm">${esc(m.name)}</p><p class="tip">Tap anywhere to close</p>`;
+  const d = $('#photo'); d.innerHTML = `<div style="display:flex;justify-content:center">${chip(m, false, 'xl')}</div><p class="nm">${esc(m.name)}</p><p class="tip">Tap anywhere to close</p>${X_CLOSE.replace('ACT', '')}`;
   if (!d.open) d.showModal(); d.focus();
 }
 // The first emoji in whatever was typed or pasted, or '' if there isn't one. Handles skin tones, flags, families, keycaps.
@@ -1037,22 +1038,25 @@ function render(){
   $('#main').innerHTML = gated ? viewGate() : offlineNote() + (S.view === 'money' ? viewMoney() : S.view === 'house' ? viewHouse() : S.view === 'snow' ? viewSnow() : viewNights());
   showSnow(!gated && S.view === 'snow' && snowReady());
   document.querySelectorAll('#tabs button').forEach(b => { if (b.dataset.view === S.view) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
-  if (S.sheet && S.sheet.type === 'night' && $('#sheet').open){ $('#sheet').innerHTML = sheetNight(S.sheet.night); celebrate(S.sheet.night); }
-  if (S.sheet && S.sheet.type === 'settle' && $('#sheet').open) $('#sheet').innerHTML = sheetSettle();
-  if (S.sheet && S.sheet.type === 'guests' && $('#sheet').open) $('#sheet').innerHTML = sheetGuests();
-  if (S.sheet && S.sheet.type === 'pot' && $('#sheet').open) $('#sheet').innerHTML = sheetPot();
-  if (S.sheet && S.sheet.type === 'history' && $('#sheet').open) $('#sheet').innerHTML = sheetHistory();
-  if (S.sheet && S.sheet.type === 'bulk' && S.bulk && $('#sheet').open) $('#sheet').innerHTML = sheetBulk();
+  if (S.sheet && S.sheet.type === 'night' && $('#sheet').open){ setSheet(sheetNight(S.sheet.night)); celebrate(S.sheet.night); }
+  if (S.sheet && S.sheet.type === 'settle' && $('#sheet').open) setSheet(sheetSettle());
+  if (S.sheet && S.sheet.type === 'guests' && $('#sheet').open) setSheet(sheetGuests());
+  if (S.sheet && S.sheet.type === 'pot' && $('#sheet').open) setSheet(sheetPot());
+  if (S.sheet && S.sheet.type === 'history' && $('#sheet').open) setSheet(sheetHistory());
+  if (S.sheet && S.sheet.type === 'bulk' && S.bulk && $('#sheet').open) setSheet(sheetBulk());
 }
 
 /* ---------- sheets ---------- */
+// Every popup has a round X at its top right.
+const X_CLOSE = '<button type="button" class="xclose" ACT aria-label="Close"><i aria-hidden="true"></i></button>';
+function setSheet(html){ const d = $('#sheet'); d.innerHTML = html; d.insertAdjacentHTML('beforeend', X_CLOSE.replace('ACT', 'data-act="sheet-close"')); }
 function openSheet(html, state){ const d = $('#sheet'); S.sheet = state || {type:'form'}; if (!d.open){   // a panel opened from inside another keeps its place, so the swap doesn't jump
     d.classList.toggle('drop', !!(state && state.top));
     if (state && state.top) d.style.setProperty('--drop', Math.round($('.top').getBoundingClientRect().bottom) + 'px');
   } d.innerHTML = html;
   // Opening a panel shouldn't highlight whichever button happens to come first.
   if (!d.open){ d.showModal(); if (!d.querySelector('[autofocus]')) d.focus(); }
-  if (d.classList.contains('drop')) d.insertAdjacentHTML('beforeend', '<button type="button" class="xclose" data-act="sheet-close" aria-label="Close"><i aria-hidden="true"></i></button>');
+  d.insertAdjacentHTML('beforeend', X_CLOSE.replace('ACT', 'data-act="sheet-close"'));
   d.scrollTop = 0; }
 function closeSheet(){ const d = $('#sheet'); if (d.open) d.close(); S.sheet = null; }
 
@@ -1492,7 +1496,7 @@ function sheetHouse(){
 // Ask before doing something that's easy to do by accident. Resolves false, true, or the picked option.
 function confirmBox(html){
   return new Promise(res => {
-    const d = $('#confirm'); d.innerHTML = html; d.showModal(); d.focus();
+    const d = $('#confirm'); d.innerHTML = html + X_CLOSE.replace('ACT', 'data-confirm="no"'); d.showModal(); d.focus();
     const done = v => { d.removeEventListener('click', onClick); d.removeEventListener('close', onClose); if (d.open) d.close(); res(v); };
     const onClick = e => { const b = e.target.closest('[data-confirm]');
       if (b) done(b.dataset.confirm === 'no' ? false : b.dataset.confirm === 'yes' ? (d.querySelector('select') ? d.querySelector('select').value : true) : b.dataset.confirm);
