@@ -1,10 +1,10 @@
-// ski/lease offline support. Keeps the page and its files on the phone so it still opens with no signal at the house.
+// cabin offline support. Keeps the page and its files on the phone so it still opens with no signal at the house.
 // The page is fetched fresh whenever there's signal (falling back to the saved copy after a few seconds on a weak one);
 // everything else is served from the saved copy and refreshed in the background. House data isn't cached here:
 // the page keeps its own copy of the last data it loaded. Bump VERSION to drop old copies.
 const VERSION = 'ski-lease-v1';
 const SUPABASE_JS = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';
-const SHELL = ['./', 'qrcode.js', 'manifest.webmanifest', 'skier-mark.png', 'icon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'privacy.html'];
+const SHELL = ['./', 'qrcode.js', 'manifest.webmanifest', 'house-mark.svg', 'lexend-400.woff', 'lexend-600.woff', 'lexend-700.woff', 'icon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'privacy.html'];
 const PAGE_TIMEOUT_MS = 4000;
 
 self.addEventListener('install', (e) => {
