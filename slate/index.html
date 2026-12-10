@@ -3444,9 +3444,32 @@ function hlProf(d){
   const X=t=>((t-t0)/(t1-t0||1)*W).toFixed(1),Y=v=>(10+v/mx*(H-22)).toFixed(1),line=pts.map(r=>X(r[0])+','+Y(r[1])).join(' ');
   return `<svg class="hl-prof" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="hlg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".30"/><stop offset="1" stop-color="#fff" stop-opacity=".04"/></linearGradient></defs><polygon points="0,0 ${line} ${W},0" fill="url(#hlg)"/><polyline points="${line}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
+/* Everything a dive can be found by, as one lowercase string: the names it was logged under and the listed site's own name, number, aliases, and region;
+   place, buddy, notes, tags, gear, suit, computer, dive type, and the date in several spellings. */
+const MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'],DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+function diveHay(d,nums){
+  const N=SlateSites.norm,t=[d.site,d.place,d.buddy,d.notes,(d.tags||[]).join(' '),MODES[d.mode||'oc-rec'],d.water,d.entry,d.current,d.suit,d.dryMat,d.dryUnder,d.suitType==='dry'?'drysuit':d.suitType==='wet'?'wetsuit':'',d.computer&&d.computer.model,d.sigName,d.fdDisc];
+  const q=d.siteMatch&&catSite(d.siteMatch.id);
+  if(q){const R=catRegs(),r=R[q.region];t.push(q.name,q.num,(q.aliases||[]).join(' '),r&&r.name,r&&r.group)}
+  else if(d.siteMatch)t.push(d.siteMatch.name);
+  S.gear.forEach(g=>{if(gearUsedOn(g,d))t.push(g.name,g.brand,g.model,g.type)});
+  const dt=new Date(d.start.slice(0,10)+'T12:00:00'),m=+d.start.slice(5,7)-1;
+  t.push(d.start.slice(0,10),d.start.slice(0,7),d.start.slice(0,4),MONTHS[m],MONTHS[m].slice(0,3),isNaN(dt)?'':DAYS[dt.getDay()]);
+  const an=analysisFor(d);if(an&&an.deco)t.push('deco');
+  if(d.profile&&d.profile.length>2)t.push('profile');
+  return N(t.filter(x=>x!=null&&x!=='').join(' '));
+}
 function filtered(){
-  const q=UI.q.trim().toLowerCase();
-  return sorted().reverse().filter(d=>disc(d)===discNow()&&(UI.mode==='all'||(d.mode||'oc-rec')===UI.mode)&&(!q||[d.site,d.place,d.buddy,d.notes,(d.tags||[]).join(' ')].join(' ').toLowerCase().includes(q)));
+  const N=SlateSites.norm,terms=UI.q.trim().toLowerCase().split(/\s+/).filter(Boolean),nums=terms.length?diveNums():null;
+  // ">40" and "<20" compare max depth, "#12" is dive number 12; every other word must be found somewhere on the dive
+  const cmp=[],words=[];terms.forEach(w=>{const m=/^([<>])(\d+(?:\.\d+)?)$/.exec(w);if(m)cmp.push([m[1],dIn(+m[2])]);else if(/^#\d+$/.test(w))words.push(w);else if(N(w))words.push(N(w))});
+  return sorted().reverse().filter(d=>{
+    if(disc(d)!==discNow()||UI.mode!=='all'&&(d.mode||'oc-rec')!==UI.mode)return false;
+    if(!terms.length)return true;
+    if(cmp.some(([o,v])=>o==='>'?!(d.maxDepth>v):!(d.maxDepth<v)))return false;
+    if(!words.length)return true;
+    const h=diveHay(d,nums);return words.every(w=>w[0]==='#'?nums.get(d.id)===+w.slice(1):h.includes(w));
+  });
 }
 function placeLabels(){const m=new Map();mapData().groups.forEach(g=>g.dives.forEach(d=>m.set(d.id,g.place)));return m}
 function diveRows(){
@@ -3467,7 +3490,7 @@ function viewDives(){
   const chips=[['all','All'],...Object.entries(MODES).filter(([k])=>have.has(k)||UI.mode===k)];
   PGB={actions:discSwitch(),
     pills:chips.length>1?`<div class="chips seg" role="group" aria-label="Dive type">${chips.map(([k,l])=>`<button class="chip ${UI.mode===k?'on':''}" data-act="mode" data-m="${k}">${l}</button>`).join('')}</div>`:''};
-  return `<div class="stack"><div class="srow"><input type="text" id="q" placeholder="Search sites, buddies, notes" value="${esc(UI.q)}" aria-label="Search dives"><button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button></div></div>
+  return `<div class="stack"><div class="srow"><input type="text" id="q" placeholder="Search dives" value="${esc(UI.q)}" aria-label="Search dives"><button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button></div></div>
 <div id="dlist">${diveRows()}</div>`;
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
@@ -3991,17 +4014,14 @@ function siteSheet(id,dive){
 function findRes(v){   // everything the map can go to, in two lists: where the logbook has been, and what the catalog knows
   const N=SlateSites.norm,q=N(v),R=catRegs(),M=MAPV.M||{groups:[]},dn=n=>n+(n===1?' dive':' dives');
   const row=(attr,name,sub,pin,num)=>`<button class="dive" data-act="find-go" ${attr}><span class="mid"><b>${pin?PINM:''}${esc(name)}${num?`<sup class="snum">${esc(num)}</sup>`:''}</b>${sub?`<span>${sub}</span>`:''}</span></button>`;
-  const by={},mine=[],own=[];
+  const by={},mine=[];
   M.groups.forEach((g,i)=>{const r=CAT.data&&catRegOf(g.lat,g.lon);
     if(r)by[r.key]=(by[r.key]||0)+g.dives.length;else if(!q||N(g.label).includes(q))mine.push([g.label,row(`data-i="${i}"`,g.label,dn(g.dives.length))]);
-    if(!q)return;
-    if(catSite(g.key)){if(N(g.label).includes(q)||g.dives.some(d=>N(d.site||'').includes(q)))own.push([g.label,row(`data-id="${esc(g.key)}"`,g.label,esc(g.place||'')+' · '+dn(g.dives.length),true)]);return}
-    const names=new Map();g.dives.forEach(d=>{const t=(d.site||'').trim();if(t&&N(t).includes(q)&&N(t)!==N(g.label))names.set(t,(names.get(t)||0)+1)});
-    names.forEach((n,t)=>own.push([t,row(`data-i="${i}"`,t,esc(g.label)+' · '+dn(n))]))});
+  });
   for(const k in by){const r=R[k];if(!q||N(r.name).includes(q))mine.push([r.name,row(`data-r="${esc(k)}"`,r.name,dn(by[k]))])}
-  const az=(a,b)=>a[0].localeCompare(b[0]);mine.sort(az);own.sort(az);
+  const az=(a,b)=>a[0].localeCompare(b[0]);mine.sort(az);
   const regs=CAT.data?Object.values(R).filter(r=>!q||N(r.name).includes(q)).sort((a,b)=>a.name.localeCompare(b.name)):[],sites=q&&CAT.data?SlateSites.search(CAT.data,v).slice(0,40):[];
-  const a=mine.concat(own.slice(0,40)).map(x=>x[1]).join(''),b=regs.map(r=>row(`data-r="${esc(r.key)}"`,r.name,r.sites.length+' sites')).join('')+
+  const a=mine.map(x=>x[1]).join(''),b=regs.map(r=>row(`data-r="${esc(r.key)}"`,r.name,r.sites.length+' sites')).join('')+
     sites.map(x=>row(`data-id="${esc(x.id)}"`,x.name,esc(R[x.region]?R[x.region].name:'')+(akas(x,v).length?' · also '+esc(akas(x,v).join(' · ')):''),true,x.num)).join('');
   return ((q?'':row('data-all="1"','All locations',''))+(a?`<h3 class="shd">My dives</h3>${a}`:'')+(b?`<h3 class="shd">Dive sites</h3>${b}`:''))||'<p class="muted">Nothing by that name.</p>';
 }
