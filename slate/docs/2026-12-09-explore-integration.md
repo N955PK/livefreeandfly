@@ -46,3 +46,10 @@ The pilot catalog (`sites.json`, built by `tools/build_app_sites.py`) is part of
 - Seen from far off, Curaçao and Bonaire share one name, Dutch Caribbean (`groups` in `sites.json`, set in `tools/build_app_sites.py`); closer in, each island has its own.
 
 - Grouped regions (Curaçao and Bonaire as "Dutch Caribbean") share one name only while they sit less than 90 px apart on screen. Past that, each island has its own name, and the names are tappable to open the location.
+
+## Map rework: destinations first
+
+- Where the catalog knows a destination, the logbook's dives there are part of it. From far off it is one marker with the dive count. Close in, dived sites are amber pins, a dive pinned at a spot of its own is a small amber dot, and dives known only by the place name are counted on the destination's name.
+- A destination's name is a flat chip above its sites (below when a neighbour's name is in the way). It stays in view while any of the destination is, and opens the destination. The angled lettering is gone.
+- The top bar is one control: it shows where the map is and opens search. Search lists "My dives" (places and sites from the logbook) and "Dive sites" (the catalog) separately, and typing filters both.
+- The middle tab is always the globe and always returns to the whole-logbook globe view.
