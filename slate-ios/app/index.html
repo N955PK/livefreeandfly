@@ -1247,12 +1247,16 @@ body.picking #mappins{pointer-events:none}
 /* linking: a row per dive, its site under its name, Link at the end; the whole row opens the chooser for another site */
 .match-sheet .mall{width:100%;justify-content:center;margin:4px 0 6px}
 .lnames{padding:10px 0;border-bottom:1px solid var(--line)}
-.lnames .sw{display:flex;width:100%}.lnames .sw .btn{flex:1 1 0;min-width:0;white-space:nowrap;padding-inline:8px}
+.lnames .sw{display:flex;width:100%}.lnames .sw .btn.on{background:var(--accent);color:var(--accent-ink)}.lnames .sw .btn{flex:1 1 0;min-width:0;white-space:nowrap;padding-inline:8px}
 .lnsub{margin:8px 2px 0;font-size:.8125rem;line-height:1.35;color:var(--ink2)}
 .match-sheet .gsec{margin-top:20px}.match-sheet .gh{margin:0 4px 4px}
 .mrow{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}.mlist .mrow:last-child{border-bottom:0}
 .mgo{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:12px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
-.mgo .n{flex:none;min-width:26px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.mgo .n,.mn,.mdv .n{flex:none;min-width:26px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.mn{align-self:stretch;padding:0 2px;border:0;background:none;font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.mn[data-many]::after{content:'';display:inline-block;width:5px;height:5px;margin-left:5px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-3px) rotate(45deg);transition:transform .2s}.mn[aria-expanded=true]::after{transform:translateY(0) rotate(-135deg)}
+.mdl{border-bottom:1px solid var(--line);padding:2px 0 8px}.mdl[hidden]{display:none}
+.mdv{display:flex;align-items:baseline;gap:10px;width:100%;min-height:36px;padding:6px 0 6px 0;border:0;background:none;font:inherit;font-size:.9rem;color:var(--ink);text-align:left;cursor:pointer}
 .mgo .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .mgo .mid b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mgo .mid>span{font-size:.85rem;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3046,7 +3050,7 @@ const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(pre
 let SHOT=null,TRN=null,BK=null;
 function goBack(){const n=route().name;
   if(n==='map'){if(((MAPV.stack||[]).length||!MAPV.from)&&mapBack())return;if(MAPV.from){const f=MAPV.from;MAPV.from=null;MAPV.site=MAPV.sel=MAPV.dest=null;go(f);return}}
- if(n==='dive'){UI.lastDive=null;const r=BOOK.ret;if(r&&route().id===r.id){BOOK.ret=null;addEventListener('hashchange',()=>setTimeout(()=>ACT['book-back'](),0),{once:true});go(r.from||'more');return}}
+ if(n==='dive'){UI.lastDive=null;const r=BOOK.ret;if(r&&route().id===r.id){BOOK.ret=null;addEventListener('hashchange',()=>setTimeout(()=>{if(r.sheet!=='matches'){ACT['book-back']();return}openSheet(siteMatchesSheet());const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=BOOK.sc||0},0),{once:true});go(r.from||'more');return}}
  go(parentOf(n))}
 function snap(){   // the page as it stands, copied where it stands
   const live=LIVE(),rects=live.map(e=>e.getBoundingClientRect()),el=document.createElement('div');el.id='pgold';el.setAttribute('aria-hidden','true');
@@ -4975,9 +4979,17 @@ function siteOffers(){
   const ds=sorted(),T=d=>dObj(d.start).getTime(),regs=ds.map(d=>SlateSites.regionsOf(CAT.data,d)),list=[];
   ds.forEach((d,i)=>{if(d.siteMatch||!d.site)return;
     let hint=[];if(!regs[i].length){const h=new Set();ds.forEach((o,j)=>{if(regs[j].length&&Math.abs(T(o)-T(d))<=6*864e5)regs[j].forEach(r=>h.add(r))});if(h.size===1)hint=[...h]}
-    const m=SlateSites.match(CAT.data,d,hint);if(m.sure||m.maybe.length)list.push({d,sure:m.sure,maybe:m.maybe})});
+    const m=SlateSites.match(CAT.data,d,hint),w=diveWhere(d),sure=siteFar(w,m.sure)?null:m.sure,maybe=m.maybe.filter(q=>!siteFar(w,q));
+    if(sure||maybe.length)list.push({d,sure,maybe})});
   CAT.off={v:saveV,list};return list;
 }
+/* Where a dive says it was, from its position or the place written on it (not its site's name: Lighthouse Point is no Belize atoll).
+   A site of the same name in another part of the world is never offered for it. */
+function diveWhere(d){
+  if(d.lat!=null&&d.lon!=null&&isFinite(d.lat)&&isFinite(d.lon))return{lat:+d.lat,lon:+d.lon};
+  const t=(d.place||'')+' '+(d.loc||'');if(!t.trim())return null;
+  for(let i=0;i<GAZ.length;i++)if(GAZ_RX[i].test(t))return{lat:GAZ[i][1],lon:GAZ[i][2]};return null}
+const siteFar=(w,q)=>!!w&&q&&q.lat!=null&&kmTo(w,q)>300;
 const siteSure=()=>siteOffers().filter(o=>o.sure||o.maybe.length);
 /* Renaming to a site's own name also spells its place the way the site list does: Curacao becomes Curaçao. Only the destination and
    country are respected; the rest of what was written stays as it was. */
@@ -5066,9 +5078,9 @@ function pickNear(d){
 }
 function noName(s){return !s||/^(Imported|Untitled) dive$/.test(s)}   // a dive logged without a site name, however it was saved
 /* Linking a dive: the others logged under the same name, and not linked yet, go with it */
-function siteKin(id){   // the dive and the others logged under the same name, at the same place or none given, not linked yet
+function siteKin(id,q){   // the dive and the others logged under the same name, at the same place or none given, not linked yet; none that says it was far from site q
   const d=S.dives.find(x=>x.id===id),ids=new Set(d?[id]:[]);if(!d)return ids;const N=SlateSites.norm,k=noName(d.site)?'':N(d.site),pl=N(d.place||'');
-  if(k)S.dives.forEach(o=>{if(o.id!==id&&!o.siteMatch&&N(o.site||'')===k&&(!pl||!o.place||N(o.place)===pl))ids.add(o.id)});
+  if(k)S.dives.forEach(o=>{if(o.id!==id&&!o.siteMatch&&N(o.site||'')===k&&(!pl||!o.place||N(o.place)===pl)&&!(q&&siteFar(diveWhere(o),q)))ids.add(o.id)});
   return ids;
 }
 const siteUnhand=ids=>{S.dives=S.dives.map(o=>ids.has(o.id)&&o.llBy==='hand'?(({lat,lon,loc,llBy,...r})=>r)(o):o)};   // a spot marked by hand gives way to the site's own
@@ -5076,7 +5088,7 @@ const linkNames=()=>S.settings.linkNames!=='mine';   // linking gives a dive the
 function linkIds(map){   // map: dive id to site
   const old=S.dives;siteUnhand(new Set(map.keys()));const n=siteLink(d=>map.get(d.id)||null,linkNames());if(!n)S.dives=old;return n}
 function siteLinkDive(id,q,ids){
-  if(!q||!S.dives.some(x=>x.id===id))return;ids=ids||siteKin(id);
+  if(!q||!S.dives.some(x=>x.id===id))return;ids=ids||siteKin(id,q);
   const before=snapDives(ids),n=linkIds(new Map([...ids].map(i=>[i,q])));if(!n)return;
   const back=SP&&SP.back;render();
   if(back==='matches'&&siteSure().length)openSheet(siteMatchesSheet());else if(back==='tidy'||back==='book'||(back==='matches'&&BOOK.tidy))ACT['book-back']();else if($('#sheetRoot .sheet'))closeSheet();
@@ -5135,9 +5147,9 @@ function spList(v){
   const cur=d.siteMatch&&d.siteMatch.id;
   if(N(v).length>=2){const r=[...own.filter(o=>N(o.name).includes(N(v))).map(o=>({own:o})),...SlateSites.search(CAT.data,v).filter(x=>x.id!==cur).slice(0,25)],gz=GAZ.map((g,i)=>[g,i]).filter(([g])=>N(g[0]).includes(N(v))).slice(0,6);
     return (r.length?`<div class="sug">${r.map(any).join('')}</div>`:'')+(gz.length?`<h2 class="gh eyebrow">Destinations</h2><div class="sug">${gz.map(dest).join('')}</div>`:'')||'<p class="muted small" style="margin:12px 2px">Nothing by that name.</p>'}
-  const o=SP.ids?null:SP.draft?(d.site&&!d.siteMatch?SlateSites.match(CAT.data,d,[]):null):siteOffers().find(o=>o.d.id===d.id),top=(o?(o.sure?[o.sure]:o.maybe):[]).filter(x=>x.id!==cur),seen=new Set([cur,...top.map(x=>x.id)]);
+  const o=SP.ids?null:SP.draft?(d.site&&!d.siteMatch?SlateSites.match(CAT.data,d,[]):null):siteOffers().find(o=>o.d.id===d.id),w=diveWhere(d),top=(o?(o.sure?[o.sure]:o.maybe):[]).filter(x=>x.id!==cur&&!siteFar(w,x)),seen=new Set([cur,...top.map(x=>x.id)]);
   let ks=SlateSites.regionsOf(CAT.data,d);
-  if(!ks.length){const T=x=>dObj(x.start).getTime(),h=new Set();S.dives.forEach(x=>{if(x.id!==d.id&&Math.abs(T(x)-T(d))<=6*864e5)SlateSites.regionsOf(CAT.data,x).forEach(k=>h.add(k))});ks=[...h]}
+  if(!ks.length){const T=x=>dObj(x.start).getTime(),h=new Set();S.dives.forEach(x=>{if(x.id!==d.id&&Math.abs(T(x)-T(d))<=6*864e5)SlateSites.regionsOf(CAT.data,x).forEach(k=>h.add(k))});ks=[...h].filter(k=>!w||(R[k]||{sites:[]}).sites.some(x=>!siteFar(w,x)))}   // the trip's destination, unless the dive itself says it was elsewhere
   const g=d.lat!=null?{lat:+d.lat,lon:+d.lon}:d.siteMatch?d.siteMatch:null;
   const inR=ks.flatMap(k=>(R[k]||{sites:[]}).sites);
   const mine=own.filter(o=>g?kmTo(g,o)<=50:inR.some(x=>x.lat!=null&&kmTo(x,o)<=30)).map(o=>({own:o,name:o.name,lat:o.lat,lon:o.lon}));   // your own sites there sit among the list's
@@ -5162,7 +5174,7 @@ let SC=null;
 const llDeg=(a,o)=>Math.abs(a).toFixed(4)+'° '+(a>=0?'N':'S')+'  '+Math.abs(o).toFixed(4)+'° '+(o>=0?'E':'W');
 function siteConfirm(o){
   const d=o.draft?SH&&SH.draft:S.dives.find(x=>x.id===o.id);if(!d)return;const N=SlateSites.norm;
-  const trip=!o.draft&&!!(SP&&SP.ids&&o.ids),ids=o.draft?new Set([d.id]):o.ids||(o.q?siteKin(o.id):placeKin(o.id)),nm=noName(d.site)?'':d.site,n=ids.size-1;SC={...o,ids,trip};
+  const trip=!o.draft&&!!(SP&&SP.ids&&o.ids),ids=o.draft?new Set([d.id]):o.ids||(o.q?siteKin(o.id,o.q):placeKin(o.id)),nm=noName(d.site)?'':d.site,n=ids.size-1;SC={...o,ids,trip};
   const also=trip?`<p class="scn">${ids.size} ${ids.size===1?'dive':'dives'}</p>`:n&&nm?`<p class="scn">Also ${n===1?'1 other dive':n+' other dives'} named ${esc(nm)}</p>`:'';
   const btns=(l,off)=>`<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="modal-cancel">Cancel</button><button class="btn primary" data-act="sc-ok"${off?' disabled':''}>${l}</button></div>`;
   if(o.q){const differ=trip?[...ids].some(i=>{const x=S.dives.find(y=>y.id===i);return x&&!noName(x.site)&&N(x.site)!==N(o.q.name)}):nm&&N(nm)!==N(o.q.name);
@@ -5200,10 +5212,12 @@ function pickEnd(ok){
 function siteMatchesSheet(){
   /* one row for the dives logged under one name, under the destination its site is in */
   const nums=diveNums(),seen=new Set(),rows=[],N=SlateSites.norm;
-  siteSure().forEach(o=>{if(seen.has(o.d.id))return;const kin=siteKin(o.d.id);kin.forEach(i=>seen.add(i));rows.push({d:o.d,q:o.sure||o.maybe[0],sure:!!o.sure,n:kin.size})});
+  siteSure().forEach(o=>{if(seen.has(o.d.id))return;const q=o.sure||o.maybe[0],kin=siteKin(o.d.id,q);kin.forEach(i=>seen.add(i));rows.push({d:o.d,q,sure:!!o.sure,n:kin.size,kin:S.dives.filter(x=>kin.has(x.id)).sort((a,b)=>dObj(a.start)-dObj(b.start))})});
   const by=new Map();rows.forEach(r=>{const k=catName(r.q.region);if(!by.has(k))by.set(k,[]);by.get(k).push(r)});
   const total=rows.reduce((a,r)=>a+r.n,0),differ=rows.some(r=>N(r.d.site)!==N(r.q.name)||placeFix(r.d.place,r.q)!==r.d.place);
-  const row=r=>`<div class="mrow"><button class="mgo" data-act="site-choose" data-id="${esc(r.d.id)}" data-back="matches" aria-label="${esc(r.d.site)}: choose another site"><span class="n">${nums.get(r.d.id)||''}</span><span class="mid"><b>${esc(r.d.site)}</b><span><em class="${r.sure?'':'mb'}">${PINM}${siteNm(r.q)}</em> · ${r.n>1?r.n+' dives':esc(fDate(r.d.start))}</span></span></button><button class="btn sm" data-act="match-link" data-id="${esc(r.d.id)}" data-s="${esc(r.q.id)}">Link</button></div>`;
+  /* the number opens the dive; a row for several dives lists them first */
+  const open=BOOK.mx||(BOOK.mx=new Set()),one=d=>`<button class="mdv" data-act="match-dive" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)||''}</span><span>${esc(fDate(d.start))}</span></button>`;
+  const row=r=>`<div class="mrow"><button class="mn n" data-act="match-dive" data-id="${esc(r.d.id)}"${r.n>1?` data-many="1" aria-expanded="${open.has(r.d.id)}" aria-label="Show the ${r.n} dives"`:` aria-label="Open dive ${nums.get(r.d.id)||''}"`}>${nums.get(r.d.id)||''}</button><button class="mgo" data-act="site-choose" data-id="${esc(r.d.id)}" data-back="matches" aria-label="${esc(r.d.site)}: choose another site"><span class="mid"><b>${esc(r.d.site)}</b><span><em class="${r.sure?'':'mb'}">${PINM}${siteNm(r.q)}</em> · ${r.n>1?r.n+' dives':esc(fDate(r.d.start))}</span></span></button><button class="btn sm" data-act="match-link" data-id="${esc(r.d.id)}" data-s="${esc(r.q.id)}">Link</button></div>${r.n>1?`<div class="mdl"${open.has(r.d.id)?'':' hidden'}>${r.kin.map(one).join('')}</div>`:''}`;
   return `<div class="sheet match-sheet" role="dialog" aria-modal="true" aria-label="Suggested sites">${sheetBar('Suggested sites',BOOK.tidy?'<button class="btn ghost" data-act="book-back">Back</button>':'',BOOK.tidy?'':DONE)}
 <div class="body">${rows.length?`<button class="btn primary mall" data-act="match-all">Link all ${total}</button>${differ?namesSw():''}
 ${[...by].map(([k,rs])=>`<section class="gsec"><h2 class="gh eyebrow">${esc(k)}</h2><div class="mlist">${rs.map(row).join('')}</div></section>`).join('')}`:'<p class="muted" style="margin:24px 4px">Every dive that matches a known site is linked.</p>'}</div></div>`;
@@ -5233,9 +5247,9 @@ const ACT={
     if(o.q)siteLinkDive(o.id,o.q,o.ids);else if(o.gaz!=null)placeRough(o.ids,o.gaz);else placeDives(o.id,o.ll[0],o.ll[1],nm,o.ids,o.trip,o.own&&'Linked to '+o.own)},
   'sp-back':()=>{if(!SP)return;if(SP.draft){SP=null;showDiveSheet();return}if(SP.back==='book')ACT['book-back']();else if(SP.back==='matches')openSheet(siteMatchesSheet());else if(SP.back==='tidy')openSheet(siteEditSheet(SP.name))},
   'link-names':el=>{S.settings.linkNames=el.dataset.v;save();const w=el.closest('.sw'),sub=w&&w.parentNode.querySelector('.lnsub');if(sub)sub.textContent=LNSUB[el.dataset.v];if(w)w.querySelectorAll('.btn').forEach(b=>{const on=b===el;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})},
-  'match-link':el=>{const q=catSite(el.dataset.s);if(!q)return;const sc=$('#sheetRoot .sheet')?.scrollTop||0,kin=siteKin(el.dataset.id),before=snapDives(kin),n=linkIds(new Map([...kin].map(i=>[i,q])));if(!n)return;
+  'match-link':el=>{const q=catSite(el.dataset.s);if(!q)return;const sc=$('#sheetRoot .sheet')?.scrollTop||0,kin=siteKin(el.dataset.id,q),before=snapDives(kin),n=linkIds(new Map([...kin].map(i=>[i,q])));if(!n)return;
     render();if(siteSure().length){openSheet(siteMatchesSheet());$('#sheetRoot .sheet').scrollTop=sc}else if(BOOK.tidy)ACT['book-back']();else closeSheet();toast(n===1?'Linked to '+q.name:n+' dives linked to '+q.name,()=>undoTo(before))},
-  'match-all':()=>{const m=new Map(),seen=new Set();siteSure().forEach(o=>{if(seen.has(o.d.id))return;const q=o.sure||o.maybe[0];siteKin(o.d.id).forEach(i=>{seen.add(i);m.set(i,q)})});
+  'match-all':()=>{const m=new Map(),seen=new Set();siteSure().forEach(o=>{if(seen.has(o.d.id))return;const q=o.sure||o.maybe[0];siteKin(o.d.id,q).forEach(i=>{seen.add(i);m.set(i,q)})});
     const before=snapDives(m.keys()),n=linkIds(m);if(!n)return;render();if(BOOK.tidy)ACT['book-back']();else closeSheet();toast(n===1?'1 dive linked':n+' dives linked',()=>undoTo(before))},
   'sp-llsave':()=>{if(!SP)return;const p=parseLL($('#sp-ll').value);if(!p){toast(llWhy($('#sp-ll').value));$('#sp-ll').focus();return}siteConfirm({id:SP.id,ll:p,draft:SP.draft,ids:SP.ids||null})},
   'sp-map':()=>{const d=spDive();if(!d)return;const sp={...SP},id=d.id,g=sp.ids?null:d.lat!=null?d:d.siteMatch||null,sh=SH,again=sp.draft||sp.ids;
@@ -5320,6 +5334,8 @@ const ACT={
   'book-back':()=>{if(EDITMAP){EDITMAP=false;closeSheet();render();return}const sc=BOOK.sc||0;openSheet(sitesSheet());bookFind();const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=sc},
   'book-tab':el=>{if(BOOK.tab===el.dataset.v)return;BOOK.tab=el.dataset.v;BOOK.sc=0;BOOK.q='';openSheet(sitesSheet());bookFind()},
   'book-find':()=>{BOOK.find=!BOOK.find;if(!BOOK.find)BOOK.q='';const sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(sitesSheet());$('#sheetRoot .sheet').scrollTop=sc;bookFind(BOOK.find)},
+  'match-dive':el=>{if(el.dataset.many){const id=el.dataset.id,l=el.closest('.mrow').nextElementSibling,on=l.hidden;l.hidden=!on;el.setAttribute('aria-expanded',on);BOOK.mx[on?'add':'delete'](id);return}
+    BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.ret={id:el.dataset.id,from:location.hash.slice(1),sheet:'matches'};closeSheet();go('dive-'+el.dataset.id)},
   'book-dive':el=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.ret={id:el.dataset.id,from:location.hash.slice(1)};closeSheet();go('dive-'+el.dataset.id)},
   'book-reg':el=>{const k=el.dataset.s,w=el.closest('.bkreg'),on=!BOOK.open[k];BOOK.open[k]=on?1:0;w.classList.toggle('on',on);el.setAttribute('aria-expanded',on)},
   'book-links':()=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.tidy=true;openSheet(siteMatchesSheet())},
