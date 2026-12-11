@@ -2138,9 +2138,9 @@ const setMonthTitle = () => { const h = $('.mnav h2'); if (h) h.textContent = mo
 const mIndex = d => d.getFullYear() * 12 + d.getMonth(), mDate = i => new Date(Math.floor(i / 12), i % 12, 1);
 const canExist = i => !((leaseStart() && i < mIndex(parse(leaseStart()))) || (lastNight() && i > mIndex(parse(lastNight()))));
 // The picture behind the calendar: slice k of five, counted from the first month of the lease (the left end is that month, the sun end the fifth), shifted by the swipe.
-function paintArt(cur = mIndex(S.month), dx = 0){
+function paintArt(cur = mIndex(S.month), dx = 0, force = false){
   const a = $('#bgart'), m = $('#main'); if (!a || !m) return;
-  const on = S.view === 'nights' && !S.gate; a.hidden = !on; if (!on) return;
+  const on = (force || S.view === 'nights') && !S.gate; a.hidden = !on; if (!on) return;
   const w = m.clientWidth - 36, span = w + 16, x0 = m.getBoundingClientRect().left + 18 - 8, first = leaseStart() ? mIndex(parse(leaseStart())) : cur - (((mDate(cur).getMonth() + 1) % 12) % 5), k = Math.max(0, Math.min(4, cur - first));
   const over = innerWidth / 4;      // a quarter of the screen of picture past each end, for the elastic stretch and the wider phones
   a.style.setProperty('--iw', (span * 5 + over * 2) + 'px'); a.firstElementChild.style.transform = `translate3d(${x0 - over - k * span + dx}px,0,0)`;
@@ -2373,6 +2373,7 @@ function slideOpen(to){
     document.documentElement.style.setProperty('--ghost-top', Math.max($('.top').getBoundingClientRect().bottom, main.getBoundingClientRect().top) + 'px');
     inn.firstElementChild.innerHTML = viewHtml(to); inn.hidden = false;
   }
+  if (to === 'nights') paintArt(mIndex(S.month), 0, true);     // the picture behind the calendar comes in with it
   main.classList.add('sliding'); $('#tabs div').classList.add('dragging');
   slide = { from, to, sign, main, inn, w: window.innerWidth, busy: false };
   slideMove(0, true);
@@ -2382,6 +2383,10 @@ function slideMove(dx, still){
   for (const el of [main, inn]){
     el.style.transition = still ? 'none' : 'transform .24s cubic-bezier(.22,.9,.3,1)';
     el.style.transform = `translate3d(${dx + (el === inn ? sign * w : 0)}px,0,0)`;
+  }
+  if (from === 'nights' || to === 'nights'){      // the picture behind the calendar goes with the calendar page
+    const art = $('#bgart'); art.style.transition = still ? 'none' : 'transform .24s cubic-bezier(.22,.9,.3,1)';
+    art.style.transform = `translate3d(${dx + (to === 'nights' ? sign * w : 0)}px,0,0)`;
   }
   const part = Math.max(0, Math.min(1, -dx * sign / w)), a = VIEWS.indexOf(from), b = VIEWS.indexOf(to);
   const col = i => i + (i >= 2 ? 1 : 0);   // the + sits in the third column
@@ -2400,7 +2405,8 @@ function slideDone(goOn){
     for (const el of [main, inn]){ el.style.transition = ''; el.style.transform = ''; }
     main.classList.remove('sliding'); $('#tabs div').classList.remove('dragging');
     $('#ghost').hidden = true; $('#ghost').firstElementChild.innerHTML = '';
-    slide = null;
+    const art = $('#bgart'); art.style.transition = art.style.transform = '';
+    slide = null; paintArt();
     if (goOn) go(to); else showSnow(S.view === 'snow' && snowReady());
   }
 }
