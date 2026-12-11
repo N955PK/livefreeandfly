@@ -1150,7 +1150,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .srow{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .srow b{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .srow span{flex:none;font-size:.85rem;color:var(--ink2);font-variant-numeric:tabular-nums}
-.srow .pinm{flex:none;margin:0}.srow .pinm.own{color:var(--accent)}.srow.yet .pinm{color:var(--muted)}
+.srow .pinm{flex:none;margin:0}.srow .pinm.own,.srow.own .pinm,.srow.own.yet .pinm{color:var(--accent)}.srow.yet .pinm{color:var(--muted)}
 .siteg .sx{flex:none;width:32px;height:32px;border-radius:50%;border:0;background:var(--wash);color:var(--ink2);font-size:1.2rem;line-height:1;cursor:pointer}
 .siteg .sreg button{border:0;background:none;padding:0;font:inherit;color:var(--accent);font-weight:600;cursor:pointer}
 .sfacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;text-align:center;margin:12px 0 4px}
@@ -1160,7 +1160,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:12px}
 .sacts .btn{justify-content:center;white-space:nowrap;min-height:40px;padding-left:8px;padding-right:8px;text-align:center}
 .srow .lg{flex:none;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--wash);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);font-size:.75rem;font-weight:700;font-style:normal;display:grid;place-items:center;box-sizing:border-box}
-.srow .pinm{width:16px;height:16px;margin:0 3px}
+.srow .pinm{width:16px;height:16px;margin:0 3px}.srow>.pinm{transform:translateY(-2px)}   /* level with the capitals of the name beside it, not the middle of its line */
 
 .sdot .eye{fill:var(--site);pointer-events:none}
 .sdot .glow{fill:var(--site);opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:mpulse 2.4s ease-out infinite}
@@ -1173,7 +1173,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .destc .sub{color:var(--ink2);font-size:.875rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 #site-res{margin-top:6px}#site-res .srow{width:100%}#site-res .srow b{flex:1 1 auto}#site-res .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sug .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#site-res .srow svg:not(.pinm){width:17px;height:17px;flex:none;margin:0 2px;color:var(--ink2)}.sdot.on .eye{fill:var(--surface)}
 .sdot.done .ring{fill:var(--site);fill-opacity:1;stroke:var(--surface);stroke-width:2}.sdot.done .eye{fill:var(--surface)}
-.srow.done .pinm{color:var(--site)}
+.srow.done .pinm{color:var(--site)}.srow.own .pinm,.srow.own.done .pinm{color:var(--accent)}
 /* What is open on the map lies over it and never moves it. On a phone it is a sheet that slides between three stops: only its name
    showing, its natural size, and the whole screen. On a wide screen it is a card at the map's left. */
 #mappanel{position:absolute;z-index:4;background:var(--bg);cursor:auto}
@@ -1940,8 +1940,8 @@ function bookSites(){
   known.forEach(r=>{if(R[r.region]&&R[r.region].sites.some(q=>q.id===r.id))return;   // linked to a site the list no longer has
     const k=r.region||r.regionName||'other';if(!regs.has(k))regs.set(k,{key:k,name:CAT.data&&CAT.data.regions[k]?catName(k):(r.regionName||'Other sites'),sites:[]});regs.get(k).sites.push({id:r.id,name:r.name,n:r.n,gone:1})});
   const own=ownSites();
-  own.forEach(e=>{let best=null,bk=30;for(const k in R)R[k].sites.forEach(q=>{if(q.lat==null)return;const km=kmTo(q,e);if(km<bk){bk=km;best=k}});   // under the destination it is in, or with your others
-    const k=best||'mine';if(!regs.has(k))regs.set(k,{key:k,name:'Your other sites',sites:[]});regs.get(k).sites.push({own:1,sid:e.id,name:e.name,n:e.n,lat:e.lat,lon:e.lon})});
+  own.forEach(e=>{const k=ownDest(e,R)||'mine';   // under the destination it is in, or with your others
+    if(!regs.has(k))regs.set(k,{key:k,name:'Your other sites',sites:[]});regs.get(k).sites.push({own:1,sid:e.id,name:e.name,n:e.n,lat:e.lat,lon:e.lon})});
   regs.forEach(g=>{g.sites.sort((a,b)=>(b.n>0)-(a.n>0)||a.name.localeCompare(b.name));g.dived=g.sites.filter(x=>x.n).length});
   return{nums,trips,own,
     regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>(a.key==='mine')-(b.key==='mine')||b.dived-a.dived||a.name.localeCompare(b.name))};
@@ -4316,9 +4316,12 @@ function destCard(r){
   const rate=q=>at.has(q.id)?rateOf(M.groups[at.get(q.id)].dives):'';
   const rows=[...r.sites].sort((a,b)=>n(b)-n(a)||a.name.localeCompare(b.name)),done=rows.filter(q=>n(q)).length;
   const all=M.groups.filter(g=>catRegOf(g.lat,g.lon)===r),total=all.reduce((a,g)=>a+g.dives.length,0);
+  /* your sites here are listed with the rest, but the count and the bar are of the site list's alone */
+  const own=ownSites().filter(e=>ownDest(e)===r.key).map(e=>{const gi=M.groups.findIndex(g=>g.kind==='own'&&g.label===e.name&&Math.abs(g.lat-e.lat)<1e-4&&Math.abs(g.lon-e.lon)<1e-4);return{own:e,gi,name:e.name,k:gi>=0?M.groups[gi].dives.length:0}});
+  const list=[...rows.map(q=>({q,name:q.name,k:n(q)})),...own].sort((a,b)=>b.k-a.k||a.name.localeCompare(b.name));
   return `<div class="card destc"><div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(r.name)}</h2><span class="sub">${done?`${done} of ${rows.length} dived`:`${rows.length} sites`}</span></div>
 ${done?`<div class="meter" role="img" aria-label="${done} of ${rows.length} sites dived"><i style="width:${(done/rows.length*100).toFixed(1)}%"></i></div>`:''}
-<div class="srows">${total?`<button class="srow" data-act="map-dives" data-r="${esc(r.key)}"><i class="lg">${total}</i><b>${total===1?'Dive':'Dives'} logged</b><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`:''}${rows.map(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${n(q)?PINM:PINU}<b>${siteNm(q)}</b>${n(q)?`<span>${rate(q)?`<u>★ ${rate(q)}</u>`:''}${n(q)}</span>`:''}</button>`).join('')}</div>
+<div class="srows">${total?`<button class="srow" data-act="map-dives" data-r="${esc(r.key)}"><i class="lg">${total}</i><b>${total===1?'Dive':'Dives'} logged</b><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`:''}${list.map(x=>x.own?`<button class="srow own${x.k?' done':' yet'}" ${x.gi>=0?`data-act="map-grp" data-i="${x.gi}"`:`data-act="map-own" data-sid="${esc(x.own.id)}"`}>${x.k?PINO:PINU}<b>${esc(x.name)}</b>${x.k?`<span>${x.k}</span>`:''}</button>`:(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${n(q)?PINM:PINU}<b>${siteNm(q)}</b>${n(q)?`<span>${rate(q)?`<u>★ ${rate(q)}</u>`:''}${n(q)}</span>`:''}</button>`)(x.q)).join('')}</div>
 <p class="muted small sitecred">Sites and shoreline from OpenDiveMap and OpenStreetMap contributors, under the <a href="${esc(SlateSites.url(CAT.data.licenseUrl)||'https://opendatacommons.org/licenses/odbl/1-0/')}" target="_blank" rel="noopener noreferrer">Open Database License</a></p></div>`;
 }
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
@@ -5123,6 +5126,7 @@ function ownSites(not){   // your sites, with how many dives are at each
   return S.sites.filter(e=>ownKey(e.name,e.lat,e.lon)!==skip).map(e=>({...e,n:c.get(ownKey(e.name,e.lat,e.lon))||0}));
 }
 const ownIds=e=>new Set(S.dives.filter(d=>ownSite(d)&&ownKey(d.site,d.lat,d.lon)===ownKey(e.name,e.lat,e.lon)).map(d=>d.id));
+function ownDest(e,R){R=R||catRegs();let best=null,bk=30;for(const k in R)R[k].sites.forEach(q=>{if(q.lat==null)return;const km=kmTo(q,e);if(km<bk){bk=km;best=k}});return best}   // the destination one of your sites is in: the one with a site within 30 km, nearest first
 function siteRename(from,to,place){   // your sites follow a rename; two that end up the same become one
   S.sites.forEach(e=>{if(e.name===from&&(e.name!==to||place&&e.place!==place)){e.name=to;if(place)e.place=place;touch(e)}});
   const seen=new Set();S.sites=S.sites.filter(e=>{const k=ownKey(e.name,e.lat,e.lon);if(seen.has(k))return false;seen.add(k);return true});
