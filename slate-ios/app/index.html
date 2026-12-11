@@ -1165,7 +1165,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sdot .eye{fill:var(--site);pointer-events:none}
 .sdot .glow{fill:var(--site);opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:mpulse 2.4s ease-out infinite}
 .sdot.done .glow{fill:var(--site)}
-.sdot:not(.done):not(.on) .ring{stroke:var(--muted)}.sdot:not(.done):not(.on) .eye{fill:var(--muted)}   /* a known site not dived yet is a grey outline */
+.sdot:not(.done):not(.on) .ring{stroke:var(--muted)}.sdot:not(.done):not(.on) .eye{fill:var(--muted)}.sdot.own .ring{stroke:var(--accent)!important}.sdot.own .eye{fill:var(--accent)!important}   /* a known site not dived yet is a grey outline */
 .pin.spot .pp{fill:var(--accent);stroke:var(--surface);stroke-width:2}.pin.spot.sel .pp{stroke-width:2.5}.pin.spot .eye{fill:var(--surface);pointer-events:none}
 .pin.spot .glow{fill:var(--accent);opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:mpulse 2.4s ease-out infinite}
 
@@ -1917,7 +1917,7 @@ function siteLinksText(r){
 /* The book of dive sites: every site the logbook knows, so that each dive can be put where it was. Known sites from the site
    list, sites of the diver's own, and the names in the log with nowhere yet. A known site a dive is linked to stays in the book
    from what the dive kept of it, even if a later site list drops it. */
-let BOOK={open:{}};
+let BOOK={open:{}},EDITMAP=false;
 function needTrips(){   // the dives with no site yet, in trips (none more than three days from the last), the newest trip first
   const T=x=>dObj(x.start).getTime(),trips=[];let cur=null;
   sorted().filter(d=>!d.siteMatch&&!ownSite(d)).forEach(d=>{if(cur&&T(d)-T(cur[cur.length-1])<=3*864e5)cur.push(d);else{cur=[d];trips.push(cur)}});
@@ -3915,7 +3915,7 @@ const MAPICO={play:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" 
   stop:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>'};
 const MAPV={cx:MW/2,cy:MH/2,w:MW,sel:null,M:null,trail:false,landLoaded:false,t:0};
 function viewMap(){
-  MAPV.trail=!!S.settings.mapTrail;MAPV.gm=1;MAPV.cols=null;const M=MAPV.M=mapData();
+  MAPV.trail=!!S.settings.mapTrail;MAPV.gm=1;MAPV.cols=null;const M=MAPV.M=mapData();M.ownU=ownSites().filter(e=>!e.n);   // your sites with no dives yet stand on the map too
   if(MAPV.sel&&!M.groups.some(g=>g.key===MAPV.sel))MAPV.sel=null;
   PGB={actions:discSwitch(),icon:M.groups.length?'<button class="icon-btn" data-act="map-card" aria-label="Share as an image"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>':'',pills:M.groups.length||CAT.data?'<div class="mapbar" id="mapchips"></div>':''};
   return `<div class="stack"><div class="mapwrap ball" id="mapwrap"><canvas id="mapgl" aria-hidden="true"></canvas>
@@ -4174,9 +4174,10 @@ function mapPaint(){
       for(const k of Object.keys(R).sort((a,b)=>(dcnt[b]||0)-(dcnt[a]||0))){const r=R[k];if(joined.has(r)||m.dest===k)continue;names+=chip(r.x0,r.y0,r.x1,r.y1,((CAT.data.regions||{})[k])||r.name,dcnt[k]||0,`data-act="map-dest" data-r="${esc(k)}"`)}
       for(const k in R)for(const q of R[k].sites){const done=have.has(q.id),[X,Y,f]=mapXY(q.lon,q.lat,v);if(f<=.03||!on(X,Y))continue;
         if(near||done||q.id===m.site)dots.push({q,X,Y,done,sel:q.id===m.site});else specks+=`M${(X-1.6).toFixed(1)} ${Y.toFixed(1)}a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0`}
+      ((m.M&&m.M.ownU)||[]).forEach(e=>{const [X,Y,f]=mapXY(e.lon,e.lat,v);if(f>.03&&on(X,Y))dots.push({q:{name:e.name},own:e.id,X,Y,done:false,sel:false})});
       dots.forEach(d=>{const w=d.done||d.sel?10:6;boxes.push([d.X-w,d.Y-2*w,d.X+w,d.Y+2])});
-      dots.sort((a,b)=>(b.sel-a.sel)||(b.done-a.done)).forEach(d=>{const r=d.sel?6.5:4,t=d.q.name.length>26?d.q.name.slice(0,25)+'…':d.q.name;
-        d.h=`<g class="sdot${d.sel?' on':''}${d.done?' done':''}" transform="${tr(d.X,d.Y)}" data-act="map-site" data-id="${esc(d.q.id)}" tabindex="0" role="button" aria-label="${esc(d.q.name)}, ${d.done?'dived':'not dived yet'}">${mpin(PINSZ(d.sel,d.done),'ring',d.sel)}${d.sel||room(d.X,d.Y,t,13)?`<text class="lbl" y="${d.sel?15:13}">${esc(t)}${d.q.num?`<tspan class="snum" dx="2" dy="-3">${esc(d.q.num)}</tspan>`:''}</text>`:''}</g>`});
+      dots.sort((a,b)=>(b.sel-a.sel)||(b.done-a.done)||(!!b.own-!!a.own)).forEach(d=>{const r=d.sel?6.5:4,t=d.q.name.length>26?d.q.name.slice(0,25)+'…':d.q.name;
+        d.h=`<g class="sdot${d.sel?' on':''}${d.done?' done':''}${d.own?' own':''}" transform="${tr(d.X,d.Y)}" ${d.own?`data-act="map-own" data-sid="${esc(d.own)}"`:`data-act="map-site" data-id="${esc(d.q.id)}"`} tabindex="0" role="button" aria-label="${esc(d.q.name)}, ${d.own?'your site, ':''}${d.done?'dived':'not dived yet'}">${mpin(PINSZ(d.sel,d.done),'ring',d.sel)}${d.sel||room(d.X,d.Y,t,13)?`<text class="lbl" y="${d.sel?15:13}">${esc(t)}${d.q.num?`<tspan class="snum" dx="2" dy="-3">${esc(d.q.num)}</tspan>`:''}</text>`:''}</g>`});
       lay=(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')+names}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
@@ -5306,7 +5307,7 @@ const ACT={
     const m=mergeTwo(a,b);
     confirmBox('Merge these dives?',`Dive ${nums.get(a.id)} and Dive ${nums.get(b.id)} become one dive of ${fMin(m.duration)}.${gap>0?` The ${gap} minute${gap===1?'':'s'} between them stays in the profile as time at the surface.`:''} Back up first if you are not sure, because this cannot be undone.`,'Merge dives',()=>{
       const before=snapDives([a.id,b.id]);touch(m);S.dives=S.dives.filter(v=>v.id!==b.id).map(v=>v.id===a.id?m:v);clearAC();save();confirmBox.close();go('dive-'+a.id);render();toast('Dives merged',()=>{clearAC();undoTo(before)})})},
-  sites:()=>{BOOK.open={};BOOK.tab=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
+  sites:()=>{EDITMAP=false;BOOK.open={};BOOK.tab=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
   'join-open':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(joinSheet(n))},
   'join-back':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(siteEditSheet(n,SH.sid))},
@@ -5316,10 +5317,11 @@ const ACT={
     $('#sheetRoot').innerHTML='';document.body.style.overflow='';SH=null;SP=null;
     pickStart({lat:e.lat,lon:e.lon,cancel:()=>openSheet(siteEditSheet(name,sid)),done:(la,lo)=>{const before=snapDives(ids);e.lat=la;e.lon=lo;touch(e);
       if(ids.size)placeDives([...ids][0],la,lo,null,ids);else save();openSheet(siteEditSheet(name,sid));toast('Moved',()=>undoTo(before))}})},
-  'own-edit':el=>{const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(siteEditSheet(e.name,e.id))},
+  'map-own':el=>{const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;EDITMAP=true;openSheet(siteEditSheet(e.name,e.id))},
+  'own-edit':el=>{EDITMAP=false;const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(siteEditSheet(e.name,e.id))},
   'own-remove':()=>{const e=SH&&S.sites.find(x=>x.id===SH.sid);if(!e||ownIds(e).size)return;const before=snapDives([]);S.sites=S.sites.filter(x=>x!==e);save();ACT['book-back']();toast('Site removed',()=>undoTo(before))},
   'toast-undo':()=>{const f=TUNDO;TUNDO=null;clearTimeout(toastH);$('#toast').classList.remove('on');if(f)f()},
-  'book-back':()=>{const sc=BOOK.sc||0;openSheet(sitesSheet());const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=sc},
+  'book-back':()=>{if(EDITMAP){EDITMAP=false;closeSheet();render();return}const sc=BOOK.sc||0;openSheet(sitesSheet());const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=sc},
   'book-tab':el=>{if(BOOK.tab===el.dataset.v)return;BOOK.tab=el.dataset.v;BOOK.sc=0;openSheet(sitesSheet())},
   'book-reg':el=>{const k=el.dataset.s,w=el.closest('.bkreg'),on=!BOOK.open[k];BOOK.open[k]=on?1:0;w.classList.toggle('on',on);el.setAttribute('aria-expanded',on)},
   'book-links':()=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.tidy=true;openSheet(siteMatchesSheet())},
