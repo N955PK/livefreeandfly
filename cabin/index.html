@@ -145,6 +145,13 @@ main.sliding{will-change:transform}
 h1{font-family:var(--display);font-size:var(--t-title);font-weight:600;letter-spacing:.01em;line-height:1.2;margin-top:10px}
 h2{font-family:var(--display);font-size:var(--t-label);font-weight:600;letter-spacing:.06em;margin:30px 0 10px;text-transform:uppercase;color:var(--dim)}
 .sub{color:var(--dim);font-size:var(--t-sub);margin-top:4px}
+.install{display:flex;align-items:center;gap:12px;padding:12px 8px 12px 16px;margin:0 0 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel)}
+.install .it{flex:1;min-width:0}
+.install b{display:block;font-family:var(--display);font-size:var(--t-btn-sm);font-weight:600}
+.install span.d{display:block;font-size:var(--t-cap);color:var(--dim);margin-top:2px;line-height:1.35}
+.install .btn{flex:none}
+.ix{flex:none;width:32px;height:32px;border-radius:50%;color:var(--dim);font-size:22px;line-height:1;display:grid;place-items:center}
+.shr{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.22em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .demo{font-size:var(--t-cap);color:var(--dim);border:1px dashed var(--line);border-radius:6px;padding:8px 12px;margin-bottom:8px}
 
 /* ---- member chip ---- */
@@ -785,6 +792,20 @@ function settle(b){
 }
 
 /* ---------- views ---------- */
+// ---------- add to home screen ----------
+// Android and desktop Chrome hand over an install prompt we can fire from our own button. iPhones have no such thing, so there we
+// say where the Share button is. Nothing shows once the app is already running from the home screen, or after it's dismissed.
+let installEvt = null;
+const installHidden = () => { try { return localStorage.getItem('cabin-install-hide') === '1'; } catch (e) { return false; } };
+const isStandalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const installKind = () => isStandalone() ? '' : installEvt ? 'prompt' : isIOS() ? 'ios' : '';
+const SHARE_ICON = '<svg class="shr" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M7 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-1"/></svg>';
+const installHow = () => installKind() === 'ios' ? `Tap ${SHARE_ICON} Share, then “Add to Home Screen”.` : 'One tap, and it opens like any other app.';
+const installCard = () => { const k = installKind(); if (!k || installHidden()) return '';
+  return `<div class="install" role="note"><div class="it"><b>Add cabin to your home screen</b><span class="d">${installHow()}</span></div>${k === 'prompt' ? '<button class="btn small primary" data-act="install">Add</button>' : ''}<button class="ix" data-act="install-hide" aria-label="Hide this">×</button></div>`; };
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!document.querySelector('dialog[open]') && !document.querySelector('.install')) render(); });
+window.addEventListener('appinstalled', () => { installEvt = null; document.querySelectorAll('.install').forEach(n => n.remove()); });
 const demoNote = () => LIVE ? '' : `<p class="demo">Sample data, saved in this browser only. Tap around; nothing is shared yet.</p>`;
 
 // Dates worth knowing about. Holidays are worked out for any year.
@@ -844,7 +865,7 @@ function monthBounds(){
 
 function viewNights(){
   const m0 = S.month, bounds = monthBounds(), monthName = d => d.toLocaleDateString('en-US', { month:'long' }), prevName = monthName(monthAt(-1)), nextName = monthName(monthAt(1));
-  return `${demoNote()}<h1>The shredule</h1>
+  return `${demoNote()}${installCard()}<h1>The shredule</h1>
 ${myDates(S.me) ? `<p class="sub">You’re part time, so you can book ${myDates(S.me)}.</p>` : ''}
     <div class="mnav"><button data-act="month" data-d="-1" aria-label="Previous month, ${esc(prevName)}"${bounds.prev ? '' : ' disabled'}>‹</button>
       <h2>${monthLabel(m0)}</h2>
@@ -1010,6 +1031,7 @@ function viewGate(){
     <p class="sub">Use the Google account the house has on file.</p>
     <div class="actions"><button class="btn primary wide" data-act="google">Continue with Google</button></div>
     <p class="err" id="err">${esc(S.authErr || '')}</p>
+    <div style="margin-top:18px">${installCard()}</div>
     <p class="note" style="margin-top:22px"><a href="privacy.html">Privacy policy</a></p></div>`;
 }
 
@@ -1492,6 +1514,7 @@ function sheetMember(m){
     <p class="err" id="err"></p>
     <div class="actions"><button type="button" class="btn" data-act="sheet-close">Cancel</button><button class="btn primary">${self ? 'Save my details' : 'Save member'}</button></div>
     ${self ? `<h2>App theme</h2><p class="each">${themeStored() ? 'These apply right away and follow your login, so every device you sign in on looks the same.' : 'These apply right away. For now they stay on this phone.'}</p><div id="lookBox">${lookInner()}</div>` : ''}
+    ${self && installKind() ? `<h2>Home screen</h2><p class="each">${installHow()}</p>${installKind() === 'prompt' ? '<div class="actions"><button type="button" class="btn small primary" data-act="install">Add cabin to my home screen</button></div>' : ''}` : ''}
     ${self && LIVE && S.calToken !== undefined ? `<h2>Calendar</h2><p class="each">Put your nights at the house in your phone’s calendar, with who else is there. It updates on its own every few hours. Anyone with your link can see that, so keep it to yourself.</p><div id="calBox">${calInner()}</div>` : ''}</form>`;
 }
 const calUrl = () => CAL_FN + '?token=' + encodeURIComponent(S.calToken || '');
@@ -1704,6 +1727,12 @@ async function toggleNight(night){
   else if (pick === 'all') del('stays', mine.id);
 }
 const actions = {
+  async install(){
+    if (!installEvt) return;
+    const e = installEvt; installEvt = null; e.prompt();
+    try { const r = await e.userChoice; if (r && r.outcome === 'accepted') document.querySelectorAll('.install').forEach(n => n.remove()); } catch (err) { /* closed without choosing */ }
+  },
+  'install-hide'(el){ try { localStorage.setItem('cabin-install-hide', '1'); } catch (e) { /* private mode: it just comes back next visit */ } document.querySelectorAll('.install').forEach(n => n.remove()); },
   async 'cal-make'(){
     if (blockedOffline()) return;
     const { data, error } = await sb.from('calendar_tokens').upsert({ member_id:S.me.id }, { onConflict:'member_id' }).select('token').single();
