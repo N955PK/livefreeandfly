@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,422);   // every bundled record; some are a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,423);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
@@ -189,4 +189,13 @@ test('the two Belize Aquariums need reef context',()=>{
     assert.equal(sites.match(catalog,{site,place:'Belize',lat:b.lat,lon:b.lon}).sure.id,b.id);
     assert.deepEqual(new Set(m.maybe.map(s=>s.id)),new Set([a.id,b.id]));
   }
+});
+test('the wall, the shallows, and the deep end of one reef are different dives',()=>{
+ const m=(site)=>sites.match(catalog,{site,place:'Cozumel'});
+ assert.equal(m('Santa Rosa Wall').sure.name,'Santa Rosa Wall');
+ assert.equal(m('Santa Rosa Shallows').sure.name,'Santa Rosa Shallows');
+ const both=m('Santa Rosa');assert.equal(both.sure,null);assert.deepEqual(both.maybe.map(s=>s.name).sort(),['Santa Rosa Shallows','Santa Rosa Wall']);
+ assert.equal(m('Colombia Deep').sure.name,'Colombia Deep');assert.equal(m('Colombia Shallows').sure.name,'Colombia Shallows');
+ assert.ok(!m('Colombia Wall').maybe.some(s=>/Shallows|Deep/.test(s.name)));
+ assert.notEqual((m('San Francisco Shallows').sure||{}).name,'San Francisco Wall');
 });

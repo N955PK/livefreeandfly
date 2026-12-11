@@ -21,6 +21,10 @@ function suggest(c,d){
 /* Matching a logged dive to a site. A name alone is never enough, because the same name turns up in different seas: the dive has to
    belong to the site's destination as well, by what is written on it, by its recorded position, or (hint) by the trip it was on.
    sure is the one site whose name is the dive's own; maybe are sites whose names are close to it. */
+/* Which part of a reef a name is: the wall, the shallows, and the deep end of one reef are different dives. */
+const PART={wall:'wall',pared:'wall',shallow:'shallow',bajo:'shallow',deep:'deep',profundo:'deep'};
+const parts=ts=>new Set(ts.map(t=>PART[t]).filter(Boolean));
+const sameParts=(a,b)=>a.size===b.size&&[...a].every(x=>b.has(x));
 const STOP=new Set(['the','and','of','a','at','playa','beach','bay','baai','reef','wreck','dive','site','point']);
 const names=s=>{const out=new Set();for(const n of [s.name,...(s.aliases||[])])for(const part of [n,...String(n).split('/'),String(n).replace(/\([^)]*\)/g,' ')]){const k=norm(part);if(k)out.add(k)}return [...out]};
 /* Names are compared by what they say, not how they are written: "The Cliff" is Cliff, and "Baris Reef", "Bari Reef" and
@@ -57,15 +61,16 @@ function match(c,d,hint=[]){
  // Keep the destination when it is part of a published name, as in Silk Cayes Wall.
  let name=norm(d.site);
  if(!pool.some(s=>names(s).includes(name)))for(const r of regs){const w=norm(c.regions[r]);if(w&&name!==w)name=(' '+name+' ').replace(' '+w+' ',' ').trim()}
- const tok=n=>n.split(' ').filter(t=>t&&!STOP.has(t)).map(stem),mt=tok(name),kn=key(name);
+ const tok=n=>n.split(' ').filter(t=>t&&!STOP.has(t)).map(stem),mt=tok(name),kn=key(name),mp=parts(mt);
  const exact=pool.filter(s=>names(s).some(n=>n===name||kn&&key(n)===kn));
  /* the same site listed twice, from two sources, is still one site */
  if(exact.length&&exact.every(s=>km(s,exact[0])<1.5))return{sure:exact.find(s=>norm(s.name)===name)||exact.find(s=>(s.links||[]).length)||exact[0],maybe:[]};
  if(!mt.length)return none;
- const close=s=>names(s).some(n=>{const st=tok(n);if(!st.length)return false;const [few,many]=st.length<=mt.length?[st,mt]:[mt,st];return few.every(t=>many.some(u=>few.length>1||Math.min(t.length,u.length)>=5?edit1(t,u):t===u))});
+ const close=s=>names(s).some(n=>{const st=tok(n);if(!st.length)return false;const sp=parts(st);if(mp.size&&sp.size&&![...mp].some(x=>sp.has(x)))return false;   // the wall is not the shallows
+  const [few,many]=st.length<=mt.length?[st,mt]:[mt,st];return few.every(t=>many.some(u=>few.length>1||Math.min(t.length,u.length)>=5?edit1(t,u):t===u))});
  if(exact.length)return{sure:null,maybe:exact};
  /* A name that is most of one site's, and of no other's, is that site: "Oil Slick" for Oil Slick Leap, "Karpata Reef" for Karpata. */
- const near=pool.filter(close),whole=s=>names(s).some(n=>{const st=tok(n);return mt.length>=2&&mt.every(t=>st.includes(t))||st.length>=2&&st.every(t=>mt.includes(t))||mt.length===1&&st.length===1&&mt[0]===st[0]}),one=near.filter(whole);
+ const near=pool.filter(close),whole=s=>names(s).some(n=>{const st=tok(n);if(!sameParts(mp,parts(st)))return false;return mt.length>=2&&mt.every(t=>st.includes(t))||st.length>=2&&st.every(t=>mt.includes(t))||mt.length===1&&st.length===1&&mt[0]===st[0]}),one=near.filter(whole);
  if(one.length&&one.every(s=>km(s,one[0])<1.5))return{sure:one.find(s=>(s.links||[]).length)||one[0],maybe:[]};
  return{sure:null,maybe:near.slice(0,3)};
 }
