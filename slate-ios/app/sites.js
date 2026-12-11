@@ -49,7 +49,7 @@ function match(c,d,hint=[]){
  /* the same site listed twice, from two sources, is still one site */
  if(exact.length&&exact.every(s=>km(s,exact[0])<1.5))return{sure:exact.find(s=>norm(s.name)===name)||exact.find(s=>(s.links||[]).length)||exact[0],maybe:[]};
  if(!mt.length)return none;
- const close=s=>names(s).some(n=>{const st=tok(n);if(!st.length)return false;const [few,many]=st.length<=mt.length?[st,mt]:[mt,st];return few.every(t=>many.some(u=>few.length>1?edit1(t,u):t===u))});
+ const close=s=>names(s).some(n=>{const st=tok(n);if(!st.length)return false;const [few,many]=st.length<=mt.length?[st,mt]:[mt,st];return few.every(t=>many.some(u=>few.length>1||Math.min(t.length,u.length)>=5?edit1(t,u):t===u))});
  if(exact.length)return{sure:null,maybe:exact};
  /* A name that is most of one site's, and of no other's, is that site: "Oil Slick" for Oil Slick Leap, "Karpata Reef" for Karpata. */
  const near=pool.filter(close),whole=s=>names(s).some(n=>{const st=tok(n);return mt.length>=2&&mt.every(t=>st.includes(t))||st.length>=2&&st.every(t=>mt.includes(t))||mt.length===1&&st.length===1&&mt[0]===st[0]}),one=near.filter(whole);
