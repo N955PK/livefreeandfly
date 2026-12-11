@@ -1367,7 +1367,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
-let S={dives:[],gear:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038}};
+let S={dives:[],gear:[],sites:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038}};
 let memOnly=false,corrupt=false;
 const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
 const safeId=v=>{v=String(v==null?'':v);return /^[A-Za-z0-9_.:-]{1,80}$/.test(v)?v:''};
@@ -1430,9 +1430,12 @@ function cleanGear(g){
   if(o._u!=null&&nOr(o._u,0,1e16)==null)delete o._u;
   return o;
 }
+const cleanSite=x=>{if(!x||typeof x!=='object')return null;const lat=+x.lat,lon=+x.lon,name=sOr(x.name,200).trim();   // one of your own sites
+  if(!name||!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
+  const o={id:safeId(x.id)||uid(),name,lat,lon};if(x.place)o.place=sOr(x.place,200);if(+x._u)o._u=+x._u;return o};
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
 /* what was deleted and when, kept so that iCloud sync can pass a deletion on to the other devices */
-const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
+const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear'||t.kind==='site')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
 const CLOCK0=(()=>{try{return new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hour12===false?'24':'12'}catch(e){return '12'}})();   // what the device itself uses, until the person chooses
 /* Larger or smaller text, as chosen in the phone's settings. Every size in the app is in rem, so scaling the root scales it all.
    The system's body text is 17 px at the standard setting; the range is held to what the layouts can take. */
@@ -1459,7 +1462,7 @@ function applyRaw(r,fromIdb){
     corrupt=true;if(!fromIdb)try{localStorage.setItem(KEY+'-unreadable-'+Date.now(),r)}catch(e2){}
     return false}
   if(!o||typeof o!=='object'){corrupt=true;return false}
-  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
+  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.sites=cleanList(o.sites,cleanSite);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
   SZ=r.length;
   return true;
 }
@@ -1551,16 +1554,16 @@ function celebrate(big,line,sub){
   el.addEventListener('click',async e=>{if(e.target.closest('.cs')){e.stopPropagation();if(hold)return;hold=true;close();cardsShow(async()=>[[await mileCard(big,line,sub),'milestone']],'Slate','Share your milestone',big+' '+line);return}close()});
   document.body.appendChild(el);buzz('success');setTimeout(()=>{if(!hold)close()},6500);
 }
-function save(){saveV++;stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok)queueCloud();return ok}
+function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok)queueCloud();return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
-const SEEN={ready:false,dives:new Map(),gear:new Map()};
+const SEEN={ready:false,dives:new Map(),gear:new Map(),sites:new Map()};
 const strHash=j=>{let h=0;for(let i=0;i<j.length;i++)h=(h*31+j.charCodeAt(i))|0;return j.length+':'+h};
-function noteSeen(){['dives','gear'].forEach(k=>{const m=new Map();S[k].forEach(o=>m.set(o.id,{u:o._u||0,h:strHash(JSON.stringify(o))}));SEEN[k]=m});SEEN.ready=true}
+function noteSeen(){['dives','gear','sites'].forEach(k=>{const m=new Map();S[k].forEach(o=>m.set(o.id,{u:o._u||0,h:strHash(JSON.stringify(o))}));SEEN[k]=m});SEEN.ready=true}
 function trackChanges(){
   if(!SEEN.ready)return;
-  [['dive','dives'],['gear','gear']].forEach(([kind,k])=>{
+  [['dive','dives'],['gear','gear'],['site','sites']].forEach(([kind,k])=>{
     const was=SEEN[k],now=new Map(),gone=new Map();S.tomb.forEach(t=>{if(t.kind===kind)gone.set(t.id,t.u)});
     S[k].forEach(o=>{
       const w=was.get(o.id);let j=JSON.stringify(o),put=false;
@@ -1576,13 +1579,13 @@ function trackChanges(){
    with its own copy, and writes the result back when that differs. Joining: for each dive or gear item the copy edited
    last wins, and a deletion wins over an edit made before it. Settings stay with each device. */
 const CL={P:null,known:false,avail:false,busy:false,again:false,t:0,at:0,err:''};
-const cloudDoc=o=>({dives:cleanList(o.dives,cleanDive),gear:cleanList(o.gear,cleanGear),tomb:cleanTomb(o.tomb)});
-const cloudSig=d=>[d.dives.map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.gear.map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.tomb.map(t=>t.kind+t.id+'@'+t.u).sort().join(',')].join('|');
+const cloudDoc=o=>({dives:cleanList(o.dives,cleanDive),gear:cleanList(o.gear,cleanGear),sites:cleanList(o.sites,cleanSite),tomb:cleanTomb(o.tomb)});
+const cloudSig=d=>[d.dives.map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.gear.map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.sites||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.tomb.map(t=>t.kind+t.id+'@'+t.u).sort().join(',')].join('|');
 function cloudMerge(docs){   // the first is this device's copy
-  const tomb=new Map(),items={dive:new Map(),gear:new Map()},mine=docs[0];
+  const tomb=new Map(),items={dive:new Map(),gear:new Map(),site:new Map()},mine=docs[0];
   docs.forEach(d=>{
     d.tomb.forEach(t=>{const k=t.kind+':'+t.id;if(!(tomb.get(k)>=t.u))tomb.set(k,t.u)});
-    [['dive',d.dives],['gear',d.gear]].forEach(([kind,l])=>l.forEach(o=>{const h=items[kind].get(o.id);if(!h||(o._u||0)>(h._u||0))items[kind].set(o.id,o)}))});
+    [['dive',d.dives],['gear',d.gear],['site',d.sites||[]]].forEach(([kind,l])=>l.forEach(o=>{const h=items[kind].get(o.id);if(!h||(o._u||0)>(h._u||0))items[kind].set(o.id,o)}))});
   const alive=(kind,o)=>!(tomb.get(kind+':'+o.id)>=(o._u||0));
   /* The same dive imported separately on two devices arrives under two ids. Both devices keep the lower id, so they agree. */
   const here=new Set(mine.dives.map(d=>d.id)),byStart=new Map();
@@ -1592,9 +1595,9 @@ function cloudMerge(docs){   // the first is this device's copy
     const x=(byStart.get(String(r.start).slice(0,16))||[]).find(x=>alive('dive',x)&&samePart(x,r));if(!x)return;
     const lose=r.id<x.id?x:r;tomb.set('dive:'+lose.id,Math.max(Date.now(),(lose._u||0)+1))});
   const out={tomb:[]};
-  [['dive','dives'],['gear','gear']].forEach(([kind,k])=>{
+  [['dive','dives'],['gear','gear'],['site','sites']].forEach(([kind,k])=>{
     const got=new Set();out[k]=[];
-    mine[k].forEach(o=>{const x=items[kind].get(o.id);got.add(o.id);if(alive(kind,x))out[k].push(x)});
+    (mine[k]||[]).forEach(o=>{const x=items[kind].get(o.id);got.add(o.id);if(alive(kind,x))out[k].push(x)});
     items[kind].forEach((x,id)=>{if(!got.has(id)&&alive(kind,x))out[k].push(x)})});
   tomb.forEach((u,k)=>{const i=k.indexOf(':'),kind=k.slice(0,i),id=k.slice(i+1),x=items[kind].get(id);if(!x||!alive(kind,x))out.tomb.push({kind,id,u})});
   out.tomb.sort((a,b)=>a.u-b.u||(a.id<b.id?-1:1));out.tomb=out.tomb.slice(-5000);
@@ -1611,12 +1614,12 @@ async function cloudSync(){
     ((r&&r.texts)||[]).forEach(t=>{try{const o=JSON.parse(t);if(o&&o.app==='slate'&&typeof o==='object')docs.push(cloudDoc(o))}catch(e){}});
     if(!S.settings.cloud)return;
     /* nothing awaited between here and the write, so what is written is this logbook as it is now */
-    const mine={dives:S.dives,gear:S.gear,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
+    const mine={dives:S.dives,gear:S.gear,sites:S.sites,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(sig!==cloudSig(mine)){
-      S.dives=m.dives;S.gear=m.gear;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
+      S.dives=m.dives;S.gear=m.gear;S.sites=m.sites;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
       persist();MST=mileStats();if(stampTanks())setTimeout(save,0);
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
-    if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,tomb:m.tomb})});
+    if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';
   }catch(e){CL.err=(e&&e.message)||'Could not reach iCloud.'}
   finally{CL.busy=false;paintCloud();if(CL.again)queueCloud(800)}
@@ -1635,8 +1638,9 @@ let toastH;
 let TUNDO=null;
 function toast(m,undo){const t=$('#toast');TUNDO=undo||null;m=String(m).replace(/\.$/,'');   // notes end without a period
   t.innerHTML=esc(m)+(undo?'<button type="button" class="tundo" data-act="toast-undo">Undo</button>':'');t.classList.toggle('act',!!undo);t.classList.toggle('up',!!$('#sheetRoot .sheet'));t.classList.add('on');clearTimeout(toastH);toastH=setTimeout(()=>{t.classList.remove('on');TUNDO=null},undo?6000:3400)}
-const snapDives=ids=>new Map([...ids].map(id=>S.dives.find(d=>d.id===id)).filter(Boolean).map(d=>[d.id,JSON.parse(JSON.stringify(d))]));   // the dives as they were, to undo a change to them
-function undoTo(m){const old=S.dives,have=new Set(old.map(d=>d.id));S.dives=old.map(d=>m.has(d.id)?touch(m.get(d.id)):d).concat([...m.values()].filter(d=>!have.has(d.id)).map(touch));   // a dive deleted since comes backif(!save()){S.dives=old;noteSeen();toast('Could not undo');return}
+const snapDives=ids=>{const m=new Map([...ids].map(id=>S.dives.find(d=>d.id===id)).filter(Boolean).map(d=>[d.id,JSON.parse(JSON.stringify(d))]));m.sites=JSON.parse(JSON.stringify(S.sites));return m};   // the dives as they were, to undo a change to them
+function undoTo(m){const old=S.dives,oldS=S.sites;if(m.sites)S.sites=m.sites.map(e=>{const w=oldS.find(x=>x.id===e.id);return w&&JSON.stringify(w)===JSON.stringify(e)?w:touch(e)});const have=new Set(old.map(d=>d.id));S.dives=old.map(d=>m.has(d.id)?touch(m.get(d.id)):d).concat([...m.values()].filter(d=>!have.has(d.id)).map(touch));   // a dive deleted since comes back
+  if(!save()){S.dives=old;S.sites=oldS;noteSeen();toast('Could not undo');return}
   render();if($('#sheetRoot .book'))ACT['book-back']();else if($('#sheetRoot .match-sheet'))openSheet(siteMatchesSheet());toast('Undone')}
 
 /* ============ units ============ */
@@ -1904,7 +1908,7 @@ function siteJoin(from,to,place){
     if(place)d.place=place;
     if(ref&&from!==to){if(!d.place&&ref.place)d.place=ref.place;if(d.lat==null&&ref.lat!=null){d.lat=ref.lat;d.lon=ref.lon}}
     touch(d);n++});
-  clearAC();save();return n;
+  siteRename(from,to,place);clearAC();save();return n;
 }
 function siteLinksText(r){
   if(!r.links||!r.links.size)return '';
@@ -1924,10 +1928,10 @@ const tripWhere=t=>{const pl=new Map(),N=SlateSites.norm;   // the place most of
   return [...pl].sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0]||'No place yet'};
 const tripHead=(t,act,i)=>`<div class="bkth"><div><b>${esc(tripWhere(t))}</b><span>${esc(fRange(t[0].start,t[t.length-1].start))} · ${t.length} ${t.length===1?'dive':'dives'}</span>${t.every(d=>d.loc)?'<span>Placed roughly</span>':''}</div><button class="btn sm" data-act="${act}" data-t="${i}">Place</button></div>`;
 function bookSites(){
-  const N=SlateSites.norm,nums=diveNums(),need=new Map(),blank=[],own=new Map(),known=new Map(),R=CAT.data?catRegs():{};
+  const N=SlateSites.norm,nums=diveNums(),need=new Map(),blank=[],known=new Map(),R=CAT.data?catRegs():{};
   sorted().forEach(d=>{
     if(d.siteMatch){const m=d.siteMatch,k=m.id||m.name;let r=known.get(k);if(!r){r={id:m.id,name:siteOfficial(d)||m.name,region:m.region,regionName:m.regionName,n:0};known.set(k,r)}r.n++;return}
-    if(ownSite(d)){const k=N(d.site||'')+'|'+(+d.lat).toFixed(4)+'|'+(+d.lon).toFixed(4);let r=own.get(k);if(!r){r={name:noName(d.site)?'':d.site,lat:+d.lat,lon:+d.lon,id:d.id,n:0};own.set(k,r)}r.n++;return}
+    if(ownSite(d))return;
     blank.push(d);
   });
   const trips=needTrips();
@@ -1935,9 +1939,12 @@ function bookSites(){
   for(const k in R)regs.set(k,{key:k,name:catName(k),sites:R[k].sites.map(q=>({id:q.id,name:q.name,num:q.num,n:(known.get(q.id)||{}).n||0}))});
   known.forEach(r=>{if(R[r.region]&&R[r.region].sites.some(q=>q.id===r.id))return;   // linked to a site the list no longer has
     const k=r.region||r.regionName||'other';if(!regs.has(k))regs.set(k,{key:k,name:CAT.data&&CAT.data.regions[k]?catName(k):(r.regionName||'Other sites'),sites:[]});regs.get(k).sites.push({id:r.id,name:r.name,n:r.n,gone:1})});
+  const own=ownSites();
+  own.forEach(e=>{let best=null,bk=30;for(const k in R)R[k].sites.forEach(q=>{if(q.lat==null)return;const km=kmTo(q,e);if(km<bk){bk=km;best=k}});   // under the destination it is in, or with your others
+    const k=best||'mine';if(!regs.has(k))regs.set(k,{key:k,name:'Your other sites',sites:[]});regs.get(k).sites.push({own:1,sid:e.id,name:e.name,n:e.n,lat:e.lat,lon:e.lon})});
   regs.forEach(g=>{g.sites.sort((a,b)=>(b.n>0)-(a.n>0)||a.name.localeCompare(b.name));g.dived=g.sites.filter(x=>x.n).length});
-  return{nums,trips,own:[...own.values()].sort((a,b)=>a.name.localeCompare(b.name)),
-    regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>b.dived-a.dived||a.name.localeCompare(b.name))};
+  return{nums,trips,own,
+    regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>(a.key==='mine')-(b.key==='mine')||b.dived-a.dived||a.name.localeCompare(b.name))};
 }
 const siteDups=L=>{const g={};L.forEach(r=>{const k=siteKey(r.name);if(k)(g[k]=g[k]||[]).push(r)});return Object.values(g).filter(x=>x.length>1)};   // names that look like the same place
 const bookTabs=()=>`<div class="bktabs"><div class="sw dtabs" role="tablist" aria-label="Show">${[['sites','Sites'],['dives','Dives']].map(([v,l])=>`<button class="btn${BOOK.tab===v?' on':''}" role="tab" aria-selected="${BOOK.tab===v}" data-act="book-tab" data-v="${v}">${l}</button>`).join('')}</div></div>`;
@@ -1962,10 +1969,8 @@ ${dups?`<div class="opt"><div class="ot"><b>Names that look alike</b><small>${du
 ${tidy}
 ${tripS.length?`<section class="gsec bksec" data-s="need"><h2 class="gh eyebrow">Need a site</h2>${search('Search dives')}${tripS.join('')}</section>`:`<p class="muted bkempty">${total?'Every dive has a site.':'No dives yet.'}</p>`}`;
   }else{
-    const ownR=B.own.map(r=>`<div class="mrow bkr" data-k="${key(r.name)}"><button class="mgo" data-act="${r.name&&ix(r.name)>=0?'site-edit':'own-open'}" data-i="${ix(r.name)}" data-id="${esc(r.id)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(r.name||fmtLL(r.lat,r.lon))}</b><span>${dn(r.n)} · ${esc(fmtLL(r.lat,r.lon))}</span></span>${CHEVR}</button></div>`);
-    const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.dived} of ${g.sites.length} dived</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
+    const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.dived} of ${g.sites.length} dived</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b><span>Your site${x.n?' · '+dn(x.n):''}</span></span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
     body=`${search('Search sites')}
-${ownR.length?`<section class="gsec bks bksec" data-s="own"><h2 class="gh eyebrow">Your sites</h2><div class="mlist">${ownR.join('')}</div></section>`:''}
 <section class="gsec bks bksec"><h2 class="gh eyebrow">Destinations</h2><div class="bkregs">${regS.join('')}</div></section>
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>`;
   }
@@ -1983,17 +1988,17 @@ function bookFilter(v){
   b.querySelectorAll('.bktrip,.bks').forEach(s=>{s.hidden=!!q&&!s.querySelector('.bkr:not([hidden])')});
   const none=b.querySelector('.bknone');if(none)none.hidden=!q||!!b.querySelector('.bkr:not([hidden])');
 }
-function siteEditSheet(name){
-  const L=siteList(),r=L.find(x=>x.name===name)||{name,n:0,place:''},o=S.dives.find(d=>d.site===name&&ownSite(d));
-  SH={siteEdit:name,sites:L.map(x=>x.name)};
+function siteEditSheet(name,sid){
+  const L=siteList(),r=L.find(x=>x.name===name)||{name,n:0,place:''},e=S.sites.find(x=>x.id===sid)||S.sites.find(x=>x.name===name),n=e?ownIds(e).size:r.n,o=e||S.dives.find(d=>d.site===name&&ownSite(d));
+  SH={siteEdit:name,sid:e&&e.id,sites:L.map(x=>x.name)};
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Edit site">${sheetBar('Edit site','<button class="btn ghost" data-act="book-back">Back</button>','<button class="btn primary" data-act="site-save">Save</button>')}
-<div class="body"><div class="fgrid"><label class="f full">Name<input type="text" id="se-n" value="${esc(name)}"></label><label class="f full">Place<input type="text" id="se-p" value="${esc(r.place||'')}" placeholder="Cozumel, Mexico"></label></div>
-<div class="card seopts">${o?`<div class="opt"><div class="ot"><b>On the map</b><small>${esc(fmtLL(+o.lat,+o.lon))}</small></div><div class="row" style="gap:8px"><button class="btn sm" data-act="own-open" data-id="${esc(o.id)}">Show</button><button class="btn sm" data-act="own-move" data-id="${esc(o.id)}">Move</button></div></div>`:''}
-<div class="opt"><div class="ot"><b>Known site</b><small>${r.linked?'Linked to '+siteLinksText(r)+(r.linked<r.n?'<br>'+(r.n-r.linked)+' not linked':''):'Not linked'}</small></div><button class="btn sm" data-act="tidy-pick">Choose</button></div>
-<div class="opt"><div class="ot"><b>Join with another site</b></div><button class="btn sm" data-act="join-open">Choose</button></div></div></div></div>`;
+<div class="body"><div class="fgrid"><label class="f full">Name<input type="text" id="se-n" value="${esc(name)}"></label><label class="f full">Place<input type="text" id="se-p" value="${esc(r.place||e&&e.place||'')}" placeholder="Cozumel, Mexico"></label></div>
+<div class="card seopts">${o?`<div class="opt"><div class="ot"><b>On the map</b><small>${esc(fmtLL(+o.lat,+o.lon))}</small></div><div class="row" style="gap:8px">${n?`<button class="btn sm" data-act="own-open" data-id="${esc(S.dives.find(d=>d.site===name&&ownSite(d))?.id||'')}">Show</button>`:''}<button class="btn sm" data-act="own-move">Move</button></div></div>`:''}
+${n?`<div class="opt"><div class="ot"><b>Known site</b><small>${r.linked?'Linked to '+siteLinksText(r)+(r.linked<r.n?'<br>'+(r.n-r.linked)+' not linked':''):'Not linked'}</small></div><button class="btn sm" data-act="tidy-pick">Choose</button></div>
+<div class="opt"><div class="ot"><b>Join with another site</b></div><button class="btn sm" data-act="join-open">Choose</button></div>`:`<div class="opt"><div class="ot"><b>No dives here yet</b></div><button class="btn sm danger" data-act="own-remove">Remove</button></div>`}</div></div></div>`;
 }
 function joinSheet(name){   // the other names in the log, to fold this one into
-  const L=siteList().filter(x=>x.name!==name),N=SlateSites.norm,dn=n=>n+(n===1?' dive':' dives');SH={siteEdit:name,join:L.map(x=>x.name)};
+  const L=siteList().filter(x=>x.name!==name),N=SlateSites.norm,dn=n=>n+(n===1?' dive':' dives');SH={siteEdit:name,sid:SH&&SH.sid,join:L.map(x=>x.name)};
   return `<div class="sheet spick join" role="dialog" aria-modal="true" aria-label="Join with">${sheetBar('Join with','<button class="btn ghost" data-act="join-back">Back</button>','')}
 <div class="body"><div class="sp-for"><b>${esc(name)}</b></div><label class="qbox">${ICON.find}<input type="text" id="jn-q" inputmode="search" placeholder="Search your sites" autocomplete="off" aria-label="Search your sites"></label>
 <div class="mlist">${L.map((x,i)=>`<div class="mrow bkr" data-k="${esc(N(x.name+' '+(x.place||'')))}"><button class="mgo" data-act="join-pick" data-i="${i}">${(()=>{const own=S.dives.some(d=>d.site===x.name&&ownSite(d));return `<span class="pi${x.linked?'':own?' own':' un'}">${x.linked?PINM:own?PINO:SPIN}</span>`})()}<span class="mid"><b>${esc(x.name)}</b><span>${dn(x.n)}${x.place?' · '+esc(placeShort(x.place)):''}</span></span></button></div>`).join('')}</div></div></div>`;
@@ -2424,6 +2429,7 @@ async function doImport(files){
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
         if(o.shared){const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;got.push(...r.ids);if(!r.ok)failed=true;continue}
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent,accentCustom:S.settings.accentCustom,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
+        if(Array.isArray(o.sites)){const have=new Set(S.sites.map(e=>ownKey(e.name,e.lat,e.lon)));cleanList(o.sites,cleanSite).forEach(e=>{const k=ownKey(e.name,e.lat,e.lon);if(!have.has(k)&&!S.sites.some(x=>x.id===e.id)){have.add(k);touch(e);S.sites.push(e)}})}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
       }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
       else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
@@ -2479,7 +2485,7 @@ function askSender(ids,msg){SENDER=ids;SENDERMSG=msg||'';const kn=knownBuddies()
 function setSender(name){name=String(name||'').trim().slice(0,60);const ids=SENDER;SENDER=null;confirmBox.close();if(!name||!ids)return;let n=0;
   S.dives.forEach(d=>{if(ids.includes(d.id)){const l=buddyList(d.buddy);if(!l.includes(name)){l.push(name);d.buddy=l.join(', ');touch(d);n++}}});
   if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy`)}
-const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1);
+const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,sites:S.sites,settings:S.settings},null,1);
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'||ext==='slatedive'?'application/json':ext==='csv'?'text/csv':'application/xml';
   const C=window.Capacitor;
@@ -5104,12 +5110,21 @@ const locRow=(d,attr,none)=>{const m=d.siteMatch,own=!m&&d.lat!=null&&!d.loc,rou
   return `<button type="button" class="floc${m||own||rough?'':' none'}" ${attr||'id="f-loc" data-act="loc-choose"'}><span class="dsi${cls}">${ic}</span><span class="dst"><b>${esc(b)}</b>${sm?`<small>${esc(sm)}</small>`:''}</span>${CHEVR}</button>`};
 const tripTitle=t=>`${t.length} ${t.length===1?'dive':'dives'} · ${fRange(t[0].start,t[t.length-1].start)}`;
 const spDive=()=>SP?(SP.draft?(SH&&SH.draft)||null:S.dives.find(x=>x.id===SP.id)||null):null;   // the dive the chooser is for
-function ownSites(not){   // the spots you have named yourself, one for each name and place
-  const N=SlateSites.norm,m=new Map();
-  S.dives.forEach(x=>{if(!ownSite(x)||noName(x.site))return;const k=N(x.site)+'|'+(+x.lat).toFixed(4)+'|'+(+x.lon).toFixed(4);
-    if(not&&ownSite(not)&&k===N(not.site||'')+'|'+(+not.lat).toFixed(4)+'|'+(+not.lon).toFixed(4))return;
-    const r=m.get(k);if(r)r.n++;else m.set(k,{name:x.site,lat:+x.lat,lon:+x.lon,n:1})});
-  return [...m.values()];
+const ownKey=(n,la,lo)=>SlateSites.norm(n||'')+'|'+(+la).toFixed(4)+'|'+(+lo).toFixed(4);
+function ownReg(){   // every spot you name becomes one of your sites, and stays one whatever later happens to its dives
+  const have=new Set(S.sites.map(e=>ownKey(e.name,e.lat,e.lon)));
+  S.dives.forEach(d=>{if(!ownSite(d)||noName(d.site))return;const k=ownKey(d.site,d.lat,d.lon);if(have.has(k))return;have.add(k);
+    const e={id:uid(),name:d.site,lat:+d.lat,lon:+d.lon};if(d.place)e.place=d.place;S.sites.push(e)});
+}
+function ownSites(not){   // your sites, with how many dives are at each
+  ownReg();const c=new Map();S.dives.forEach(d=>{if(ownSite(d)&&!noName(d.site)){const k=ownKey(d.site,d.lat,d.lon);c.set(k,(c.get(k)||0)+1)}});
+  const skip=not&&ownSite(not)&&!noName(not.site)?ownKey(not.site,not.lat,not.lon):null;
+  return S.sites.filter(e=>ownKey(e.name,e.lat,e.lon)!==skip).map(e=>({...e,n:c.get(ownKey(e.name,e.lat,e.lon))||0}));
+}
+const ownIds=e=>new Set(S.dives.filter(d=>ownSite(d)&&ownKey(d.site,d.lat,d.lon)===ownKey(e.name,e.lat,e.lon)).map(d=>d.id));
+function siteRename(from,to,place){   // your sites follow a rename; two that end up the same become one
+  S.sites.forEach(e=>{if(e.name===from&&(e.name!==to||place&&e.place!==place)){e.name=to;if(place)e.place=place;touch(e)}});
+  const seen=new Set();S.sites=S.sites.filter(e=>{const k=ownKey(e.name,e.lat,e.lon);if(seen.has(k))return false;seen.add(k);return true});
 }
 function spList(v){
   const d=spDive();if(!d||!CAT.data)return '';const R=catRegs(),N=SlateSites.norm,own=ownSites(d);SP.own=own;
@@ -5294,12 +5309,15 @@ const ACT={
   sites:()=>{BOOK.open={};BOOK.tab=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
   'join-open':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(joinSheet(n))},
-  'join-back':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(siteEditSheet(n))},
+  'join-back':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(siteEditSheet(n,SH.sid))},
   'join-pick':el=>{const from=SH&&SH.siteEdit,to=SH&&SH.join&&SH.join[+el.dataset.i];if(from==null||to==null)return;const n=S.dives.filter(d=>d.site===from).length;
     confirmBox('Join sites?',`${n} ${n===1?'dive':'dives'} named ${from} will be named ${to}.`,'Join',()=>{confirmBox.close();const before=snapDives(S.dives.filter(d=>d.site===from).map(d=>d.id)),k=siteJoin(from,to,'');ACT['book-back']();toast(`Joined ${k} ${k===1?'dive':'dives'} under ${to}`,()=>undoTo(before))},true)},
-  'own-move':el=>{const o=S.dives.find(x=>x.id===el.dataset.id);if(!o)return;const name=o.site,ids=new Set(S.dives.filter(d=>d.site===name&&ownSite(d)&&Math.abs(d.lat-o.lat)<1e-6&&Math.abs(d.lon-o.lon)<1e-6).map(d=>d.id));
+  'own-move':()=>{const name=SH&&SH.siteEdit;if(name==null)return;ownReg();const e=S.sites.find(x=>x.id===SH.sid)||S.sites.find(x=>x.name===name);if(!e)return;const ids=ownIds(e),sid=e.id;
     $('#sheetRoot').innerHTML='';document.body.style.overflow='';SH=null;SP=null;
-    pickStart({lat:+o.lat,lon:+o.lon,cancel:()=>openSheet(siteEditSheet(name)),done:(la,lo)=>{const before=snapDives(ids);placeDives(o.id,la,lo,null,ids);openSheet(siteEditSheet(name));toast('Moved',()=>undoTo(before))}})},
+    pickStart({lat:e.lat,lon:e.lon,cancel:()=>openSheet(siteEditSheet(name,sid)),done:(la,lo)=>{const before=snapDives(ids);e.lat=la;e.lon=lo;touch(e);
+      if(ids.size)placeDives([...ids][0],la,lo,null,ids);else save();openSheet(siteEditSheet(name,sid));toast('Moved',()=>undoTo(before))}})},
+  'own-edit':el=>{const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(siteEditSheet(e.name,e.id))},
+  'own-remove':()=>{const e=SH&&S.sites.find(x=>x.id===SH.sid);if(!e||ownIds(e).size)return;const before=snapDives([]);S.sites=S.sites.filter(x=>x!==e);save();ACT['book-back']();toast('Site removed',()=>undoTo(before))},
   'toast-undo':()=>{const f=TUNDO;TUNDO=null;clearTimeout(toastH);$('#toast').classList.remove('on');if(f)f()},
   'book-back':()=>{const sc=BOOK.sc||0;openSheet(sitesSheet());const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=sc},
   'book-tab':el=>{if(BOOK.tab===el.dataset.v)return;BOOK.tab=el.dataset.v;BOOK.sc=0;openSheet(sitesSheet())},
@@ -5399,7 +5417,7 @@ const ACT={
   'export-json':()=>{exDone();saveFile('slate-backup-'+fileStamp()+'.json',backupJson());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
   'export-uddf':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF())},
   'export-csv':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.csv',toCSV())},
-  wipe:()=>confirmBox('Delete everything?',S.settings.cloud?'All dives and gear will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives and gear on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')}),
+  wipe:()=>confirmBox('Delete everything?',S.settings.cloud?'All dives and gear will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives and gear on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];S.sites=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')}),
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:{...g}};openSheet(gearSheet(SH.gear))},
