@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,353);   // every bundled record; some are a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,348);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
@@ -124,4 +124,19 @@ test('Undo puts dives and your sites back as they were and saves them',()=>{
  assert.equal(S.sites[0].name,'Reef');
  assert.equal(saved,1);assert.match(saw[0],/"Old"/);   // what was put back was saved, not only shown
  assert.ok(S.dives.every(d=>d._u>1));   // newer than the change it undoes, so sync keeps it
+});
+test('local, Spanish, Dutch, and older names link a dive to its site, and a site listed twice is listed once',()=>{
+ const id=(site,place)=>{const m=sites.match(catalog,{site,place});return m.sure&&m.sure.name};
+ assert.equal(id('Paso del Cedral','Cozumel'),'Cedar Pass');
+ assert.equal(id('Garganta del Diablo','Cozumel'),'Punta Sur - Devil’s Throat');
+ assert.equal(id('Palancar Ladrillos','Cozumel'),'Palancar Bricks');
+ assert.equal(id('Kabes di Baranka','Curacao'),'Beacon Point');
+ assert.equal(id('Santu Pretu','Curacao'),'Black Sand Wreck');
+ assert.equal(id('Blauwe Kamer','Curacao'),'Blue Room');
+ assert.equal(id('Ol Blue','Bonaire'),'Tolo');
+ assert.equal(id('Waf di Playa','Bonaire'),'Town Pier');
+ assert.equal(id('Casino Point','Catalina'),'Avalon Dive Park');
+ for(const [from,to] of Object.entries(catalog.moved)){
+  assert.ok(!catalog.sites.some(s=>s.id===from),from);assert.ok(catalog.sites.some(s=>s.id===to),to)}
+ assert.ok(Object.keys(catalog.moved).length>=5);
 });
