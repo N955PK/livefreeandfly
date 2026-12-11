@@ -1168,8 +1168,11 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sdot .eye{fill:var(--site);pointer-events:none}
 .sdot .glow{fill:var(--site);opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:mpulse 2.4s ease-out infinite}
 .sdot.done .glow{fill:var(--site)}
+.sdot:not(.done):not(.on) .ring{stroke:var(--muted)}.sdot:not(.done):not(.on) .eye{fill:var(--muted)}   /* a known site not dived yet is a grey outline */
+.pin.spot .pp{fill:var(--accent);stroke:var(--surface);stroke-width:1.5}.pin.spot.sel .pp{stroke-width:2.5}.pin.spot .eye{fill:var(--surface);pointer-events:none}
+.pin.spot .glow{fill:var(--accent);opacity:0;pointer-events:none;transform-box:fill-box;transform-origin:center;animation:mpulse 2.4s ease-out infinite}
 
-@media (prefers-reduced-motion:reduce){.sdot .glow{animation:none}}
+@media (prefers-reduced-motion:reduce){.sdot .glow,.pin.spot .glow{animation:none}}
 .destc .sub{color:var(--ink2);font-size:.875rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 #site-res{margin-top:6px}#site-res .srow{width:100%}#site-res .srow b{flex:1 1 auto}#site-res .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sug .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#site-res .srow svg:not(.pinm){width:17px;height:17px;flex:none;margin:0 2px;color:var(--ink2)}.sdot.on .eye{fill:var(--surface)}
 .sdot.done .ring{fill:var(--site);fill-opacity:1;stroke:var(--surface);stroke-width:1.5}.sdot.done .eye{fill:var(--surface)}
@@ -3972,7 +3975,7 @@ function mapPaint(){
   wrap.classList.toggle('far',!!m.play||!(m.site||m.sel||m.dest)&&v.s>=.6);
   /* Where the catalog knows a destination, the logbook's dives there are part of it and not a layer on top. From far off the
      destination is one marker with the count of dives made there. Close in, the sites are what the map shows: a dived site is an
-     amber pin, a dive pinned somewhere of its own is a small amber dot, and dives known only by the name of the place are counted
+     amber pin, a site not dived yet a grey outline, a spot of the diver's own an accent pin, and dives known only by the name of the place are counted
      on the destination's name. */
   const cat=!!CAT.data&&!m.play,farV=v.s>=.6,RG=cat?catRegs():{},mineK=new Set(),dcnt={};
   if(cat&&M.regd!==CAT.data){M.regd=CAT.data;M.groups.forEach(g=>{const r=catRegOf(g.lat,g.lon);g.reg=r?r.key:''})}
@@ -4002,7 +4005,8 @@ function mapPaint(){
     const n=mem.reduce((a,q)=>a+q.n,0);
     cl.push({mem,n,sel:p.sel,X:mem.reduce((a,q)=>a+q.X*q.n,0)/n,Y:mem.reduce((a,q)=>a+q.Y*q.n,0)/n,R:mem.length>1?rad(n)+2:p.R,
       reg:mem.length===1&&p.reg||'',sm:mem.length===1&&p.sm,kind:pinKind(mem.flatMap(q=>q.kinds||[[q.g.kind,q.n]])),ids:mem.flatMap(q=>q.ids||[q.i]),
-      label:mem.length>1?`${p.g.label} +${mem.length-1}`:p.g.label});
+      label:mem.length>1?`${p.g.label} +${mem.length-1}`:p.g.label,
+      spot:mem.length===1&&!p.reg&&!p.kinds&&p.g&&p.g.kind==='own'});   // a spot of the diver's own stands as a pin, like the known sites
   });
   // from far off, a bubble of dives in the Dutch Caribbean says so, whichever of its islands they were on
   if(cat&&farV&&CAT.data.groups)cl.forEach(c=>{const ns=new Set(c.mem.map(q=>q.reg&&CAT.data.groups[q.reg]||''));if(ns.size===1&&!ns.has('')){c.label=c.grp=[...ns][0];c.reg=''}});
@@ -4056,13 +4060,13 @@ function mapPaint(){
       lay=(specks?`<path class="specks" d="${specks}"/>`:'')+dots.reverse().map(d=>d.h).join('')+names}
   }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
-  const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.ids.join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n+c.label+(c.grp?'g':'')+(c.reg?'r':'')+(c.sm?'m':'')+c.kind).join('|');
+  const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=cl.map(c=>c.ids.join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n+c.label+(c.grp?'g':'')+(c.reg?'r':'')+(c.sm?'m':'')+(c.spot?'p':'')+c.kind).join('|');
   if(sig===m.sig&&ps.children.length===cl.length+1){ps.firstChild.innerHTML=trail+lay;cl.forEach((c,k)=>{const pin=ps.children[k+1];pin.setAttribute('transform',at2(c));const label=pin.querySelector('.lbl'),rect=pin.querySelector('rect');if(label)label.setAttribute('x',c.labelX);if(rect)rect.setAttribute('x',c.labelX-(c.label.length*7.5+16)/2)});return}
   m.sig=sig;const pop=m.fresh;m.fresh=false;
   ps.innerHTML=`<g>${trail}${lay}</g>`+cl.map((c,k)=>{
     const multi=c.mem.length>1;
-    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${c.sm?' sm':''} k-${c.kind}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${c.grp&&!c.sel?'map-group':c.reg?'map-dest':multi?'map-cluster':'map-pin'}"${c.grp&&!c.sel?` data-g="${esc(c.grp)}"`:''}${c.reg?` data-r="${esc(c.reg)}"`:''} data-i="${c.ids.join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} dives">
-<circle class="halo" r="${c.R*1.45}" style="animation-delay:${(k*.37)%2.6}s"/>${multi?`<circle class="ring" r="${c.R+5}"/>`:''}<circle class="dot" r="${c.R}"/><circle r="${Math.max(c.R,14)}" fill="transparent"/>${c.R>=9?`<text class="cnt">${c.n}</text>`:''}${c.lab?`<rect x="${c.labelX-(c.label.length*7.5+16)/2}" y="${c.R+1}" width="${c.label.length*7.5+16}" height="18" fill="transparent"/><text class="lbl" x="${c.labelX}" y="${c.R+13}">${esc(c.label)}</text>`:''}</g>`;
+    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${c.sm?' sm':''}${c.spot?' spot':''} k-${c.kind}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${c.grp&&!c.sel?'map-group':c.reg?'map-dest':multi?'map-cluster':'map-pin'}"${c.grp&&!c.sel?` data-g="${esc(c.grp)}"`:''}${c.reg?` data-r="${esc(c.reg)}"`:''} data-i="${c.ids.join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} dives">
+${c.spot?`${c.sel?'<circle class="glow" cy="-13" r="17"/>':''}<path class="pp" transform="scale(${c.sel?1.7:1})" d="M0 0C-4.200-4.600-5-7-5-8.600a5 5 0 0 1 10 0C5-7 4.200-4.600 0 0z"/><circle class="eye" cy="${c.sel?-14.600:-8.600}" r="${c.sel?2.900:1.700}"/><circle cy="-6" r="14" fill="transparent"/>${c.lab?`<text class="lbl" x="${c.labelX}" y="${c.sel?15:13}">${esc(c.label)}</text>`:''}</g>`:`<circle class="halo" r="${c.R*1.45}" style="animation-delay:${(k*.37)%2.6}s"/>${multi?`<circle class="ring" r="${c.R+5}"/>`:''}<circle class="dot" r="${c.R}"/><circle r="${Math.max(c.R,14)}" fill="transparent"/>${c.R>=9?`<text class="cnt">${c.n}</text>`:''}${c.lab?`<rect x="${c.labelX-(c.label.length*7.5+16)/2}" y="${c.R+1}" width="${c.label.length*7.5+16}" height="18" fill="transparent"/><text class="lbl" x="${c.labelX}" y="${c.R+13}">${esc(c.label)}</text>`:''}</g>`}`;
   }).join('');
 }
 function mapFly(cx,cy,w,ms,arc){   // arc: how far the view pulls back in the middle of a long hop
