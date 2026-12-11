@@ -95,3 +95,17 @@ test('a one-letter spelling difference is offered for review within the right re
  assert.equal(match.sure,null);
  assert.ok(match.maybe.some(site=>site.id==='odm:uoixlb'));
 });
+test('Undo puts dives and your sites back as they were and saves them',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8'),a=html.indexOf('const snapDives='),z=html.indexOf("toast('Undone')}",a)+16;
+ assert.ok(a>0&&z>a);
+ const S={dives:[{id:'a',site:'Old',_u:1},{id:'b',site:'Gone',_u:1}],sites:[{id:'s',name:'Reef',lat:1,lon:2,_u:1}]};let saved=0,saw=[];
+ const {snapDives,undoTo}=new Function('S','touch','save','noteSeen','render','$','ACT','openSheet','siteMatchesSheet','toast',html.slice(a,z)+';return {snapDives,undoTo};')(
+   S,o=>{o._u=(o._u||0)+1;return o},()=>{saved++;saw.push(JSON.stringify(S));return true},()=>{},()=>{},()=>null,{},()=>{},()=>'',()=>{});
+ const before=snapDives(['a','b']);
+ S.dives=[{...S.dives[0],site:'New'}];S.sites[0].name='Renamed';   // one dive changed, one deleted, a site renamed
+ undoTo(before);
+ assert.deepEqual(S.dives.map(d=>[d.id,d.site]).sort(),[['a','Old'],['b','Gone']]);
+ assert.equal(S.sites[0].name,'Reef');
+ assert.equal(saved,1);assert.match(saw[0],/"Old"/);   // what was put back was saved, not only shown
+ assert.ok(S.dives.every(d=>d._u>1));   // newer than the change it undoes, so sync keeps it
+});
