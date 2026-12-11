@@ -1942,9 +1942,9 @@ function bookSites(){
   known.forEach(r=>{if(R[r.region]&&R[r.region].sites.some(q=>q.id===r.id))return;   // linked to a site the list no longer has
     const k=r.region||r.regionName||'other';if(!regs.has(k))regs.set(k,{key:k,name:CAT.data&&CAT.data.regions[k]?catName(k):(r.regionName||'Other sites'),sites:[]});regs.get(k).sites.push({id:r.id,name:r.name,n:r.n,gone:1})});
   const own=ownSites();
-  own.forEach(e=>{const k=ownDest(e,R)||'mine';   // under the destination it is in, or with your others
-    if(!regs.has(k))regs.set(k,{key:k,name:'Your other sites',sites:[]});regs.get(k).sites.push({own:1,sid:e.id,name:e.name,n:e.n,lat:e.lat,lon:e.lon})});
-  regs.forEach(g=>{g.sites.sort((a,b)=>(b.n>0)-(a.n>0)||a.name.localeCompare(b.name));g.dived=g.sites.filter(x=>x.n).length});
+  own.forEach(e=>{const d=ownDest(e,R),pl=d?'':ownPlace(e),k=d||(pl?'p:'+N(pl):'mine');   // under the destination it is in, else under its own place
+    if(!regs.has(k))regs.set(k,{key:k,name:pl||'Other places',sites:[]});regs.get(k).sites.push({own:1,sid:e.id,name:e.name,n:e.n,lat:e.lat,lon:e.lon})});
+  regs.forEach(g=>{g.sites.sort((a,b)=>(b.n>0)-(a.n>0)||a.name.localeCompare(b.name));g.dived=g.sites.filter(x=>x.n).length;const kn=g.sites.filter(x=>!x.own);g.kn=kn.length;g.knd=kn.filter(x=>x.n).length});   // the count shown is of the site list's sites alone
   return{nums,trips,own,
     regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>(a.key==='mine')-(b.key==='mine')||b.dived-a.dived||a.name.localeCompare(b.name))};
 }
@@ -1970,7 +1970,7 @@ ${dups?`<div class="opt"><div class="ot"><b>Names that look alike</b><small>${du
 ${tidy}
 ${tripS.length?`<section class="gsec bksec" data-s="need"><h2 class="gh eyebrow">Need a site</h2>${tripS.join('')}</section>`:`<p class="muted bkempty">${total?'Every dive has a site.':'No dives yet.'}</p>`}`;
   }else{
-    const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.dived} of ${g.sites.length} dived</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b><span>Your site${x.n?' · '+dn(x.n):''}</span></span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
+    const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.kn?`${g.knd} of ${g.kn} dived`:`${g.sites.length} ${g.sites.length===1?'site':'sites'} of yours`}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b><span>Your site${x.n?' · '+dn(x.n):''}</span></span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
     body=`<section class="gsec bks bksec"><h2 class="gh eyebrow">Destinations</h2><div class="bkregs">${regS.join('')}</div></section>
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>`;
   }
@@ -5133,6 +5133,10 @@ function ownSites(not){   // your sites, with how many dives are at each
 }
 const ownIds=e=>new Set(S.dives.filter(d=>ownSite(d)&&ownKey(d.site,d.lat,d.lon)===ownKey(e.name,e.lat,e.lon)).map(d=>d.id));
 function ownDest(e,R){R=R||catRegs();let best=null,bk=30;for(const k in R)R[k].sites.forEach(q=>{if(q.lat==null)return;const km=kmTo(q,e);if(km<bk){bk=km;best=k}});return best}   // the destination one of your sites is in: the one with a site within 30 km, nearest first
+function ownPlace(e){   // the place one of your sites is in: what its dives say most, else what it was saved with, else the destination it is near
+  const c=new Map(),k=ownKey(e.name,e.lat,e.lon);S.dives.forEach(d=>{if(ownSite(d)&&d.place&&ownKey(d.site,d.lat,d.lon)===k){const p=placeShort(d.place);c.set(p,(c.get(p)||0)+1)}});
+  if(c.size)return [...c].sort((a,b)=>b[1]-a[1])[0][0];if(e.place)return placeShort(e.place);
+  let best='',bk=60;GAZ.forEach(g=>{const km=kmTo({lat:g[1],lon:g[2]},e);if(km<bk){bk=km;best=placeShort(g[0])}});return best}
 function siteRename(from,to,place){   // your sites follow a rename; two that end up the same become one
   S.sites.forEach(e=>{if(e.name===from&&(e.name!==to||place&&e.place!==place)){e.name=to;if(place)e.place=place;touch(e)}});
   const seen=new Set();S.sites=S.sites.filter(e=>{const k=ownKey(e.name,e.lat,e.lon);if(seen.has(k))return false;seen.add(k);return true});
