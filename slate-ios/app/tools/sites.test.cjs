@@ -56,10 +56,26 @@ test('UDDF keeps same-named sites separate and retains original coordinates',()=
 test('catalog loading shares requests and recovers after a failed load',async()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const code=html.slice(html.indexOf('async function catalogLoad(){'),html.indexOf('function catRegs(){'));
- const state={data:null,pending:null,error:false};let count=0;
- const load=new Function('CAT','fetch',code+';return catalogLoad;')(state,async()=>{count++;return count===1?{ok:false}:{ok:true,json:async()=>catalog}});
+ const state={data:null,pending:null,error:false};let count=0;const seen=[];
+ const load=new Function('CAT','fetch','catMoved',code+';return catalogLoad;')(state,async()=>{count++;return count===1?{ok:false}:{ok:true,json:async()=>catalog}},c=>seen.push(c));
  assert.equal(await load(),null);assert.equal(state.error,true);assert.equal(state.pending,null);
- const results=await Promise.all([load(),load()]);assert.equal(count,2);assert.equal(results[0],catalog);assert.equal(results[1],catalog);assert.equal(state.error,false);
+ const results=await Promise.all([load(),load()]);assert.equal(count,2);assert.equal(results[0],catalog);assert.equal(results[1],catalog);assert.equal(state.error,false);assert.deepEqual(seen,[catalog]);
+});
+test('a site the list had twice: dives linked to the one removed move to the one kept, and its id still finds it',()=>{
+ const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+ const code=html.slice(html.indexOf('const catSite='),html.indexOf('const catGuide='));
+ const kept={id:'odm:keep',name:'Cedar Pass',region:'cozumel',lat:20.36,lon:-87.03,role:'source_site_point',quality:'published_unverified',sourceUrl:'https://example.com/k',reviewStatus:'published_unverified'};
+ const c={sites:[kept],moved:{'osm:gone':'odm:keep'}};
+ const d1={id:'1',site:'Paso El Cedral',_u:5,siteMatch:{id:'osm:gone',name:'Paso El Cedral Reef',region:'cozumel',regionName:'Cozumel',lat:20.31,lon:-87.03,confirmedAt:'2026-01-01T00:00:00.000Z',version:'v'}};
+ const d2={id:'2',site:'Other',_u:5,siteMatch:{id:'odm:other',name:'Other',region:'cozumel',lat:20,lon:-87}};
+ const S={dives:[d1,d2]};let saves=0;
+ const api=new Function('CAT','S','SlateSites','touch','save',code+';return {catSite,catMoved};')({data:c},S,sites,o=>{o._u++;return o},()=>saves++);
+ api.catMoved(c);
+ assert.equal(d1.siteMatch.id,'odm:keep');assert.equal(d1.siteMatch.name,'Cedar Pass');assert.equal(d1.siteMatch.lat,20.36);
+ assert.equal(d1.siteMatch.confirmedAt,'2026-01-01T00:00:00.000Z');assert.equal(d1.site,'Paso El Cedral');assert.equal(d1._u,6);
+ assert.equal(d2.siteMatch.id,'odm:other');assert.equal(d2._u,5);assert.equal(saves,1);
+ assert.equal(api.catSite('osm:gone'),kept);assert.equal(api.catSite('odm:keep'),kept);assert.equal(api.catSite('nope'),null);
+ api.catMoved(c);assert.equal(saves,1);   // once moved, nothing more to do
 });
 test('a dive is matched to a site only inside its own destination',()=>{
  const base={lat:12,lon:-68,reviewStatus:'published_unverified',aliases:[]};

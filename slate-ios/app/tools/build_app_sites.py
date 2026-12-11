@@ -1,7 +1,8 @@
 """Build the offline app catalog (sites.json) from the editable CSV, without network access.
 
 The CSV, data/dive-sites/dive-sites.csv, is the list you edit: change a row, add a row, or put
-"yes" in its `remove` column. Rows from the reviewed pilot that are not in the CSV yet are
+"yes" in its `remove` column. A row that is
+the same site as another is removed by putting that other row's id in its `remove` column: dives linked to it move to that site. Rows from the reviewed pilot that are not in the CSV yet are
 appended to it on the next build, so your edits are never overwritten.
 
 A destination ("region") is defined in the same file: a row's `region` is its short key (lowercase, no
@@ -198,9 +199,14 @@ def build():
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
         raise SystemExit(f'Duplicate ids in the CSV: {", ".join(dupes)}')
-    sites = [site(r) for r in rows if r['remove'].lower() not in ('yes', 'y', 'true', '1', 'x')]
+    kept = {r['id'] for r in rows if r['remove'].lower() not in ('yes', 'y', 'true', '1', 'x') and r['remove'] not in ids}
+    moved = {r['id']: r['remove'] for r in rows if r['remove'] in ids}
+    for old, new in moved.items():
+        if new not in kept:
+            raise SystemExit(f'{old} is marked the same site as {new}, which is not in the list')
+    sites = [site(r) for r in rows if r['id'] in kept]
     write_csv(rows)
-    catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, groups=GROUPS, sites=sites, license='ODbL-1.0',
+    catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, groups=GROUPS, sites=sites, moved=moved, license='ODbL-1.0',
                    licenseUrl='https://opendatacommons.org/licenses/odbl/1-0/')
     (APP / 'sites.json').write_text(json.dumps(catalog, ensure_ascii=False, separators=(',', ':')) + '\n')
     print(f'Bundled {len(sites)} sites from {CSV_PATH.relative_to(APP)} ({len(rows) - len(sites)} removed, {added} new from the pilot).')
