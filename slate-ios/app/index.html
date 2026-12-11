@@ -1470,7 +1470,7 @@ const idbGet=()=>new Promise(res=>{if(!IDBX.db)return res(null);try{const q=IDBX
 function idbPut(j){
   IDBX.pending=j;if(IDBX.busy||!IDBX.db)return;
   IDBX.busy=true;const w=IDBX.pending;IDBX.pending=null;
-  const fail=()=>{IDBX.busy=false;if(IDBONLY)toast('Could not save. Storage is full or blocked. Save a backup.')};
+  const fail=()=>{IDBX.busy=false;if(IDBONLY)toast('Could not save. Storage is full or blocked. Save a backup')};
   try{const tx=IDBX.db.transaction('kv','readwrite');tx.objectStore('kv').put(w,KEY);
     tx.oncomplete=()=>{IDBX.busy=false;if(IDBX.pending)idbPut(IDBX.pending)};tx.onerror=tx.onabort=fail}catch(e){fail()}
 }
@@ -1482,18 +1482,18 @@ async function bootStore(){
   if(!IDBX.ok){if(IDBONLY){corrupt=true}return}
   const j=await idbGet();
   if(IDBONLY){if(!(j&&applyRaw(j,true)))corrupt=true;return}
-  if(!LSHAD&&j&&!memOnly){if(applyRaw(j,true))setTimeout(()=>toast('Restored your logbook from the backup copy.'),600)}
+  if(!LSHAD&&j&&!memOnly){if(applyRaw(j,true))setTimeout(()=>toast('Restored your logbook from the backup copy'),600)}
   else if(LSHAD&&!j)idbPut(JSON.stringify(S));
 }
 function persist(){
-  let j;try{j=JSON.stringify(S)}catch(e){toast('Could not save.');return false}
+  let j;try{j=JSON.stringify(S)}catch(e){toast('Could not save');return false}
   SZ=j.length;let lsOk=false;
   if(j.length<LS_MAX){try{localStorage.setItem(KEY,j);lsOk=true;IDBONLY=false}catch(e){}}
   if(!lsOk&&IDBX.ok){try{localStorage.setItem(KEY,'{"idbOnly":true,"at":'+Date.now()+'}');IDBONLY=true}catch(e){IDBONLY=false}}
   if(IDBX.ok)idbPut(j);
   if(lsOk||(IDBX.ok&&IDBONLY))return true;
   if(IDBX.ok)return true;   // marker could not be written, but the copy in IndexedDB is the logbook
-  toast('Could not save. Storage is full or blocked. Save a backup.');return false;
+  toast('Could not save. Storage is full or blocked. Save a backup');return false;
 }
 /* The breathing rate depends on the tank. A dive that has tank pressures but no tank is given the default tank from
    Settings, written into the dive itself and marked `auto`, so the figure travels with the dive in a backup, an export,
@@ -1626,9 +1626,10 @@ function cloudBoot(){
 const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
 let toastH;
 let TUNDO=null;
-function toast(m,undo){const t=$('#toast');TUNDO=undo||null;t.innerHTML=esc(m)+(undo?'<button type="button" class="tundo" data-act="toast-undo">Undo</button>':'');t.classList.toggle('act',!!undo);t.classList.toggle('up',!!$('#sheetRoot .sheet'));t.classList.add('on');clearTimeout(toastH);toastH=setTimeout(()=>{t.classList.remove('on');TUNDO=null},undo?6000:3400)}
+function toast(m,undo){const t=$('#toast');TUNDO=undo||null;m=String(m).replace(/\.$/,'');   // notes end without a period
+  t.innerHTML=esc(m)+(undo?'<button type="button" class="tundo" data-act="toast-undo">Undo</button>':'');t.classList.toggle('act',!!undo);t.classList.toggle('up',!!$('#sheetRoot .sheet'));t.classList.add('on');clearTimeout(toastH);toastH=setTimeout(()=>{t.classList.remove('on');TUNDO=null},undo?6000:3400)}
 const snapDives=ids=>new Map([...ids].map(id=>S.dives.find(d=>d.id===id)).filter(Boolean).map(d=>[d.id,JSON.parse(JSON.stringify(d))]));   // the dives as they were, to undo a change to them
-function undoTo(m){const old=S.dives;S.dives=old.map(d=>m.has(d.id)?touch(m.get(d.id)):d);if(!save()){S.dives=old;noteSeen();toast('Could not undo');return}
+function undoTo(m){const old=S.dives,have=new Set(old.map(d=>d.id));S.dives=old.map(d=>m.has(d.id)?touch(m.get(d.id)):d).concat([...m.values()].filter(d=>!have.has(d.id)).map(touch));   // a dive deleted since comes backif(!save()){S.dives=old;noteSeen();toast('Could not undo');return}
   render();if($('#sheetRoot .book'))ACT['book-back']();else if($('#sheetRoot .match-sheet'))openSheet(siteMatchesSheet());toast('Undone')}
 
 /* ============ units ============ */
@@ -1911,8 +1912,10 @@ function needTrips(){   // the dives with no site yet, in trips (none more than 
   sorted().filter(d=>!d.siteMatch&&!ownSite(d)).forEach(d=>{if(cur&&T(d)-T(cur[cur.length-1])<=3*864e5)cur.push(d);else{cur=[d];trips.push(cur)}});
   return trips.reverse();
 }
-const tripWhere=t=>{const pl=new Map();t.forEach(d=>{const p=placeShort(d.place||d.loc||'');if(p)pl.set(p,(pl.get(p)||0)+1)});return [...pl].sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0]||'No place yet'};
-const tripHead=(t,act,i)=>`<div class="bkth"><div><b>${esc(tripWhere(t))}</b><span>${esc(fRange(t[0].start,t[t.length-1].start))} · ${t.length} ${t.length===1?'dive':'dives'}</span></div><button class="btn sm" data-act="${act}" data-t="${i}">Place</button></div>`;
+const tripWhere=t=>{const pl=new Map(),N=SlateSites.norm;   // the place most of a trip's dives name, spelled as the destinations list spells it
+  t.forEach(d=>{let p=placeShort(d.loc||d.place||'');if(!p)return;const g=GAZ.find(g=>N(g[0])===N(p));if(g)p=g[0];pl.set(p,(pl.get(p)||0)+1)});
+  return [...pl].sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0]||'No place yet'};
+const tripHead=(t,act,i)=>`<div class="bkth"><div><b>${esc(tripWhere(t))}</b><span>${esc(fRange(t[0].start,t[t.length-1].start))} · ${t.length} ${t.length===1?'dive':'dives'}</span>${t.every(d=>d.loc)?'<span>Placed roughly</span>':''}</div><button class="btn sm" data-act="${act}" data-t="${i}">Place</button></div>`;
 function bookSites(){
   const N=SlateSites.norm,nums=diveNums(),need=new Map(),blank=[],own=new Map(),known=new Map(),R=CAT.data?catRegs():{};
   sorted().forEach(d=>{
@@ -2451,7 +2454,7 @@ function askSender(ids,msg){SENDER=ids;SENDERMSG=msg||'';const kn=knownBuddies()
 <div class="row budrow" style="gap:8px;align-items:stretch"><input type="text" id="sender-in" aria-label="Their name" placeholder="Their name" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn primary budadd" data-act="sender-add">Add</button></div>`)}
 function setSender(name){name=String(name||'').trim().slice(0,60);const ids=SENDER;SENDER=null;confirmBox.close();if(!name||!ids)return;let n=0;
   S.dives.forEach(d=>{if(ids.includes(d.id)){const l=buddyList(d.buddy);if(!l.includes(name)){l.push(name);d.buddy=l.join(', ');touch(d);n++}}});
-  if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy.`)}
+  if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy`)}
 const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,settings:S.settings},null,1);
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'||ext==='slatedive'?'application/json':ext==='csv'?'text/csv':'application/xml';
@@ -2462,7 +2465,7 @@ async function saveFile(name,data){
     try{const r=await nativePlugin('SlateInbox').share({name,text:data});if(r&&r.done)toast('Saved '+name);return}catch(e){why=(e&&e.message)||String(e)}
     try{const f=new File([data],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}   // the web view's own share sheet, if the app's is not there
     catch(e){if(e&&e.name==='AbortError')return;why=why||e.message}
-    toast('Could not save the file'+(why?': '+why:'.'));return;
+    toast('Could not save the file'+(why?': '+why:''));return;
   }
   if(dl){
     try{await dl.save({filename:name,data});toast('Saved '+name);return}
@@ -2483,7 +2486,7 @@ async function saveFile(name,data){
     const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Saved '+name);
-  }catch(e){toast('Could not save the file.')}
+  }catch(e){toast('Could not save the file')}
 }
 const fileStamp=()=>new Date().toISOString().slice(0,10);
 function toCSV(){
@@ -3236,7 +3239,7 @@ let lastRoute='';
 document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}if(e.target&&e.target.id==='sender-in'&&e.key==='Enter'){e.preventDefault();ACT['sender-add']()}if(e.target&&e.key==='Enter'&&(e.target.id==='sc-name'||e.target.id==='sp-ll')){e.preventDefault();ACT[e.target.id==='sc-name'?'sc-ok':'sp-llsave']()}});
 window.addEventListener('storage',e=>{
   if(e.key!==KEY||e.newValue==null)return;
-  if($('#sheetRoot .sheet')){toast('This logbook changed in another tab. Close this form and reopen it before saving.');SH&&(SH.stale=true);return}
+  if($('#sheetRoot .sheet')){toast('This logbook changed in another tab. Close this form and reopen it before saving');SH&&(SH.stale=true);return}
   load();
   if(IDBONLY)idbGet().then(j=>{if(j)applyRaw(j,true);clearAC();applyTheme();render()});
   else{clearAC();applyTheme();render()}
@@ -4365,7 +4368,8 @@ function mapSite(id,stay){   // stay: touched on the map itself, so the map is l
 }
 function mapUnplaced(){   // under the map, the same trips the book lists as needing a site
   const el=$('#mapunplaced');if(!el)return;const ts=needTrips();MAPV.trips=ts;
-  el.innerHTML=ts.length?`<div class="card needc"><h3>Need a site</h3>${ts.map((t,i)=>tripHead(t,'trip-place',i)).join('')}</div>`:'';
+  const k=MAPV.allTrips?ts.length:3;
+  el.innerHTML=ts.length?`<div class="card needc"><h3>Need a site</h3>${ts.slice(0,k).map((t,i)=>tripHead(t,'trip-place',i)).join('')}${ts.length>k?`<button class="bkmore" data-act="trips-more">Show ${ts.length-k} more</button>`:''}</div>`:'';
 }
 /* Close in, the world chart is too coarse for islands and reefs. A finer one lies in coast.txt, cut into 5-degree tiles; it is read the
    first time the map is zoomed in, and only the tiles under the drawn area are drawn, each over the coarse chart beneath it. */
@@ -5191,6 +5195,7 @@ const ACT={
     pickStart({lat:g&&g.lat,lon:g&&g.lon,view:pickNear(d),cancel:again?back:null,done:(la,lo)=>{
       if(!sp.ids&&d.siteMatch&&Math.abs(d.siteMatch.lat-la)<1e-5&&Math.abs(d.siteMatch.lon-lo)<1e-5){if(again)back();return}
       const ask=()=>siteConfirm({id,ll:[la,lo],draft:sp.draft,ids:sp.ids||null});if(again)back().then(ask);else ask()}})},
+  'trips-more':()=>{MAPV.allTrips=true;mapUnplaced()},
   'trip-place':el=>{const t=MAPV.trips&&MAPV.trips[+el.dataset.t];if(t)spOpen(t[0].id,{ids:t.map(d=>d.id),title:tripTitle(t)})},
   'book-trip':el=>{const t=BOOK.trips&&BOOK.trips[+el.dataset.t];if(!t)return;BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;spOpen(t[0].id,{ids:t.map(d=>d.id),title:tripTitle(t),back:'book'})},
   'loc-choose':()=>{if(!SH)return;collectForm();spOpen(SH.draft.id,{draft:1})},
@@ -5250,7 +5255,7 @@ const ACT={
     const a=x.start<=y.start?x:y,b=a===x?y:x,nums=diveNums(),gap=Math.max(0,Math.round((dObj(b.start)-endOf(a))/60000));
     const m=mergeTwo(a,b);
     confirmBox('Merge these dives?',`Dive ${nums.get(a.id)} and Dive ${nums.get(b.id)} become one dive of ${fMin(m.duration)}.${gap>0?` The ${gap} minute${gap===1?'':'s'} between them stays in the profile as time at the surface.`:''} Back up first if you are not sure, because this cannot be undone.`,'Merge dives',()=>{
-      touch(m);S.dives=S.dives.filter(v=>v.id!==b.id).map(v=>v.id===a.id?m:v);clearAC();save();confirmBox.close();go('dive-'+a.id);render();toast('Dives merged.')})},
+      const before=snapDives([a.id,b.id]);touch(m);S.dives=S.dives.filter(v=>v.id!==b.id).map(v=>v.id===a.id?m:v);clearAC();save();confirmBox.close();go('dive-'+a.id);render();toast('Dives merged',()=>{clearAC();undoTo(before)})})},
   sites:()=>{BOOK.open={};catalogLoad().then(()=>openSheet(sitesSheet()))},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
   'join-open':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(joinSheet(n))},
@@ -5267,10 +5272,11 @@ const ACT={
   'site-edit':el=>{if(el.closest('.book'))BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;const n=SH&&SH.sites&&SH.sites[+el.dataset.i];if(n!=null)openSheet(siteEditSheet(n))},
   'tidy-pick':()=>{const name=SH&&SH.siteEdit,d=name!=null&&S.dives.find(x=>x.site===name);if(d)spOpen(d.id,{back:'tidy',name})},
 
-  'site-save':()=>{const from=SH&&SH.siteEdit,to=($('#se-n').value||'').trim(),pl=($('#se-p').value||'').trim();if(from==null)return;if(!to){toast('Give the site a name.');return}
+  'site-save':()=>{const from=SH&&SH.siteEdit,to=($('#se-n').value||'').trim(),pl=($('#se-p').value||'').trim();if(from==null)return;if(!to){toast('Give the site a name');return}
     const joined=to!==from&&S.dives.some(d=>d.site===to),before=snapDives(S.dives.filter(d=>d.site===from).map(d=>d.id)),n=siteJoin(from,to,pl);ACT['book-back']();toast(joined?`Joined ${n} ${n===1?'dive':'dives'} under ${to}`:'Site saved',()=>undoTo(before))},
-  'site-join':el=>{const names=SH&&SH.sites;if(!names)return;const to=names[+el.dataset.i];el.dataset.from.split(',').forEach(i=>{const f=names[+i];if(f!=null&&to!=null)siteJoin(f,to,'')});openSheet(sitesSheet());toast('Sites joined.')},
-  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const was=S.dives.find(x=>x.id===id);S.dives=S.dives.filter(x=>x.id!==id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted.')})},
+  'site-join':el=>{const names=SH&&SH.sites;if(!names)return;const to=names[+el.dataset.i],from=el.dataset.from.split(',').map(i=>names[+i]).filter(f=>f!=null),before=snapDives(S.dives.filter(d=>from.includes(d.site)).map(d=>d.id));
+    if(to!=null)from.forEach(f=>siteJoin(f,to,''));ACT['book-back']();toast('Sites joined',()=>undoTo(before))},
+  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const before=snapDives([id]);S.dives=S.dives.filter(x=>x.id!==id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted',()=>{clearAC();undoTo(before)})})},
   'close-sheet':()=>askClose(),
   'save-dive':()=>{
     collectForm();const d=SH.draft;
@@ -5285,7 +5291,7 @@ const ACT={
     touch(d);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
     clearAC();CELE=true;
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
-    const id=d.id;closeSheet();location.hash='dive-'+id;render();buzz('success');toast(isNew?'Dive saved.':'Dive updated.');
+    const id=d.id;closeSheet();location.hash='dive-'+id;render();buzz('success');toast(isNew?'Dive saved':'Dive updated');
   },
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'T'+(n+1),vol:11.1,p0:PSI3K,p1:150,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
@@ -5302,11 +5308,11 @@ const ACT={
     if(suit)ds=ds.filter(d=>!d.suitGear&&(!d.suitType||d.suitType===(g.type==='Wetsuit'?'wet':'dry')));
     let noTemp=0;
     if(ranged)ds=ds.filter(d=>{if(d.tMin==null){noTemp++;return false}return (g.suitMin==null||d.tMin>=g.suitMin)&&(g.suitMax==null||d.tMin<=g.suitMax)});
-    if(!ds.length){toast(ranged?(noTemp?'No past dives with a water temperature in '+rangeText(g)+'.':'No past dives in water '+rangeText(g)+'.'):'Already on every dive.');return}
+    if(!ds.length){toast(ranged?(noTemp?'No past dives with a water temperature in '+rangeText(g):'No past dives in water '+rangeText(g)):'Already on every dive');return}
     const what=ranged?` in water ${rangeText(g)}`:'';
     confirmBox('Add to past dives?',`Add ${g.name} to ${ds.length} ${ds.length===1?'dive':'dives'}${since?' since '+fDate(since+'T00:00'):''}${what}? You can still change any dive afterwards.${noTemp?` ${noTemp} ${noTemp===1?'dive has':'dives have'} no water temperature and will be skipped.`:''}`,'Add',()=>{
       ds.forEach(d=>{if(suit){if(d.suitType&&(d.suit||d.suitMm!=null))d.suitGear=g.id;else Object.assign(d,suitFromGear(g))}else d.gearIds=[...(d.gearIds||[]),g.id];touch(d)});
-      save();confirmBox.close();render();toast('Added to '+ds.length+' '+(ds.length===1?'dive':'dives')+'.')})},
+      save();confirmBox.close();render();toast('Added to '+ds.length+' '+(ds.length===1?'dive':'dives'))})},
   'dive-card':el=>diveCardOpen(el.dataset.id),
   'sender-pick':el=>setSender(el.dataset.n),'sender-add':()=>{const e=$('#sender-in');if(e&&e.value.trim())setSender(e.value);else if(e)e.focus()},
   'dive-send':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();const day=S.dives.filter(x=>x.start.slice(0,10)===d.start.slice(0,10));
@@ -5331,7 +5337,7 @@ const ACT={
   'bud-pick':el=>{const cur=buddyList(fval('f-buddy'));collectForm();SH.draft.buddy=buddyList(cur.concat(el.dataset.n).join(',')).join(', ');showDiveSheet(true)},
   'bud-add':()=>{const cur=buddyList(fval('f-buddy')),add=buddyList($('#f-bud-in').value);collectForm();SH.draft.buddy=buddyList(cur.concat(add).join(',')).join(', ');showDiveSheet(true)},
   'bud-rm':el=>{const cur=buddyList(fval('f-buddy'));cur.splice(+el.dataset.i,1);collectForm();SH.draft.buddy=cur.join(', ');showDiveSheet(true)},
-  'sig-save':()=>{const c=$('#sig');if(!c||!c._dirty){toast('Sign in the box first');return}collectForm();SH.draft.sig=c.toDataURL('image/png');showDiveSheet(true);toast('Signature saved. Save the dive to keep it.')},
+  'sig-save':()=>{const c=$('#sig');if(!c||!c._dirty){toast('Sign in the box first');return}collectForm();SH.draft.sig=c.toDataURL('image/png');showDiveSheet(true);toast('Signature saved. Save the dive to keep it')},
   'sig-redo':()=>{collectForm();SH.draft.sig=null;showDiveSheet(true)},
   'sig-remove':()=>{collectForm();SH.draft.sig=null;SH.draft.sigName='';showDiveSheet(true)},
   'sig-clear':()=>{const c=$('#sig');if(!c)return;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);c._dirty=false;SH.draft.sig=null},
@@ -5347,22 +5353,23 @@ const ACT={
   'csv-example':()=>{const i=imp(),rows=[['Date','Time','Site','Max depth ('+(i?'ft':'m')+')','Duration (min)','Water temp ('+(i?'°F':'°C')+')','Buddy','Notes'],
     ['2026-05-24','09:20','Salt Pier',i?79:24,50,i?81:27,'Alex','Turtles under the pier, light current'],['2026-05-24','12:10','1000 Steps',i?59:18,42,i?80:27,'Alex',''],['2026-05-25','08:45','Hilma Hooker',i?92:28,38,i?79:26,'Alex, Sam','Wreck, tarpon on the bow']];
     saveFile('slate-example.csv',rows.map(r=>r.map(x=>/[",\n]/.test(String(x))?'"'+String(x).replace(/"/g,'""')+'"':x).join(',')).join('\r\n')+'\r\n')},
-  'cloud-on':()=>{if(S.settings.cloud)return;if(!CL.avail){toast('iCloud Drive is off for Slate on this device.');return}S.settings.cloud=true;CL.at=0;CL.err='';save();render();cloudSync()},
+  'cloud-on':()=>{if(S.settings.cloud)return;if(!CL.avail){toast('iCloud Drive is off for Slate on this device');return}S.settings.cloud=true;CL.at=0;CL.err='';save();render();cloudSync()},
   'cloud-off':()=>{if(!S.settings.cloud)return;S.settings.cloud=false;clearTimeout(CL.t);CL.t=0;save();render()},
   'export':()=>tericDlg('Export',`<div class="exl"><button class="btn${backupAge()===0?'':' primary'}" data-act="export-json"><b>Slate backup</b><i>.json</i></button><button class="btn" data-act="export-uddf"><b>UDDF</b><i>.uddf</i></button><button class="btn" data-act="export-csv"><b>Spreadsheet</b><i>.csv</i></button></div>`),
   'export-json':()=>{exDone();saveFile('slate-backup-'+fileStamp()+'.json',backupJson());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
   'export-uddf':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF())},
   'export-csv':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.csv',toCSV())},
-  wipe:()=>confirmBox('Delete everything?',S.settings.cloud?'All dives and gear will be erased on this device and, through iCloud sync, on your other devices. This cannot be undone.':'All dives and gear on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared.')}),
+  wipe:()=>confirmBox('Delete everything?',S.settings.cloud?'All dives and gear will be erased on this device and, through iCloud sync, on your other devices. This cannot be undone.':'All dives and gear on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')}),
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:{...g}};openSheet(gearSheet(SH.gear))},
   'save-gear':()=>{
-    const g=collectGear();if(!g.name){toast('Give the item a name.');return}
+    const g=collectGear();if(!g.name){toast('Give the item a name');return}
     if(!g.id)g.id=uid();
-    touch(g);{const ix=S.gear.findIndex(x=>x.id===g.id);if(ix>=0)S.gear[ix]=g;else S.gear.push(g)}save();closeSheet();render();toast('Gear saved.');
+    touch(g);{const ix=S.gear.findIndex(x=>x.id===g.id);if(ix>=0)S.gear[ix]=g;else S.gear.push(g)}save();closeSheet();render();toast('Gear saved');
   },
-  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id);S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render()})},
+  'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
+    toast('Item deleted',copy&&(()=>{const old=S.gear;S.gear=old.concat(touch(copy));if(!save()){S.gear=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
   'about-tissue':()=>{go('more');setTimeout(()=>{const e=$('#about-tissue');if(e){e.open=true;e.scrollIntoView({behavior:'smooth',block:'start'})}},160)},
   'tis-play':()=>tissuePlay(),
   gloss:el=>{const id=el.dataset.t;closePop();go('more');setTimeout(()=>{const e=$('#'+id);if(!e)return;const fd=e.tagName==='DETAILS'?e:e.closest('details');if(fd)fd.open=true;e.scrollIntoView({behavior:'smooth',block:'start'});if(id!=='gl'){e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1800)}},160)},
@@ -5382,7 +5389,7 @@ const ACT={
   'map-trail':()=>{MAPV.trail=!MAPV.trail;S.settings.mapTrail=MAPV.trail;save();const b=$('#mtrail');b.classList.toggle('on',MAPV.trail);b.setAttribute('aria-pressed',MAPV.trail);mapPaint()},
   teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),'dc-ask-ok':()=>{const e=$('#dcask');if(BT.ask)BT.ask(e?e.value.trim():'')},
   'modal-cancel':()=>{const m=SENDER&&SENDERMSG;SENDER=null;confirmBox.close();if(m)toast(m)},
-  sample:async()=>{try{const r=await fetch('sample-dives.uddf');if(!r.ok)throw 0;await doImport([new File([await r.text()],'sample-dives.uddf')])}catch(e){toast('Could not load the sample dives.')}},
+  sample:async()=>{try{const r=await fetch('sample-dives.uddf');if(!r.ok)throw 0;await doImport([new File([await r.text()],'sample-dives.uddf')])}catch(e){toast('Could not load the sample dives')}},
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(SH&&el.closest('#sheetRoot')&&!/^(close-sheet|save-|mp-)/.test(el.dataset.act))SH.dirty=true;if(el.tagName!=='A')e.preventDefault();f(el,e)}});
@@ -5434,7 +5441,7 @@ $('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.va
 $('#phin').addEventListener('change',async e=>{
   const fs=[...e.target.files];e.target.value='';if(!fs.length||!SH||!SH.draft)return;
   collectForm();const d=SH.draft;d.photos=d.photos||[];
-  for(const f of fs){if(d.photos.length>=6)break;try{d.photos.push(await shrinkImage(f))}catch(err){toast('Could not read one of the photos.')}}
+  for(const f of fs){if(d.photos.length>=6)break;try{d.photos.push(await shrinkImage(f))}catch(err){toast('Could not read one of the photos')}}
   showDiveSheet(true);
 });
 /* the accent: one of the named ones, or one the user picked. From a picked colour come the three the page uses: the colour itself (lifted
@@ -5702,7 +5709,7 @@ async function cardsShow(gen,base,title,alt,keep){
   let list=[];try{list=await gen()}catch(e){}
   const made=[],story=CARDFMT==='story';
   for(const [cv,tag] of list){if(!cv)continue;const blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));if(blob)made.push({blob,url:URL.createObjectURL(blob),name:[base,tag,story?'story':''].filter(Boolean).join(' ')+'.png'})}
-  if(!made.length){toast('Could not make the image.');return}
+  if(!made.length){toast('Could not make the image');return}
   CARDS.forEach(k=>URL.revokeObjectURL(k.url));if(CARD&&!CARDS.includes(CARD))URL.revokeObjectURL(CARD.url);CARDS=made;CARD=made[0];
   tericDlg(title,`<div class="sw cardfmt" role="group" aria-label="Image shape">${[['story','Story'],['post','Post']].map(([k,l])=>`<button class="btn ${CARDFMT===k?'on':''}" data-act="card-fmt" data-f="${k}" aria-pressed="${CARDFMT===k}">${l}</button>`).join('')}</div><div class="cardrow${story?' story':''}" id="cardrow">${made.map((k,i)=>`<img class="sharecard" src="${k.url}" alt="${esc(alt)}${made.length>1?`, image ${i+1} of ${made.length}`:''}">`).join('')}</div>${made.length>1?`<div class="carddots" id="carddots" aria-hidden="true">${made.map((k,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}<button class="btn primary" style="width:100%;justify-content:center" data-act="card-share">Share</button>`);
   const row=$('#cardrow');if(row)row.addEventListener('scroll',()=>{const i=clamp(Math.round(row.scrollLeft/(row.clientWidth+12)),0,CARDS.length-1);CARD=CARDS[i];$$('#carddots i').forEach((d,j)=>d.classList.toggle('on',j===i))},{passive:true});
@@ -5743,7 +5750,7 @@ function tericFail(e){
   tericDlg('Dive computer',trBody(msg,`<details class="small muted"><summary>Details</summary><pre style="white-space:pre-wrap;word-break:break-all;font-size:.75rem;max-height:30vh;overflow:auto">${esc(BT.log.join('\n'))}</pre></details>
 <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn" data-act="teric-copy">Copy details</button><button class="btn primary" data-act="teric-again">Try again</button></div>`));
 }
-function tericCopy(){try{navigator.clipboard.writeText(BT.log.join('\n'));toast('Copied.')}catch(e){toast('Could not copy.')}}
+function tericCopy(){try{navigator.clipboard.writeText(BT.log.join('\n'));toast('Copied')}catch(e){toast('Could not copy')}}
 function tericAbort(){
   BT.open=false;
   if(BT.ask)BT.ask(null);
