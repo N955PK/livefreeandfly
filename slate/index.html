@@ -448,8 +448,11 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hmcap i{font-style:normal;color:var(--accent);font-weight:600;margin-left:auto}
 .srow{display:flex;gap:8px;align-items:center}.srow input{flex:1;min-width:0}
 .qbox{flex:1;min-width:0;position:relative;display:block}.qbox svg{position:absolute;left:14px;top:50%;width:18px;height:18px;margin-top:-9px;color:var(--muted);pointer-events:none}.qbox input{width:100%;padding-left:40px!important}
-.srow .mapbtn,.srow .fltbtn{flex:none;align-self:stretch;min-height:42px}
-.fltbtn.on{background:var(--accent);color:var(--accent-ink);border-color:transparent}.fltbtn.on span{color:var(--accent-ink);opacity:1;max-width:7.5em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow .mapbtn{flex:none;align-self:stretch;min-height:42px}
+/* the log's bar: search, map, and dive type, always in view where the pills were, the two buttons exactly alike */
+.logbar{width:100%}.logbar .ctl{flex:none;width:42px;height:42px;min-height:42px;padding:0;border-radius:999px;display:grid;place-items:center}
+.logbar .ctl svg{width:20px;height:20px}
+.logbar .ctl.on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .mdl{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}.mdl i{display:block;height:4px;border-radius:2px;width:var(--p);min-width:3px;background:color-mix(in srgb,var(--accent) 38%,var(--wash))}.mdn{font-style:normal;color:var(--muted);font-variant-numeric:tabular-nums;margin-left:12px}
 .gtogs{display:flex;flex-wrap:wrap;gap:8px}
 .gtog{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 14px;min-height:38px;font-size:.85rem;font-weight:600}
@@ -3490,17 +3493,16 @@ ${sparkSvg(d.profile,d.maxDepth)}<span class="rt"><b>${fD(d.maxDepth)}</b>${fMin
   return html;
 }
 const modeCounts=()=>{const c={};scoped().forEach(d=>{const k=d.mode||'oc-rec';c[k]=(c[k]||0)+1});return c};
-/* the dive type filter: a button that says nothing while every type is shown and names the type once one is picked */
+/* the dive type filter: a button that is plain while every type is shown and takes the accent once one is picked */
 function fltBtn(){
   const c=modeCounts(),n=Object.keys(c).length;if(n<2&&UI.mode==='all')return '';
   const on=UI.mode!=='all',l=on?(MODES[UI.mode]||UI.mode):'';
-  return `<button class="btn sm fltbtn${on?' on':''}" id="fltbtn" data-act="mode-menu" aria-haspopup="menu" aria-label="Filter by dive type${on?': '+l:''}">${ICON.filter}${on?`<span>${esc(l)}</span>`:''}</button>`;
+  return `<button class="btn ctl${on?' on':''}" id="fltbtn" data-act="mode-menu" aria-haspopup="menu" title="Dive type"${on?` aria-label="Dive type: ${esc(l)}"`:' aria-label="Filter by dive type"'}>${ICON.filter}</button>`;
 }
 function viewDives(){
   if(!S.dives.length)return emptyBlock();
-  PGB={actions:discSwitch(),pills:''};
-  return `<div class="stack"><div class="srow"><label class="qbox">${ICON.find}<input type="text" id="q" placeholder="Search dives" value="${esc(UI.q)}" aria-label="Search dives"></label><button class="btn sm mapbtn" data-act="nav" data-to="map" aria-label="Open the map">${ICON.map}<span>Map</span></button>${fltBtn()}</div></div>
-<div id="dlist">${diveRows()}</div>`;
+  PGB={actions:discSwitch(),pills:`<div class="srow logbar"><label class="qbox">${ICON.find}<input type="text" id="q" placeholder="Search dives" value="${esc(UI.q)}" aria-label="Search dives"></label><button class="btn ctl" data-act="nav" data-to="map" aria-label="Open the map" title="Map">${ICON.map}</button>${fltBtn()}</div>`};
+  return `<div id="dlist">${diveRows()}</div>`;
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
 const bigNum=t=>{const m=String(t).match(/^(-?[\d.,]+) (.+)$/);return m?`${m[1]}<small>${m[2]}</small>`:esc(String(t))};
@@ -4839,7 +4841,7 @@ const ACT={
   'mode-menu':el=>{if($('#pop')){closePop();return}
     const c=modeCounts(),all=Object.values(c).reduce((x,y)=>x+y,0),top=Math.max(1,...Object.values(c)),row=(k,l,n,w)=>`<button role="menuitemradio" aria-checked="${UI.mode===k}" data-act="mode" data-m="${k}"><span class="mdl"><b>${l}</b><i style="--p:${w}%"></i></span><em class="mdn">${n}</em><b style="color:var(--accent);width:1.2em;text-align:right">${UI.mode===k?'✓':''}</b></button>`;
     openPop('Dive type',row('all','All dives',all,100)+Object.entries(MODES).filter(([k])=>c[k]||UI.mode===k).map(([k,l])=>row(k,l,c[k]||0,Math.round((c[k]||0)/top*100))).join(''),el)},
-  mode:el=>{UI.mode=el.dataset.m;const f=$('#fltbtn'),h=fltBtn();if(f)f.outerHTML=h;else if(h)$('.srow').insertAdjacentHTML('beforeend',h);const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
+  mode:el=>{UI.mode=el.dataset.m;const f=$('#fltbtn');if(f)f.outerHTML=fltBtn();const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
   'add-menu':el=>{if($('#pop')){closePop();return}
     const ic=n=>ICON[n];
