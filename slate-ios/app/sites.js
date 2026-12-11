@@ -1,7 +1,7 @@
 /* Shared catalog rules. Coordinates are published references, not surveyed navigation fixes. */
 (function(root){
 'use strict';
-const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’‘`´]/g,'').replace(/[^a-z0-9]+/g,' ').trim();   // an apostrophe is no gap: Bari's is baris
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’‘`´ʻʼ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();   // an apostrophe is no gap: Bari's is baris
 const point=s=>s&&Number.isFinite(s.lat)&&Math.abs(s.lat)<=90&&Number.isFinite(s.lon)&&Math.abs(s.lon)<=180;
 const url=s=>{try{const u=new URL(s);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 function search(c,q='',region=''){

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,348);   // every bundled record; some are a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,381);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
@@ -139,4 +139,22 @@ test('local, Spanish, Dutch, and older names link a dive to its site, and a site
  for(const [from,to] of Object.entries(catalog.moved)){
   assert.ok(!catalog.sites.some(s=>s.id===from),from);assert.ok(catalog.sites.some(s=>s.id===to),to)}
  assert.ok(Object.keys(catalog.moved).length>=5);
+});
+
+test('Pacific logbook names resolve by island and keep nearby features distinct',()=>{
+  const match=(site,place)=>sites.match(catalog,{site,place}).sure;
+  for(const name of ['Puʻu Kekaʻa','Puu Kekaa',"Pu'u Keka'a",'Black Rock']){
+    assert.equal(match(name,'Maui').name,'Black Rock');
+    assert.equal(match(name,'Maui').region,'maui');
+  }
+  assert.equal(match('Black Rock','Curaçao').region,'curacao');
+  assert.equal(match('Black Rock',''),null);
+  assert.equal(match('Mala Pier','Maui').name,'Mala Wharf');
+  assert.equal(match('Golden Arches','Hawaii Island').region,'hawaii-island');
+  assert.equal(match('White Valley','Tahiti').name,'La Vallée Blanche');
+  assert.equal(match('Aquarium de Faʻaʻā','Tahiti').name,'L’Aquarium');
+  assert.equal(match('Arue Rift','Tahiti').name,'La Faille d’Arue');
+  assert.equal(match('Pomare Rift','Tahiti').name,'La Faille Pōmare');
+  assert.equal(match('La Faille St Etienne','Tahiti').name,'La Faille Saint-Étienne');
+  assert.equal(match('Tombant Saint Etienne','Tahiti').name,'Le Tombant Saint-Étienne');
 });
