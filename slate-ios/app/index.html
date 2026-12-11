@@ -4264,7 +4264,7 @@ function siteGuide(q,dive,sheet){
   const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null,rt?['★ '+rt,'Your rating']:null].filter(Boolean),reg=esc(catName(q.region));
   const seenA=new Set([SlateSites.norm(q.name)]),aka=(q.aliases||[]).filter(a=>{const k=SlateSites.norm(a);if(!k||seenA.has(k))return false;seenA.add(k);return true});   // the other names it goes by, so a dive logged under one of them is seen to belong
   const akaH=aka.length?`<span class="aka">Also called ${aka.slice(0,6).map(esc).join(' · ')}</span>`:'';
-  const acts=`<div class="sacts">${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-choose" data-id="${esc(dive)}">Change</button><button class="btn sm" data-act="site-unlink" data-id="${esc(dive)}">Unlink</button>`:''}</div>${(dv=>{if(!dv)return '';const o=siteOther(dv),pl=placeFix(dv.place,q);if(!o&&pl===dv.place)return '';   // logged under another name, or with the place spelt another way
+  const acts=`<div class="sacts">${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-choose" data-id="${esc(dive)}">Change</button>`:''}</div>${(dv=>{if(!dv)return '';const o=siteOther(dv),pl=placeFix(dv.place,q);if(!o&&pl===dv.place)return '';   // logged under another name, or with the place spelt another way
   return `<div class="srn"><span>Logged as “${esc(o?dv.site:dv.place)}”</span><button class="btn sm" data-act="site-rename" data-id="${esc(dive)}">Rename to ${esc(o?q.name:pl)}</button></div>`})(dive&&S.dives.find(d=>d.id===dive))}`;
   const own=`<div class="sfacts">${facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,sheet?5:999).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}`;
@@ -5002,7 +5002,7 @@ function placeFix(p,q){
   if(!p||!q||!CAT.data)return p;const N=SlateSites.norm,good=[(CAT.data.regions||{})[q.region],(CAT.data.countries||{})[q.region]].filter(Boolean);
   return p.split(',').map(x=>{const t=x.trim(),g=good.find(g=>N(g)===N(t));return g?x.replace(t,g):x}).join(',');
 }
-function siteLink(pick,rename=false){catRegs();   // pick says which site a dive goes to, if any; nothing else on the dive changes, so unlinking leaves it as it was
+function siteLink(pick,rename=false){catRegs();   // pick says which site a dive goes to, if any; nothing else on the dive changes, so changing it leaves the rest as it was
   const old=S.dives;let n=0;
   S.dives=old.map(d=>{const q=pick(d);if(!q)return d;n++;const linked=SlateSites.link(d,q,CAT.data.version,CAT.data.regions[q.region]||'');if(rename){linked.site=q.name;linked.place=placeFix(d.place,q)}else if(noName(d.site))linked.site=q.name;if(!linked.place)linked.place=CAT.data.regions[q.region]||'';return touch(linked)});
   if(n&&!save()){S.dives=old;noteSeen();toast('Could not save');return 0}
@@ -5171,7 +5171,7 @@ function spOpen(id,o={}){
 <label class="qbox">${ICON.find}<input type="text" id="sp-q" inputmode="search" placeholder="Search sites and destinations" autocomplete="off" aria-label="Search sites and destinations"></label>
 <div id="sp-res">${spList('')}</div>
 <section class="gsec"><h2 class="gh eyebrow">Coordinates</h2><div class="llrow"><input type="text" id="sp-ll" placeholder="Latitude, longitude" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Coordinates" value="${!SP.ids&&d.lat!=null&&!d.loc?esc(llText(d.lat,d.lon)):''}"><button class="btn" data-act="sp-llsave">Use</button></div></section>
-${SP.draft&&(d.lat!=null||d.siteMatch)?'<button class="bkmore" data-act="sp-clear">Remove location</button>':''}</div></div>`)});
+</div></div>`)});
 }
 /* Before a dive gets its site: which site, the name it will go by, and the other dives that go with it */
 let SC=null;
@@ -5238,7 +5238,6 @@ const ACT={
   'sp-own':el=>{if(!SP)return;const o=SP.own&&SP.own[+el.dataset.o];if(o)siteConfirm({id:SP.id,ll:[o.lat,o.lon],own:o.name,where:ownWhere(o),draft:SP.draft,ids:SP.ids||(SP.name!=null?new Set(S.dives.filter(d=>d.site===SP.name).map(d=>d.id)):null)})},
   'sp-pick':el=>{if(!SP)return;const q=catSite(el.dataset.s);if(q)siteConfirm({id:SP.id,q,draft:SP.draft,ids:SP.ids||(SP.name!=null?new Set(S.dives.filter(d=>d.site===SP.name).map(d=>d.id)):null)})},
   'sp-dest':el=>{if(!SP)return;siteConfirm({id:SP.id,gaz:+el.dataset.i,draft:SP.draft,ids:SP.ids||null})},
-  'sp-clear':()=>{const d=SP&&SP.draft&&SH&&SH.draft;if(!d)return;['lat','lon','llBy','loc','siteMatch'].forEach(k=>delete d[k]);SH.dirty=true;SP=null;showDiveSheet()},
   'sc-ok':()=>{const o=SC;if(!o)return;const nm=o.own||(($('#sc-name')||{}).value||'').trim();if(!o.q&&o.gaz==null&&!nm){$('#sc-name').focus();return}
     if(o.draft){const d=SH&&SH.draft;if(!d)return;   // the dive being edited takes it; nothing is saved until the form is
       if(o.q){const q=o.q,keep=!noName(d.site)&&!linkNames();if(d.llBy==='hand'||d.loc)['lat','lon','llBy','loc'].forEach(k=>delete d[k]);
@@ -5270,8 +5269,6 @@ const ACT={
   'pick-done':()=>pickEnd(true),
   'pick-cancel':()=>pickEnd(false),
   'site-rename':el=>{if(siteRename([el.dataset.id])){closeSheet();render();toast('Renamed')}},
-  'site-unlink':el=>{const i=S.dives.findIndex(d=>d.id===el.dataset.id);if(i<0)return;const old=S.dives[i];S.dives[i]=touch(SlateSites.unlink(old));
-    if(!save()){S.dives[i]=old;noteSeen();toast('Could not save');return}closeSheet();render()},
   'site-linkall':()=>{BOOK.tidy=false;catalogLoad().then(c=>{if(!c){toast('The site list could not be loaded');return}if(!siteSure().length){toast('No site matches');return}openSheet(siteMatchesSheet())})},
 
   'site-quiet':()=>{S.settings.siteQuiet=[...new Set([...(S.settings.siteQuiet||[]),...siteOffers().filter(o=>o.sure).map(o=>o.d.id)])].slice(-2000);save();mapPanel()},
