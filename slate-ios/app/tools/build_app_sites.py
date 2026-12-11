@@ -206,7 +206,8 @@ def build():
             raise SystemExit(f'{old} is marked the same site as {new}, which is not in the list')
     sites = [site(r) for r in rows if r['id'] in kept]
     write_csv(rows)
-    catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, groups=GROUPS, sites=sites, moved=moved, license='ODbL-1.0',
+    groups = {**GROUPS, **{k: country for k, country in COUNTRIES.items() if country == 'Belize'}}
+    catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, groups=groups, sites=sites, moved=moved, license='ODbL-1.0',
                    licenseUrl='https://opendatacommons.org/licenses/odbl/1-0/')
     (APP / 'sites.json').write_text(json.dumps(catalog, ensure_ascii=False, separators=(',', ':')) + '\n')
     print(f'Bundled {len(sites)} sites from {CSV_PATH.relative_to(APP)} ({len(rows) - len(sites)} removed, {added} new from the pilot).')

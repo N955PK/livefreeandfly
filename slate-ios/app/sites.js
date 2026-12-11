@@ -1,12 +1,12 @@
 /* Shared catalog rules. Coordinates are published references, not surveyed navigation fixes. */
 (function(root){
 'use strict';
-const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’‘`´ʻʼ]/g,'').replace(/[^a-z0-9]+/g,' ').trim();   // an apostrophe is no gap: Bari's is baris
+const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/['’‘`´ʻʼ]/g,'').replace(/\bm\/v\b/g,'mv').replace(/[^a-z0-9]+/g,' ').trim();   // an apostrophe is no gap: Bari's is baris
 const point=s=>s&&Number.isFinite(s.lat)&&Math.abs(s.lat)<=90&&Number.isFinite(s.lon)&&Math.abs(s.lon)<=180;
 const url=s=>{try{const u=new URL(s);return /^https?:$/.test(u.protocol)?u.href:''}catch{return ''}};
 function search(c,q='',region=''){
  const words=norm(q).split(' ').filter(Boolean);
- return (c.sites||[]).filter(s=>point(s)&&s.reviewStatus==='published_unverified'&&(!region||s.region===region)&&words.every(w=>norm([s.name,s.num||'',...(s.aliases||[]),s.region].join(' ')).includes(w))).sort((a,b)=>a.name.localeCompare(b.name));
+ return (c.sites||[]).filter(s=>point(s)&&s.reviewStatus==='published_unverified'&&(!region||s.region===region)&&words.every(w=>norm([s.name,s.num||'',...(s.aliases||[]),s.region,c.groups?.[s.region]||''].join(' ')).includes(w))).sort((a,b)=>a.name.localeCompare(b.name));
 }
 function suggest(c,d){
  const name=norm(d.site),place=norm(d.place);
@@ -39,13 +39,26 @@ function regionsOf(c,d){
 function match(c,d,hint=[]){
  const mine=regionsOf(c,d),regs=new Set(mine.length?mine:hint),none={sure:null,maybe:[]};
  if(!norm(d.site))return none;
- if(!regs.size){   // nothing says where the dive was: a name only one known site in the world carries is still worth offering, never assumed
+ if(!mine.length){
+  // A grouped country may contain several reefs with the same site name.
+  const n=norm(d.site),k=key(n),place=' '+norm([d.place,d.loc].join(' '))+' ';
+  const regions=Object.keys(c.groups||{}).filter(r=>c.groups[r]===c.countries?.[r]&&place.includes(' '+norm(c.groups[r])+' '));
+  if(regions.length){
+   const hit=search(c).filter(s=>regions.includes(s.region)&&names(s).some(a=>a===n||k&&key(a)===k));
+   return hit.length===1?{sure:hit[0],maybe:[]}:{sure:null,maybe:hit};
+  }
+ }
+ if(!regs.size){
+  // Without destination context, only offer a unique name for review.
   const n=norm(d.site),hit=search(c).filter(s=>names(s).includes(n));
   return hit.length===1?{sure:null,maybe:hit}:none;
  }
- let name=norm(d.site);for(const r of regs){const w=norm(c.regions[r]);if(w&&name!==w)name=(' '+name+' ').replace(' '+w+' ',' ').trim()}
+ const pool=search(c).filter(s=>regs.has(s.region));
+ // Keep the destination when it is part of a published name, as in Silk Cayes Wall.
+ let name=norm(d.site);
+ if(!pool.some(s=>names(s).includes(name)))for(const r of regs){const w=norm(c.regions[r]);if(w&&name!==w)name=(' '+name+' ').replace(' '+w+' ',' ').trim()}
  const tok=n=>n.split(' ').filter(t=>t&&!STOP.has(t)).map(stem),mt=tok(name),kn=key(name);
- const pool=search(c).filter(s=>regs.has(s.region)),exact=pool.filter(s=>names(s).some(n=>n===name||kn&&key(n)===kn));
+ const exact=pool.filter(s=>names(s).some(n=>n===name||kn&&key(n)===kn));
  /* the same site listed twice, from two sources, is still one site */
  if(exact.length&&exact.every(s=>km(s,exact[0])<1.5))return{sure:exact.find(s=>norm(s.name)===name)||exact.find(s=>(s.links||[]).length)||exact[0],maybe:[]};
  if(!mt.length)return none;
