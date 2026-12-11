@@ -1970,7 +1970,7 @@ ${dups?`<div class="opt"><div class="ot"><b>Names that look alike</b><small>${du
 ${tidy}
 ${tripS.length?`<section class="gsec bksec" data-s="need"><h2 class="gh eyebrow">Need a site</h2>${tripS.join('')}</section>`:`<p class="muted bkempty">${total?'Every dive has a site.':'No dives yet.'}</p>`}`;
   }else{
-    const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b><span>Your site${x.n?' · '+dn(x.n):''}</span></span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
+    const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b>${x.n?`<span>${dn(x.n)}</span>`:''}</span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
     body=`<section class="gsec bks bksec"><h2 class="gh eyebrow">Destinations</h2><div class="bkregs">${regS.join('')}</div></section>
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>`;
   }
@@ -5133,6 +5133,7 @@ function ownSites(not){   // your sites, with how many dives are at each
 }
 const ownIds=e=>new Set(S.dives.filter(d=>ownSite(d)&&ownKey(d.site,d.lat,d.lon)===ownKey(e.name,e.lat,e.lon)).map(d=>d.id));
 function ownDest(e,R){R=R||catRegs();let best=null,bk=30;for(const k in R)R[k].sites.forEach(q=>{if(q.lat==null)return;const km=kmTo(q,e);if(km<bk){bk=km;best=k}});return best}   // the destination one of your sites is in: the one with a site within 30 km, nearest first
+const ownWhere=e=>{const k=ownDest(e);return k?catName(k):ownPlace(e)};   // where one of your sites is, named as the site list names its destinations
 function ownPlace(e){   // the place one of your sites is in: what its dives say most, else what it was saved with, else the destination it is near
   const c=new Map(),k=ownKey(e.name,e.lat,e.lon);S.dives.forEach(d=>{if(ownSite(d)&&d.place&&ownKey(d.site,d.lat,d.lon)===k){const p=placeShort(d.place);c.set(p,(c.get(p)||0)+1)}});
   if(c.size)return [...c].sort((a,b)=>b[1]-a[1])[0][0];if(e.place)return placeShort(e.place);
@@ -5143,7 +5144,7 @@ function siteRename(from,to,place){   // your sites follow a rename; two that en
 }
 function spList(v){
   const d=spDive();if(!d||!CAT.data)return '';const R=catRegs(),N=SlateSites.norm,own=ownSites(d);SP.own=own;
-  const orow=o=>`<button type="button" class="srow" data-act="sp-own" data-o="${own.indexOf(o)}">${PINO}<div class="nm"><b>${esc(o.name)}</b></div><span>Your site</span></button>`;
+  const orow=o=>`<button type="button" class="srow" data-act="sp-own" data-o="${own.indexOf(o)}">${PINO}<div class="nm"><b>${esc(o.name)}</b></div><span>${esc(ownWhere(o))}</span></button>`;
   const any=x=>x.own?orow(x.own):row(x);
   const row=x=>`<button type="button" class="srow" data-act="sp-pick" data-s="${esc(x.id)}">${PINM}<div class="nm"><b>${siteNm(x)}</b>${v&&akas(x,v).length?`<small>also ${esc(akas(x,v).join(' · '))}</small>`:''}</div><span>${esc(catName(x.region))}</span></button>`;
   const dest=([g,i])=>`<button type="button" class="srow" data-act="sp-dest" data-i="${i}">${SPIN}<div class="nm"><b>${esc(g[0])}</b></div></button>`;
@@ -5184,7 +5185,7 @@ function siteConfirm(o){
     tericDlg('Link dive site',`<div class="scs"><span class="dsi">${PINM}</span><span><b>${siteNm(o.q)}</b><small>${esc(catName(o.q.region))}</small></span></div>${differ?namesSw():''}${also}${btns('Link')}`)}
   else if(o.gaz!=null){const g=GAZ[o.gaz];
     tericDlg(ids.size===1?'Place dive':'Place dives',`<div class="scs"><span class="dsi un">${SPIN}</span><span><b>${esc(g[0])}</b><small>Placed roughly</small></span></div>${also}${btns('Place')}`)}
-  else if(o.own)tericDlg('Link dive site',`<div class="scs own"><span class="dsi">${PINO}</span><span><b>${esc(o.own)}</b><small>Your site · ${llDeg(o.ll[0],o.ll[1])}</small></span></div>${also}${btns('Link')}`);
+  else if(o.own)tericDlg('Link dive site',`<div class="scs own"><span class="dsi">${PINO}</span><span><b>${esc(o.own)}</b><small>${esc(o.where||llDeg(o.ll[0],o.ll[1]))}</small></span></div>${also}${btns('Link')}`);
   else{const v=trip?'':nm;tericDlg('Save dive site',`<div class="scs own"><span class="dsi">${PINO}</span><span><b>Your own site</b><small>${llDeg(o.ll[0],o.ll[1])}</small></span></div><label class="scf"><span>Site name</span><input type="text" id="sc-name" value="${esc(v)}" placeholder="Name this site" autocomplete="off" autocapitalize="words"></label>${also}${btns('Save',!v)}`);
     const e=$('#sc-name');if(e)e.focus({preventScroll:true})}
 }
@@ -5234,7 +5235,7 @@ const ACT={
   'site-log':el=>{catRegs();const q=catSite(el.dataset.id);if(!q)return;closeSheet();const name=CAT.data.regions[q.region]||'';SH={draft:SlateSites.link({...newDraft(),site:q.name,place:name},q,CAT.data.version,name)};showDiveSheet()},
   'site-link':el=>{const q=catSite(el.dataset.s);if(q)siteConfirm({id:el.dataset.id,q})},
   'site-choose':el=>spOpen(el.dataset.id,{back:el.dataset.back||null}),
-  'sp-own':el=>{if(!SP)return;const o=SP.own&&SP.own[+el.dataset.o];if(o)siteConfirm({id:SP.id,ll:[o.lat,o.lon],own:o.name,draft:SP.draft,ids:SP.ids||(SP.name!=null?new Set(S.dives.filter(d=>d.site===SP.name).map(d=>d.id)):null)})},
+  'sp-own':el=>{if(!SP)return;const o=SP.own&&SP.own[+el.dataset.o];if(o)siteConfirm({id:SP.id,ll:[o.lat,o.lon],own:o.name,where:ownWhere(o),draft:SP.draft,ids:SP.ids||(SP.name!=null?new Set(S.dives.filter(d=>d.site===SP.name).map(d=>d.id)):null)})},
   'sp-pick':el=>{if(!SP)return;const q=catSite(el.dataset.s);if(q)siteConfirm({id:SP.id,q,draft:SP.draft,ids:SP.ids||(SP.name!=null?new Set(S.dives.filter(d=>d.site===SP.name).map(d=>d.id)):null)})},
   'sp-dest':el=>{if(!SP)return;siteConfirm({id:SP.id,gaz:+el.dataset.i,draft:SP.draft,ids:SP.ids||null})},
   'sp-clear':()=>{const d=SP&&SP.draft&&SH&&SH.draft;if(!d)return;['lat','lon','llBy','loc','siteMatch'].forEach(k=>delete d[k]);SH.dirty=true;SP=null;showDiveSheet()},
