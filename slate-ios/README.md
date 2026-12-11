@@ -1,6 +1,6 @@
 # Slate for iPhone
 
-The web app in `../slate/` (the design you know) inside a native iPhone shell, using Capacitor. The web app stays
+The web app in `app/` (the design you know) inside a native iPhone shell, using Capacitor. The web app stays
 the one source of truth: there is no second copy of the design to keep in step.
 
 ## Open it in Xcode (on a Mac)
@@ -63,14 +63,14 @@ The CI workflow `.github/workflows/slate-ios.yml` builds this on a Mac runner fo
 More > Data > Dive computer downloads new dives over Bluetooth LE. `ios/App/App/SlateBLE.swift` only moves bytes and knows no
 brand; the protocols and log formats are in the web app:
 
-- `slate/teric.js`: Shearwater (Teric, Perdix, Perdix AI, Perdix 2, Petrel 2, Petrel 3, Peregrine, Tern, NERD 2).
-- `slate/dc/core.js`: what every other reader shares, and the interface a reader is written to.
-- `slate/dc/*.js`, one file per family: Suunto (EON Steel, EON Core, D5), Scubapro (G2, G3, Aladin, Luna 2.0),
+- `app/teric.js`: Shearwater (Teric, Perdix, Perdix AI, Perdix 2, Petrel 2, Petrel 3, Peregrine, Tern, NERD 2).
+- `app/dc/core.js`: what every other reader shares, and the interface a reader is written to.
+- `app/dc/*.js`, one file per family: Suunto (EON Steel, EON Core, D5), Scubapro (G2, G3, Aladin, Luna 2.0),
   Aqualung, Oceanic, and Sherwood (two readers), Mares, Heinrichs Weikamp OSTC, Ratio, Cressi, Divesoft, Deepblu,
   McLean, Oceans, Deep Six and its relatives, Halcyon, and Seac.
 
-The protocols were worked out with libdivecomputer as the reference. Each reader has a test in `slate/tools/dctest/`
-that runs it against a simulated computer (`node slate/tools/dctest/<name>.test.js`). None has yet been run against a
+The protocols were worked out with libdivecomputer as the reference. Each reader has a test in `app/tools/dctest/`
+that runs it against a simulated computer (`node app/tools/dctest/<name>.test.js`). None has yet been run against a
 real computer: the first download from each brand may need adjustment, and the dialog's Details and Copy details show the
 packet log for that. The Bluetooth service and characteristic choices in particular are not in libdivecomputer and are the
 likeliest thing to need correcting.

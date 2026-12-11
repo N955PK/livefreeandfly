@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Copies the web app (../slate) into www/, the folder the iPhone app bundles. The web app stays the one
+# Copies the web app (app/) into www/, the folder the iPhone app bundles. The web app stays the one
 # source of truth: change it there, run this, then `npx cap sync ios`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SRC=../slate
+SRC=app
 rm -rf www && mkdir -p www/vendor
 cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$SRC/sites.js" "$SRC/sites.json" "$SRC/shore.txt" "$SRC/land.txt" "$SRC/coast.txt" "$SRC/logo.png" www/
 cp "$SRC"/icon-*.png "$SRC"/favicon*.png "$SRC"/teric.js www/
