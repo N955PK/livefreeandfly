@@ -1260,7 +1260,7 @@ body.picking #mappins{pointer-events:none}
 .mgo .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .mgo .mid b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mgo .mid>span{font-size:.85rem;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mgo em{font-style:normal;font-weight:600;color:var(--ink)}.mgo em.mb{color:var(--ink)}.mgo em.mb .pinm{color:var(--muted)}
+.mgo em{font-style:normal;font-weight:600;color:var(--ink)}.pinm.pinu{color:var(--muted)}
 .mrow>.btn{flex:none}
 .spick .lnames{margin-top:6px}
 .spick .srow .spin{flex:none;color:var(--muted);width:16px;height:16px;margin:0 3px}
@@ -5033,10 +5033,12 @@ function siteRename(ids){   // the dives take their sites' own names, and their 
 const PINO='<svg class="pinm own" viewBox="0 0 24 24" fill="currentColor" aria-label="Your own site" role="img"><path d="M12 22s7.500-6.600 7.500-12.300A7.500 7.500 0 0 0 4.500 9.700C4.500 15.400 12 22 12 22zm0-9.300a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>';
 const PINU='<svg class="pinm pinu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-label="Known site, not dived" role="img"><path d="M12 21.5s7-6.200 7-11.800A7 7 0 0 0 5 9.700C5 15.300 12 21.500 12 21.500z"/><circle cx="12" cy="9.700" r="2.300"/></svg>';   // a known site not dived yet: an outline, as on the map
 const PINM='<svg class="pinm" viewBox="0 0 24 24" fill="currentColor" aria-label="Known site" role="img"><path d="M12 22s7.500-6.600 7.500-12.300A7.500 7.500 0 0 0 4.500 9.700C4.500 15.400 12 22 12 22zm0-9.300a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"/></svg>';
+let DIVED=null;
+const sitePin=q=>{if(!DIVED||DIVED.v!==saveV)DIVED={v:saveV,ids:new Set(S.dives.filter(d=>d.siteMatch).map(d=>d.siteMatch.id))};return q&&DIVED.ids.has(q.id)?PINM:PINU};   // a site you have dived is filled in, one you have not is an outline
 const diveSiteRow=d=>d.siteMatch||ownSite(d)?'':`<div class="dsc" id="dsite" data-id="${esc(d.id)}">${CAT.data?diveSiteHtml(d.id):''}</div>`;   // a dive with no site yet is offered one first thing; linked or placed, it is not
 function diveSiteHtml(id){
   const d=S.dives.find(x=>x.id===id)||{},o=siteOffers().find(o=>o.d.id===id),qs=o?(o.sure?[o.sure]:o.maybe.slice(0,2)):[];
-  return qs.map(q=>`<div class="floc offer"><span class="dsi">${PINM}</span><span class="dst"><b>${siteNm(q)}</b><small>${esc(catName(q.region))}</small></span><button class="btn sm primary" data-act="site-link" data-id="${esc(id)}" data-s="${esc(q.id)}">Link</button></div>`).join('')+
+  return qs.map(q=>`<div class="floc offer"><span class="dsi">${sitePin(q)}</span><span class="dst"><b>${siteNm(q)}</b><small>${esc(catName(q.region))}</small></span><button class="btn sm primary" data-act="site-link" data-id="${esc(id)}" data-s="${esc(q.id)}">Link</button></div>`).join('')+
     locRow(d,`data-act="site-choose" data-id="${esc(id)}"`,qs.length?'Choose another site':'Choose a dive site');
 }
 function diveSiteFill(){   // the site list arrives after the page is drawn
@@ -5142,7 +5144,7 @@ function spList(v){
   const d=spDive();if(!d||!CAT.data)return '';const R=catRegs(),N=SlateSites.norm,own=ownSites(d);SP.own=own;
   const orow=o=>`<button type="button" class="srow" data-act="sp-own" data-o="${own.indexOf(o)}">${PINO}<div class="nm"><b>${esc(o.name)}</b></div><span>${esc(ownWhere(o))}</span></button>`;
   const any=x=>x.own?orow(x.own):row(x);
-  const row=x=>`<button type="button" class="srow" data-act="sp-pick" data-s="${esc(x.id)}">${PINM}<div class="nm"><b>${siteNm(x)}</b>${v&&akas(x,v).length?`<small>also ${esc(akas(x,v).join(' · '))}</small>`:''}</div><span>${esc(catName(x.region))}</span></button>`;
+  const row=x=>`<button type="button" class="srow" data-act="sp-pick" data-s="${esc(x.id)}">${sitePin(x)}<div class="nm"><b>${siteNm(x)}</b>${v&&akas(x,v).length?`<small>also ${esc(akas(x,v).join(' · '))}</small>`:''}</div><span>${esc(catName(x.region))}</span></button>`;
   const dest=([g,i])=>`<button type="button" class="srow" data-act="sp-dest" data-i="${i}">${SPIN}<div class="nm"><b>${esc(g[0])}</b></div></button>`;
   const cur=d.siteMatch&&d.siteMatch.id;
   if(N(v).length>=2){const r=[...own.filter(o=>N(o.name).includes(N(v))).map(o=>({own:o})),...SlateSites.search(CAT.data,v).filter(x=>x.id!==cur).slice(0,25)],gz=GAZ.map((g,i)=>[g,i]).filter(([g])=>N(g[0]).includes(N(v))).slice(0,6);
@@ -5178,7 +5180,7 @@ function siteConfirm(o){
   const also=trip?`<p class="scn">${ids.size} ${ids.size===1?'dive':'dives'}</p>`:n&&nm?`<p class="scn">Also ${n===1?'1 other dive':n+' other dives'} named ${esc(nm)}</p>`:'';
   const btns=(l,off)=>`<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="modal-cancel">Cancel</button><button class="btn primary" data-act="sc-ok"${off?' disabled':''}>${l}</button></div>`;
   if(o.q){const differ=trip?[...ids].some(i=>{const x=S.dives.find(y=>y.id===i);return x&&!noName(x.site)&&N(x.site)!==N(o.q.name)}):nm&&N(nm)!==N(o.q.name);
-    tericDlg('Link dive site',`<div class="scs"><span class="dsi">${PINM}</span><span><b>${siteNm(o.q)}</b><small>${esc(catName(o.q.region))}</small></span></div>${differ?namesSw():''}${also}${btns('Link')}`)}
+    tericDlg('Link dive site',`<div class="scs"><span class="dsi">${sitePin(o.q)}</span><span><b>${siteNm(o.q)}</b><small>${esc(catName(o.q.region))}</small></span></div>${differ?namesSw():''}${also}${btns('Link')}`)}
   else if(o.gaz!=null){const g=GAZ[o.gaz];
     tericDlg(ids.size===1?'Place dive':'Place dives',`<div class="scs"><span class="dsi un">${SPIN}</span><span><b>${esc(g[0])}</b><small>Placed roughly</small></span></div>${also}${btns('Place')}`)}
   else if(o.own)tericDlg('Link dive site',`<div class="scs own"><span class="dsi">${PINO}</span><span><b>${esc(o.own)}</b><small>${esc(o.where||llDeg(o.ll[0],o.ll[1]))}</small></span></div>${also}${btns('Link')}`);
@@ -5217,7 +5219,7 @@ function siteMatchesSheet(){
   const total=rows.reduce((a,r)=>a+r.n,0),differ=rows.some(r=>N(r.d.site)!==N(r.q.name)||placeFix(r.d.place,r.q)!==r.d.place);
   /* a row opens its dive; a row for several dives lists them first */
   const open=BOOK.mx||(BOOK.mx=new Set()),one=d=>`<button class="mdv" data-act="match-dive" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)||''}</span><span>${esc(fDate(d.start))}</span></button>`;
-  const row=r=>`<div class="mrow"><button class="mgo" data-act="match-dive" data-id="${esc(r.d.id)}"${r.n>1?` data-many="1" aria-expanded="${open.has(r.d.id)}"`:''} aria-label="${esc(r.d.site)}: ${r.n>1?'show the '+r.n+' dives':'open the dive'}"><span class="n">${nums.get(r.d.id)||''}</span><span class="mid"><b>${esc(r.d.site)}</b><span>${(r.d.place||r.d.loc)?esc(placeShort(r.d.place||r.d.loc)):'No place entered'} · ${r.n>1?`<i class="mmany">${r.n} dives</i>`:esc(fDate(r.d.start))}</span><span class="msug">Suggested: <em class="${r.sure?'':'mb'}">${PINM}${siteNm(r.q)}</em>, ${esc(catName(r.q.region))}</span></span></button><button class="btn sm" data-act="match-link" data-id="${esc(r.d.id)}" data-s="${esc(r.q.id)}">Link</button></div>${r.n>1?`<div class="mdvl"${open.has(r.d.id)?'':' hidden'}>${r.kin.map(one).join('')}</div>`:''}`;
+  const row=r=>`<div class="mrow"><button class="mgo" data-act="match-dive" data-id="${esc(r.d.id)}"${r.n>1?` data-many="1" aria-expanded="${open.has(r.d.id)}"`:''} aria-label="${esc(r.d.site)}: ${r.n>1?'show the '+r.n+' dives':'open the dive'}"><span class="n">${nums.get(r.d.id)||''}</span><span class="mid"><b>${esc(r.d.site)}</b><span>${(r.d.place||r.d.loc)?esc(placeShort(r.d.place||r.d.loc)):'No place entered'} · ${r.n>1?`<i class="mmany">${r.n} dives</i>`:esc(fDate(r.d.start))}</span><span class="msug">Suggested: <em>${sitePin(r.q)}${siteNm(r.q)}</em>, ${esc(catName(r.q.region))}</span></span></button><button class="btn sm" data-act="match-link" data-id="${esc(r.d.id)}" data-s="${esc(r.q.id)}">Link</button></div>${r.n>1?`<div class="mdvl"${open.has(r.d.id)?'':' hidden'}>${r.kin.map(one).join('')}</div>`:''}`;
   return `<div class="sheet match-sheet" role="dialog" aria-modal="true" aria-label="Suggested sites">${sheetBar('Suggested sites',BOOK.tidy?'<button class="btn ghost" data-act="book-back">Back</button>':'',BOOK.tidy?'':DONE)}
 <div class="body">${rows.length?`<button class="btn primary mall" data-act="match-all">Link all ${total}</button>${differ?namesSw():''}
 ${[...by].map(([k,rs])=>`<section class="gsec"><h2 class="gh eyebrow">${esc(k)}</h2><div class="mlist">${rs.map(row).join('')}</div></section>`).join('')}`:'<p class="muted" style="margin:24px 4px">Every dive that matches a known site is linked.</p>'}</div></div>`;
