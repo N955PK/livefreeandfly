@@ -89,3 +89,9 @@ test('a dive with no place is offered the one known site that carries its name, 
  assert.deepEqual(sites.match(c,{site:'Pretu'}).maybe.map(s=>s.id),['w']);
  assert.deepEqual(sites.match(c,{site:'Paradise'}),{sure:null,maybe:[]});
 });
+
+test('a one-letter spelling difference is offered for review within the right region',()=>{
+ const match=sites.match(catalog,{site:'Playa Lugun, Curacao',place:''});
+ assert.equal(match.sure,null);
+ assert.ok(match.maybe.some(site=>site.id==='odm:uoixlb'));
+});
