@@ -100,7 +100,7 @@ a{color:var(--accent-ink)}
 .pm small{display:block;font-size:var(--t-cap);color:var(--dim);line-height:1.3}
 /* The profile sheet: its extra sections sit under a hairline so the details form reads first. */
 form[data-form="member"] h2:not(:first-child){margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
-main{position:relative;z-index:1;max-width:620px;margin:0 auto;padding:6px 18px 110px}
+main{max-width:620px;margin:0 auto;padding:6px 18px 110px}
 /* The Snow tab is the whole Turbo Snow page, with its own tabs, over the full screen: this app's header and tabs are
    under it, and Snow's house button (top left) comes back here. It lives outside main so a redraw never reloads it. */
 .snowframe{position:fixed;inset:0;z-index:12;background:var(--bg)}
@@ -204,10 +204,10 @@ a.btn{text-decoration:none}
 .track{position:relative}
 .mpage.side{position:absolute;top:0;width:100%}
 /* The line art behind the calendar: one fixed layer, so it adds nothing to the page's height. It's five slices of one picture (December to April) and
-   pans along with the month swipe (paintArt). --span is one month's width, set from the page. */
-.bgart{position:fixed;left:0;right:0;z-index:0;bottom:calc(max(10px,calc(env(safe-area-inset-bottom,0px) - 10px)) + 64px);height:calc(var(--span,374px) * .6);overflow:hidden;opacity:.2;mix-blend-mode:multiply;pointer-events:none}
+   pans along with the month swipe (paintArt). --iw is the picture's width: five months plus a quarter of the screen past each end (paintArt). */
+.bgart{position:fixed;left:0;right:0;z-index:-1;bottom:calc(max(10px,calc(env(safe-area-inset-bottom,0px) - 10px)) + 64px);height:calc(var(--iw,1990px) * .12);overflow:hidden;opacity:.2;mix-blend-mode:multiply;pointer-events:none}
 .bgart[hidden]{display:none}
-.bgart img{display:block;max-width:none;width:calc(var(--span,374px) * 5);height:auto;margin-top:calc(var(--span,374px) * -.575);will-change:transform;-webkit-user-drag:none;user-select:none}
+.bgart img{display:block;max-width:none;width:var(--iw,1990px);height:auto;margin-top:calc(var(--iw,1990px) * -.115);will-change:transform;-webkit-user-drag:none;user-select:none}
 :root[data-theme="dark"] .bgart{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.18}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .bgart{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.18}}
 .dow span{font-family:var(--display);font-size:var(--t-micro);color:var(--dim);text-align:center;padding-bottom:4px}
@@ -2137,12 +2137,13 @@ const monthAt = d => new Date(S.month.getFullYear(), S.month.getMonth() + d, 1);
 const setMonthTitle = () => { const h = $('.mnav h2'); if (h) h.textContent = monthLabel(S.month); };
 const mIndex = d => d.getFullYear() * 12 + d.getMonth(), mDate = i => new Date(Math.floor(i / 12), i % 12, 1);
 const canExist = i => !((leaseStart() && i < mIndex(parse(leaseStart()))) || (lastNight() && i > mIndex(parse(lastNight()))));
-// The picture behind the calendar: slice k of five for the month (December is the first, April the last), shifted by the swipe.
+// The picture behind the calendar: slice k of five, counted from the first month of the lease (the left end is that month, the sun end the fifth), shifted by the swipe.
 function paintArt(cur = mIndex(S.month), dx = 0){
   const a = $('#bgart'), m = $('#main'); if (!a || !m) return;
   const on = S.view === 'nights' && !S.gate; a.hidden = !on; if (!on) return;
-  const w = m.clientWidth - 36, span = w + 16, x0 = m.getBoundingClientRect().left + 18 - 8, k = ((mDate(cur).getMonth() + 1) % 12) % 5;
-  a.style.setProperty('--span', span + 'px'); a.firstElementChild.style.transform = `translate3d(${x0 - k * span + dx}px,0,0)`;
+  const w = m.clientWidth - 36, span = w + 16, x0 = m.getBoundingClientRect().left + 18 - 8, first = leaseStart() ? mIndex(parse(leaseStart())) : cur - (((mDate(cur).getMonth() + 1) % 12) % 5), k = Math.max(0, Math.min(4, cur - first));
+  const over = innerWidth / 4;      // a quarter of the screen of picture past each end, for the elastic stretch and the wider phones
+  a.style.setProperty('--iw', (span * 5 + over * 2) + 'px'); a.firstElementChild.style.transform = `translate3d(${x0 - over - k * span + dx}px,0,0)`;
 }
 window.addEventListener('resize', () => paintArt());
 const place = (c, x) => { c.x = x; c.track.style.transform = `translate3d(${x}px,0,0)`; paintArt(c.cur, x); };
