@@ -203,11 +203,13 @@ a.btn{text-decoration:none}
 .pager{position:relative;overflow:hidden;margin:-2px -4px;padding:2px 4px;touch-action:pan-y pinch-zoom;-webkit-user-select:none;user-select:none}
 .track{position:relative}
 .mpage.side{position:absolute;top:0;width:100%}
-/* The line art under each month: in the page, so it slides along with the calendar. It is only a drawing, so it takes no taps. */
-.scene{overflow:hidden;width:calc(100% + 16px);margin:2px 0 0 -8px;aspect-ratio:1/.6;opacity:.2;mix-blend-mode:multiply;pointer-events:none}
-.scene img{display:block;max-width:none;width:500%;height:auto;margin:-57.5% 0 0 calc(var(--k,0) * -100%);-webkit-user-drag:none;user-select:none}
-:root[data-theme="dark"] .scene{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.18}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .scene{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.18}}
+/* The line art behind the calendar: one fixed layer, so it adds nothing to the page's height. It's five slices of one picture (December to April) and
+   pans along with the month swipe (paintArt). --span is one month's width, set from the page. */
+.bgart{position:fixed;left:0;right:0;z-index:-1;bottom:calc(max(10px,calc(env(safe-area-inset-bottom,0px) - 10px)) + 64px);height:calc(var(--span,374px) * .6);overflow:hidden;opacity:.2;mix-blend-mode:multiply;pointer-events:none}
+.bgart[hidden]{display:none}
+.bgart img{display:block;max-width:none;width:calc(var(--span,374px) * 5);height:auto;margin-top:calc(var(--span,374px) * -.575);will-change:transform;-webkit-user-drag:none;user-select:none}
+:root[data-theme="dark"] .bgart{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.18}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .bgart{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.18}}
 .dow span{font-family:var(--display);font-size:var(--t-micro);color:var(--dim);text-align:center;padding-bottom:4px}
 .day{position:relative;aspect-ratio:1/1.12;border:1px solid var(--line);border-radius:14px;background:var(--panel);
   padding:5px 5px 4px;display:flex;flex-direction:column;align-items:flex-start;min-width:0;text-align:left}
@@ -422,6 +424,7 @@ input[type="checkbox"]{display:inline-block;width:24px;height:24px;min-height:24
   <button class="who" id="who" data-act="me-edit" aria-label="Change your name and details" hidden></button>
 </header>
 <main id="main"></main>
+<div class="bgart" id="bgart" hidden aria-hidden="true"><img src="scene.webp" alt="" draggable="false" width="2000" height="667"></div>
 <div class="ghost" id="ghost" hidden aria-hidden="true"><div></div></div>
 <div class="snowframe" id="snowframe" hidden><iframe title="Turbo Snow forecast" loading="lazy"></iframe></div>
 <nav class="tabs" id="tabs" aria-label="Sections" hidden><div>
@@ -829,7 +832,7 @@ function monthPage(m0){
       <span class="num">${d}</span>${hol ? `<span class="hol" aria-hidden="true">${hol.emoji}</span>` : ''}${hc ? `<span class="cnt">${hc}</span>` : ''}<span class="dots">${dots}</span></button>`;
   }
   return `<div class="dow" aria-hidden="true">${['S','M','T','W','T','F','S'].map(x => `<span>${x}</span>`).join('')}</div>
-    <div class="grid${S.pick ? ' picking' : ''}">${cells}</div><div class="scene" style="--k:${((m0.getMonth() + 1) % 12) % 5}" aria-hidden="true"><img src="scene.webp" alt="" draggable="false" width="2000" height="667"></div>`;
+    <div class="grid${S.pick ? ' picking' : ''}">${cells}</div>`;
 }
 const refYear = () => leaseStart() ? parse(leaseStart()).getFullYear() : today().getFullYear();      // the year everyone already knows
 const monthLabel = d => d.toLocaleDateString('en-US', d.getFullYear() === refYear() ? { month:'long' } : { month:'long', year:'numeric' });
@@ -1064,6 +1067,7 @@ function render(){
   $('#who').innerHTML = (!gated && S.me) ? chip(S.me) : '';
   $('#main').innerHTML = gated ? viewGate() : offlineNote() + (S.view === 'money' ? viewMoney() : S.view === 'house' ? viewHouse() : S.view === 'snow' ? viewSnow() : viewNights());
   showSnow(!gated && S.view === 'snow' && snowReady());
+  paintArt();
   document.querySelectorAll('#tabs button').forEach(b => { if (b.dataset.view === S.view) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   if (S.sheet && S.sheet.type === 'night' && $('#sheet').open){ setSheet(sheetNight(S.sheet.night)); celebrate(S.sheet.night); }
   if (S.sheet && S.sheet.type === 'settle' && $('#sheet').open) setSheet(sheetSettle());
@@ -2133,7 +2137,15 @@ const monthAt = d => new Date(S.month.getFullYear(), S.month.getMonth() + d, 1);
 const setMonthTitle = () => { const h = $('.mnav h2'); if (h) h.textContent = monthLabel(S.month); };
 const mIndex = d => d.getFullYear() * 12 + d.getMonth(), mDate = i => new Date(Math.floor(i / 12), i % 12, 1);
 const canExist = i => !((leaseStart() && i < mIndex(parse(leaseStart()))) || (lastNight() && i > mIndex(parse(lastNight()))));
-const place = (c, x) => { c.x = x; c.track.style.transform = `translate3d(${x}px,0,0)`; };
+// The picture behind the calendar: slice k of five for the month (December is the first, April the last), shifted by the swipe.
+function paintArt(cur = mIndex(S.month), dx = 0){
+  const a = $('#bgart'), m = $('#main'); if (!a || !m) return;
+  const on = S.view === 'nights' && !S.gate; a.hidden = !on; if (!on) return;
+  const w = m.clientWidth - 36, span = w + 16, x0 = m.getBoundingClientRect().left + 18 - 8, k = ((mDate(cur).getMonth() + 1) % 12) % 5;
+  a.style.setProperty('--span', span + 'px'); a.firstElementChild.style.transform = `translate3d(${x0 - k * span + dx}px,0,0)`;
+}
+window.addEventListener('resize', () => paintArt());
+const place = (c, x) => { c.x = x; c.track.style.transform = `translate3d(${x}px,0,0)`; paintArt(c.cur, x); };
 // One controller owns the strip of months while anything is moving. Every page sits one month-width (plus a gap) from the one in the flow.
 function getCtl(pg){
   if (ctl && ctl.pg === pg && pg.isConnected) return ctl;
