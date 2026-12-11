@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,382);   // every bundled record; some are a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,423);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
@@ -157,6 +157,38 @@ test('Pacific logbook names resolve by island and keep nearby features distinct'
   assert.equal(match('Pomare Rift','Tahiti').name,'La Faille Pōmare');
   assert.equal(match('La Faille St Etienne','Tahiti').name,'La Faille Saint-Étienne');
   assert.equal(match('Tombant Saint Etienne','Tahiti').name,'Le Tombant Saint-Étienne');
+});
+
+test('Belize sites and aliases resolve within their own reef',()=>{
+  const belize=sites.search(catalog,'Belize');
+  assert.ok(belize.length>0);
+  for(const s of belize){
+    const place=catalog.regions[s.region];
+    for(const site of [s.name,...s.aliases]){
+      assert.equal(sites.match(catalog,{site,place}).sure?.id,s.id,site);
+    }
+  }
+  const match=(site,place)=>sites.match(catalog,{site,place}).sure;
+  assert.equal(match('Gran Agujero Azul','Belize').name,'Great Blue Hole');
+  assert.equal(match('M/V Transfer','Lighthouse Reef').name,'MV Transfer');
+  assert.equal(match('Tuffy Rocks','Ambergris Caye').name,'San Pedro Canyons');
+  assert.equal(match('Front Porch','Belize').region,'turneffe-atoll');
+  assert.equal(match('Front Porch','Bonaire').region,'bonaire');
+  assert.equal(match('Front Porch',''),null);
+});
+test('the two Belize Aquariums need reef context',()=>{
+  for(const site of ['Aquarium','The Aquarium']){
+    const a=sites.match(catalog,{site,place:'Lighthouse Reef, Belize'}).sure;
+    const b=sites.match(catalog,{site,place:"Glover's Reef, Belize"}).sure;
+    assert.equal(a.region,'lighthouse-reef');
+    assert.equal(b.region,'glovers-reef');
+    assert.notEqual(a.id,b.id);
+    const m=sites.match(catalog,{site,place:'Belize'});
+    assert.equal(m.sure,null);
+    assert.equal(sites.match(catalog,{site,place:'Belize'},[a.region]).sure,null);
+    assert.equal(sites.match(catalog,{site,place:'Belize',lat:b.lat,lon:b.lon}).sure.id,b.id);
+    assert.deepEqual(new Set(m.maybe.map(s=>s.id)),new Set([a.id,b.id]));
+  }
 });
 test('the wall, the shallows, and the deep end of one reef are different dives',()=>{
  const m=(site)=>sites.match(catalog,{site,place:'Cozumel'});
