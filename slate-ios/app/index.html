@@ -2446,7 +2446,8 @@ const nativePlugin=n=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.is
    notes, rating, photos, signature, gear, suit, weight, the buddy list, and the tank and its pressures. */
 function buddyJson(d){
   const o={id:uid(),src:'buddy'};if(d.profile&&d.profile.length)o.buddyProf=1;
-  ['start','site','place','lat','lon','mode','water','maxDepth','avgDepth','duration','tMin','vis','entry','current','surfP','dens','gfLo','gfHi','setpoint','spHigh','spSwitch'].forEach(k=>{if(d[k]!=null&&d[k]!=='')o[k]=d[k]});
+  ['start','site','place','lat','lon','llBy','loc','mode','water','maxDepth','avgDepth','duration','tMin','vis','entry','current','surfP','dens','gfLo','gfHi','setpoint','spHigh','spSwitch'].forEach(k=>{if(d[k]!=null&&d[k]!=='')o[k]=d[k]});
+  if(d.siteMatch)o.siteMatch={...d.siteMatch};   // the known site it is linked to, coordinates and all
   o.tags=(d.tags||[]).slice();o.gases=(d.gases||[]).map(g=>({o2:g.o2,he:g.he||0,name:g.name}));
   if(d.profile)o.profile=d.profile.map(r=>{const q=r.slice();if(q.length>4)q[4]=null;if(q.length>5)q[5]=null;return q});
   if(d.computer&&d.computer.model)o.computer={model:d.computer.model};
@@ -2463,7 +2464,9 @@ function takeBuddy(list){
     let ch=false;
     if(!(mine.profile&&mine.profile.length)&&b.profile&&b.profile.length){['start','maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null)mine[k]=b[k]});
       if(!(mine.gases||[]).length)mine.gases=b.gases;mine.buddyProf=1;ch=true}
-    ['site','place','lat','lon','vis','entry','current','maxDepth','duration','tMin'].forEach(k=>{if(blank(mine,k)&&!blank(b,k)){mine[k]=b[k];ch=true}});
+    ['site','place','vis','entry','current','maxDepth','duration','tMin'].forEach(k=>{if(blank(mine,k)&&!blank(b,k)){mine[k]=b[k];ch=true}});
+    const lv=x=>x.siteMatch?3:ownSite(x)?2:x.lat!=null?1:0;   // where it was, taken whole: a known site, a spot of its own, or a rough place
+    if(lv(b)>lv(mine)){['siteMatch','lat','lon','llBy','loc'].forEach(k=>{if(b[k]!=null)mine[k]=b[k];else delete mine[k]});ch=true}
     const tg=(b.tags||[]).filter(x=>!(mine.tags||[]).includes(x));if(tg.length){mine.tags=[...(mine.tags||[]),...tg];ch=true}
     if(ch){touch(mine);ids.push(mine.id);fill++}else skip++});
   clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok,ids};
