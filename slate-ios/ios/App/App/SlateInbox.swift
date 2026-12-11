@@ -115,22 +115,6 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
 
 /// The web view, with the sharing, Bluetooth, and iCloud plugins added.
 class SlateViewController: CAPBridgeViewController {
-    private func textSizeScript(for category: UIContentSizeCategory) -> String {
-        let traits = UITraitCollection(preferredContentSizeCategory: category)
-        let scale = min(2, UIFontMetrics(forTextStyle: .body).scaledValue(for: 17, compatibleWith: traits) / 17)
-        return """
-        document.documentElement.style.setProperty('--text-scale', '\(scale)');
-        document.documentElement.toggleAttribute('data-large-text', \(scale >= 1.2));
-        window.dispatchEvent(new Event('resize'));
-        """
-    }
-
-    @objc private func textSizeDidChange(_ notification: Notification) {
-        let category = notification.userInfo?[UIContentSizeCategory.newValueUserInfoKey] as? UIContentSizeCategory
-            ?? UIApplication.shared.preferredContentSizeCategory
-        webView?.evaluateJavaScript(textSizeScript(for: category))
-    }
-
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SlateInboxPlugin())
         bridge?.registerPluginInstance(SlateBLEPlugin())
@@ -140,7 +124,6 @@ class SlateViewController: CAPBridgeViewController {
         // the cover comes off once the page has loaded, with a moment for it to be drawn
         loading = webView?.observe(\.isLoading, options: [.new]) { [weak self] web, _ in
             guard !web.isLoading, let self else { return }
-            web.evaluateJavaScript(self.textSizeScript(for: self.traitCollection.preferredContentSizeCategory))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.uncover() }
         }
     }
@@ -152,10 +135,6 @@ class SlateViewController: CAPBridgeViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(textSizeDidChange(_:)),
-            name: UIContentSizeCategory.didChangeNotification, object: nil
-        )
         guard let launch = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view else { return }
         launch.frame = view.bounds
         launch.autoresizingMask = [.flexibleWidth, .flexibleHeight]
