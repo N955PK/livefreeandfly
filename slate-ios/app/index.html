@@ -1296,6 +1296,14 @@ body.picking #mappins{pointer-events:none}
 .mgo em{font-style:normal;font-weight:600;color:var(--ink)}.mgo em.mb{color:var(--ink)}.mgo em.mb .pinm{color:var(--muted)}
 .mrow>.btn{flex:none}
 .spick .lnames{margin-top:6px}
+.book .bksum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 10px}.book .bksum div{background:var(--wash);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column}
+.book .bksum b{font-size:1.375rem;font-weight:700;font-variant-numeric:tabular-nums}.book .bksum span{font-size:.8125rem;color:var(--ink2)}
+.book .bkm{margin:0 2px 14px}.book .qbox{display:block;margin-bottom:4px}.book .qbox input{height:44px}
+.book .gh .bkc{float:right;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink2)}
+.book .mgo .pi{flex:none;width:22px;display:grid;place-items:center;color:var(--site)}.book .mgo .pi .pinm,.book .mgo .pi svg{width:18px;height:18px;margin:0}
+.book .mgo .pi.un,.book .mgo .pi.un .pinm{color:var(--muted)}.book .mgo .pi.own .pinm{color:var(--accent)}.book .mgo .pi.own{color:var(--accent)}.book .mgo .chev{flex:none;color:var(--muted)}.book .mgo b.un{color:var(--ink2)}
+.book .mrow.bkx{display:none}.book.finding .mrow.bkx:not([hidden]){display:flex}.book.finding .bkmore{display:none}.book [hidden]{display:none!important}
+.book .bkmore{width:100%;justify-content:center;margin-top:4px}
 .spick .btn.spmap{margin:0 0 12px;min-height:48px;font-size:1rem}
 .scs{display:flex;align-items:center;gap:12px;margin:4px 0 16px}.scs>span:last-child{display:flex;flex-direction:column;min-width:0}.scs b{font-size:1.0625rem;font-weight:700}.scs small{font-size:.875rem;color:var(--ink2);font-variant-numeric:tabular-nums}
 .scs .dsi{width:28px}.scs .dsi .pinm{width:24px;height:24px}.scs.own .dsi{color:var(--accent)}
@@ -1881,14 +1889,54 @@ function siteLinksText(r){
   if(!r.links||!r.links.size)return '';
   return [...r.links.values()].map(link=>esc(link.name)+(link.place?' · '+esc(placeShort(link.place)):'')+(r.n>1?' ('+link.count+' '+(link.count===1?'dive':'dives')+')':'')).join('<br>');
 }
+/* The book of dive sites: every site the logbook knows, so that each dive can be put where it was. Known sites from the site
+   list, sites of the diver's own, and the names in the log with nowhere yet. A known site a dive is linked to stays in the book
+   from what the dive kept of it, even if a later site list drops it. */
+let BOOK={open:{}};
+function bookSites(){
+  const N=SlateSites.norm,nums=diveNums(),need=new Map(),blank=[],own=new Map(),known=new Map(),R=CAT.data?catRegs():{};
+  sorted().forEach(d=>{
+    if(d.siteMatch){const m=d.siteMatch,k=m.id||m.name;let r=known.get(k);if(!r){r={id:m.id,name:siteOfficial(d)||m.name,region:m.region,regionName:m.regionName,n:0};known.set(k,r)}r.n++;return}
+    if(ownSite(d)){const k=N(d.site||'')+'|'+(+d.lat).toFixed(4)+'|'+(+d.lon).toFixed(4);let r=own.get(k);if(!r){r={name:noName(d.site)?'':d.site,lat:+d.lat,lon:+d.lon,id:d.id,n:0};own.set(k,r)}r.n++;return}
+    if(noName(d.site)){blank.push(d);return}
+    const k=N(d.site);let r=need.get(k);if(!r){r={name:d.site,place:'',id:d.id,n:0};need.set(k,r)}r.n++;if(d.place)r.place=d.place;
+  });
+  const regs=new Map();   // destination key: its sites, dived first
+  for(const k in R)regs.set(k,{key:k,name:catName(k),sites:R[k].sites.map(q=>({id:q.id,name:q.name,num:q.num,n:(known.get(q.id)||{}).n||0}))});
+  known.forEach(r=>{if(R[r.region]&&R[r.region].sites.some(q=>q.id===r.id))return;   // linked to a site the list no longer has
+    const k=r.region||r.regionName||'other';if(!regs.has(k))regs.set(k,{key:k,name:CAT.data&&CAT.data.regions[k]?catName(k):(r.regionName||'Other sites'),sites:[]});regs.get(k).sites.push({id:r.id,name:r.name,n:r.n,gone:1})});
+  regs.forEach(g=>{g.sites.sort((a,b)=>(b.n>0)-(a.n>0)||a.name.localeCompare(b.name));g.dived=g.sites.filter(x=>x.n).length});
+  return{nums,need:[...need.values()].sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name)),blank:blank.reverse(),own:[...own.values()].sort((a,b)=>a.name.localeCompare(b.name)),
+    regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>b.dived-a.dived||a.name.localeCompare(b.name))};
+}
 function sitesSheet(){
   const L=siteList(),groups={};L.forEach(r=>{const k=siteKey(r.name);if(k)(groups[k]=groups[k]||[]).push(r)});
-  const dups=Object.values(groups).filter(g=>g.length>1);
+  const dups=Object.values(groups).filter(g=>g.length>1),B=bookSites(),N=SlateSites.norm,dn=n=>n+(n===1?' dive':' dives');
   SH={sites:L.map(r=>r.name)};
-  const row=(r,i)=>`<div class="opt"><div class="ot"><b>${esc(r.name)}</b><small>${r.n} ${r.n===1?'dive':'dives'}${r.place?' · '+esc(placeShort(r.place)):''}${r.mapped===r.n?'':r.mapped?' · '+(r.n-r.mapped)+' not on the map':' · not on the map'}</small>${r.linked?`<small>Linked to ${siteLinksText(r)}</small>`:''}</div><button class="btn sm" data-act="site-edit" data-i="${i}">Edit</button></div>`;
-  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Dive sites"><div class="bar"><span style="min-width:64px"></span><b class="sp" style="text-align:center">Dive sites</b><button class="btn primary" data-act="close-sheet">Done</button></div>
-<div class="body">${dups.length?`<div class="card" style="margin-bottom:12px"><h3>Looks like the same place</h3>${dups.map(g=>{const best=g[0];return `<div class="opt"><div class="ot"><b>${g.map(r=>esc(r.name)).join(' · ')}</b><small>${g.reduce((a,r)=>a+r.n,0)} dives together</small></div><button class="btn sm" data-act="site-join" data-from="${g.slice(1).map(r=>L.indexOf(r)).join(',')}" data-i="${L.indexOf(best)}">Join</button></div>`}).join('')}</div>`:''}
-<div class="card">${L.length?L.map(row).join(''):'<p class="muted">No dive sites yet.</p>'}</div></div></div>`;
+  const ix=n=>L.findIndex(r=>r.name===n),key=(...a)=>esc(N(a.filter(Boolean).join(' ')));
+  const sec=(id,title,count,rows,more)=>rows.length?`<section class="gsec bks" data-s="${id}"><h2 class="gh eyebrow">${esc(title)}${count!=null?`<span class="bkc">${count}</span>`:''}</h2><div class="mlist">${rows.join('')}</div>${more||''}</section>`:'';
+  const moreBtn=(id,n)=>n>0&&!BOOK.open[id]?`<button class="btn ghost bkmore" data-act="book-more" data-s="${esc(id)}">Show ${n} more</button>`:'';
+  const cap=(id,rows,k)=>BOOK.open[id]?rows:rows.map((r,i)=>i<k?r:r.replace('class="mrow','class="mrow bkx'));
+  const total=S.dives.length,placed=B.regs.reduce((a,g)=>a+g.sites.reduce((b,x)=>b+x.n,0),0)+B.own.reduce((a,r)=>a+r.n,0),open=total-placed;
+  const needR=B.need.map(r=>`<div class="mrow bkr" data-k="${key(r.name,r.place)}"><button class="mgo" data-act="book-choose" data-id="${esc(r.id)}" data-name="${esc(r.name)}"><span class="pi un">${SPIN}</span><span class="mid"><b>${esc(r.name)}</b><span>${dn(r.n)}${r.place?' · '+esc(placeShort(r.place)):''}</span></span>${CHEVR}</button>${ix(r.name)>=0?`<button class="btn sm" data-act="site-edit" data-i="${ix(r.name)}">Edit</button>`:''}</div>`);
+  const blankR=cap('blank',B.blank.map(d=>`<div class="mrow bkr" data-k="${key(d.place,fDate(d.start))}"><button class="mgo" data-act="book-choose" data-id="${esc(d.id)}"><span class="n">${B.nums.get(d.id)||''}</span><span class="mid"><b class="un">No name</b><span>${esc(fDate(d.start))}${d.place?' · '+esc(placeShort(d.place)):''}</span></span>${CHEVR}</button></div>`),5);
+  const ownR=B.own.map(r=>`<div class="mrow bkr" data-k="${key(r.name)}"><button class="mgo" data-act="own-open" data-id="${esc(r.id)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(r.name||fmtLL(r.lat,r.lon))}</b><span>${dn(r.n)} · ${esc(fmtLL(r.lat,r.lon))}</span></span>${CHEVR}</button>${r.name&&ix(r.name)>=0?`<button class="btn sm" data-act="site-edit" data-i="${ix(r.name)}">Edit</button>`:''}</div>`);
+  const regS=B.regs.map(g=>{const rows=cap('r:'+g.key,g.sites.map(x=>`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${PINM}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`),Math.max(g.dived,3));
+    return sec('r:'+g.key,g.name,`${g.dived} of ${g.sites.length} dived`,rows,moreBtn('r:'+g.key,g.sites.length-Math.max(g.dived,3)))});
+  return `<div class="sheet book" role="dialog" aria-modal="true" aria-label="Dive sites"><div class="bar"><span style="min-width:64px"></span><b class="sp" style="text-align:center">Dive sites</b><button class="btn primary" data-act="close-sheet">Done</button></div>
+<div class="body"><div class="bksum"><div><b>${placed}</b><span>At a site</span></div><div><b>${open}</b><span>Need a site</span></div><div><b>${B.own.length}</b><span>Your sites</span></div></div>
+<div class="meter bkm" aria-hidden="true"><i style="width:${total?Math.round(placed/total*100):0}%"></i></div>
+<label class="qbox">${ICON.find}<input type="text" id="sb-q" inputmode="search" placeholder="Search sites" autocomplete="off" aria-label="Search sites"></label>
+${dups.length?`<section class="gsec"><h2 class="gh eyebrow">Looks like the same place</h2><div class="mlist">${dups.map(g=>{const best=g[0];return `<div class="mrow"><div class="mgo" style="cursor:default"><span class="mid"><b>${g.map(r=>esc(r.name)).join(' · ')}</b><span>${dn(g.reduce((a,r)=>a+r.n,0))} together</span></span></div><button class="btn sm" data-act="site-join" data-from="${g.slice(1).map(r=>L.indexOf(r)).join(',')}" data-i="${L.indexOf(best)}">Join</button></div>`}).join('')}</div></section>`:''}
+${sec('need','Need a site',open||null,[...needR,...blankR],moreBtn('blank',B.blank.length-5))}
+${sec('own','Your sites',null,ownR)}
+${regS.join('')}
+${!total?'<p class="muted" style="margin:24px 4px">No dives yet.</p>':''}</div></div>`;
+}
+function bookFilter(v){
+  const q=SlateSites.norm(v),b=$('#sheetRoot .book');if(!b)return;b.classList.toggle('finding',!!q);
+  b.querySelectorAll('.bkr').forEach(r=>{r.hidden=!!q&&!r.dataset.k.includes(q)});
+  b.querySelectorAll('.bks').forEach(s=>{s.hidden=!!q&&!s.querySelector('.bkr:not([hidden])')});
 }
 function siteEditSheet(name){
   const L=siteList(),r=L.find(x=>x.name===name)||{name,n:0,place:''};
@@ -3749,13 +3797,13 @@ function siteGeo(d){
   return null;
 }
 /* a place as it fits under a dive's name: the country or US state it ends with, shortened to its two letters (Turneffe Atoll, BZ) */
-const CTRY=new Map('Afghanistan:AF|Albania:AL|Algeria:DZ|American Samoa:AS|Andorra:AD|Angola:AO|Anguilla:AI|Antarctica:AQ|Antigua and Barbuda:AG|Antigua:AG|Argentina:AR|Armenia:AM|Aruba:AW|Australia:AU|Austria:AT|Azerbaijan:AZ|Bahamas:BS|The Bahamas:BS|Bahrain:BH|Bangladesh:BD|Barbados:BB|Belarus:BY|Belgium:BE|Belize:BZ|Benin:BJ|Bermuda:BM|Bhutan:BT|Bolivia:BO|Bonaire:BQ|Caribbean Netherlands:BQ|Bosnia and Herzegovina:BA|Botswana:BW|Brazil:BR|British Virgin Islands:VG|BVI:VG|Brunei:BN|Bulgaria:BG|Burkina Faso:BF|Burundi:BI|Cambodia:KH|Cameroon:CM|Canada:CA|Cape Verde:CV|Cabo Verde:CV|Cayman Islands:KY|Central African Republic:CF|Chad:TD|Chile:CL|China:CN|Christmas Island:CX|Cocos Islands:CC|Colombia:CO|Comoros:KM|Congo:CG|Cook Islands:CK|Costa Rica:CR|Croatia:HR|Cuba:CU|Curaçao:CW|Curacao:CW|Cyprus:CY|Czechia:CZ|Czech Republic:CZ|Denmark:DK|Djibouti:DJ|Dominica:DM|Dominican Republic:DO|DR Congo:CD|Ecuador:EC|Egypt:EG|El Salvador:SV|Equatorial Guinea:GQ|Eritrea:ER|Estonia:EE|Eswatini:SZ|Ethiopia:ET|Falkland Islands:FK|Faroe Islands:FO|Fiji:FJ|Finland:FI|France:FR|French Guiana:GF|French Polynesia:PF|Gabon:GA|Gambia:GM|Germany:DE|Ghana:GH|Gibraltar:GI|Greece:GR|Greenland:GL|Grenada:GD|Guadeloupe:GP|Guam:GU|Guatemala:GT|Guernsey:GG|Guinea:GN|Guinea-Bissau:GW|Guyana:GY|Haiti:HT|Honduras:HN|Hong Kong:HK|Hungary:HU|Iceland:IS|India:IN|Indonesia:ID|Iran:IR|Iraq:IQ|Ireland:IE|Isle of Man:IM|Israel:IL|Italy:IT|Ivory Coast:CI|Jamaica:JM|Japan:JP|Jersey:JE|Jordan:JO|Kazakhstan:KZ|Kenya:KE|Kiribati:KI|Kosovo:XK|Kuwait:KW|Kyrgyzstan:KG|Laos:LA|Latvia:LV|Lebanon:LB|Lesotho:LS|Liberia:LR|Libya:LY|Liechtenstein:LI|Lithuania:LT|Luxembourg:LU|Macau:MO|Madagascar:MG|Malawi:MW|Malaysia:MY|Maldives:MV|Mali:ML|Malta:MT|Marshall Islands:MH|Martinique:MQ|Mauritania:MR|Mauritius:MU|Mayotte:YT|Mexico:MX|México:MX|Micronesia:FM|Moldova:MD|Monaco:MC|Mongolia:MN|Montenegro:ME|Montserrat:MS|Morocco:MA|Mozambique:MZ|Myanmar:MM|Namibia:NA|Nauru:NR|Nepal:NP|Netherlands:NL|New Caledonia:NC|New Zealand:NZ|Nicaragua:NI|Niger:NE|Nigeria:NG|Niue:NU|North Korea:KP|North Macedonia:MK|Northern Mariana Islands:MP|Norway:NO|Oman:OM|Pakistan:PK|Palau:PW|Palestine:PS|Panama:PA|Papua New Guinea:PG|Paraguay:PY|Peru:PE|Philippines:PH|Pitcairn Islands:PN|Poland:PL|Portugal:PT|Puerto Rico:PR|Qatar:QA|Réunion:RE|Reunion:RE|Romania:RO|Russia:RU|Rwanda:RW|Saba:BQ|Saint Barthélemy:BL|St Barts:BL|Saint Helena:SH|Saint Kitts and Nevis:KN|St Kitts and Nevis:KN|Saint Lucia:LC|St Lucia:LC|Saint Martin:MF|Saint Vincent and the Grenadines:VC|St Vincent and the Grenadines:VC|Samoa:WS|San Marino:SM|São Tomé and Príncipe:ST|Saudi Arabia:SA|Senegal:SN|Serbia:RS|Seychelles:SC|Sierra Leone:SL|Singapore:SG|Sint Eustatius:BQ|Statia:BQ|Sint Maarten:SX|St Maarten:SX|Slovakia:SK|Slovenia:SI|Solomon Islands:SB|Somalia:SO|South Africa:ZA|South Korea:KR|Korea:KR|South Sudan:SS|Spain:ES|Sri Lanka:LK|Sudan:SD|Suriname:SR|Sweden:SE|Switzerland:CH|Syria:SY|Taiwan:TW|Tajikistan:TJ|Tanzania:TZ|Thailand:TH|Timor-Leste:TL|East Timor:TL|Togo:TG|Tonga:TO|Trinidad and Tobago:TT|Tunisia:TN|Turkey:TR|Türkiye:TR|Turkmenistan:TM|Turks and Caicos Islands:TC|Turks and Caicos:TC|Tuvalu:TV|Uganda:UG|Ukraine:UA|United Arab Emirates:AE|UAE:AE|United Kingdom:UK|Great Britain:UK|England:UK|Scotland:UK|Wales:UK|Northern Ireland:UK|United States:US|United States of America:US|USA:US|U.S.A.:US|US Virgin Islands:VI|USVI:VI|Uruguay:UY|Uzbekistan:UZ|Vanuatu:VU|Vatican City:VA|Venezuela:VE|Vietnam:VN|Viet Nam:VN|Wallis and Futuna:WF|Yemen:YE|Zambia:ZM|Zimbabwe:ZW'.split('|').map(x=>{const i=x.lastIndexOf(':');return[x.slice(0,i).toLowerCase(),x.slice(i+1)]}));
+const CTRY=new Map('Afghanistan:AFG|Albania:ALB|Algeria:DZA|American Samoa:ASM|Andorra:AND|Angola:AGO|Anguilla:AIA|Antarctica:ATA|Antigua and Barbuda:ATG|Antigua:ATG|Argentina:ARG|Armenia:ARM|Aruba:ABW|Australia:AUS|Austria:AUT|Azerbaijan:AZE|Bahamas:BHS|The Bahamas:BHS|Bahrain:BHR|Bangladesh:BGD|Barbados:BRB|Belarus:BLR|Belgium:BEL|Belize:BLZ|Benin:BEN|Bermuda:BMU|Bhutan:BTN|Bolivia:BOL|Bonaire:BES|Caribbean Netherlands:BES|Bosnia and Herzegovina:BIH|Botswana:BWA|Brazil:BRA|British Virgin Islands:VGB|BVI:VGB|Brunei:BRN|Bulgaria:BGR|Burkina Faso:BFA|Burundi:BDI|Cambodia:KHM|Cameroon:CMR|Canada:CAN|Cape Verde:CPV|Cabo Verde:CPV|Cayman Islands:CYM|Central African Republic:CAF|Chad:TCD|Chile:CHL|China:CHN|Christmas Island:CXR|Cocos Islands:CCK|Colombia:COL|Comoros:COM|Congo:COG|Cook Islands:COK|Costa Rica:CRI|Croatia:HRV|Cuba:CUB|Curaçao:CUW|Curacao:CUW|Cyprus:CYP|Czechia:CZE|Czech Republic:CZE|Denmark:DNK|Djibouti:DJI|Dominica:DMA|Dominican Republic:DOM|DR Congo:COD|Ecuador:ECU|Egypt:EGY|El Salvador:SLV|Equatorial Guinea:GNQ|Eritrea:ERI|Estonia:EST|Eswatini:SWZ|Ethiopia:ETH|Falkland Islands:FLK|Faroe Islands:FRO|Fiji:FJI|Finland:FIN|France:FRA|French Guiana:GUF|French Polynesia:PYF|Gabon:GAB|Gambia:GMB|Germany:DEU|Ghana:GHA|Gibraltar:GIB|Greece:GRC|Greenland:GRL|Grenada:GRD|Guadeloupe:GLP|Guam:GUM|Guatemala:GTM|Guernsey:GGY|Guinea:GIN|Guinea-Bissau:GNB|Guyana:GUY|Haiti:HTI|Honduras:HND|Hong Kong:HKG|Hungary:HUN|Iceland:ISL|India:IND|Indonesia:IDN|Iran:IRN|Iraq:IRQ|Ireland:IRL|Isle of Man:IMN|Israel:ISR|Italy:ITA|Ivory Coast:CIV|Jamaica:JAM|Japan:JPN|Jersey:JEY|Jordan:JOR|Kazakhstan:KAZ|Kenya:KEN|Kiribati:KIR|Kosovo:XKX|Kuwait:KWT|Kyrgyzstan:KGZ|Laos:LAO|Latvia:LVA|Lebanon:LBN|Lesotho:LSO|Liberia:LBR|Libya:LBY|Liechtenstein:LIE|Lithuania:LTU|Luxembourg:LUX|Macau:MAC|Madagascar:MDG|Malawi:MWI|Malaysia:MYS|Maldives:MDV|Mali:MLI|Malta:MLT|Marshall Islands:MHL|Martinique:MTQ|Mauritania:MRT|Mauritius:MUS|Mayotte:MYT|Mexico:MEX|México:MEX|Micronesia:FSM|Moldova:MDA|Monaco:MCO|Mongolia:MNG|Montenegro:MNE|Montserrat:MSR|Morocco:MAR|Mozambique:MOZ|Myanmar:MMR|Namibia:NAM|Nauru:NRU|Nepal:NPL|Netherlands:NLD|New Caledonia:NCL|New Zealand:NZL|Nicaragua:NIC|Niger:NER|Nigeria:NGA|Niue:NIU|North Korea:PRK|North Macedonia:MKD|Northern Mariana Islands:MNP|Norway:NOR|Oman:OMN|Pakistan:PAK|Palau:PLW|Palestine:PSE|Panama:PAN|Papua New Guinea:PNG|Paraguay:PRY|Peru:PER|Philippines:PHL|Pitcairn Islands:PCN|Poland:POL|Portugal:PRT|Puerto Rico:PRI|Qatar:QAT|Réunion:REU|Reunion:REU|Romania:ROU|Russia:RUS|Rwanda:RWA|Saba:BES|Saint Barthélemy:BLM|St Barts:BLM|Saint Helena:SHN|Saint Kitts and Nevis:KNA|St Kitts and Nevis:KNA|Saint Lucia:LCA|St Lucia:LCA|Saint Martin:MAF|Saint Vincent and the Grenadines:VCT|St Vincent and the Grenadines:VCT|Samoa:WSM|San Marino:SMR|São Tomé and Príncipe:STP|Saudi Arabia:SAU|Senegal:SEN|Serbia:SRB|Seychelles:SYC|Sierra Leone:SLE|Singapore:SGP|Sint Eustatius:BES|Statia:BES|Sint Maarten:SXM|St Maarten:SXM|Slovakia:SVK|Slovenia:SVN|Solomon Islands:SLB|Somalia:SOM|South Africa:ZAF|South Korea:KOR|Korea:KOR|South Sudan:SSD|Spain:ESP|Sri Lanka:LKA|Sudan:SDN|Suriname:SUR|Sweden:SWE|Switzerland:CHE|Syria:SYR|Taiwan:TWN|Tajikistan:TJK|Tanzania:TZA|Thailand:THA|Timor-Leste:TLS|East Timor:TLS|Togo:TGO|Tonga:TON|Trinidad and Tobago:TTO|Tunisia:TUN|Turkey:TUR|Türkiye:TUR|Turkmenistan:TKM|Turks and Caicos Islands:TCA|Turks and Caicos:TCA|Tuvalu:TUV|Uganda:UGA|Ukraine:UKR|United Arab Emirates:ARE|UAE:ARE|United Kingdom:GBR|Great Britain:GBR|England:GBR|Scotland:GBR|Wales:GBR|Northern Ireland:GBR|United States:USA|United States of America:USA|USA:USA|U.S.A.:USA|US Virgin Islands:VIR|USVI:VIR|Uruguay:URY|Uzbekistan:UZB|Vanuatu:VUT|Vatican City:VAT|Venezuela:VEN|Vietnam:VNM|Viet Nam:VNM|Wallis and Futuna:WLF|Yemen:YEM|Zambia:ZMB|Zimbabwe:ZWE'.split('|').map(x=>{const i=x.lastIndexOf(':');return[x.slice(0,i).toLowerCase(),x.slice(i+1)]}));
 const USST=new Map('Alabama:AL|Alaska:AK|Arizona:AZ|Arkansas:AR|California:CA|Colorado:CO|Connecticut:CT|Delaware:DE|District of Columbia:DC|Florida:FL|Georgia:GA|Hawaii:HI|Hawaiʻi:HI|Idaho:ID|Illinois:IL|Indiana:IN|Iowa:IA|Kansas:KS|Kentucky:KY|Louisiana:LA|Maine:ME|Maryland:MD|Massachusetts:MA|Michigan:MI|Minnesota:MN|Mississippi:MS|Missouri:MO|Montana:MT|Nebraska:NE|Nevada:NV|New Hampshire:NH|New Jersey:NJ|New Mexico:NM|New York:NY|North Carolina:NC|North Dakota:ND|Ohio:OH|Oklahoma:OK|Oregon:OR|Pennsylvania:PA|Rhode Island:RI|South Carolina:SC|South Dakota:SD|Tennessee:TN|Texas:TX|Utah:UT|Vermont:VT|Virginia:VA|Washington:WA|West Virginia:WV|Wisconsin:WI|Wyoming:WY'.split('|').map(x=>{const i=x.indexOf(':');return[x.slice(0,i).toLowerCase(),x.slice(i+1)]}));
-const placeShort=p=>{   // US states take their postal letters too: Kona, Hawaii, USA is Kona, HI
+const placeShort=p=>{   // a country goes by its three letters (Curaçao, CUW); US states take their postal letters too: Kona, Hawaii, USA is Kona, HI
   const k=x=>x.trim().toLowerCase().replace(/[’']/g,"'"),a=String(p||'').split(',').map(x=>x.trim()).filter(Boolean);if(a.length<2)return a.join(', ');
   const n=a.length-1,c=CTRY.get(k(a[n])),u=USST.get(k(a[n]));
   if(c)a[n]=c;else if(u)a[n]=u;
-  if(a[n]==='US'&&n>1&&USST.get(k(a[n-1]))){a[n-1]=USST.get(k(a[n-1]));a.pop()}   // the state says the country, as in Point Lobos, CA
+  if(a[n]==='USA'&&n>1&&USST.get(k(a[n-1]))){a[n-1]=USST.get(k(a[n-1]));a.pop()}   // the state says the country, as in Point Lobos, CA
   return a.join(', ')};
 const ownSite=d=>!d.siteMatch&&d.lat!=null&&d.lon!=null&&!d.loc;   // a dive's own spot: marked by hand or recorded by its computer, not a trip placed on a destination
 function sitePlace(d){   // a dive linked to a site still counts under its destination: Curaçao, not the name of one reef
@@ -4161,7 +4209,8 @@ function satFill(){
     el.innerHTML=`<svg viewBox="${(X(q)-w/2).toFixed(0)} ${(Y(q)-h/2).toFixed(0)} ${w} ${h.toFixed(0)}" aria-hidden="true"><path class="ld" d="${r.d}"/>${(catRegs()[q.region]||{sites:[]}).sites.filter(o=>o!==q&&Math.abs(X(o)-X(q))<w&&Math.abs(Y(o)-Y(q))<h).map(o=>`<circle class="nb" cx="${X(o).toFixed(0)}" cy="${Y(o).toFixed(0)}" r="${(3.5*px).toFixed(1)}"/>`).join('')}<circle class="me" cx="${X(q).toFixed(0)}" cy="${Y(q).toFixed(0)}" r="${(7.5*px).toFixed(1)}"/></svg>`});
 }
 function siteSheet(id,dive){
-  catRegs();const q=catSite(id);if(!q){toast('This site is no longer in the list');return}
+  catRegs();let q=catSite(id);
+  if(!q){const d=S.dives.find(x=>x.siteMatch&&x.siteMatch.id===id);if(!d){toast('This site is no longer in the list');return}const m=d.siteMatch;q={id,name:m.name,lat:m.lat,lon:m.lon,region:m.region}}
   openSheet(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(q.name)}"><div class="bar"><b class="sp">${siteNm(q)}</b><button class="btn sm" data-act="close-sheet">Close</button></div><div class="body">${siteGuide(q,dive,true)}</div></div>`);
   satFill();
 }
@@ -4593,7 +4642,7 @@ ${!CL.known?'':`<div class="opt"><div class="ot"><b>iCloud sync</b><small id="cl
 <div class="opt"><div class="ot"><b>Backup and export</b><small>${backupText()}</small></div><span class="oa"><button class="btn sm${backupAge()===0?'':' primary'}" data-act="export"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Export</button></span></div></div></section>
 <section class="gsec" data-sec="logbook"><h2 class="gh eyebrow">Logbook</h2><div class="card">
 <div class="opt"><div class="ot"><b>Link dive sites</b><small>Review suggested matches</small></div><button class="btn sm site-link-more${siteSure().length?' has-matches':''}" data-act="site-linkall"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg>Link</button></div>
-<div class="opt"><div class="ot"><b>Dive sites</b><small>Rename or merge</small></div><button class="btn sm" data-act="sites"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 3.5l-8 8"/><path d="M9.5 9l5.5 5.5-2.5 6H5l-1.5-4.5z"/><path d="M8 20.5l1.5-3.5M12 20.5l1-2.5"/></svg>Tidy up</button></div>
+<div class="opt"><div class="ot"><b>Dive sites</b><small>Every site, and the dives that need one</small></div><button class="btn sm" data-act="sites"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 3.5l-8 8"/><path d="M9.5 9l5.5 5.5-2.5 6H5l-1.5-4.5z"/><path d="M8 20.5l1.5-3.5M12 20.5l1-2.5"/></svg>Tidy up</button></div>
 <div class="opt"><div class="ot"><b>Storage</b><small>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</small>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Erases every dive and gear item on this device and, through iCloud sync, on your other devices.':'Erases every dive and gear item on this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div>
 ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook on this device could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div></section>
@@ -4985,7 +5034,7 @@ function siteLinkDive(id,q,ids){
   if(!q||!S.dives.some(x=>x.id===id))return;ids=ids||siteKin(id);
   const n=linkIds(new Map([...ids].map(i=>[i,q])));if(!n)return;
   const back=SP&&SP.back;render();
-  if(back==='matches'&&siteSure().length)openSheet(siteMatchesSheet());else if(back==='tidy')openSheet(sitesSheet());else if($('#sheetRoot .sheet'))closeSheet();
+  if(back==='matches'&&siteSure().length)openSheet(siteMatchesSheet());else if(back==='tidy'||back==='book')openSheet(sitesSheet());else if($('#sheetRoot .sheet'))closeSheet();
   toast(n===1?'Linked to '+q.name:n+' dives linked to '+q.name);
 }
 const namesSw=()=>`<div class="opt lnames"><div class="ot"><b>Names</b></div><div class="sw" role="group" aria-label="Names after linking">${[['mine','Mine'],['list','Site list']].map(([v,l])=>`<button class="btn ${(linkNames()?'list':'mine')===v?'on':''}" data-act="link-names" data-v="${v}" aria-pressed="${(linkNames()?'list':'mine')===v}">${l}</button>`).join('')}</div></div>`;
@@ -4999,7 +5048,7 @@ function placeDives(id,lat,lon,name,ids){
   if(!S.dives.some(x=>x.id===id))return;ids=ids||placeKin(id);
   const old=S.dives;S.dives=old.map(o=>{if(!ids.has(o.id))return o;const r={...o,lat,lon,llBy:'hand'};if(name)r.site=name;delete r.loc;delete r.siteMatch;return touch(r)});
   if(!save()){S.dives=old;noteSeen();toast('Could not save');return}
-  if($('#sheetRoot .sheet'))closeSheet();render();toast(ids.size===1?'Placed on the map':ids.size+' dives placed on the map');
+  const book=SP&&SP.back==='book';if($('#sheetRoot .sheet'))closeSheet();render();if(book)openSheet(sitesSheet());toast(ids.size===1?'Placed on the map':ids.size+' dives placed on the map');
 }
 /* Choosing a site for a dive already in the log: what it looks like first, then the sites where it was, then any by name */
 let SP=null;
@@ -5082,7 +5131,7 @@ const ACT={
   'sc-ok':()=>{const o=SC;if(!o)return;
     if(o.q){SC=null;confirmBox.close();siteLinkDive(o.id,o.q,o.ids);return}
     const nm=(($('#sc-name')||{}).value||'').trim();if(!nm){$('#sc-name').focus();return}SC=null;confirmBox.close();placeDives(o.id,o.ll[0],o.ll[1],nm,o.ids)},
-  'sp-back':()=>{if(!SP)return;if(SP.back==='matches')openSheet(siteMatchesSheet());else if(SP.back==='tidy')openSheet(siteEditSheet(SP.name))},
+  'sp-back':()=>{if(!SP)return;if(SP.back==='book')openSheet(sitesSheet());else if(SP.back==='matches')openSheet(siteMatchesSheet());else if(SP.back==='tidy')openSheet(siteEditSheet(SP.name))},
   'link-names':el=>{S.settings.linkNames=el.dataset.v;save();const w=el.closest('.sw');if(w)w.querySelectorAll('.btn').forEach(b=>{const on=b===el;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})},
   'match-link':el=>{const q=catSite(el.dataset.s);if(!q)return;const sc=$('#sheetRoot .sheet')?.scrollTop||0,n=linkIds(new Map([...siteKin(el.dataset.id)].map(i=>[i,q])));if(!n)return;
     render();if(siteSure().length){openSheet(siteMatchesSheet());$('#sheetRoot .sheet').scrollTop=sc}else closeSheet();toast(n===1?'Linked to '+q.name:n+' dives linked to '+q.name)},
@@ -5155,7 +5204,9 @@ const ACT={
     const m=mergeTwo(a,b);
     confirmBox('Merge these dives?',`Dive ${nums.get(a.id)} and Dive ${nums.get(b.id)} become one dive of ${fMin(m.duration)}.${gap>0?` The ${gap} minute${gap===1?'':'s'} between them stays in the profile as time at the surface.`:''} Back up first if you are not sure, because this cannot be undone.`,'Merge dives',()=>{
       touch(m);S.dives=S.dives.filter(v=>v.id!==b.id).map(v=>v.id===a.id?m:v);clearAC();save();confirmBox.close();go('dive-'+a.id);render();toast('Dives merged.')})},
-  sites:()=>openSheet(sitesSheet()),
+  sites:()=>{BOOK.open={};catalogLoad().then(()=>openSheet(sitesSheet()))},
+  'book-more':el=>{BOOK.open[el.dataset.s]=1;const sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(sitesSheet());$('#sheetRoot .sheet').scrollTop=sc},
+  'book-choose':el=>{const n=el.dataset.name;spOpen(el.dataset.id,n?{back:'book',name:n}:{back:'book'})},
   'site-edit':el=>{const n=SH&&SH.sites&&SH.sites[+el.dataset.i];if(n!=null)openSheet(siteEditSheet(n))},
   'tidy-pick':()=>{const name=SH&&SH.siteEdit,d=name!=null&&S.dives.find(x=>x.site===name);if(d)spOpen(d.id,{back:'tidy',name})},
 
@@ -5317,6 +5368,7 @@ document.addEventListener('input',e=>{
   if(t.id==='f-site')siteSug(t.value);
   if(t.id==='site-q'){$('#site-res').innerHTML=findRes(t.value);return}
   if(t.id==='sc-name'){const b=$('#modalRoot [data-act=sc-ok]');if(b)b.disabled=!t.value.trim();return}
+  if(t.id==='sb-q'){bookFilter(t.value);return}
   if(t.id==='sp-q'&&SP){$('#sp-res').innerHTML=spList(t.value);return}
   if(t.id==='mp-q'&&MP){const q=t.value.toLowerCase().trim();$('#mp-res').innerHTML=mpRes(GAZ.map((g,i)=>[g,i]).filter(([g])=>!q||g[0].toLowerCase().includes(q)).slice(0,14))}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}
