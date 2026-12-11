@@ -1311,7 +1311,9 @@ body.picking #mappins{pointer-events:none}
 .book .bksum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0}.book .bksum div{background:var(--wash);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column}
 .book .bksum b{font-size:1.375rem;font-weight:700;font-variant-numeric:tabular-nums}.book .bksum span{font-size:.8125rem;color:var(--ink2)}
 .book .qbox{display:block;margin:0 0 6px}.book .qbox input{height:44px}
-.bkstick{position:sticky;top:0;z-index:3;background:var(--bg)}.bkstick .sbar{position:static;border-bottom:0}.bktabs{padding:10px 16px;border-bottom:1px solid var(--line);max-width:760px;margin:0 auto;box-sizing:border-box}
+.bkstick{position:sticky;top:0;z-index:3;background:var(--bg)}.bkstick .sbar{position:static;border-bottom:0}.bktabs{padding:10px 16px;border-bottom:1px solid var(--line);max-width:760px;margin:0 auto;box-sizing:border-box}.bkrow{display:flex;align-items:center;gap:8px}.bkrow .dtabs{flex:1;min-width:0}
+.bkfind{flex:none;width:44px;height:44px;border-radius:999px;border:0;display:grid;place-items:center;background:var(--wash);color:var(--ink);cursor:pointer}.bkfind svg{width:20px;height:20px}.bkfind.on{background:var(--accent);color:var(--accent-ink)}
+.bktabs .bkq{display:block;margin:10px 0 0}.bktabs .bkq input{height:44px}
 .book .body>*+*{margin-top:24px}.book .gsec>.gh{margin:0 4px 8px}.book .bkempty{margin:8px 4px;text-align:center}
 .sheet .sbar .sp{cursor:pointer}
 .bkreg{border-bottom:1px solid var(--line)}.bkreg:last-child{border-bottom:0}.bkreg>.mlist{display:none;padding-left:34px}.bkreg.on>.mlist,.book.finding .bkreg>.mlist{display:block}
@@ -1926,7 +1928,7 @@ function needTrips(){   // the dives with no site yet, in trips (none more than 
 const tripWhere=t=>{const pl=new Map(),N=SlateSites.norm;   // the place most of a trip's dives name, spelled as the destinations list spells it
   t.forEach(d=>{let p=placeShort(d.loc||d.place||'');if(!p)return;const g=GAZ.find(g=>N(g[0])===N(p));if(g)p=g[0];pl.set(p,(pl.get(p)||0)+1)});
   return [...pl].sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0]||'No place yet'};
-const tripHead=(t,act,i)=>`<div class="bkth"><div><b>${esc(tripWhere(t))}</b><span>${esc(fRange(t[0].start,t[t.length-1].start))} · ${t.length} ${t.length===1?'dive':'dives'}</span>${t.every(d=>d.loc)?'<span>Placed roughly</span>':''}</div><button class="btn sm" data-act="${act}" data-t="${i}">Place</button></div>`;
+const tripHead=(t,act,i)=>{const w=tripWhere(t);return `<div class="bkth"><div><b>${esc(w)}</b><span>${esc(fRange(t[0].start,t[t.length-1].start))} · ${t.length} ${t.length===1?'dive':'dives'}</span>${t.every(d=>d.loc)?'<span>Placed roughly</span>':''}</div>${w==='No place yet'?`<button class="btn sm" data-act="${act}" data-t="${i}">Place</button>`:''}</div>`};   // a trip whose place is known has its dives placed one by one
 function bookSites(){
   const N=SlateSites.norm,nums=diveNums(),need=new Map(),blank=[],known=new Map(),R=CAT.data?catRegs():{};
   sorted().forEach(d=>{
@@ -1947,14 +1949,13 @@ function bookSites(){
     regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>(a.key==='mine')-(b.key==='mine')||b.dived-a.dived||a.name.localeCompare(b.name))};
 }
 const siteDups=L=>{const g={};L.forEach(r=>{const k=siteKey(r.name);if(k)(g[k]=g[k]||[]).push(r)});return Object.values(g).filter(x=>x.length>1)};   // names that look like the same place
-const bookTabs=()=>`<div class="bktabs"><div class="sw dtabs" role="tablist" aria-label="Show">${[['sites','Sites'],['dives','Dives']].map(([v,l])=>`<button class="btn${BOOK.tab===v?' on':''}" role="tab" aria-selected="${BOOK.tab===v}" data-act="book-tab" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+const bookTabs=()=>`<div class="bktabs"><div class="bkrow"><div class="sw dtabs" role="tablist" aria-label="Show">${[['sites','Sites'],['dives','Dives']].map(([v,l])=>`<button class="btn${BOOK.tab===v?' on':''}" role="tab" aria-selected="${BOOK.tab===v}" data-act="book-tab" data-v="${v}">${l}</button>`).join('')}</div><button class="bkfind${BOOK.find?' on':''}" data-act="book-find" aria-label="Search" aria-pressed="${!!BOOK.find}">${ICON.find}</button></div>${BOOK.find?`<label class="qbox bkq">${ICON.find}<input type="text" id="sb-q" inputmode="search" placeholder="${BOOK.tab==='dives'?'Search dives':'Search sites'}" autocomplete="off" aria-label="${BOOK.tab==='dives'?'Search dives':'Search sites'}" value="${esc(BOOK.q||'')}"></label>`:''}</div>`;
 function sitesSheet(){
   const L=siteList(),B=bookSites(),N=SlateSites.norm,dn=n=>n+(n===1?' dive':' dives');
-  SH={sites:L.map(r=>r.name)};BOOK.trips=B.trips;if(!BOOK.tab)BOOK.tab=B.trips.length?'dives':'sites';
+  SH={sites:L.map(r=>r.name),view:1};BOOK.trips=B.trips;if(!BOOK.tab)BOOK.tab='sites';
   const ix=n=>L.findIndex(r=>r.name===n),key=(...a)=>esc(N(a.filter(Boolean).join(' ')));
   const moreBtn=(id,n)=>n>0&&!BOOK.open[id]?`<button class="bkmore" data-act="book-more" data-s="${esc(id)}">Show ${n} more</button>`:'';
   const cap=(id,rows,k)=>BOOK.open[id]?rows:rows.map((r,i)=>i<k?r:r.replace('class="mrow','class="mrow bkx'));
-  const search=ph=>`<label class="qbox">${ICON.find}<input type="text" id="sb-q" inputmode="search" placeholder="${ph}" autocomplete="off" aria-label="${ph}"></label>`;
   let body;
   if(BOOK.tab==='dives'){
     const total=S.dives.length,atKnown=B.regs.reduce((a,g)=>a+g.sites.reduce((b,x)=>b+x.n,0),0),atOwn=B.own.reduce((a,r)=>a+r.n,0),open=total-atKnown-atOwn;
@@ -1963,26 +1964,30 @@ function sitesSheet(){
 ${sure?`<div class="opt"><div class="ot"><b>Suggested sites</b><small>${dn(sure)} match a known site</small></div><button class="btn sm" data-act="book-links">Review</button></div>`:''}
 ${dups?`<div class="opt"><div class="ot"><b>Names that look alike</b><small>${dups} to join</small></div><button class="btn sm" data-act="book-dups">Review</button></div>`:''}</div></section>`:'';
     const tripS=B.trips.map((t,ti)=>{const where=tripWhere(t);
-      const rows=cap('t:'+ti,[...t].reverse().map(d=>`<div class="mrow bkr" data-k="${key(d.site,d.place,where,fDate(d.start))}"><button class="mgo" data-act="book-choose" data-id="${esc(d.id)}"${noName(d.site)?'':` data-name="${esc(d.site)}"`}><span class="pi un">${SPIN}</span><span class="mid"><b${noName(d.site)?' class="un"':''}>${noName(d.site)?'No name':esc(d.site)}</b><span>Dive ${B.nums.get(d.id)||''} · ${esc(fDate(d.start))}</span></span>${CHEVR}</button></div>`),4);
+      const rows=cap('t:'+ti,[...t].reverse().map(d=>`<div class="mrow bkr" data-k="${key(d.site,d.place,where,fDate(d.start))}"><button class="mgo" data-act="book-dive" data-id="${esc(d.id)}"><span class="pi un">${SPIN}</span><span class="mid"><b${noName(d.site)?' class="un"':''}>${noName(d.site)?'No name':esc(d.site)}</b><span>Dive ${B.nums.get(d.id)||''} · ${esc(fDate(d.start))}</span></span>${CHEVR}</button></div>`),4);
       return `<div class="bktrip">${tripHead(t,'book-trip',ti)}<div class="mlist">${rows.join('')}</div>${moreBtn('t:'+ti,t.length-4)}</div>`});
     body=`<div class="bksum" aria-label="Dives"><div><b>${atKnown}</b><span>At known sites</span></div><div><b>${atOwn}</b><span>At your sites</span></div><div><b>${open}</b><span>Need a site</span></div></div>
 ${tidy}
-${tripS.length?`<section class="gsec bksec" data-s="need"><h2 class="gh eyebrow">Need a site</h2>${search('Search dives')}${tripS.join('')}</section>`:`<p class="muted bkempty">${total?'Every dive has a site.':'No dives yet.'}</p>`}`;
+${tripS.length?`<section class="gsec bksec" data-s="need"><h2 class="gh eyebrow">Need a site</h2>${tripS.join('')}</section>`:`<p class="muted bkempty">${total?'Every dive has a site.':'No dives yet.'}</p>`}`;
   }else{
     const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.dived} of ${g.sites.length} dived</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b><span>Your site${x.n?' · '+dn(x.n):''}</span></span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
-    body=`${search('Search sites')}
-<section class="gsec bks bksec"><h2 class="gh eyebrow">Destinations</h2><div class="bkregs">${regS.join('')}</div></section>
+    body=`<section class="gsec bks bksec"><h2 class="gh eyebrow">Destinations</h2><div class="bkregs">${regS.join('')}</div></section>
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>`;
   }
   return `<div class="sheet book" role="dialog" aria-modal="true" aria-label="Site directory"><div class="bkstick">${sheetBar('Site directory','',DONE)}${bookTabs()}</div>
 <div class="body">${body}</div></div>`;
 }
 function dupsSheet(){   // names that look like the same place, each to join under one
-  const L=siteList(),dups=siteDups(L),dn=n=>n+(n===1?' dive':' dives');SH={sites:L.map(r=>r.name)};
+  const L=siteList(),dups=siteDups(L),dn=n=>n+(n===1?' dive':' dives');SH={sites:L.map(r=>r.name),view:1};
   return `<div class="sheet book" role="dialog" aria-modal="true" aria-label="Names that look alike">${sheetBar('Look alike','<button class="btn ghost" data-act="book-back">Back</button>','')}
 <div class="body"><div class="mlist">${dups.map(g=>{const best=g[0];return `<div class="mrow"><div class="mgo" style="cursor:default"><span class="mid"><b>${g.map(r=>esc(r.name)).join(' · ')}</b><span>${dn(g.reduce((a,r)=>a+r.n,0))} together</span></span></div><button class="btn sm" data-act="site-join" data-from="${g.slice(1).map(r=>L.indexOf(r)).join(',')}" data-i="${L.indexOf(best)}">Join</button></div>`}).join('')}</div></div></div>`;
 }
-function bookFilter(v){
+let BSW=null;
+document.addEventListener('touchstart',e=>{const t=e.touches[0],b=e.target.closest&&e.target.closest('#sheetRoot .book');BSW=b&&b.querySelector('.bktabs')&&t.clientX>24&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null},{passive:true});
+document.addEventListener('touchend',e=>{if(!BSW)return;const t=e.changedTouches[0],dx=t.clientX-BSW.x,dy=t.clientY-BSW.y;BSW=null;
+  if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const v=dx<0?'dives':'sites';if(BOOK.tab!==v)ACT['book-tab']({dataset:{v}})},{passive:true});
+function bookFind(focus){const q=$('#sb-q');if(!q)return;if(BOOK.q)bookFilter(BOOK.q);if(focus)q.focus({preventScroll:true})}   // the search as it was, after the directory is drawn again
+function bookFilter(v){BOOK.q=v;
   const q=SlateSites.norm(v),b=$('#sheetRoot .book');if(!b)return;b.classList.toggle('finding',!!q);
   b.querySelectorAll('.bkr').forEach(r=>{r.hidden=!!q&&!r.dataset.k.includes(q)});
   b.querySelectorAll('.bktrip,.bks').forEach(s=>{s.hidden=!!q&&!s.querySelector('.bkr:not([hidden])')});
@@ -3079,7 +3084,8 @@ const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(pre
 let SHOT=null,TRN=null,BK=null;
 function goBack(){const n=route().name;
   if(n==='map'){if(((MAPV.stack||[]).length||!MAPV.from)&&mapBack())return;if(MAPV.from){const f=MAPV.from;MAPV.from=null;MAPV.site=MAPV.sel=MAPV.dest=null;go(f);return}}
- if(n==='dive')UI.lastDive=null;go(parentOf(n))}
+ if(n==='dive'){UI.lastDive=null;const r=BOOK.ret;if(r&&route().id===r.id){BOOK.ret=null;addEventListener('hashchange',()=>setTimeout(()=>ACT['book-back'](),0),{once:true});go(r.from||'more');return}}
+ go(parentOf(n))}
 function snap(){   // the page as it stands, copied where it stands
   const live=LIVE(),rects=live.map(e=>e.getBoundingClientRect()),el=document.createElement('div');el.id='pgold';el.setAttribute('aria-hidden','true');
   live.forEach((src,i)=>{const c=src.cloneNode(true);c.classList.remove('enter');c.style.top=rects[i].top+'px';
@@ -4895,7 +4901,7 @@ function closeSheet(){
 }
 function askClose(){
   if(SP&&SP.draft&&$('#sheetRoot .spick')){ACT['sp-back']();return}
-  if(SH&&SH.dirty)confirmBox('Discard your changes?','What you changed in this form has not been saved.','Discard',()=>{confirmBox.close();closeSheet()});
+  if(SH&&SH.dirty&&!SH.view)confirmBox('Discard your changes?','What you changed in this form has not been saved.','Discard',()=>{confirmBox.close();closeSheet()});
   else closeSheet();
 }
 document.addEventListener('keydown',e=>{
@@ -5311,7 +5317,7 @@ const ACT={
     const m=mergeTwo(a,b);
     confirmBox('Merge these dives?',`Dive ${nums.get(a.id)} and Dive ${nums.get(b.id)} become one dive of ${fMin(m.duration)}.${gap>0?` The ${gap} minute${gap===1?'':'s'} between them stays in the profile as time at the surface.`:''} Back up first if you are not sure, because this cannot be undone.`,'Merge dives',()=>{
       const before=snapDives([a.id,b.id]);touch(m);S.dives=S.dives.filter(v=>v.id!==b.id).map(v=>v.id===a.id?m:v);clearAC();save();confirmBox.close();go('dive-'+a.id);render();toast('Dives merged',()=>{clearAC();undoTo(before)})})},
-  sites:()=>{EDITMAP=false;BOOK.open={};BOOK.tab=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
+  sites:()=>{EDITMAP=false;BOOK.open={};BOOK.tab='sites';BOOK.find=false;BOOK.q='';BOOK.ret=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
   'join-open':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(joinSheet(n))},
   'join-back':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(siteEditSheet(n,SH.sid))},
@@ -5325,14 +5331,15 @@ const ACT={
   'own-edit':el=>{EDITMAP=false;const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(siteEditSheet(e.name,e.id))},
   'own-remove':()=>{const e=SH&&S.sites.find(x=>x.id===SH.sid);if(!e||ownIds(e).size)return;const before=snapDives([]);S.sites=S.sites.filter(x=>x!==e);save();ACT['book-back']();toast('Site removed',()=>undoTo(before))},
   'toast-undo':()=>{const f=TUNDO;TUNDO=null;clearTimeout(toastH);$('#toast').classList.remove('on');if(f)f()},
-  'book-back':()=>{if(EDITMAP){EDITMAP=false;closeSheet();render();return}const sc=BOOK.sc||0;openSheet(sitesSheet());const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=sc},
-  'book-tab':el=>{if(BOOK.tab===el.dataset.v)return;BOOK.tab=el.dataset.v;BOOK.sc=0;openSheet(sitesSheet())},
+  'book-back':()=>{if(EDITMAP){EDITMAP=false;closeSheet();render();return}const sc=BOOK.sc||0;openSheet(sitesSheet());bookFind();const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=sc},
+  'book-tab':el=>{if(BOOK.tab===el.dataset.v)return;BOOK.tab=el.dataset.v;BOOK.sc=0;BOOK.q='';openSheet(sitesSheet());bookFind()},
+  'book-find':()=>{BOOK.find=!BOOK.find;if(!BOOK.find)BOOK.q='';const sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(sitesSheet());$('#sheetRoot .sheet').scrollTop=sc;bookFind(BOOK.find)},
+  'book-dive':el=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.ret={id:el.dataset.id,from:location.hash.slice(1)};closeSheet();go('dive-'+el.dataset.id)},
   'book-reg':el=>{const k=el.dataset.s,w=el.closest('.bkreg'),on=!BOOK.open[k];BOOK.open[k]=on?1:0;w.classList.toggle('on',on);el.setAttribute('aria-expanded',on)},
   'book-links':()=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.tidy=true;openSheet(siteMatchesSheet())},
   'book-dups':()=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(dupsSheet())},
   'sheet-top':el=>{const sh=el.closest('.sheet');if(sh)sh.scrollTo({top:0,behavior:'smooth'})},
   'book-more':el=>{BOOK.open[el.dataset.s]=1;const sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(sitesSheet());$('#sheetRoot .sheet').scrollTop=sc},
-  'book-choose':el=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;const n=el.dataset.name;spOpen(el.dataset.id,n?{back:'book',name:n}:{back:'book'})},
   'site-edit':el=>{if(el.closest('.book'))BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;const n=SH&&SH.sites&&SH.sites[+el.dataset.i];if(n!=null)openSheet(siteEditSheet(n))},
   'tidy-pick':()=>{const name=SH&&SH.siteEdit,d=name!=null&&S.dives.find(x=>x.site===name);if(d)spOpen(d.id,{back:'tidy',name})},
 
