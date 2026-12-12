@@ -786,6 +786,7 @@ html{overflow-x:hidden}   /* fixed, not switched on during a drag: changing it m
 body{overflow-x:clip}
 #pgin{position:absolute;inset:0;z-index:2;background:var(--bg);overflow:hidden;will-change:transform}
 .pgtop{background:var(--bg)}
+.sheet.book{overflow-x:hidden}.bkin{position:absolute;left:0;right:0;z-index:2;overflow:hidden;background:var(--bg);pointer-events:none;will-change:transform}   /* the site directory's other tab, riding in */
 /* how it feels under a finger: taps act at once, rows light up as on iPhone, chrome cannot be selected by accident, long lists draw only what is on screen */
 body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 input,textarea,select,[contenteditable],.sel{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
@@ -1998,7 +1999,7 @@ document.addEventListener('touchstart',e=>{const t=e.touches[0];DSW=route().name
 document.addEventListener('touchend',e=>{if(!DSW)return;const t=e.changedTouches[0],dx=t.clientX-DSW.x,dy=t.clientY-DSW.y;DSW=null;   // swipe left for the next tab, right for the one before
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;
   const ts=dtabsFor(d,analysisFor(d)),i=diveTabAt(),j=i+(dx<0?1:-1);if(i<0||j<0||j>=ts.length)return;ACT.dtab({dataset:{t:ts[j][0]}})},{passive:true});
-document.addEventListener('touchstart',e=>{const t=e.touches[0],b=e.target.closest&&e.target.closest('#sheetRoot .book');BSW=b&&b.querySelector('.bktabs')&&t.clientX>24&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null},{passive:true});
+document.addEventListener('touchstart',e=>{const t=e.touches[0],b=e.target.closest&&e.target.closest('#sheetRoot .book');BSW=b&&!motionOK()&&b.querySelector('.bktabs')&&t.clientX>24&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null},{passive:true});
 document.addEventListener('touchend',e=>{if(!BSW)return;const t=e.changedTouches[0],dx=t.clientX-BSW.x,dy=t.clientY-BSW.y;BSW=null;
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const v=dx<0?'dives':'sites';if(BOOK.tab!==v)ACT['book-tab']({dataset:{v}})},{passive:true});
 function bookFind(focus){const q=$('#sb-q');if(!q)return;if(BOOK.q)bookFilter(BOOK.q);if(focus)q.focus({preventScroll:true})}   // the search as it was, after the directory is drawn again
@@ -3202,7 +3203,10 @@ document.addEventListener('touchstart',e=>{
   const t=e.touches[0];
   if(PG){clearTimeout(PG.timer);pagerClose(PG.busy?PG.go:false)}
   if(DG){clearTimeout(DG.timer);dgClose(DG.busy?DG.go:false)}
-  PD=null;if(BK||e.touches.length!==1||$('#sheetRoot .sheet')||$('#modalRoot .modal')||$('#pop'))return;
+  PD=null;if(BK||e.touches.length!==1)return;
+  {const bk=e.target.closest&&e.target.closest('#sheetRoot .sheet.book');
+    if(bk&&bk.querySelector('.bktabs')&&!$('#modalRoot .modal')&&!$('#pop')&&motionOK()&&t.clientX>24&&!e.target.closest('input,textarea,select')){PD={x:t.clientX,y:t.clientY,on:false,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]],bk:BOOK.tab==='dives'?1:0};return}}
+  if($('#sheetRoot .sheet')||$('#modalRoot .modal')||$('#pop'))return;
   const n=route().name,base={x:t.clientX,y:t.clientY,on:false,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]};
   if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n)}}
   else if(n==='dive'&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&diveTabAt()>=0)PD={...base,dv:diveTabAt()}   // a dive's tabs follow the finger as the main pages do; the screen's edge still goes back
@@ -3218,7 +3222,7 @@ document.addEventListener('touchmove',e=>{
   PD.h.push([t.clientX,e.timeStamp]);while(PD.h.length>2&&e.timeStamp-PD.h[0][1]>90)PD.h.shift();   // speed over about the last 90 ms
   const move=t.clientX-PD.x;PD.move=move;
   if(PD.back){backMove(Math.max(0,move));return}
-  if(PD.dv!=null){diveDrag(move);return}
+  if(PD.dv!=null||PD.bk!=null){tabDrag(move);return}
   const here=PD.here,want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
   if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);nameFade(PG,true,false);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}stripHold(false);PG=null}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
@@ -3247,37 +3251,62 @@ function diveFace(d,t){
   if(an){drawHeat(an,pg);cursorAt(an,an.depth.indexOf(an.maxDepth),$$('svg g.cur',pg),$$('[data-mv]',pg));
     if($('#tissue',pg)){const pi=tissuePeak(an).pi;tissueAt(an,pi,pg);$('#tb-lbl',pg).textContent='Fullest point · '+mmss(an.t[pi])+' · '+fD(an.depth[pi])}}
   const fit={PH,SLH};PH=ph;SLH=slh;return{el,pg,t,fit}}
+/* The tabs either side of the one open are drawn ahead, while nothing is happening, so a swipe finds its page ready, as the main pages do */
+const DPRE={};
+const dkey=(d,t)=>[d.id,t,saveV,innerWidth,innerHeight,Math.round($('#top').getBoundingClientRect().bottom),document.documentElement.className,JSON.stringify(document.documentElement.dataset)].join('|');
+function preDive(){clearTimeout(preDive.t);preDive.t=setTimeout(()=>{
+  const r=route();if(r.name!=='dive'||!motionOK())return;const d=S.dives.find(x=>x.id===r.id);if(!d)return;
+  for(const t in DPRE)if(!DPRE[t].k.startsWith(d.id+'|'))delete DPRE[t];
+  const ts=dtabsFor(d,analysisFor(d)),i=diveTabAt();
+  [i+1,i-1].filter(j=>j>=0&&j<ts.length).forEach((j,n)=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{
+    const q=route();if(PD||DG||q.name!=='dive'||q.id!==d.id)return;const t=ts[j][0],k=dkey(d,t);if(DPRE[t]&&DPRE[t].k===k)return;
+    const f=diveFace(d,t);f.el.remove();f.k=k;DPRE[t]=f},{timeout:1500}),n*120))},400)}
+function tabCap(bar,t){if(bar&&!bar.querySelector(':scope>.thumb'))thumbs(true);const th=bar&&bar.querySelector(':scope>.thumb'),a=bar&&bar.querySelector('.btn.on'),b=bar&&bar.querySelector(`.btn[data-${bar.closest('.bktabs')?'v':'t'}="${t}"]`);
+  return th&&a&&b?{th,aw:a.offsetWidth,bw:b.offsetWidth,al:a.offsetLeft,bl:b.offsetLeft,at:0}:null}   // the capsule under the tabs keeps pace with the pages
 function dgOpen(d,t,sign){
-  const f=diveFace(d,t),bar=$('#top .dtabs'),th=bar&&bar.querySelector(':scope>.thumb'),a=bar&&bar.querySelector('.btn.on'),b=bar&&bar.querySelector(`.btn[data-t="${t}"]`);
-  const g={...f,d,sign,w:innerWidth,inn:f.el,out:[$('#app')],cap:th&&a&&b?{th,aw:a.offsetWidth,bw:b.offsetWidth,al:a.offsetLeft,bl:b.offsetLeft,at:0}:null,dx:0,raf:0,busy:false};
+  const c=DPRE[t];let f;if(c&&c.k===dkey(d,t)){f=c;delete DPRE[t];stage().appendChild(f.el)}else{f=diveFace(d,t);f.k=dkey(d,t)}
+  const g={...f,kind:'dive',d,sign,w:innerWidth,inn:f.el,out:[$('#app')],cap:tabCap($('#top .dtabs'),t),dx:0,raf:0,busy:false};
+  paint(g,0,true);return g}
+/* The site directory's two tabs, Sites and Dives, move the same way: the other one rides in under the finger */
+function bkOpen(t,sign){
+  const sh=$('#sheetRoot .sheet.book'),body=sh&&sh.querySelector(':scope>.body'),st=sh&&sh.querySelector('.bkstick');if(!body||!st)return null;
+  const keep=BOOK.tab;let html='';BOOK.tab=t;try{html=sitesSheet()}finally{BOOK.tab=keep}
+  const tmp=document.createElement('div');tmp.innerHTML=html;const nb=tmp.querySelector('.sheet>.body');if(!nb)return null;
+  const top=st.getBoundingClientRect().bottom-sh.getBoundingClientRect().top;
+  const el=document.createElement('div');el.className='bkin';el.setAttribute('aria-hidden','true');el.style.top=(sh.scrollTop+top)+'px';el.style.height=(sh.clientHeight-top)+'px';el.appendChild(nb);sh.appendChild(el);
+  const g={kind:'book',t,el,sign,w:innerWidth,inn:el,out:[body],cap:tabCap($('#sheetRoot .bktabs .sw'),t),dx:0,raf:0,busy:false};
   paint(g,0,true);return g}
 function dgMove(dx,still){const g=DG;if(!g)return;
   if(!still){if(g.raf){cancelAnimationFrame(g.raf);g.raf=0}paint(g,dx,false);return}
   g.dx=dx;if(!g.raf)g.raf=requestAnimationFrame(()=>{g.raf=0;if(DG===g)paint(g,g.dx,true)})}
 function dgSettle(go){const g=DG;if(!g||g.busy)return;g.busy=true;g.go=go;if(go)buzz('select');dgMove(go?-g.sign*g.w:0,false);g.timer=setTimeout(()=>dgClose(go),250)}
+function dgDrop(g){   // a page that rode in and was not taken: put away (a dive's tab is kept, ready for next time)
+  g.out.forEach(e=>{if(e){e.style.transition=e.style.transform=''}});g.el.remove();g.el.style.transition=g.el.style.transform='';
+  if(g.kind==='dive'&&g.k&&!DPRE[g.t])DPRE[g.t]=g}
 function dgClose(go){
   const g=DG;if(!g)return;DG=null;clearTimeout(g.timer);if(g.raf)cancelAnimationFrame(g.raf);
-  const app=$('#app');app.style.transition=app.style.transform='';
-  if(go&&route().name==='dive'){
+  if(go&&g.kind==='dive'&&route().name==='dive'){const app=$('#app');app.style.transition=app.style.transform='';
     UI.dt=g.t;PH=g.fit.PH;SLH=g.fit.SLH;
     $$('#top .dtabs>.btn').forEach(b=>b.classList.toggle('on',b.dataset.t===g.t));
-    document.documentElement.scrollTop=0;app.replaceChildren(...g.pg.childNodes);g.el.remove();bindDive(g.d)}
-  else g.el.remove();
+    document.documentElement.scrollTop=0;app.replaceChildren(...g.pg.childNodes);g.el.remove();bindDive(g.d);preDive()}
+  else if(go&&g.kind==='book'&&$('#sheetRoot .sheet.book')){BOOK.tab=g.t;BOOK.sc=0;BOOK.q='';openSheet(sitesSheet());bookFind();const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=0}
+  else dgDrop(g);
   thumbs(true)}
-function diveDrag(move){
-  const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;
-  const ts=dtabsFor(d,analysisFor(d)),j=PD.dv+(move<0?1:-1),want=move&&ts[j]&&j>=0?ts[j][0]:null;
-  if(DG&&DG.t!==want){if(DG.raf)cancelAnimationFrame(DG.raf);DG.el.remove();const app=$('#app');app.style.transition=app.style.transform='';DG=null;thumbs(true)}
+function tabDrag(move){
+  let ts,here=PD.dv!=null?PD.dv:PD.bk,d=null;
+  if(PD.dv!=null){const r=route();d=S.dives.find(x=>x.id===r.id);if(!d)return;ts=dtabsFor(d,analysisFor(d)).map(x=>x[0])}else ts=['sites','dives'];
+  const j=here+(move<0?1:-1),want=move&&j>=0&&j<ts.length?ts[j]:null;
+  if(DG&&DG.t!==want){if(DG.raf)cancelAnimationFrame(DG.raf);const g=DG;DG=null;dgDrop(g);thumbs(true)}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
-  if(!DG&&want)DG=dgOpen(d,want,move<0?1:-1);
+  if(!DG&&want)DG=d?dgOpen(d,want,move<0?1:-1):bkOpen(want,move<0?1:-1);
   if(DG)dgMove(move,true);
-  else{const g=[$('#app')];g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no tab on that side: the page gives a little
+  else{const g=[PD.dv!=null?$('#app'):$('#sheetRoot .sheet.book>.body')].filter(Boolean);g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no tab on that side: the page gives a little
 }
 document.addEventListener('touchend',dragEnd,{passive:true});
 document.addEventListener('touchcancel',dragEnd,{passive:true});
 function render(){
   if(TIS.raf){cancelAnimationFrame(TIS.raf);TIS.raf=0}
-  if(DG){DG.el.remove();DG=null;$('#app').style.transform=''}   // a tab half swiped to is let go when the page is drawn afresh
+  if(DG){const g=DG;DG=null;clearTimeout(g.timer);dgDrop(g)}   // a tab half swiped to is let go when the page is drawn afresh
   if(MAPV.cleanup){MAPV.cleanup();MAPV.cleanup=null}
   const r=route();if(r.name==='dive'&&UI.dtId!==r.id){UI.dtId=r.id;UI.dt='overview'}
   if(PICK&&r.name!=='map'){const p=PICK;PICK=null;Object.assign(MAPV,p.keep);PICKAFTER=PICKAFTER||(()=>p.cancel&&p.cancel())}   // left the map another way: as Cancel
@@ -3301,7 +3330,7 @@ function render(){
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d){fitSlate(d);bindDive(d)}}
   if(r.name==='map')initMap();
   if(r.name==='home'){homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
-  if(r.name==='dive')diveSiteFill();
+  if(r.name==='dive'){diveSiteFill();preDive()}
   thumbs();
   if(r.name==='trends'&&lastTab!=='trends')countUp($$('#tr-stats :is(.th-big,.th-row) b',app));
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
@@ -5533,7 +5562,7 @@ const ACT={
   'ins-list':el=>{const L=INSL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
   'ins-site':el=>{UI.q=el.dataset.q;UI.mode='all';go('dives')},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
-  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d)},
+  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive()},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'add-photo':()=>$('#phin').click(),
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
