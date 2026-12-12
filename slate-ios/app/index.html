@@ -1334,6 +1334,10 @@ body.picking #mappins{pointer-events:none}
 .nprof polyline{fill:none;stroke:color-mix(in srgb,var(--ink2) 35%,transparent);stroke-width:2;stroke-linejoin:round;stroke-dasharray:6 5}
 .nprof-t{position:relative;max-width:86%;background:var(--surface);border-radius:14px;padding:12px 16px;text-align:center;font-size:.85rem;line-height:1.4;color:var(--ink2);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 .nprof-t b{display:block;color:var(--ink);font-size:.95rem;margin-bottom:3px}
+:is(#app,#pgin) .dslate>.ncyl{flex:1 1 auto;position:relative;min-height:140px}
+.ncyl>svg{position:absolute;inset:12px 0;width:100%;height:calc(100% - 24px)}
+.ncyl .bd{fill:none;stroke:color-mix(in srgb,var(--ink2) 35%,transparent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.ncyl .lv{fill:color-mix(in srgb,var(--ink2) 12%,transparent)}
 :is(#app,#pgin) .dslate~.card>.chartwrap>.mc:first-child{margin-top:0}
 :is(#app,#pgin) .stack>.dslate~details.fold{margin-top:16px}   /* its heading sits as far below the plots as they sit below the slate; the rest is the heading's own padding */
 :is(#app,#pgin) .dslate~.card>.chartwrap>.mc>svg.chart{margin:0 14px;width:calc(100% - 28px)}   /* the plots line up with the slate's; their titles stay at the page edge */
@@ -1829,6 +1833,10 @@ let AVR={k:'',r:.6};
 function avgRatio(){const k=saveV+':'+S.dives.length;if(AVR.k===k)return AVR.r;
   const r=S.dives.filter(x=>x.profile&&x.profile.length&&x.avgDepth>0&&x.maxDepth>0).map(x=>x.avgDepth/x.maxDepth).filter(v=>v>0&&v<=1).sort((a,b)=>a-b);
   AVR={k,r:r.length>=5?r[r.length>>1]:.6};return AVR.r}
+/* With no profile there are no charts for the Gas slate: a cylinder, faded, fills the room, filled as far as the gas left in it */
+function ncyl(g){
+  const f=g&&g.p0>0&&g.p1!=null?clamp(g.p1/g.p0,0,1):null,body='M14 44 Q14 30 30 30 Q46 30 46 44 V150 Q46 156 40 156 H20 Q14 156 14 150 Z',top=44+(150-44)*(1-(f==null?0:f));
+  return `<div class="ncyl"><svg viewBox="0 0 60 160" aria-hidden="true"><defs><clipPath id="ncb"><path d="${body}"/></clipPath></defs>${f!=null?`<rect class="lv" x="0" y="${top.toFixed(1)}" width="60" height="160" clip-path="url(#ncb)"/>`:''}<path class="bd" d="${body}"/><rect class="bd" x="25" y="17" width="10" height="13" rx="1.5"/><rect class="bd" x="19" y="8" width="22" height="9" rx="3"/><path class="bd" d="M41 12.5 H48"/></svg></div>`}
 function sacInfo(d,an){
   if(d.mode==='ccr'||d.mode==='free'||d.mode==='gauge')return null;
   let used=0,any=false;
@@ -3896,7 +3904,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
         d.mode==='ccr'?(an&&an.spLogged&&an.loopPO!=null?st(an.loopPO.toFixed(2)+' bar','Loop ppO₂'):st(d.spHigh>0&&d.spSwitch>0?(d.setpoint||1.3).toFixed(1)+' / '+d.spHigh.toFixed(1):(d.setpoint||1.3).toFixed(1)+' bar','Setpoint')):'',
         an&&an.bailSec>=30?st(fMin(an.bailSec/60),'On bailout'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):ex?st('~'+ex.dn.toFixed(1)+' g/L','Peak density',ex.dn>6.2?'bad':ex.dn>5.2?'warn':''):an?st('–','Peak density','na'):'',
         an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.poC):ex?st('~'+ex.po.toFixed(2)+' bar','Peak ppO₂',ex.po>1.63?'bad':ex.po>1.4?'warn':''):''].join('');
-      return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+sc,!!sc)+plots(noAir?['cns']:['pres','ppo2','cns'])}
+      return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(sc||ncyl(gases[0])),!!sc)+plots(noAir?['cns']:['pres','ppo2','cns'])}
   else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+plots(['avgd','tmp'])}
   else if(tab==='details')body=detailsCard+sig;
   else body=diveSiteRow(d)+slate(hero+profile+factsCard,!!an)+tiles+notes+photos;
