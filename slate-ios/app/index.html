@@ -1318,6 +1318,7 @@ body.picking #mappins{pointer-events:none}
 .sugc .floc{background:none;padding:0;min-height:0}.sugb{display:flex;gap:10px;margin-top:12px}.sugb .btn{flex:1 1 0;justify-content:center;white-space:nowrap}
 :is(#app,#pgin) .stack>.dslate{display:flex;flex-direction:column;gap:12px;padding:14px;margin-bottom:0;background:linear-gradient(168deg,color-mix(in srgb,var(--ink) 7%,var(--surface)),color-mix(in srgb,var(--ink) 3%,var(--surface)))}   /* grey: the charts carry the colour */
 :is(#app,#pgin) .dslate>*{margin:0!important;flex:none}
+:is(#app,#pgin) .dslate~.card>.chartwrap>.mc:first-child{margin-top:0}
 :is(#app,#pgin) .dslate>*>:first-child{margin-top:0!important}   /* every slate starts its content at the same height */
 .dslate>.dsq{position:absolute;top:14px;right:14px;margin:0!important}.dsq::after{content:"";position:absolute;inset:-12px}:is(#app,#pgin) .stack>.dsc+*{margin-top:12px}
 .dsi{flex:none;width:22px;display:grid;place-items:center;color:var(--site)}.dsi .pinm{width:18px;height:18px;margin:0}
@@ -2596,7 +2597,7 @@ function profChart(an){
 const sacU=(a,v)=>{const vol=a.vol||usualTank()[1];return imp()?v*vol/28.317:v*vol};
 const sacL=a=>imp()?'ft³/min':'L/min';
 const METD={
- sgf:{name:'Surface GF',short:'Surface GF',col:'var(--m-po)',type:'line',dec:0,
+ sgf:{name:'Surface GF',hint:'Surface GF is how loaded you would be if you surfaced at that moment. GF99 is how loaded you are at the current depth.',short:'Surface GF',col:'var(--m-po)',type:'line',dec:0,
    arr:a=>a.sgf.map(v=>clamp(v,TFL,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100%'},{v:a.gfHi,cls:'tl-a',lab:Math.round(a.gfHi)+'%'}],
    range:(a,v)=>[Math.min(0,Math.floor(Math.min(...v)/10)*10),Math.max(110,Math.ceil(a.maxSGF/10)*10+10)],txt:(a,i)=>Math.round(clamp(a.sgf[i],-99,999))+'%'},
  vs:{name:'Ascent and descent rate',short:'Rate',col:'var(--m-avgd)',type:'div',dec:0,
@@ -2625,7 +2626,7 @@ const METD={
    arr:a=>a.sacR.map(v=>v==null?null:sacU(a,v)),unit:a=>sacL(a),lines:()=>[],
    range:(a,v)=>{const f=v.filter(x=>x!=null).sort((x,y)=>x-y),p=f[Math.floor(f.length*.97)]||1;return[0,Math.max(p*1.15,.5)]},
    txt:(a,i)=>a.sacR[i]==null?'–':sacU(a,a.sacR[i]).toFixed(imp()?2:1)+' '+sacL(a)},
- cns:{name:'Oxygen clock',short:'O₂ clock',col:'var(--m-cns)',type:'area',dec:0,
+ cns:{name:'Oxygen clock',hint:'The oxygen clock fills toward 100%.',short:'O₂ clock',col:'var(--m-cns)',type:'area',dec:0,
    arr:a=>a.cnsA,unit:()=>'%',lines:()=>[],
    range:(a,v)=>[0,Math.max(10,Math.ceil(Math.max(...v)/10)*10+2)],txt:(a,i)=>(a.cnsA[i]<1?'<1':Math.round(a.cnsA[i]))+'%'},
  avgd:{name:'Average depth',short:'Avg depth',col:'var(--m-avgd)',type:'line',dec:1,
@@ -2666,7 +2667,7 @@ function metChart(an,k,H=156){
   const dmx=an.maxDepth||1,dy=i=>(Tp+an.depth[i]/dmx*(H-Tp-B)).toFixed(1),dl=idx.map(i=>X(an.t[i]/60).toFixed(1)+','+dy(i)).join(' ');
   const bgd=`<polyline class="bgdl" points="${dl}"/>`;
   ls.forEach(l=>{g+=`<line class="thr ${l.cls}" x1="${PL}" x2="${PW-PR}" y1="${Y(l.v)}" y2="${Y(l.v)}"/>`});
-  return `<div class="mc"><div class="mc-h"><span><i style="background:${m.col}"></i>${v2?'T1 <i style="background:'+m.col2+';margin-left:8px"></i>T2':m.name} <em>${m.unit(an)}</em></span><b data-mv="${k}"></b></div>
+  return `<div class="mc"><div class="mc-h"><span><i style="background:${m.col}"></i>${v2?'T1 <i style="background:'+m.col2+';margin-left:8px"></i>T2':m.name} <em>${m.unit(an)}</em>${m.hint?helpQ(m.name,m.hint):''}</span><b data-mv="${k}"></b></div>
 <svg class="chart" id="mc-${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${bgd}${body}<g class="ylab">${lab}</g>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="4"/></g></svg></div>`;
 }
@@ -2847,13 +2848,15 @@ function fitSlate(d){   // before anything is shown: grow or shrink the slate's 
   const floor=nr&&nr.width>innerWidth*.5&&nr.top>innerHeight*.5?nr.top-12:innerHeight-16;   // the tab bar across the foot of a phone; on a wide screen it is at the side
   if(!sl.classList.contains('fill')||!an){const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';return}   // nothing in it stretches: it still reaches down to the same line
   for(let k=0;k<3;k++){
-    const gap=floor-sl.getBoundingClientRect().bottom;if(Math.abs(gap)<2)return;
+    const gap=floor-sl.getBoundingClientRect().bottom;if(Math.abs(gap)<2)break;
     const pc=$('#pc',sl);
-    if(pc){const s=pc.getBoundingClientRect().height/PH||1,h=Math.round(clamp(PH+gap/s,120,900));if(h===PH)return;
+    if(pc){const s=pc.getBoundingClientRect().height/PH||1,h=Math.round(clamp(PH+gap/s,120,900));if(h===PH)break;
       PH=h;const top=pc.dataset.top;pc.outerHTML=profChart(an).replace('id="pc"',`id="pc" data-top="${top}"`)}
-    else{const cs=$$('.mc svg.chart',sl);if(!cs.length)return;const s=cs[0].getBoundingClientRect().height/SLH||1,h=Math.round(clamp(SLH+gap/s/cs.length,80,400));if(h===SLH)return;
+    else{const cs=$$('.mc svg.chart',sl);if(!cs.length)break;const s=cs[0].getBoundingClientRect().height/SLH||1,h=Math.round(clamp(SLH+gap/s/cs.length,80,400));if(h===SLH)break;
       SLH=h;cs.forEach(c=>{c.closest('.mc').outerHTML=metChart(an,c.dataset.k,SLH)})}
   }
+  const sc=$('.mc svg.chart',sl),px=sc&&sc.getBoundingClientRect().height;   // the charts below are drawn as tall on screen as the slate's
+  if(px)$$('#app .mc svg.chart').forEach(c=>{if(sl.contains(c))return;const h=Math.round(px*PW/c.getBoundingClientRect().width);if(h!==+c.dataset.h)c.closest('.mc').outerHTML=metChart(an,c.dataset.k,h)});
 }
 function bindDive(d){
   const an=analysisFor(d);if(!an)return;bindProfile(an);
@@ -3725,7 +3728,6 @@ const bigTime=m=>{if(m==null||!isFinite(m))return '–';const t=Math.round(m);re
 const dtabsFor=(d,an)=>{const t=[['overview','Overview']];if(an)t.push(['deco','Deco']);if(an||(d.gases&&d.gases.length))t.push(['gas','Gas']);if(an)t.push(['rates','Rates']);t.push(['details','Details']);return t};
 const dtabCur=(d,an)=>{const t=dtabsFor(d,an);return(t.find(x=>x[0]===UI.dt)||t[0])[0]};
 function dtabsHtml(d){const an=analysisFor(d),cur=dtabCur(d,an);return `<div class="dtabs-wrap"><div class="sw dtabs" role="tablist" aria-label="Dive sections">${dtabsFor(d,an).map(([k,l])=>`<button class="btn ${k===cur?'on':''}" role="tab" aria-selected="${k===cur}" data-act="dtab" data-t="${k}">${l}</button>`).join('')}</div></div>`}
-const chartCard=(an,title,keys,hint)=>{const h=metSet(an,keys);return h?`<div class="card"><h3>${title}${hint?helpQ(title,hint):''}</h3><div class="chartwrap">${h}</div></div>`:''};
 function viewDive(d){
   PW=chartW();
   const an=analysisFor(d),nums=diveNums(),sac=sacInfo(d,an),si=surfaceInterval(d);
@@ -3800,15 +3802,15 @@ ${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style=
 
   /* the first thing on each tab is a slate, like those on Home, that ends just above the tab bar; charts in it take the room left */
   const slate=(h,fill,x='')=>h?`<div class="hcard htr dslate${fill?' fill':''}">${h}${x}</div>`:'';
-  const slateCharts=keys=>{const h=an?metSet(an,keys,SLH):'';return h?`<div class="card"><div class="chartwrap">${h}</div></div>`:''};
+  const plots=(keys,h=SLH)=>{const c=an?metSet(an,keys,h):'';return c?`<div class="card"><div class="chartwrap">${c}</div></div>`:''},slateCharts=plots;   // below a slate the charts go on without headings
   let body;
-  if(tab==='deco')body=slate(tissueCard(an,carryBlock(d,an,nums)),false,'<button class="lnk dsq" data-act="about-tissue" aria-label="About tissue loading">?</button>')+chartCard(an,'Gradient factors',['sgf','gf99'],'Surface GF is how loaded you would be if you surfaced at that moment. GF99 is how loaded you are at the current depth.')+calc;
+  if(tab==='deco')body=slate(tissueCard(an,carryBlock(d,an,nums)),false,'<button class="lnk dsq" data-act="about-tissue" aria-label="About tissue loading">?</button>')+plots(['sgf','gf99'],156)+calc;
   else if(tab==='gas'){const sc=slateCharts(['sac','dens']);body=slate(gasCard+(()=>{   // the dive's gas figures in one row, each marked when past its limit
       const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st(sacTxt.replace(' est.',''),'Breathing rate'):'',
         d.mode==='ccr'?(an&&an.spLogged&&an.loopPO!=null?st(an.loopPO.toFixed(2)+' bar','Loop ppO₂'):st(d.spHigh>0&&d.spSwitch>0?(d.setpoint||1.3).toFixed(1)+' / '+d.spHigh.toFixed(1):(d.setpoint||1.3).toFixed(1)+' bar','Setpoint')):'',
         an&&an.bailSec>=30?st(fMin(an.bailSec/60),'On bailout'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):'',an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.poC):''].join('');
-      return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+sc,!!sc)+(an?(()=>{const h=metSet(an,['pres']);return h?`<div class="card"><div class="chartwrap">${h}</div></div>`:''})()+chartCard(an,'Oxygen',['ppo2','cns'],'The oxygen clock fills toward 100%.'):'')}
-  else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+chartCard(an,'Depth and temperature',['avgd','tmp'])}
+      return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+sc,!!sc)+plots(['pres','ppo2','cns'])}
+  else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+plots(['avgd','tmp'])}
   else if(tab==='details')body=detailsCard+sig;
   else body=diveSiteRow(d)+slate(hero+profile+factsCard,!!an)+tiles+notes+photos;
   return `<div class="stack">${body}</div>`;
