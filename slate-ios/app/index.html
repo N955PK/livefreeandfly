@@ -1956,7 +1956,12 @@ function dupsSheet(){   // names that look like the same place, each to join und
   return `<div class="sheet book" role="dialog" aria-modal="true" aria-label="Names that look alike">${sheetBar('Look alike','<button class="btn ghost" data-act="book-back">Back</button>','')}
 <div class="body"><div class="mlist">${dups.map(g=>{const best=g[0];return `<div class="mrow"><div class="mgo" style="cursor:default"><span class="mid"><b>${g.map(r=>esc(r.name)).join(' · ')}</b><span>${dn(g.reduce((a,r)=>a+r.n,0))} together</span></span></div><button class="btn sm" data-act="site-join" data-from="${g.slice(1).map(r=>L.indexOf(r)).join(',')}" data-i="${L.indexOf(best)}">Join</button></div>`}).join('')}</div></div></div>`;
 }
-let BSW=null;
+let BSW=null,DSW=null;
+const diveTabAt=()=>{const r=route(),d=r.name==='dive'&&S.dives.find(x=>x.id===r.id);if(!d)return -1;const an=analysisFor(d);return dtabsFor(d,an).findIndex(x=>x[0]===dtabCur(d,an))};
+document.addEventListener('touchstart',e=>{const t=e.touches[0];DSW=route().name==='dive'&&e.touches.length===1&&t.clientX>28&&!$('#sheetRoot .sheet')&&!$('#modalRoot .modal')&&!$('#pop')&&!takesDrag(e.target)?{x:t.clientX,y:t.clientY}:null},{passive:true});
+document.addEventListener('touchend',e=>{if(!DSW)return;const t=e.changedTouches[0],dx=t.clientX-DSW.x,dy=t.clientY-DSW.y;DSW=null;   // swipe left for the next tab, right for the one before
+  if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;
+  const ts=dtabsFor(d,analysisFor(d)),i=diveTabAt(),j=i+(dx<0?1:-1);if(i<0||j<0||j>=ts.length)return;ACT.dtab({dataset:{t:ts[j][0]}})},{passive:true});
 document.addEventListener('touchstart',e=>{const t=e.touches[0],b=e.target.closest&&e.target.closest('#sheetRoot .book');BSW=b&&b.querySelector('.bktabs')&&t.clientX>24&&e.touches.length===1?{x:t.clientX,y:t.clientY}:null},{passive:true});
 document.addEventListener('touchend',e=>{if(!BSW)return;const t=e.changedTouches[0],dx=t.clientX-BSW.x,dy=t.clientY-BSW.y;BSW=null;
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const v=dx<0?'dives':'sites';if(BOOK.tab!==v)ACT['book-tab']({dataset:{v}})},{passive:true});
@@ -3151,6 +3156,7 @@ document.addEventListener('touchstart',e=>{
   PD=null;if(BK||e.touches.length!==1||$('#sheetRoot .sheet')||$('#modalRoot .modal')||$('#pop'))return;
   const n=route().name,base={x:t.clientX,y:t.clientY,on:false,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]};
   if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n)}}
+  else if(n==='dive'&&t.clientX>28&&diveTabAt()>0){}   // past the first tab, a swipe right is the tab before (below), not back; the screen's edge still goes back
   else if(LEVEL[n]>0&&!TRN&&motionOK()&&(t.clientX<=28||!takesDrag(e.target)))PD={...base,back:true}   // from the screen's edge it always works; elsewhere it leaves charts and maps their own drags
 },{passive:true});
 document.addEventListener('touchmove',e=>{
