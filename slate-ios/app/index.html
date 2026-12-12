@@ -872,6 +872,8 @@ html{touch-action:pan-y pinch-zoom}
 /* the dive overview: every figure is a number with its name under it, centred, three to a row */
 :is(#app,#pgin) .hero .big3,:is(#app,#pgin) .st3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 8px;text-align:center}
 :is(#app,#pgin) .st3 b{display:block;font-size:1rem;font-weight:600;color:var(--ink);line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap}
+:is(#app,#pgin) .st3>.stw{position:relative;display:block;width:100%;border:0;font:inherit;color:inherit;cursor:pointer}
+:is(#app,#pgin) .st3>.stw>.chev{position:absolute;top:6px;right:6px;width:13px;height:13px;color:var(--ink2)}
 :is(#app,#pgin) .st3 b small{font-size:.75em;font-weight:600;color:var(--ink2);margin-left:2px}
 :is(#app,#pgin) .hero .big3 span,:is(#app,#pgin) .st3 span{display:block;font-size:.85rem;color:var(--ink2);line-height:1.3;margin-top:2px}
 :is(#app,#pgin) h3+.st3{margin-top:14px}
@@ -2687,7 +2689,7 @@ function rateCard(an){
   return `<div class="card">
 <div class="mc-h" style="margin:10px 0 6px"><span>Phases of the dive<button class="lnk" data-act="phases" data-v="${fMin(sum('d')/60)}|${fMin(sum('l')/60)}|${fMin(sum('a')/60)}" aria-label="About the phases of the dive">?</button></span></div>
 <svg class="phase" viewBox="0 0 ${W} 16" preserveAspectRatio="none" role="img" aria-label="Descent, level, and ascent phases">${ph}</svg>
-<div class="st3 two" style="margin-top:12px">${cells.map(c=>`<div${c[2]?` class="${c[2]}"`:''}><b>${unitSm(c[1])}</b><span>${c[0]}</span></div>`).join('')}</div>
+<div class="st3 two" style="margin-top:12px">${cells.map(c=>stBox(c[1],c[0],c[2])).join('')}</div>
 <div class="muted small" style="margin:16px 0 6px">Time at depth (${du()})</div><div class="hist">${hist}</div></div>`;
 }
 
@@ -3714,6 +3716,10 @@ function viewDives(){
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
 const unitSm=v=>{v=String(v);return /^\d+[dhm]( \d+[hm])?$/.test(v)?v.replace(/(\d)([dhm])/g,'$1<small>$2</small>'):v.replace(/^([<>]?[\d.,]+) ([^\d\s\/<&][^<]*)$/,'$1<small>$2</small>')};   // a figure's unit set small beside it, so the two fit on one line
+/* a figure in a box; one past a caution level opens what it means in the glossary */
+const WARNGL={'Surface GF':'gl-sgf','Decompression':'gl-deco','Fastest ascent':'gl-asc','Peak ppO₂':'gl-ppo2','Oxygen clock':'gl-cns','Safety stop':'gl-ss','Peak density':'gl-dens'};
+const stBox=(v,k,c)=>{const cl=c==='warn'||c==='bad'||c==='ok'?` class="${c}"`:'',g=(c==='warn'||c==='bad')&&WARNGL[k],in_=`<b>${unitSm(v)}</b><span>${k}</span>`;
+  return g?`<button class="stw ${c}" data-act="gloss" data-t="${g}" aria-label="${k}, ${String(v).replace(/<[^>]*>/g,'')}: what this means">${in_}${CHEVR}</button>`:`<div${cl}>${in_}</div>`};
 const bigNum=t=>{const m=String(t).match(/^(-?[\d.,]+) (.+)$/);return m?`${m[1]}<small>${m[2]}</small>`:esc(String(t))};
 const bigTime=m=>{if(m==null||!isFinite(m))return '–';const t=Math.round(m);return t<60?`${t}<small>min</small>`:`${Math.floor(t/60)}<small>h</small> ${String(t%60).padStart(2,'0')}<small>m</small>`};
 const dtabsFor=(d,an)=>{const t=[['overview','Overview']];if(an)t.push(['deco','Deco']);if(an||(d.gases&&d.gases.length))t.push(['gas','Gas']);if(an)t.push(['rates','Rates']);t.push(['details','Details']);return t};
@@ -3734,7 +3740,7 @@ function viewDive(d){
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(()=>{const b=breathing(d,an);return b?fSAC(b.l)+' est.':'–'})();
   const bl=buddyList(d.buddy);
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
-  const st=(v,k,c)=>`<div${c==='warn'||c==='bad'||c==='ok'?` class="${c}"`:''}><b>${unitSm(v)}</b><span>${k}</span></div>`;
+  const st=stBox;
   const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface interval']].filter(([v])=>v&&v!=='–').map(([v,k])=>st(esc(String(v)),k)).join('');
   const meta=[bl.length?'With '+esc(bl.join(', ')):'',esc((d.tags||[]).join(', ')),d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''].filter(Boolean).join(' · ');
   const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
