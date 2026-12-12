@@ -421,6 +421,14 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .legend i.ph-d{background:var(--accent)}.legend i.ph-a{background:var(--m-time)}.legend i.ph-l{background:color-mix(in srgb,var(--accent) 28%,var(--wash))}
 .hist{display:grid;gap:6px}
+.tcol{display:grid;gap:6px;align-items:end;text-align:center;font-size:.75rem;color:var(--ink2)}
+.tc{display:flex;flex-direction:column;align-items:stretch;min-width:0}
+.tc b{color:var(--ink);font-weight:600;font-size:.8125rem;white-space:nowrap}.tc em{font-style:normal;opacity:.8;white-space:nowrap}
+.tc i{display:flex;align-items:flex-end;height:64px;margin:4px 0;border-radius:6px;background:var(--wash);overflow:hidden}
+.tc u{display:block;width:100%;border-radius:6px;background:linear-gradient(0deg,color-mix(in srgb,var(--accent) 55%,transparent),var(--accent))}
+.tc b small{font-size:.8em;font-weight:600;color:var(--ink2);margin-left:1px}
+.tcax{position:relative;height:16px}.tcax span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.tcax span:first-child{transform:none;left:0!important}.tcax span:last-child{transform:translateX(-100%);left:100%!important}
 .hb{display:grid;grid-template-columns:62px 1fr 56px 34px;align-items:center;gap:8px;font-size:.85rem;color:var(--ink2)}
 .hb i{display:block;height:12px;border-radius:6px;background:var(--wash);overflow:hidden}
 .hb u{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 55%,transparent),var(--accent))}
@@ -1319,6 +1327,7 @@ body.picking #mappins{pointer-events:none}
 :is(#app,#pgin) .stack>.dslate{display:flex;flex-direction:column;gap:12px;padding:14px;margin-bottom:0;background:linear-gradient(168deg,color-mix(in srgb,var(--ink) 7%,var(--surface)),color-mix(in srgb,var(--ink) 3%,var(--surface)))}   /* grey: the charts carry the colour */
 :is(#app,#pgin) .dslate>*{margin:0!important;flex:none}
 :is(#app,#pgin) .dslate~.card>.chartwrap>.mc:first-child{margin-top:0}
+:is(#app,#pgin) .dslate~.card>.chartwrap>.mc>svg.chart{margin:0 14px;width:calc(100% - 28px)}   /* the plots line up with the slate's; their titles stay at the page edge */
 :is(#app,#pgin) .dslate>*>:first-child{margin-top:0!important}   /* every slate starts its content at the same height */
 .dslate>.dsq{position:absolute;top:14px;right:14px;margin:0!important}.dsq::after{content:"";position:absolute;inset:-12px}:is(#app,#pgin) .stack>.dsc+*{margin-top:12px}
 .dsi{flex:none;width:22px;display:grid;place-items:center;color:var(--site)}.dsi .pinm{width:18px;height:18px;margin:0}
@@ -2690,13 +2699,14 @@ function rateCard(an){
   const dmaxD=dv(an.maxDepth)||1,st=nice(dmaxD,5),nb=Math.max(1,Math.ceil(dmaxD/st-1e-9)),bins=new Array(nb).fill(0);
   for(let i=1;i<n;i++){const dt=an.t[i]-an.t[i-1],dd=dv((an.depth[i]+an.depth[i-1])/2);bins[Math.min(nb-1,Math.floor(Math.max(0,dd)/st))]+=dt}
   const bm=Math.max(...bins)||1,tot=bins.reduce((a,b)=>a+b,0)||1;
-  const hist=bins.map((b,k)=>`<div class="hb"><span>${Math.round(k*st)}–${Math.round((k+1)*st)}</span><i><u style="width:${(b/bm*100).toFixed(1)}%"></u></i><b>${fMin(b/60)}</b><em>${Math.round(b/tot*100)}%</em></div>`).join('');
+  const hist=bins.map((b,k)=>`<div class="tc"><b>${unitSm(fMin(b/60))}</b><em>${Math.round(b/tot*100)}%</em><i><u style="height:${(b/bm*100).toFixed(1)}%"></u></i></div>`).join('')
+    +`<div class="tcax" style="grid-column:1/-1">${Array.from({length:nb+1},(_,k)=>`<span style="left:calc(${k}*(100% + 6px)/${nb} - 3px)">${Math.round(k*st)}</span>`).join('')}</div>`;   // the depths at the bands' edges, like an axis   // one column per depth band: the chart keeps its height however deep the dive
   const cells=[['Avg ascent',R.avgAsc?fD(R.avgAsc,1)+'/min':'–'],['Fastest ascent',an.maxAsc?fD(an.maxAsc,1)+'/min':'–',an.maxAsc>12?'bad':an.maxAsc>10?'warn':''],['Avg descent',R.avgDesc?fD(R.avgDesc,1)+'/min':'–'],['Fastest descent',R.maxDesc>.5?fD(R.maxDesc,1)+'/min':'–']];
   return `<div class="card">
 <div class="mc-h" style="margin:10px 0 6px"><span>Phases of the dive<button class="lnk" data-act="phases" data-v="${fMin(sum('d')/60)}|${fMin(sum('l')/60)}|${fMin(sum('a')/60)}" aria-label="About the phases of the dive">?</button></span></div>
 <svg class="phase" viewBox="0 0 ${W} 16" preserveAspectRatio="none" role="img" aria-label="Descent, level, and ascent phases">${ph}</svg>
 <div class="st3 two" style="margin-top:12px">${cells.map(c=>stBox(c[1],c[0],c[2])).join('')}</div>
-<div class="muted small" style="margin:16px 0 6px">Time at depth (${du()})</div><div class="hist">${hist}</div></div>`;
+<div class="muted small" style="margin:16px 0 6px">Time at depth (${du()})</div><div class="tcol" style="grid-template-columns:repeat(${nb},1fr)">${hist}</div></div>`;
 }
 
 /* A short note inside the tissue card when earlier dives are still carrying gas into this one */
@@ -2822,7 +2832,8 @@ function bindProfile(an){
   const move=ev=>{
     if(TIS.raf){cancelAnimationFrame(TIS.raf);TIS.raf=0;const b=$('#tis-play');if(b)b.innerHTML=PLAYI+'<span>Replay</span>'}
     const el=ev.currentTarget;let rect=RECTS.get(el);
-    if(!rect||ev.type==='pointerdown'||ev.timeStamp-rect.at>400){const r=el.getBoundingClientRect();rect={left:r.left,width:r.width};RECTS.set(el,rect)}
+    if(!rect||ev.type==='pointerdown'||ev.timeStamp-rect.at>400){const r=(el.querySelector('svg.chart')||el).getBoundingClientRect();   // the plot itself, which can sit inset in its card
+rect={left:r.left,width:r.width};RECTS.set(el,rect)}
     rect.at=ev.timeStamp;
     const xv=(ev.clientX-rect.left)/rect.width*PW;
     const tsec=clamp((xv-PL)/(PW-PL-PR),0,1)*tmx;
