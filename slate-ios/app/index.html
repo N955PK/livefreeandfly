@@ -1816,6 +1816,12 @@ function computeAnalysis(d,fresh){
   if(A.gasP&&A.durMin>0&&A.avgAmb)A.gasP.rate=A.gasP.used/(A.durMin*A.avgAmb/1.01325);
   return A;
 }
+/* A dive logged by hand has a deepest point but no average. How deep on average this diver goes, for their deepest point, is read off
+   their own computer dives (the middle of them); before there are five of those, 60%. */
+let AVR={k:'',r:.6};
+function avgRatio(){const k=saveV+':'+S.dives.length;if(AVR.k===k)return AVR.r;
+  const r=S.dives.filter(x=>x.profile&&x.profile.length&&x.avgDepth>0&&x.maxDepth>0).map(x=>x.avgDepth/x.maxDepth).filter(v=>v>0&&v<=1).sort((a,b)=>a-b);
+  AVR={k,r:r.length>=5?r[r.length>>1]:.6};return AVR.r}
 function sacInfo(d,an){
   if(d.mode==='ccr'||d.mode==='free'||d.mode==='gauge')return null;
   let used=0,any=false;
@@ -1823,7 +1829,7 @@ function sacInfo(d,an){
   if(!any)return null;
   const dur=an?an.durMin:d.duration;if(!dur)return null;
   let amb=an&&an.avgAmb?an.avgAmb:null,est=false;
-  if(!amb){const ad=d.avgDepth||(d.maxDepth?d.maxDepth*0.6:null);if(ad==null)return null;amb=ambP(ad,d.water,surfOf(d));est=!d.avgDepth}
+  if(!amb){const ad=d.avgDepth||(d.maxDepth?d.maxDepth*avgRatio():null);if(ad==null)return null;amb=ambP(ad,d.water,surfOf(d));est=!d.avgDepth}
   return{used,sac:used/(dur*amb/1.01325),est};
 }
 function surfaceInterval(d){
@@ -3789,7 +3795,7 @@ function viewDives(){
   return `<div id="dlist">${diveRows()}</div>`;
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
-const unitSm=v=>{v=String(v);return /^\d+[dhm]( \d+[hm])?$/.test(v)?v.replace(/(\d)([dhm])/g,'$1<small>$2</small>'):v.replace(/^([<>]?[\d.,]+) ([^\d\s\/<&][^<]*)$/,'$1<small>$2</small>')};   // a figure's unit set small beside it, so the two fit on one line
+const unitSm=v=>{v=String(v);return /^\d+[dhm]( \d+[hm])?$/.test(v)?v.replace(/(\d)([dhm])/g,'$1<small>$2</small>'):v.replace(/^([<>~]?[\d.,]+) ([^\d\s\/<&][^<]*)$/,'$1<small>$2</small>')};   // a figure's unit set small beside it, so the two fit on one line
 /* a figure in a box; one past a caution level opens what it means in the glossary */
 const WARNGL={'Surface GF':'gl-sgf','Decompression':'gl-deco','Fastest ascent':'gl-asc','Peak ppO₂':'gl-ppo2','Oxygen clock':'gl-cns','Safety stop':'gl-ss','Peak density':'gl-dens'};
 const stBox=(v,k,c)=>{const cl=c==='warn'||c==='bad'||c==='ok'||c==='na'?` class="${c}"`:'',g=(c==='warn'||c==='bad')&&WARNGL[k],in_=`<b>${unitSm(v)}</b><span>${k}</span>`;
@@ -3878,7 +3884,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
   let body;
   if(tab==='deco')body=slate(tissueCard(an,carryBlock(d,an,nums)),false,'<button class="lnk dsq" data-act="about-tissue" aria-label="About tissue loading">?</button>')+plots(['sgf','gf99'],156)+calc;
   else if(tab==='gas'){const noAir=!!an&&!hasMet(an,'sac')&&!hasMet(an,'pres'),sc=slateCharts(noAir?['dens','ppo2']:['sac','dens']);body=slate(gasCard+(()=>{   // the dive's gas figures in one row, each marked when past its limit; with no tank pressures oxygen pressure takes the place of breathing rate
-      const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st(sacTxt.replace(' est.',''),'Breathing rate'):an&&d.mode!=='ccr'?st('–','Breathing rate','na'):'',
+      const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st((sacTxt.endsWith(' est.')?'~':'')+sacTxt.replace(' est.',''),'Breathing rate'):an&&d.mode!=='ccr'?st('–','Breathing rate','na'):'',
         d.mode==='ccr'?(an&&an.spLogged&&an.loopPO!=null?st(an.loopPO.toFixed(2)+' bar','Loop ppO₂'):st(d.spHigh>0&&d.spSwitch>0?(d.setpoint||1.3).toFixed(1)+' / '+d.spHigh.toFixed(1):(d.setpoint||1.3).toFixed(1)+' bar','Setpoint')):'',
         an&&an.bailSec>=30?st(fMin(an.bailSec/60),'On bailout'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):an?st('–','Peak density','na'):'',an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.poC):''].join('');
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+sc,!!sc)+plots(noAir?['cns']:['pres','ppo2','cns'])}
@@ -4892,7 +4898,7 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
 <label class="f">Mode<select id="f-mode" data-change="mode">${Object.entries(MODES).map(([k,l])=>`<option value="${k}" ${d.mode===k?'selected':''}>${l}</option>`).join('')}</select></label>
 <label class="f">Water<select id="f-water"><option value="salt" ${d.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${d.water==='fresh'?'selected':''}>Fresh</option></select></label></div>
 </section>
-<section class="fsec"><h3 class="fh">Numbers</h3><div class="fgrid c4">${fld('f-max','Max depth ('+du()+')',d.maxDepth!=null?r1(dv(d.maxDepth)):'')}${fld('f-avg','Avg depth ('+du()+')',d.avgDepth!=null?r1(dv(d.avgDepth)):'')}
+<section class="fsec"><h3 class="fh">Numbers</h3><div class="fgrid c3">${fld('f-max','Max depth ('+du()+')',d.maxDepth!=null?r1(dv(d.maxDepth)):'')}
 ${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'','number','data-change="watertemp"')}</div>
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
 ${d.mode==='ccr'?`<div class="fgrid c3" style="margin-top:8px">${fld('f-sp','Low setpoint (bar)',d.setpoint||1.3,'number','step="0.1"')}${fld('f-sph','High setpoint (bar)',d.spHigh||'','number','step="0.1"')}${fld('f-sps','Switch depth ('+du()+')',d.spSwitch?r1(dv(d.spSwitch)):'')}</div><p class="muted small" style="margin:6px 0 0">Leave the high setpoint blank for a single setpoint all dive.</p>`:''}</section>
@@ -4932,7 +4938,7 @@ function collectForm(){
   const d=SH.draft,v=id=>{const e=$('#'+id);return e?e.value:''};
   d.start=v('f-start')||d.start;d.site=v('f-site').trim();d.place=v('f-place').trim();d.mode=v('f-mode');d.water=v('f-water');
   const rng=(x,lo,hi)=>x==null||!isFinite(x)?null:clamp(x,lo,hi);
-  d.maxDepth=rng(dIn(num(v('f-max'))),0,400);d.avgDepth=rng(dIn(num(v('f-avg'))),0,d.maxDepth||400);d.duration=rng(num(v('f-dur')),0,2000);d.tMin=rng(tIn(num(v('f-tmin'))),-5,45);
+  d.maxDepth=rng(dIn(num(v('f-max'))),0,400);if(d.avgDepth!=null&&d.maxDepth!=null&&d.avgDepth>d.maxDepth)d.avgDepth=d.maxDepth;d.duration=rng(num(v('f-dur')),0,2000);d.tMin=rng(tIn(num(v('f-tmin'))),-5,45);
   if($('#f-sp')){d.setpoint=num(v('f-sp'))||1.3;const hi=num(v('f-sph')),sw=dIn(num(v('f-sps')));if(hi>0&&sw>0){d.spHigh=hi;d.spSwitch=sw}else{delete d.spHigh;delete d.spSwitch}}
   if(d.mode==='free'){d.fdDisc=FDISC.includes(v('f-fdd'))?v('f-fdd'):null;const n=num(v('f-fdn'));d.fdCount=n>0?Math.min(1000,Math.round(n)):null;d.fdHold=holdIn(v('f-fdh'))}
   else d.gases=(d.gases||[]).map((g,k)=>{
