@@ -1061,6 +1061,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .hc-big b{display:block;font-size:clamp(1.4rem,6.4vw,1.9rem);font-weight:700;letter-spacing:-.03em;line-height:1.1;white-space:nowrap}
 .hc-big i{display:block;font-style:normal;font-size:.85rem;color:var(--ink2);margin-top:3px}
 :is(#app,#pgin) .htr .st3>*{background:var(--surface)}
+:is(#app,#pgin) .st3>.na{opacity:.45}   /* a figure this dive has no reading for: the box stays, greyed, so every dive is laid out alike */
 .hmp{padding:16px;cursor:pointer;display:flex;flex-direction:column;justify-content:space-between;min-height:250px;background:linear-gradient(168deg,var(--oc1),var(--oc2))}
 .hmp svg{position:absolute;left:50%;top:50%;height:calc(100% - 28px);max-width:calc(100% - 28px);aspect-ratio:1;transform:translate(-50%,-50%);overflow:visible}
 .hmp .hc-head,.hmp .hc-big{position:relative;z-index:1;pointer-events:none}
@@ -3791,7 +3792,7 @@ function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
 const unitSm=v=>{v=String(v);return /^\d+[dhm]( \d+[hm])?$/.test(v)?v.replace(/(\d)([dhm])/g,'$1<small>$2</small>'):v.replace(/^([<>]?[\d.,]+) ([^\d\s\/<&][^<]*)$/,'$1<small>$2</small>')};   // a figure's unit set small beside it, so the two fit on one line
 /* a figure in a box; one past a caution level opens what it means in the glossary */
 const WARNGL={'Surface GF':'gl-sgf','Decompression':'gl-deco','Fastest ascent':'gl-asc','Peak ppO₂':'gl-ppo2','Oxygen clock':'gl-cns','Safety stop':'gl-ss','Peak density':'gl-dens'};
-const stBox=(v,k,c)=>{const cl=c==='warn'||c==='bad'||c==='ok'?` class="${c}"`:'',g=(c==='warn'||c==='bad')&&WARNGL[k],in_=`<b>${unitSm(v)}</b><span>${k}</span>`;
+const stBox=(v,k,c)=>{const cl=c==='warn'||c==='bad'||c==='ok'||c==='na'?` class="${c}"`:'',g=(c==='warn'||c==='bad')&&WARNGL[k],in_=`<b>${unitSm(v)}</b><span>${k}</span>`;
   return g?`<button class="stw ${c}" data-act="gloss-pop" data-t="${g}" aria-label="${k}, ${String(v).replace(/<[^>]*>/g,'')}: what this means">${in_}${CHEVR}</button>`:`<div${cl}>${in_}</div>`};
 const bigNum=t=>{const m=String(t).match(/^(-?[\d.,]+) (.+)$/);return m?`${m[1]}<small>${m[2]}</small>`:esc(String(t))};
 const bigTime=m=>{if(m==null||!isFinite(m))return '–';const t=Math.round(m);return t<60?`${t}<small>min</small>`:`${Math.floor(t/60)}<small>h</small> ${String(t%60).padStart(2,'0')}<small>m</small>`};
@@ -3813,7 +3814,7 @@ function viewDive(d){
   const bl=buddyList(d.buddy);
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
-  const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface interval']].filter(([v])=>v&&v!=='–').map(([v,k])=>st(esc(String(v)),k)).join('');
+  const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface interval']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
   const meta=[bl.length?'With '+esc(bl.join(', ')):'',esc((d.tags||[]).join(', ')),d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''].filter(Boolean).join(' · ');
   const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
   const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${clock}</b><span>Start</span></div></div></div>`;
@@ -3877,9 +3878,9 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
   let body;
   if(tab==='deco')body=slate(tissueCard(an,carryBlock(d,an,nums)),false,'<button class="lnk dsq" data-act="about-tissue" aria-label="About tissue loading">?</button>')+plots(['sgf','gf99'],156)+calc;
   else if(tab==='gas'){const noAir=!!an&&!hasMet(an,'sac')&&!hasMet(an,'pres'),sc=slateCharts(noAir?['dens','ppo2','cns']:['sac','dens']);body=slate(gasCard+(()=>{   // the dive's gas figures in one row, each marked when past its limit; with no tank pressures the oxygen charts take the slate
-      const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st(sacTxt.replace(' est.',''),'Breathing rate'):'',
+      const md=an&&an.rate?an.rate.maxDens:null,row=[sacTxt!=='–'?st(sacTxt.replace(' est.',''),'Breathing rate'):an&&d.mode!=='ccr'?st('–','Breathing rate','na'):'',
         d.mode==='ccr'?(an&&an.spLogged&&an.loopPO!=null?st(an.loopPO.toFixed(2)+' bar','Loop ppO₂'):st(d.spHigh>0&&d.spSwitch>0?(d.setpoint||1.3).toFixed(1)+' / '+d.spHigh.toFixed(1):(d.setpoint||1.3).toFixed(1)+' bar','Setpoint')):'',
-        an&&an.bailSec>=30?st(fMin(an.bailSec/60),'On bailout'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):'',an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.poC):''].join('');
+        an&&an.bailSec>=30?st(fMin(an.bailSec/60),'On bailout'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):an?st('–','Peak density','na'):'',an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.poC):''].join('');
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+sc,!!sc)+(noAir?'':plots(['pres','ppo2','cns']))}
   else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+plots(['avgd','tmp'])}
   else if(tab==='details')body=detailsCard+sig;
