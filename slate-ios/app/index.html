@@ -2508,8 +2508,8 @@ const nativePlugin=n=>{const C=window.Capacitor;if(!(C&&C.isNativePlatform&&C.is
 /* Automatic backup, in the iPhone app. The person picks a folder once (one in iCloud Drive, say) and the app keeps the right to
    write there. Whenever the logbook changes a backup is saved to it, one file a day with the newest ten kept, so a mistake made
    today cannot take the place of last week's copy. An empty logbook is never backed up. */
-/* A dive for a buddy who was on it without a computer: where, when, and the profile. What is the sender's own stays behind:
-   notes, rating, photos, signature, gear, suit, weight, the buddy list, and the tank and its pressures. */
+/* A dive for a buddy who was on it without a computer: where, when, the profile, and the notes. What is the sender's own stays
+   behind: rating, photos, signature, gear, suit, weight, the buddy list, and the tank and its pressures. */
 function buddyJson(d){
   const o={id:uid(),src:'buddy'};if(d.profile&&d.profile.length)o.buddyProf=1;
   ['start','site','place','lat','lon','llBy','loc','mode','water','maxDepth','avgDepth','duration','tMin','vis','entry','current','surfP','dens','gfLo','gfHi','setpoint','spHigh','spSwitch'].forEach(k=>{if(d[k]!=null&&d[k]!=='')o[k]=d[k]});
@@ -2517,20 +2517,23 @@ function buddyJson(d){
   o.tags=(d.tags||[]).slice();o.gases=(d.gases||[]).map(g=>({o2:g.o2,he:g.he||0,name:g.name}));
   if(d.profile)o.profile=d.profile.map(r=>{const q=r.slice();if(q.length>4)q[4]=null;if(q.length>5)q[5]=null;return q});
   if(d.computer&&d.computer.model)o.computer={model:d.computer.model};
+  if(d.notes&&d.notes.trim())o.notes=d.notes.trim();
   return o;
 }
 const buddyFile=list=>JSON.stringify({app:'bottomtime',version:1,shared:1,exported:new Date().toISOString(),dives:list.map(buddyJson)});
 /* Taking a buddy's dive in. If this logbook already has that dive without a profile (logged by hand), the profile and its figures are
    added to it and everything written by hand stays; otherwise it comes in as a new dive. */
+let BUDNOTES=new Set();   // dives whose notes came from the buddy, to be signed with their name once it is known
 function takeBuddy(list){
-  let add=0,fill=0,skip=0;const ids=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
+  BUDNOTES=new Set();let add=0,fill=0,skip=0;const ids=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
   list.forEach(b=>{b.src='buddy';
     const t=dObj(b.start),mine=S.dives.filter(x=>Math.abs(dObj(x.start)-t)<45*60000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
-    if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();touch(b);S.dives.push(b);ids.push(b.id);add++;return}
+    if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();if(b.notes)BUDNOTES.add(b.id);touch(b);S.dives.push(b);ids.push(b.id);add++;return}
     let ch=false;
     if(!(mine.profile&&mine.profile.length)&&b.profile&&b.profile.length){['start','maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null)mine[k]=b[k]});
       if(!(mine.gases||[]).length)mine.gases=b.gases;mine.buddyProf=1;ch=true}
     ['site','place','vis','entry','current','maxDepth','duration','tMin'].forEach(k=>{if(blank(mine,k)&&!blank(b,k)){mine[k]=b[k];ch=true}});
+    if(!(mine.notes||'').trim()&&b.notes){mine.notes=b.notes;BUDNOTES.add(mine.id);ch=true}   // their notes, only where there are none
     const lv=x=>x.siteMatch?3:ownSite(x)?2:x.lat!=null?1:0;   // where it was, taken whole: a known site, a spot of its own, or a rough place
     if(lv(b)>lv(mine)){['siteMatch','lat','lon','llBy','loc'].forEach(k=>{if(b[k]!=null)mine[k]=b[k];else delete mine[k]});ch=true}
     const tg=(b.tags||[]).filter(x=>!(mine.tags||[]).includes(x));if(tg.length){mine.tags=[...(mine.tags||[]),...tg];ch=true}
@@ -2543,7 +2546,9 @@ function askSender(ids,msg){SENDER=ids;SENDERMSG=msg||'';const kn=knownBuddies()
   tericDlg(ids.length===1?'Who sent this dive?':'Who sent these dives?',`${kn.length?`<div class="bchips" style="margin:0 0 12px">${kn.map(n=>`<button type="button" class="bchip s" data-act="sender-pick" data-n="${esc(n)}">${esc(n)}</button>`).join('')}</div>`:''}
 <div class="row budrow" style="gap:8px;align-items:stretch"><input type="text" id="sender-in" aria-label="Their name" placeholder="Their name" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn primary budadd" data-act="sender-add">Add</button></div>`)}
 function setSender(name){name=String(name||'').trim().slice(0,60);const ids=SENDER;SENDER=null;confirmBox.close();if(!name||!ids)return;let n=0;
-  S.dives.forEach(d=>{if(ids.includes(d.id)){const l=buddyList(d.buddy);if(!l.includes(name)){l.push(name);d.buddy=l.join(', ');touch(d);n++}}});
+  S.dives.forEach(d=>{if(ids.includes(d.id)){const l=buddyList(d.buddy);let c=false;if(!l.includes(name)){l.push(name);d.buddy=l.join(', ');c=true}
+    if(BUDNOTES.has(d.id)&&d.notes){d.notes=d.notes.trimEnd()+' - '+name;c=true}   // the notes they wrote, signed
+    if(c){touch(d);n++}}});BUDNOTES=new Set();
   if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy`)}
 const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,sites:S.sites,settings:S.settings},null,1);
 async function saveFile(name,data){
