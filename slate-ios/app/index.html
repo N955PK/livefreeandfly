@@ -585,8 +585,10 @@ button.ins:not([disabled]):active{transform:scale(.985)}
 .hc{fill:color-mix(in srgb,var(--ink) 9%,transparent)}.hc.h1{fill:color-mix(in srgb,var(--accent) 55%,var(--wash))}.hc.h2{fill:var(--accent)}
 .chart .trl{fill:none;stroke:var(--ink);stroke-width:2;opacity:.55;stroke-linejoin:round;pointer-events:none}
 .chart .tp{cursor:pointer}
-.chart .tp .dot{opacity:.7;stroke:var(--surface);stroke-width:1}
-.chart .tp:hover .dot{opacity:1}
+.chart .tp .dot{fill:var(--accent);stroke:var(--surface);stroke-width:1.2}
+.chart .tp .rng{stroke:var(--accent);stroke-width:7;stroke-linecap:round;opacity:.2}
+.chart text.thl{font-size:10px;font-weight:650;stroke:none}.chart text.thl.tl-a{fill:var(--amber)}.chart text.thl.tl-r{fill:var(--coral)}
+.chart .tp:hover .rng{opacity:.35}
 .hb2{display:grid;grid-template-columns:minmax(0,1.2fr) 1fr 30px;gap:8px;align-items:center;font-size:.85rem;margin-top:8px}
 .hb2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hb2 i{display:block;height:10px;border-radius:5px;background:var(--wash);overflow:hidden}
@@ -3595,13 +3597,19 @@ const INSL={};
 const insRow=(i,bare)=>`<button class="ist ${i.tone}" ${i.list?`data-act="ins-list" data-k="${i.list}"`:i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'} aria-label="${esc(i.title+' '+i.text)}">${bare?'':`<i class="ii">${icon(i.ic)}</i>`}<b>${esc(String(i.v))}</b><span>${esc(i.k)}</span></button>`;
 /* a chart's explanation waits behind a ? beside its name */
 const helpQ=(title,text)=>`<button class="lnk" data-act="help" data-t="${esc(title)}" data-h="${esc(text)}" aria-label="About ${esc(title.toLowerCase())}">?</button>`;
+/* A trend over time is drawn a trip at a time: the dives of a trip (none more than three days from the last) make one dot at
+   their middle value, with a faint bar from their lowest to their highest, and a tap on it lists them. A trip of one dive
+   opens that dive. Every chart is drawn in the one colour; amber and red are kept for the limits, which are named. */
+const TRIPL={};
 function scatter(rows,o){
-  const pts=rows.map(r=>({r,v:o.get(r)})).filter(p=>p.v!=null&&isFinite(p.v));
-  if(pts.length<2)return '';
+  const raw=rows.map(r=>({r,v:o.get(r)})).filter(p=>p.v!=null&&isFinite(p.v));
+  if(raw.length<2)return '';
+  const pts=[];raw.forEach(p=>{const l=pts[pts.length-1];if(l&&p.r.t-l.ps[l.ps.length-1].r.t<=3*864e5)l.ps.push(p);else pts.push({ps:[p]})});
+  pts.forEach(q=>{const vs=q.ps.map(p=>p.v).sort((a,b)=>a-b),n=vs.length;q.v=n%2?vs[(n-1)/2]:(vs[n/2-1]+vs[n/2])/2;q.lo=vs[0];q.hi=vs[n-1];q.t=(q.ps[0].r.t+q.ps[n-1].r.t)/2});
   const W=PW,H=230,L=0,R=0,T=18,B=22;
   const t0=Math.min(...rows.map(r=>r.t)),t1=Math.max(...rows.map(r=>r.t)),span=Math.max(t1-t0,864e5*30);
   const X=t=>L+30+(t-t0)/span*(W-L-R-36);   /* the dots keep clear of the scale's numbers on the left */
-  let mn=Math.min(...pts.map(p=>p.v)),mx=Math.max(...pts.map(p=>p.v));
+  let mn=Math.min(...raw.map(p=>p.v)),mx=Math.max(...raw.map(p=>p.v));
   (o.lines||[]).forEach(l=>{if(l.v>mx)mx=l.v;if(l.v<mn)mn=l.v});
   const pad=(mx-mn)*.12||1;mx+=pad;mn=o.min0?0:mn-pad;if(mn<0&&!o.neg)mn=0;
   const st=nice(mx-mn,4);mn=Math.floor(mn/st+1e-9)*st;mx=Math.ceil(mx/st-1e-9)*st;
@@ -3613,21 +3621,24 @@ function scatter(rows,o){
   else{const nm=Math.max(1,Math.round(span/864e5/30.4)),stp=Math.max(1,Math.ceil(nm/6));let k=0;
     for(let m=new Date(d0.getFullYear(),d0.getMonth()+1,1);m.getTime()<=t1;m=new Date(m.getFullYear(),m.getMonth()+1,1),k++){if(k%stp)continue;const x=X(m.getTime());
       g+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H-B}" opacity=".5"/><text x="${x.toFixed(1)}" y="${H-6}" text-anchor="middle">${m.toLocaleDateString(undefined,{month:'short'})}</text>`}}
-  let thr='';(o.lines||[]).forEach(l=>{thr+=`<line class="thr ${l.cls}" x1="${L}" x2="${W-R}" y1="${Y(l.v).toFixed(1)}" y2="${Y(l.v).toFixed(1)}"/>`});
-  /* the trend: a straight line fitted around each dive, weighing its neighbours in the order they were dived by a bell
-     curve about a quarter of the logbook wide, then drawn as one curve through the fitted points */
+  let thr='';(o.lines||[]).forEach(l=>{thr+=`<line class="thr ${l.cls}" x1="${L}" x2="${W-R}" y1="${Y(l.v).toFixed(1)}" y2="${Y(l.v).toFixed(1)}"/>`+(l.lab?`<text class="thl ${l.cls}" x="${W-R-2}" y="${(Y(l.v)-4).toFixed(1)}" text-anchor="end">${esc(l.lab)}</text>`:'')});
+  /* the trend: a straight line fitted around each trip, weighing its neighbours in the order they came by a bell curve
+     about a quarter of the trips wide, then drawn as one curve through the fitted points */
   const sm=(()=>{const n=pts.length,h=Math.max(3,n/4),fit=pts.map((p,i)=>{let sw=0,sx=0,sy=0,sxx=0,sxy=0;
       for(let j=0;j<n;j++){const u=(j-i)/h,w=Math.exp(-u*u*2);sw+=w;sx+=w*j;sy+=w*pts[j].v;sxx+=w*j*j;sxy+=w*j*pts[j].v}
       const den=sw*sxx-sx*sx,b=Math.abs(den)>1e-9?(sw*sxy-sx*sy)/den:0;return (sy-b*sx)/sw+b*i});
-    const q=[];pts.forEach((p,i)=>{const x=X(p.r.t),y=Y(fit[i]),l=q[q.length-1];if(l&&x-l.x0<14){l.sx+=x;l.sy+=y;l.n++}else q.push({x0:x,sx:x,sy:y,n:1})});
+    const q=[];pts.forEach((p,i)=>{const x=X(p.t),y=Y(fit[i]),l=q[q.length-1];if(l&&x-l.x0<14){l.sx+=x;l.sy+=y;l.n++}else q.push({x0:x,sx:x,sy:y,n:1})});
     const P=q.map(c=>[c.sx/c.n,c.sy/c.n]);if(P.length<2)return '';
     let d='M'+P[0][0].toFixed(1)+' '+P[0][1].toFixed(1);
     for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],dx=(b[0]-a[0])/2.2;   // level tangents: the curve never overshoots between two points
       d+=' C'+(a[0]+dx).toFixed(1)+' '+a[1].toFixed(1)+' '+(b[0]-dx).toFixed(1)+' '+b[1].toFixed(1)+' '+b[0].toFixed(1)+' '+b[1].toFixed(1)}
     return d})();
-  const dots=pts.map(p=>`<g class="tp" data-act="open" data-id="${esc(p.r.id)}"><title>${esc(fDate(p.r.d.start))} · ${esc(p.r.site||'Dive')} · ${esc(o.fmt(p.v))}</title><circle r="13" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" fill="transparent"/><circle class="dot" r="3.3" cx="${X(p.r.t).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" style="fill:${o.col||'var(--accent)'}"/></g>`).join('');
+  const dots=pts.map((q,i)=>{const x=X(q.t).toFixed(1),y=Y(q.v),top=Y(q.hi),bot=Y(q.lo),one=q.ps.length===1,ds=q.ps.map(p=>p.r.d);
+    const where=tripWhere(ds),when=one?fDate(ds[0].start):fRange(ds[0].start,ds[ds.length-1].start),k='t'+(o.id||'')+i;
+    if(!one)TRIPL[k]={title:where==='No place yet'?when:where,items:q.ps.map(p=>({id:p.r.id,name:p.r.site||p.r.place||'Unnamed site',sub:fDate(p.r.d.start),val:o.fmt(p.v)}))};
+    return `<g class="tp" ${one?`data-act="open" data-id="${esc(q.ps[0].r.id)}"`:`data-act="ins-list" data-k="${k}"`}><title>${esc(where==='No place yet'?'':where+' · ')}${esc(when)} · ${one?'':q.ps.length+' dives, middle '}${esc(o.fmt(q.v))}</title><rect x="${(+x-13).toFixed(1)}" y="${(Math.min(top,y)-13).toFixed(1)}" width="26" height="${(Math.abs(bot-top)+26).toFixed(1)}" fill="transparent"/>${q.hi>q.lo?`<line class="rng" x1="${x}" x2="${x}" y1="${top.toFixed(1)}" y2="${bot.toFixed(1)}"/>`:''}<circle class="dot" r="4.2" cx="${x}" cy="${y.toFixed(1)}"/></g>`}).join('');
   return `<div class="card" id="${o.id||''}"><div class="mc-h"><span>${o.title} <em>${o.unit}</em>${o.help?helpQ(o.title,o.help):''}</span><b>${o.sum}</b></div>
-<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title} over time"><g class="grid">${g}</g>${thr}${pts.length>=6&&!o.flat&&sm?`<path class="trl" d="${sm}"/>`:''}<g class="ylab">${lab}</g>${dots}</svg>
+<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${o.title} over time"><g class="grid">${g}</g>${thr}${pts.length>=3&&sm?`<path class="trl" d="${sm}"/>`:''}<g class="ylab">${lab}</g>${dots}</svg>
 ${o.note?`<div class="muted small" style="margin-top:4px">${o.note}</div>`:''}</div>`;
 }
 function heatCal(rows,yr){
@@ -3692,9 +3703,9 @@ ${hero}
 ${HL.length?`<div class="card insc" data-sec="highlights"><h3>Highlights</h3><div class="st3">${HL.slice(0,6).map(i=>insRow(i)).join('')}</div></div>`:''}
 ${sec('records','Records'+inY,recHtml?`<div class="st3 two">${recHtml}</div>`:'')}
 ${sec('activity','Activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'destination':'destinations'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))}
-${sec('dives','Dives',scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),col:'var(--accent)',get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a dive; tap one to open it. The line is the smoothed trend.'}),scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',col:'var(--m-time)',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{id:'tr-temp',flat:true,title:'Water temperature',unit:tu(),col:'var(--m-tmp)',get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))}
-${sec('breathing','Breathing',sa!=null?`<div class="st3"><div><b>${fSacR(sa)}</b><span>Average</span></div>${rm10?`<div><b>${fSAC(rm10.l)}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',col:'var(--m-sac)',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows),sacBands('Breathing rate by water temp <em>'+tu()+'</em>',tband,r=>r.temp,'tr-sacT'))}
-${sec('safety','Safety',(x=>x?`<div class="st3 two">${x}</div>`:'')(pick('asc')+recs([['Fastest ascent',R.a,R.a&&fD(R.a.asc,1)+'/min']])+pick('ss')+pick('gf')),scatter(rows,{id:'tr-asc',flat:true,title:'Fastest ascent',unit:du()+'/min',col:'var(--m-avgd)',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{id:'tr-gf',flat:true,title:'Surface GF at exit',unit:'%',col:'var(--m-po)',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'100'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'GF high'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',help:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))}
+${sec('dives','Dives',scatter(rows,{id:'tr-depth',title:'Max depth',unit:du(),get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a trip: the middle of its dives, with a faint bar from the shallowest to the deepest. Tap one to see its dives. The line is the trend.'}),scatter(rows,{id:'tr-time',title:'Dive time',unit:'min',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{id:'tr-temp',title:'Water temperature',unit:tu(),get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))}
+${sec('breathing','Breathing',sa!=null?`<div class="st3"><div><b>${fSacR(sa)}</b><span>Average</span></div>${rm10?`<div><b>${fSAC(rm10.l)}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows),sacBands('Breathing rate by water temp <em>'+tu()+'</em>',tband,r=>r.temp,'tr-sacT'))}
+${sec('safety','Safety',(x=>x?`<div class="st3 two">${x}</div>`:'')(pick('asc')+recs([['Fastest ascent',R.a,R.a&&fD(R.a.asc,1)+'/min']])+pick('ss')+pick('gf')),scatter(rows,{id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))+' '+du()+'/min'}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{id:'tr-gf',title:'Surface GF at exit',unit:'%',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'limit 100%'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'your GF high '+Math.round((rows[rows.length-1]||{}).gfHi||S.settings.gfHi)+'%'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',help:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))}
 </div>`;
 }
 /* a small, still map of every place you have dived; tap it for the full map */
@@ -5613,7 +5624,7 @@ const ACT={
   'card-share':()=>diveCardShare(),
   'card-fmt':el=>{const f=el.dataset.f;if(f===CARDFMT||!CARDGEN)return;CARDFMT=f;const g=CARDGEN;cardsShow(g.gen,g.base,g.title,g.alt,true)},
   'fly':()=>flyOpen(),
-  'ins-list':el=>{const L=INSL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
+  'ins-list':el=>{const L=INSL[el.dataset.k]||TRIPL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
   'ins-site':el=>{UI.q=el.dataset.q;UI.mode='all';go('dives')},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive()},
