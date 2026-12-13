@@ -4130,10 +4130,11 @@ const RESORT_CAMS = {
   snowking: "https://snowkingmountain.com/mountain/webcams/",
 };
 // ---------- corn window ----------
-// Spring melt-freeze snow on a backcountry peak: whether the night refroze it, and roughly when a 35 degree slope
-// facing east, south, and west softens and then turns to mush. A rule of thumb from sun angle, cloud, and air
-// temperature; nothing here is measured or tuned against real days.
-const CORN = {days: 5, slopeDeg: 35, beamWm2: 900, absorbed: 0.4, wm2PerDegF: 6, openMJ: 1.2, closeMJ: 4, minTempF: 25,
+// Spring melt-freeze snow: whether the night refroze it, and roughly when a slope facing east, south, and west softens
+// and then turns to mush. A backcountry peak is read on a 35 degree slope; a resort on a 30 degree ungroomed run, and only
+// while the lifts run. A rule of thumb from sun angle, cloud, and air temperature; nothing here is measured or tuned
+// against real days.
+const CORN = {days: 5, slopeDeg: 35, resortDeg: 30, lifts: [8, 16], beamWm2: 900, absorbed: 0.4, wm2PerDegF: 6, openMJ: 1.2, closeMJ: 4, minTempF: 25,
   solidF: 27, clearSolidF: 31, clearPct: 30, weakF: 32, drySnowIn: 0.5, dryHours: 48,
   aspects: [["E", 90], ["S", 180], ["W", 270]], firmness: {solid: 1.3, weak: 0.7}};
 function sunAt(when, lat, lon) {
@@ -4144,8 +4145,10 @@ function sunAt(when, lat, lon) {
   return {up: Math.asin(Math.sin(phi) * Math.sin(tilt) + Math.cos(phi) * Math.cos(tilt) * Math.cos(hourAngle)),
     bearing: Math.atan2(Math.sin(hourAngle), Math.cos(hourAngle) * Math.sin(phi) - Math.tan(tilt) * Math.cos(phi)) + Math.PI};
 }
+const cornDeg = (resort) => resort.kind === "backcountry" ? CORN.slopeDeg : CORN.resortDeg;
 function cornDays(resort, el) {
-  const h = el.hourly, times = resort.hours_utc.map((t) => new Date(t)), rad = Math.PI / 180, tip = CORN.slopeDeg * rad;
+  const h = el.hourly, times = resort.hours_utc.map((t) => new Date(t)), rad = Math.PI / 180, tip = cornDeg(resort) * rad;
+  const resortHours = resort.kind !== "backcountry";
   const local = times.map((t) => ({date: t.toLocaleDateString("en-CA", {timeZone: tzOf(resort)}), hour: +t.toLocaleString("en-US", {timeZone: tzOf(resort), hour: "numeric", hour12: false}) % 24}));
   const today = new Date().toLocaleDateString("en-CA", {timeZone: tzOf(resort)});
   return el.days.filter((d) => d.date >= today).slice(0, CORN.days).map(({date}) => {
@@ -4168,7 +4171,15 @@ function cornDays(resort, el) {
         if (open == null && soaked >= CORN.openMJ * CORN.firmness[freeze] && temp >= CORN.minTempF) open = local[i].hour;
         if (open != null && close == null && soaked >= CORN.closeMJ * CORN.firmness[freeze]) close = local[i].hour;
       }
-      if (open != null) out.windows.push({name, open, close: close == null ? null : Math.max(open + 1, close)});
+      if (open != null && close != null) close = Math.max(open + 1, close);
+      // At a resort the window is what can be skied: it opens no earlier than the lifts, and a slope still good when they
+      // close is good from its opening on.
+      if (resortHours && open != null) {
+        const [first, last] = CORN.lifts;
+        if (open >= last || (close != null && close <= first)) open = null;
+        else {open = Math.max(open, first); if (close != null && close >= last) close = null;}
+      }
+      if (open != null) out.windows.push({name, open, close});
     }
     return out;
   }).filter(Boolean);
@@ -4185,7 +4196,7 @@ function cornWindow(resort, el) {
       : d.windows.map((w) => `<span><b>${w.name}</b> ${span(w)}</span>`).join("");
     return `<div class="crow${d.windows.length ? "" : " off"}"><span class="k">${weekday(d.date)}</span><div><div class="cw">${told}</div>${d.windows.length ? `<div class="fz">${d.freeze === "solid" ? "Solid" : "Weak"} overnight freeze, low ${deg(d.low)}${DEG()}</div>` : ""}</div></div>`;
   }).join("");
-  return `<h3 data-sec="Corn">Corn window</h3><div class="sub">When a ${CORN.slopeDeg}° slope softens after the night's freeze, by the way it faces. A rough estimate from sun, cloud, and temperature.</div><div class="corn">${rows}</div>`;
+  return `<h3 data-sec="Corn">Corn window</h3><div class="sub">When a ${cornDeg(resort)}° ${resort.kind === "backcountry" ? "slope" : "ungroomed run"} softens after the night's freeze, by the way it faces${resort.kind === "backcountry" ? "" : ", while the lifts run"}. A rough estimate from sun, cloud, and temperature.</div><div class="corn">${rows}</div>`;
 }
 function webcams(resort) {
   const road = ROAD_CAMS[resort.key], page = RESORT_CAMS[resort.key];
@@ -4263,7 +4274,7 @@ function renderDetail() {
       <span class="sw"><i class="kband"></i>± 1 std dev</span><span class="sw"><i class="ktick"></i>each model</span></div>
     <div class="key" style="margin:6px 0 4px;column-gap:12px"><span class="sw glyph">${ICONS.moon}night</span><span class="sw glyph">${ICONS.sun}day</span><span class="sw glyph">${barb(23, 270, "var(--ink2)")}W at 20 kt</span><span>G = gust, ${SPEED()}</span><span>${deg(18)}°/${deg(4)}° = temperature / feels like, ${DEG()}</span><span>PS = powder score</span></div></details>
     <div class="days"><div class="srow head"><div></div><div>Snow, from ${hourName(16)} previous day</div><div></div><div class="cond"><span>Lift hours</span><span>${DEG()} / feels</span><span>Wind, ${SPEED()}</span><span class="pscore">Powder</span></div></div>${days.map((d) => skiDay(d, resort)).join("")}</div>
-    ${resort.kind === "backcountry" ? cornWindow(resort, el) : ""}
+    ${cornWindow(resort, el)}
     <div class="hhead" data-sec="Hourly"><h3>Hourly</h3><button id="tlNow" hidden>Back to now</button><div class="seg tri" role="group" aria-label="Elevation">${toggle}</div></div>
     ${tabbed() ? `<div class="hchips" id="hChips"></div><div class="hread" id="hRead"></div>` : ""}
     ${g.html}
