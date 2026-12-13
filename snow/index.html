@@ -1270,6 +1270,9 @@ dialog.sheet .sheetbody{padding:2px 18px 16px;overflow-y:auto;overscroll-behavio
 .pickpin:empty{display:none}
 .pickgroup{display:flex;align-items:center;gap:10px;margin:10px 10px 2px;font-size:0.7812rem;font-weight:700;color:var(--accent)}
 .pickgroup::after{content:"";flex:1;height:1.5px;border-radius:1px;background:var(--border)}
+.install-how{margin:0 0 4px;font-size:13.5px;line-height:1.45;color:var(--ink2)}
+.install-how svg{width:16px;height:16px;vertical-align:-3px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#installBody .pickopt{margin-top:8px;justify-content:center;background:var(--accent);color:#fff}
 .pickopt{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:0 12px 0 14px;border:0;border-radius:999px;background:none;color:var(--mark);font:inherit;font-size:0.9375rem;font-weight:550;text-align:left;cursor:pointer}
 .pickhint{display:flex;flex-direction:column;gap:2px;padding:8px 14px 6px;color:var(--mark)}
 .pickhint b{font-weight:550;font-size:0.9375rem}
@@ -1585,6 +1588,7 @@ if (HOSTED) {
 <dialog id="pickSheet" class="sheet top" aria-labelledby="pickTitle"><div class="grab"><b id="pickTitle" tabindex="-1" autofocus></b><button id="pickClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="pickpin" id="pickPin"></div><div class="picklist" id="pickList"></div></dialog>
 <dialog id="avySheet" class="sheet" aria-labelledby="avyMapTitle"><div class="grab"><b id="avyMapTitle" tabindex="-1" autofocus></b><button id="avyMapClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="amap" id="avyMapBody"></div></dialog>
 <dialog id="favSheet" class="sheet" aria-labelledby="favTitle"><div class="grab"><b id="favTitle" tabindex="-1" autofocus></b><button id="favClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="picklist"><button class="pickopt" id="favGo"></button></div></dialog>
+<dialog id="installSheet" class="sheet" aria-labelledby="installTitle"><div class="grab"><b id="installTitle" tabindex="-1" autofocus>Add Turbo Snow to your home screen</b><button id="installClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="sheetbody" id="installBody"></div></dialog>
 <div id="topTint" aria-hidden="true"></div>
 <div id="splash" aria-hidden="true" oncontextmenu="return false"><img src="icons/mark-white.svg" alt="" width="170" height="170" draggable="false"></div>
 <script>
@@ -6506,6 +6510,37 @@ $("favSheet").addEventListener("click", (e) => {
   else if (e.target === $("favSheet") || e.target.closest("#favClose")) $("favSheet").close();
 });
 $("favSheet").addEventListener("close", () => { favFor = null; });
+
+// ---------- add to home screen ----------
+// Seen in a phone's browser, the page offers itself for the home screen once, as ski/lease does. Android hands over an
+// install prompt fired from our own button; an iPhone has none, so there it says where Share is. Nothing shows from the
+// home screen, inside ski/lease, on a computer, or once it has been closed.
+let installEvt = null, installShown = false;
+const installHidden = () => { try { return localStorage.getItem("snow-install-hide") === "1"; } catch (e) { return false; } };
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const installKind = () => navigator.standalone || matchMedia("(display-mode: standalone)").matches || document.documentElement.classList.contains("hosted") ? ""
+  : installEvt && matchMedia("(pointer: coarse)").matches ? "prompt" : isIOS() ? "ios" : "";
+const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M7 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-1"/></svg>';
+function installMaybe() {
+  const k = installKind();
+  if (!k || installShown || installHidden()) return;
+  if (document.querySelector("dialog[open]")) { setTimeout(installMaybe, 5000); return; }   // not over something already open
+  installShown = true;
+  $("installBody").innerHTML = k === "ios"
+    ? `<p class="install-how">Tap ${SHARE_ICON} Share, then “Add to Home Screen”. It opens full screen, like any other app.</p>`
+    : `<p class="install-how">One tap, and it opens like any other app.</p><button class="pickopt" id="installGo">Add to Home Screen</button>`;
+  $("installSheet").showModal();
+}
+$("installSheet").addEventListener("click", async (e) => {
+  if (e.target.closest("#installGo") && installEvt) {
+    const ev = installEvt; installEvt = null; $("installSheet").close();
+    try { ev.prompt(); await ev.userChoice; } catch (err) { /* closed without choosing */ }
+  } else if (e.target === $("installSheet") || e.target.closest("#installClose")) $("installSheet").close();
+});
+$("installSheet").addEventListener("close", () => { try { localStorage.setItem("snow-install-hide", "1"); } catch (e) { /* private browsing: it asks again next visit */ } });
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; if (document.readyState === "complete") setTimeout(installMaybe, 4000); });
+window.addEventListener("appinstalled", () => { installEvt = null; if ($("installSheet").open) $("installSheet").close(); });
+if (document.readyState === "complete") setTimeout(installMaybe, 4000); else window.addEventListener("load", () => setTimeout(installMaybe, 4000));
 function liftHeld() {
   if (!hold || hold.lifted) return;
   dropSelection();
