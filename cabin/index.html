@@ -145,11 +145,6 @@ main.sliding{will-change:transform}
 h1{font-family:var(--display);font-size:var(--t-title);font-weight:600;letter-spacing:.01em;line-height:1.2;margin-top:10px}
 h2{font-family:var(--display);font-size:var(--t-label);font-weight:600;letter-spacing:.06em;margin:30px 0 10px;text-transform:uppercase;color:var(--dim)}
 .sub{color:var(--dim);font-size:var(--t-sub);margin-top:4px}
-.install{display:flex;align-items:center;gap:12px;padding:12px 8px 12px 16px;margin:0 0 12px;border:1px solid var(--line);border-radius:20px;background:var(--panel)}
-.install .it{flex:1;min-width:0}
-.install b{display:block;font-family:var(--display);font-size:var(--t-btn-sm);font-weight:600}
-.install span.d{display:block;font-size:var(--t-cap);color:var(--dim);margin-top:2px;line-height:1.35}
-.install .btn{flex:none}
 .ix{flex:none;width:32px;height:32px;border-radius:50%;color:var(--dim);font-size:22px;line-height:1;display:grid;place-items:center}
 .shr{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.22em;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .demo{font-size:var(--t-cap);color:var(--dim);border:1px dashed var(--line);border-radius:6px;padding:8px 12px;margin-bottom:8px}
@@ -794,7 +789,8 @@ function settle(b){
 /* ---------- views ---------- */
 // ---------- add to home screen ----------
 // Android and desktop Chrome hand over an install prompt we can fire from our own button. iPhones have no such thing, so there we
-// say where the Share button is. Nothing shows once the app is already running from the home screen, or after it's dismissed.
+// say where the Share button is. On a phone's browser it is offered once, in a popup that only its Dismiss button puts away;
+// nothing shows once the app is running from the home screen, or after it's been dismissed. Settings keep the way to add it.
 let installEvt = null;
 const installHidden = () => { try { return localStorage.getItem('cabin-install-hide') === '1'; } catch (e) { return false; } };
 const isStandalone = () => !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
@@ -802,10 +798,20 @@ const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.p
 const installKind = () => isStandalone() ? '' : installEvt ? 'prompt' : isIOS() ? 'ios' : '';
 const SHARE_ICON = '<svg class="shr" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M7 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-1"/></svg>';
 const installHow = () => installKind() === 'ios' ? `Tap ${SHARE_ICON} Share, then “Add to Home Screen”.` : 'One tap, and it opens like any other app.';
-const installCard = () => { const k = installKind(); if (!k || installHidden()) return '';
-  return `<div class="install" role="note"><div class="it"><b>Add cabin to your home screen</b><span class="d">${installHow()}</span></div>${k === 'prompt' ? '<button class="btn small primary" data-act="install">Add</button>' : ''}<button class="ix" data-act="install-hide" aria-label="Hide this">×</button></div>`; };
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (!document.querySelector('dialog[open]') && !document.querySelector('.install')) render(); });
-window.addEventListener('appinstalled', () => { installEvt = null; document.querySelectorAll('.install').forEach(n => n.remove()); });
+let installShown = false;
+function installPop(){
+  const k = installKind();
+  if (installShown || installHidden() || !(k === 'ios' || (k === 'prompt' && matchMedia('(pointer: coarse)').matches))) return;
+  if (document.querySelector('dialog[open]')){ setTimeout(installPop, 5000); return; }   // never over something already open
+  installShown = true;
+  openSheet(`<h2>Add cabin to your home screen</h2><p class="sub">${installHow()}</p>
+    <div class="actions"><button class="btn" data-act="install-hide">Dismiss</button>${k === 'prompt' ? '<button class="btn primary" data-act="install">Add</button>' : ''}</div>`, {type:'install', rise:!!($('#tabs') && $('#tabs').getClientRects().length), lock:true});   // over the tab bar where there is one, at the bottom where there is not (signing in)
+}
+const installHide = () => { try { localStorage.setItem('cabin-install-hide', '1'); } catch (e) { /* private mode: it just comes back next visit */ }
+  if (S.sheet && S.sheet.type === 'install') closeSheet(); };
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (document.readyState === 'complete') setTimeout(installPop, 4000); });
+window.addEventListener('appinstalled', () => { installEvt = null; installHide(); });
+if (document.readyState === 'complete') setTimeout(installPop, 4000); else window.addEventListener('load', () => setTimeout(installPop, 4000));
 const demoNote = () => LIVE ? '' : `<p class="demo">Sample data, saved in this browser only. Tap around; nothing is shared yet.</p>`;
 
 // Dates worth knowing about. Holidays are worked out for any year.
@@ -865,7 +871,7 @@ function monthBounds(){
 
 function viewNights(){
   const m0 = S.month, bounds = monthBounds(), monthName = d => d.toLocaleDateString('en-US', { month:'long' }), prevName = monthName(monthAt(-1)), nextName = monthName(monthAt(1));
-  return `${demoNote()}${installCard()}<h1>The shredule</h1>
+  return `${demoNote()}<h1>The shredule</h1>
 ${myDates(S.me) ? `<p class="sub">You’re part time, so you can book ${myDates(S.me)}.</p>` : ''}
     <div class="mnav"><button data-act="month" data-d="-1" aria-label="Previous month, ${esc(prevName)}"${bounds.prev ? '' : ' disabled'}>‹</button>
       <h2>${monthLabel(m0)}</h2>
@@ -1031,7 +1037,6 @@ function viewGate(){
     <p class="sub">Use the Google account the house has on file.</p>
     <div class="actions"><button class="btn primary wide" data-act="google">Continue with Google</button></div>
     <p class="err" id="err">${esc(S.authErr || '')}</p>
-    <div style="margin-top:18px">${installCard()}</div>
     <p class="note" style="margin-top:22px"><a href="privacy.html">Privacy policy</a></p></div>`;
 }
 
@@ -1102,7 +1107,7 @@ function render(){
 /* ---------- sheets ---------- */
 // Every popup has a round X at its top right.
 const X_CLOSE = '<button type="button" class="xclose" ACT aria-label="Close"><i aria-hidden="true"></i></button>';
-function setSheet(html){ const d = $('#sheet'); d.innerHTML = html; d.insertAdjacentHTML('beforeend', X_CLOSE.replace('ACT', 'data-act="sheet-close"')); }
+function setSheet(html, lock){ const d = $('#sheet'); d.innerHTML = html; if (!lock) d.insertAdjacentHTML('beforeend', X_CLOSE.replace('ACT', 'data-act="sheet-close"')); }   // a locked panel has no ×
 function openSheet(html, state){ const d = $('#sheet'); keepOpen(d); S.sheet = state || {type:'form'};
   // Where it sits: under the header (top), floating above the tab bar (rise), or at the bottom. A panel opened from inside
   // another keeps its place unless it asks for one, so the swap doesn't jump.
@@ -1112,7 +1117,7 @@ function openSheet(html, state){ const d = $('#sheet'); keepOpen(d); S.sheet = s
     if (st.top || st.tall) d.style.setProperty('--drop', Math.round($('.top').getBoundingClientRect().bottom) + 'px');
     if (st.rise) d.style.setProperty('--rise', Math.max(0, Math.round(innerHeight - $('#tabs').getBoundingClientRect().top)) + 'px');
   }
-  setSheet(html); d.scrollTop = 0;   // the panel is finished before it is shown, so nothing shifts as it appears
+  setSheet(html, st.lock); d.scrollTop = 0;   // the panel is finished before it is shown, so nothing shifts as it appears
   // Opening a panel shouldn't highlight whichever button happens to come first.
   if (!d.open){ d.showModal(); if (!d.querySelector('[autofocus]')) d.focus(); } }
 // Popups fade out before they close, and a panel swapped in while one is fading simply stays open.
@@ -1730,9 +1735,10 @@ const actions = {
   async install(){
     if (!installEvt) return;
     const e = installEvt; installEvt = null; e.prompt();
-    try { const r = await e.userChoice; if (r && r.outcome === 'accepted') document.querySelectorAll('.install').forEach(n => n.remove()); } catch (err) { /* closed without choosing */ }
+    installHide();
+    try { await e.userChoice; } catch (err) { /* closed without choosing */ }
   },
-  'install-hide'(el){ try { localStorage.setItem('cabin-install-hide', '1'); } catch (e) { /* private mode: it just comes back next visit */ } document.querySelectorAll('.install').forEach(n => n.remove()); },
+  'install-hide'(){ installHide(); },
   async 'cal-make'(){
     if (blockedOffline()) return;
     const { data, error } = await sb.from('calendar_tokens').upsert({ member_id:S.me.id }, { onConflict:'member_id' }).select('token').single();
@@ -2342,11 +2348,11 @@ document.addEventListener('change', e => {
   if (k === 'viewas'){ S.me = member(e.target.value); syncTheme(); persist(); render(); toast(`Now seeing the app as ${first(S.me)}`); }
 });
 $('#sheet').addEventListener('close', () => { S.sheet = null; S.bulk = null; S.partyFor = null; });
-$('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget) closeSheet(); });
+$('#sheet').addEventListener('click', e => { if (e.target === e.currentTarget && !(S.sheet && S.sheet.lock)) closeSheet(); });   // a locked panel stays until its own button
 
 $('#photo').addEventListener('click', () => dismiss($('#photo')));
 // Escape fades a popup out like the rest.
-for (const id of ['sheet', 'confirm', 'photo']) $('#' + id).addEventListener('cancel', e => { e.preventDefault(); dismiss(e.currentTarget); });
+for (const id of ['sheet', 'confirm', 'photo']) $('#' + id).addEventListener('cancel', e => { e.preventDefault(); if (!(id === 'sheet' && S.sheet && S.sheet.lock)) dismiss(e.currentTarget); });
 // Taps and clicks shouldn't leave a focus ring behind; keyboard users keep theirs.
 document.addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.classList.add('usingkb'); }, true);
 document.addEventListener('pointerdown', () => document.documentElement.classList.remove('usingkb'), true);
