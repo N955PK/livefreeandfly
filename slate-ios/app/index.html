@@ -3805,11 +3805,20 @@ function viewTrends(){
   const pfs=rows.filter(r=>r.d.profile&&r.d.profile.length>3);
   const band=pfs.length?(()=>{
     const W=Math.max(200,PW-28),h=Math.round(clamp(150+(TR.h.overview||0),0,520)),T=4,Hs=h-8;
-    const tmax=Math.max(...pfs.map(r=>r.d.profile[r.d.profile.length-1][0]))||1,dmax=Math.max(...pfs.map(r=>Math.max(...r.d.profile.map(q=>q[1]||0))))||1;
+    const dmax=Math.max(...pfs.map(r=>Math.max(...r.d.profile.map(q=>q[1]||0))))||1;
     const last=pfs[pfs.length-1],t0=pfs[0].t,span=Math.max(1,last.t-t0);
-    const path=r=>{const p=r.d.profile,k=Math.max(1,Math.ceil(p.length/140));let d='';
-      for(let i=0;i<p.length;i+=k){const q=i+k>=p.length?p[p.length-1]:p[i];d+=(d?'L':'M')+(q[0]/tmax*W).toFixed(1)+' '+(T+(q[1]||0)/dmax*Hs).toFixed(1)}
-      const z=p[p.length-1];return d+'L'+(z[0]/tmax*W).toFixed(1)+' '+(T+(z[1]||0)/dmax*Hs).toFixed(1)};
+    /* Each dive spans the band from surface to surface, so they all leave and meet at the same two points. The time is eased so the
+       descent and the ascent take more of the width than the bottom, and the line is a smooth curve through the samples, so the ends
+       sweep down and back up rather than drop away. */
+    const ease=u=>u+.55*Math.sin(2*Math.PI*u)/(2*Math.PI);
+    const path=r=>{let p=r.d.profile,a=p.findIndex(q=>(q[1]||0)>1),b=p.length-1;while(b>a&&(p[b][1]||0)<=1)b--;   // leave out time at the surface
+      p=a<0?p:p.slice(a,b+1);const t0=p[0][0],te=(p[p.length-1][0]-t0)||1,k=Math.max(1,Math.ceil(p.length/48)),P=[];
+      for(let i=0;i<p.length;i+=k)P.push(p[i]);if(P[P.length-1]!==p[p.length-1])P.push(p[p.length-1]);
+      const xy=[[0,T],...P.map(q=>[ease((q[0]-t0)/te)*W,T+(q[1]||0)/dmax*Hs]),[W,T]],f=v=>v.toFixed(1);   // every dive leaves and meets the surface at the band's ends
+      let d=`M${f(xy[0][0])} ${f(xy[0][1])}`;
+      for(let i=0;i<xy.length-1;i++){const a=xy[i-1]||xy[i],b=xy[i],c=xy[i+1],e=xy[i+2]||c;   // Catmull-Rom, as cubic Béziers
+        d+=`C${f(b[0]+(c[0]-a[0])/6)} ${f(b[1]+(c[1]-a[1])/6)} ${f(c[0]-(e[0]-b[0])/6)} ${f(c[1]-(e[1]-b[1])/6)} ${f(c[0])} ${f(c[1])}`}
+      return d};
     let g='';pfs.forEach((r,i)=>{const f=(r.t-t0)/span;g+=`<path class="p" pathLength="1" style="--i:${i};stroke-opacity:${(.05+.5*f*f).toFixed(3)}" d="${path(r)}"/>`});   // oldest first, so the newer lie on top
     return `<span class="th-pf" data-act="tr-sweep" data-fit style="height:${h}px${h<40?';margin-top:0':''}">${h<40?'':`<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`}</span>`})():'';   // on a short screen there may be no room for them
   const hero=`<div class="thero${band?' pf':''}" id="tr-stats">
