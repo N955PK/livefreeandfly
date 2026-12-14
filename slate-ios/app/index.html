@@ -1388,6 +1388,23 @@ body.picking #mappins{pointer-events:none}
 :is(#app,#pgin) .dslate.trs>.card+.card{border-top:1px solid var(--line);padding-top:12px}
 :is(#app,#pgin) .dslate.trs>.thero{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-between;padding-bottom:22px;box-shadow:none}
 .dslate.trs>.thero .th-row{margin-top:10px}
+/* the records: a colour each, a little picture on the right that moves */
+:is(#app,#pgin) .recs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.rec{--rc:var(--accent);position:relative;display:block;min-width:0;margin:0;padding:8px 52px 8px 12px;border:0;border-radius:14px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;overflow:hidden;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--rc) 7%,var(--surface)),color-mix(in srgb,var(--rc) 20%,var(--surface)))}
+.rec-l{--rc:var(--m-time)}.rec-c{--rc:var(--m-tmp)}.rec-w{--rc:var(--amber)}
+.rec>span,.rec>b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec-t{font-size:.6875rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--rc)}
+.rec>b{font-size:1.25rem;font-weight:700;letter-spacing:-.01em;line-height:1.2;font-variant-numeric:tabular-nums}.rec>b small{font-size:.65em;font-weight:600;color:var(--ink2);margin-left:2px}
+.rec-s{font-size:.75rem;color:var(--ink2)}
+.rec-art{position:absolute;right:8px;top:50%;width:40px;height:40px;margin-top:-20px;color:var(--rc);overflow:visible}
+.rec-art :is(.sink,.flake,.rays){transform-box:fill-box;transform-origin:center}
+.rec-art .bub{opacity:0;animation:recbub 3.4s ease-in infinite}.rec-art .bub:nth-of-type(2){animation-delay:1.1s}.rec-art .bub:nth-of-type(3){animation-delay:2.2s}
+@keyframes recbub{0%{transform:translateY(4px);opacity:0}20%{opacity:.9}100%{transform:translateY(-18px);opacity:0}}
+.rec-art .sink{animation:recsink 3.4s ease-in-out infinite alternate}@keyframes recsink{to{transform:translateY(3px)}}
+.rec-art .arc{animation:recarc 1.6s cubic-bezier(.2,.8,.2,1) .2s both}@keyframes recarc{from{stroke-dasharray:0 100}}
+.rec-art .flake{animation:recspin 26s linear infinite}.rec-art .rays{animation:recspin 34s linear infinite}@keyframes recspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.rec-art *{animation:none!important}.rec-art .bub{opacity:.7}}
 .dslate>.dsq{position:absolute;top:14px;right:14px;margin:0!important}.dsq::after{content:"";position:absolute;inset:-12px}:is(#app,#pgin) .stack>.dsc+*{margin-top:12px}
 .dsi{flex:none;width:22px;display:grid;place-items:center;color:var(--site)}.dsi .pinm{width:18px;height:18px;margin:0}
 .dst{flex:1;min-width:0;display:flex;flex-direction:column}.dst b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dst small{font-size:.8125rem;color:var(--ink2)}
@@ -3708,7 +3725,18 @@ function viewTrends(){
   const rec=(lab,r,val)=>r?`<button class="ist" data-act="open" data-id="${esc(r.id)}" aria-label="${lab}: ${val}, ${esc(r.site||r.place||'Dive')}, ${esc(fDate(r.d.start))}"><b>${val}</b><span>${lab}</span></button>`:'';
   const R={d:best(r=>r.depth,1),l:best(r=>r.dur,1),s:best(r=>r.sac,-1),c:best(r=>r.temp,-1),w:best(r=>r.temp,1),a:best(r=>r.asc,1)};
   const recs=a=>a.filter(x=>x[1]).map(x=>rec(x[0],x[1],x[2])).join('');
-  const recHtml=recs([['Deepest',R.d,R.d&&fD(R.d.depth,1)],['Longest',R.l,R.l&&fMin(R.l.dur)],['Coldest',R.c,R.c&&fT(R.c.temp)],['Warmest',R.w,R.w&&fT(R.w.temp)]]);
+  /* The records, each a tile of its own colour with a small picture of what it was: an arrow sinking with bubbles rising off it,
+     the dive's minutes round a clock face (a second ring for a second hour), a turning snowflake, and the sun. */
+  const recArt=(k,r)=>{
+    if(k==='d')return `<path d="M20 1v27" stroke-dasharray="2 3.5"/><g class="sink"><path d="M12 27l8 9 8-9" stroke-width="3"/></g><circle class="bub" cx="9" cy="30" r="2.2"/><circle class="bub" cx="31" cy="27" r="1.7"/><circle class="bub" cx="11" cy="19" r="1.4"/>`;
+    if(k==='l'){const ring=(rr,m)=>`<circle cx="20" cy="20" r="${rr}" opacity=".2"/>${m>0?`<circle class="arc" cx="20" cy="20" r="${rr}" pathLength="100" stroke-dasharray="${(Math.min(m,60)/60*100).toFixed(1)} 100" transform="rotate(-90 20 20)"/>`:''}`;
+      return ring(17,r.dur)+(r.dur>60?ring(11,r.dur-60):'')+`<circle cx="20" cy="20" r="1.8" fill="currentColor" stroke="none"/>`}
+    if(k==='c'){let d='';for(let a=0;a<360;a+=60){const R=a*Math.PI/180,p=(l,b=0)=>[(20+l*Math.sin(R+b)).toFixed(1),(20-l*Math.cos(R+b)).toFixed(1)].join(' '),q=(l,dl,b)=>{const u=[20+l*Math.sin(R),20-l*Math.cos(R)];return `M${u[0].toFixed(1)} ${u[1].toFixed(1)}L${(u[0]+dl*Math.sin(R+b)).toFixed(1)} ${(u[1]-dl*Math.cos(R+b)).toFixed(1)}`};
+      d+=`M20 20L${p(16)}`+q(9,5,.75)+q(9,5,-.75)}return `<path class="flake" d="${d}"/>`}
+    let ry='';for(let a=0;a<360;a+=45){const R=a*Math.PI/180;ry+=`M${(20+11*Math.sin(R)).toFixed(1)} ${(20-11*Math.cos(R)).toFixed(1)}L${(20+16*Math.sin(R)).toFixed(1)} ${(20-16*Math.cos(R)).toFixed(1)}`}
+    return `<path class="rays" d="${ry}"/><circle cx="20" cy="20" r="7" fill="currentColor" stroke="none"/>`};
+  const recTile=(k,lab,r,val)=>r?`<button class="rec rec-${k}" data-act="open" data-id="${esc(r.id)}" aria-label="${lab}: ${val}, ${esc(r.site||r.place||'Dive')}, ${esc(fDate(r.d.start))}"><svg class="rec-art" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${recArt(k,r)}</svg><span class="rec-t">${lab}</span><b>${k==='l'?bigTime(r.dur):bigNum(val)}</b><span class="rec-s">${esc(r.site||r.place||fDate(r.d.start))}</span></button>`:'';
+  const recHtml=[recTile('d','Deepest',R.d,R.d&&fD(R.d.depth,1)),recTile('l','Longest',R.l,R.l&&fMin(R.l.dur)),recTile('c','Coldest',R.c,R.c&&fT(R.c.temp)),recTile('w','Warmest',R.w,R.w&&fT(R.w.temp))].join('');
   /* Each figure sits with its subject. The figures about several dives are worked out for the dives on show; in a single year
      they are plain figures, since the lists behind them cover the whole logbook. */
   const mine=insightList(rows),pick=c=>{const i=mine.find(x=>x.cat===c);return i?insRow(yr?{...i,list:null,id:null,go:null,sec:null}:i,true):''};
@@ -3741,7 +3769,7 @@ function viewTrends(){
      Each slate ends just above the tab bar; its charts grow or shrink to fill it. */
   const ex=k=>TR.h[k]||0,tsl=(k,...parts)=>{const h=parts.filter(Boolean).join('\n');return h?`<div class="hcard htr dslate trs" data-tab="${k}">${h}</div>`:''};
   const TS=[
-    ['overview','Overview',tsl('overview',hero,HL.length?`<div class="card"><div class="mc-h"><span>Highlights</span></div><div class="st3">${HL.slice(0,6).map(i=>insRow(i)).join('')}</div></div>`:'',recHtml?`<div class="card"><div class="mc-h"><span>Records${inY}</span></div><div class="st3 two">${recHtml}</div></div>`:'')],
+    ['overview','Overview',tsl('overview',hero,HL.length?`<div class="card"><div class="mc-h"><span>Highlights</span></div><div class="st3">${HL.slice(0,6).map(i=>insRow(i)).join('')}</div></div>`:'',recHtml?`<div class="card"><div class="mc-h"><span>Records${inY}</span></div><div class="recs">${recHtml}</div></div>`:'')],
     ['activity','Activity',tsl('activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols" data-fit style="height:${Math.max(96,128+ex('activity'))}px">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'location':'locations'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))],
     ['dives','Dives',tsl('dives',scatter(rows,{h:230+ex('dives'),id:'tr-depth',title:'Max depth',unit:du(),get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a trip: the middle of its dives, with a faint bar from the shallowest to the deepest. Tap one to see its dives. The line is the trend.'}),scatter(rows,{h:230+ex('dives'),id:'tr-time',title:'Dive time',unit:'min',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{h:230+ex('dives'),id:'tr-temp',title:'Water temperature',unit:tu(),get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))],
     ['breathing','Breathing',tsl('breathing',sa!=null?`<div class="st3"><div><b>${fSacR(sa)}</b><span>Average</span></div>${rm10?`<div><b>${fSAC(rm10.l)}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{h:230+ex('breathing'),id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows),sacBands('Breathing rate by water temp <em>'+tu()+'</em>',tband,r=>r.temp,'tr-sacT'))],
