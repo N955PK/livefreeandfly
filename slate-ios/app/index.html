@@ -1112,9 +1112,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-pf svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .th-pf .p{fill:none;stroke:#fff;stroke-opacity:.16;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .th-pf{cursor:pointer;-webkit-tap-highlight-color:transparent}
-.th-pf .cm{fill:none;stroke:var(--amber);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:.22 1;stroke-dashoffset:.22;vector-effect:non-scaling-stroke}.th-pf .cm.sw{stroke-width:1.6}
-.th-pf .cmh{fill:var(--amber)}.th-pf .cmh.h{opacity:.3}
-.th-pf .bb{fill:none;stroke:#fff;stroke-opacity:.7;stroke-width:.9;vector-effect:non-scaling-stroke;pointer-events:none}
+.th-pf .cm{fill:none;stroke:var(--amber);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:.45 1;stroke-dashoffset:.45;vector-effect:non-scaling-stroke;pointer-events:none}
+.th-pf .cmw{stroke-width:7;opacity:.16}.th-pf .cm.sw{stroke-width:1.2;stroke-dasharray:none;opacity:0}
 /* as the slate opens the dives draw themselves in, oldest to newest */
 .dslate.go .th-pf .p{stroke-dasharray:1;animation:pfdraw 1.5s cubic-bezier(.3,.6,.2,1) both;animation-delay:calc(var(--i,0)*9ms)}
 @keyframes pfdraw{from{stroke-dashoffset:1}}
@@ -3740,33 +3739,27 @@ function trFit(root=$('#app')){
   for(let tr=$$('[data-trim]',sl);tr.length>3&&sl.getBoundingClientRect().bottom>floor+1;)tr.pop().remove();   // still too tall: the shortest of the list go
   const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';   // nothing in it stretches: it still reaches down to the same line
 }
-/* The totals' amber glows. A few at a time, at random, a glow runs a dive from end to end: a short bright stretch with a lit head,
-   letting off bubbles that rise and fade as it goes. Tap the dives and a wave of amber runs through all of them, oldest first. */
+/* The totals' amber glow. Now and then, at random, a soft light drifts slowly along one dive, from the surface to the bottom and back up,
+   and fades; seldom more than one at a time. Tap the dives and they all warm to amber for a moment, oldest first, and cool again. */
 const SVGN='http://www.w3.org/2000/svg',svgEl=(n,a)=>{const e=document.createElementNS(SVGN,n);for(const k in a)e.setAttribute(k,a[k]);return e};
+const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 function trGlow(){
-  cancelAnimationFrame(trGlow.raf);if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  const C=[];let next=performance.now()+1800;
-  const spawn=(svg,now)=>{const ps=svg.querySelectorAll('path.p'),src=ps[Math.random()*ps.length|0];if(!src)return;
-    const g=svgEl('g',{class:'cmg'}),p=svgEl('path',{d:src.getAttribute('d'),pathLength:'1',class:'cm'}),hh=svgEl('circle',{r:'7',class:'cmh h'}),hd=svgEl('circle',{r:'2.6',class:'cmh'});
-    g.append(p,hh,hd);svg.appendChild(g);C.push({g,p,hh,hd,len:p.getTotalLength(),t0:now,dur:4200+Math.random()*2800,lb:now})};
-  const bubble=(svg,x,y)=>{const c=svgEl('circle',{cx:x.toFixed(1),cy:y.toFixed(1),r:(.8+Math.random()*1.4).toFixed(1),class:'bb'});svg.appendChild(c);
-    c.animate([{transform:'translate(0,0)',opacity:.9},{transform:`translate(${(Math.random()*6-3).toFixed(1)}px,${-(14+Math.random()*16).toFixed(1)}px)`,opacity:0}],{duration:1300+Math.random()*900,easing:'ease-out'}).onfinish=()=>c.remove()};
-  const frame=now=>{const svg=$('#app .th-pf svg');if(!svg)return;   // the totals are gone: stop until they are shown again
-    trGlow.raf=requestAnimationFrame(frame);if(document.hidden)return;
-    if(now>=next&&C.length<3){spawn(svg,now);next=now+600+Math.random()*1400}
-    for(let i=C.length-1;i>=0;i--){const c=C[i],u=(now-c.t0)/c.dur;
-      if(u>=1||!c.g.isConnected){c.g.remove();C.splice(i,1);continue}
-      const e=u<.5?2*u*u:1-Math.pow(2-2*u,2)/2,h=e*1.22,op=Math.min(1,u*8)*(h>1?Math.max(0,1-(h-1)/.22):1);
-      c.p.style.strokeDashoffset=(.22-h).toFixed(4);c.g.style.opacity=op.toFixed(3);
-      const pt=c.p.getPointAtLength(Math.min(h,1)*c.len);[c.hh,c.hd].forEach(k=>{k.setAttribute('cx',pt.x.toFixed(1));k.setAttribute('cy',pt.y.toFixed(1))});
-      if(h<1&&now-c.lb>180+Math.random()*160){c.lb=now;bubble(svg,pt.x,pt.y)}}};
-  trGlow.raf=requestAnimationFrame(frame)}
+  clearTimeout(trGlow.t);if(calm())return;
+  const tick=first=>{const svg=$('#app .th-pf svg');if(!svg)return;   // the totals are gone: stop until they are shown again
+    trGlow.t=setTimeout(()=>tick(),first?1500:2600+Math.random()*2600);
+    if(document.hidden||svg.querySelectorAll('.cmg').length>=2)return;
+    const ps=svg.querySelectorAll('path.p'),src=ps[Math.random()*ps.length|0];if(!src)return;
+    const d=src.getAttribute('d'),g=svgEl('g',{class:'cmg'}),dur=8000+Math.random()*3000;
+    const lit=[svgEl('path',{d,pathLength:'1',class:'cm cmw'}),svgEl('path',{d,pathLength:'1',class:'cm'})];g.append(...lit);svg.appendChild(g);
+    lit.forEach(p=>p.animate([{strokeDashoffset:.45},{strokeDashoffset:-1}],{duration:dur,easing:'ease-in-out'}));
+    g.animate([{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.75},{opacity:0}],{duration:dur,easing:'ease-in-out'}).onfinish=()=>g.remove()};
+  tick(true)}
 function trSweep(){
-  const svg=$('#app .th-pf svg');if(!svg)return;buzz('select');
-  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  const ps=[...svg.querySelectorAll('path.p')],k=Math.min(1,900/ps.length/14);   // the whole wave takes about a second, however many dives
-  ps.forEach((src,i)=>{const p=svgEl('path',{d:src.getAttribute('d'),pathLength:'1',class:'cm sw'});svg.appendChild(p);
-    p.animate([{strokeDashoffset:.22,opacity:0},{opacity:1,offset:.15},{opacity:1,offset:.8},{strokeDashoffset:-1,opacity:0}],{duration:1400,delay:i*14*k,easing:'ease-in-out',fill:'backwards'}).onfinish=()=>p.remove()})}
+  const svg=$('#app .th-pf svg');if(!svg)return;buzz('select');if(calm())return;
+  svg.querySelectorAll('.cm.sw').forEach(p=>p.remove());
+  const ps=[...svg.querySelectorAll('path.p')],k=1400/Math.max(1,ps.length);   // the warmth takes under a second and a half to pass through them all
+  ps.forEach((src,i)=>{const p=svgEl('path',{d:src.getAttribute('d'),class:'cm sw'});svg.appendChild(p);
+    p.animate([{opacity:0},{opacity:.55,offset:.35},{opacity:0}],{duration:1800,delay:i*k,easing:'ease-in-out',fill:'backwards'}).onfinish=()=>p.remove()})}
 function trTab(t){
   TR.tab=t;const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trGo(app);trBar();preTrend();trGlow()}
 const trGo=root=>{const s=$('.dslate',root);if(s){s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}};
@@ -3808,7 +3801,7 @@ function viewTrends(){
   /* the page opens on the totals, written large */
   const nDives=rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0),y0=new Date(Math.min(...rows.map(r=>r.t))).getFullYear(),y1=new Date(Math.max(...rows.map(r=>r.t))).getFullYear();
   /* The totals open the page, and under them every dive's profile, drawn over one another: the oldest faintest, each newer one
-     brighter. Now and then a few of them, picked at random, light up in amber: a short glow that runs the dive from end to end. */
+     brighter. Now and then one of them, picked at random, is softly lit in amber from end to end (trGlow). */
   const pfs=rows.filter(r=>r.d.profile&&r.d.profile.length>3);
   const band=pfs.length?(()=>{
     const W=Math.max(200,PW-28),h=Math.round(clamp(150+(TR.h.overview||0),0,520)),T=4,Hs=h-8;
