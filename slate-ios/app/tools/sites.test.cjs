@@ -42,6 +42,8 @@ test('map uses recorded GPS before linked site and does not borrow a linked site
  assert.equal(siteGeo({...a,siteMatch:{...a.siteMatch,regionName:'Monterey'}}).place,'Monterey');
  const merged=placeGroups([{label:'Reef A',place:'Curaçao',lat:12,lon:-69,dives:[1]},{label:'Curaçao',place:'Curaçao',lat:12.2,lon:-69,dives:[2,3,4]},{label:'Kona',lat:19,lon:-156,dives:[5]}]);
  assert.deepEqual(merged.map(g=>[g.label,g.dives.length]),[['Curaçao',4],['Kona',1]]);
+ const apart=placeGroups([{label:'A',place:'Pacific',lat:20.8,lon:-156.6,dives:[1]},{label:'B',place:'Pacific',lat:-17.6,lon:-149.5,dives:[2]}]);
+ assert.deepEqual(apart.map(g=>[g.lat,g.lon]),[[20.8,-156.6],[-17.6,-149.5]]);   // one name, far apart: two places, not one out at sea
 });
 test('UDDF keeps same-named sites separate and retains original coordinates',()=>{
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');

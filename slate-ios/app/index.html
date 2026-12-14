@@ -4147,12 +4147,15 @@ function sitePlace(d){   // a dive linked to a site still counts under its desti
   let best='',bd=80;for(const g of GAZ){const km=Math.hypot((g[2]-m.lon)*Math.cos(m.lat*K),g[1]-m.lat)*111.2;if(km<bd){bd=km;best=g[0]}}
   return best||m.regionName||placeShort(d.place)||m.name;
 }
-/* The map's pins, gathered into the places they belong to: what Home, Trends, and the shared map count as destinations. */
+/* The map's pins, gathered into the places they belong to: what Home, Trends, and the shared map count as destinations.
+   Pins join only when they share a place and lie within 300 km of it: two far-off spots under one name stay apart, rather
+   than meeting at a point between them, out at sea. */
 function placeGroups(G){
-  const m=new Map();
-  for(const g of G){const k=g.place||g.label,n=g.dives.length;let q=m.get(k);if(!q){q={key:k,label:k,lat:0,lon:0,dives:[],w:0};m.set(k,q)}
+  const out=[],K=Math.PI/180,km=(a,b)=>{const x=Math.sin((b.lat-a.lat)*K/2),y=Math.sin((b.lon-a.lon)*K/2);return 12742*Math.asin(Math.min(1,Math.sqrt(x*x+Math.cos(a.lat*K)*Math.cos(b.lat*K)*y*y)))};
+  for(const g of G){const k=g.place||g.label,n=g.dives.length;let q=out.find(q=>q.label===k&&km(q,g)<300);
+    if(!q){q={key:k+(out.some(o=>o.label===k)?'#'+out.length:''),label:k,lat:g.lat,lon:g.lon,dives:[],w:0};out.push(q)}
     q.lat=(q.lat*q.w+g.lat*n)/(q.w+n);q.lon=(q.lon*q.w+g.lon*n)/(q.w+n);q.w+=n;q.dives.push(...g.dives)}
-  return [...m.values()];
+  return out;
 }
 /* a pin's look: amber filled for known sites dived, the accent filled for spots of the diver's own, an open accent ring for dives
    only placed roughly by their place; a bubble of several is amber when most of its dives are at known sites, and otherwise
