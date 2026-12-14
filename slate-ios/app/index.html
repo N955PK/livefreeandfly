@@ -1111,7 +1111,10 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-pf{position:relative;display:block;margin:12px -18px 0}
 .th-pf svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .th-pf .p{fill:none;stroke:#fff;stroke-opacity:.16;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.th-pf .cm{fill:none;stroke:var(--amber);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:.22 1;stroke-dashoffset:.22;vector-effect:non-scaling-stroke}
+.th-pf{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.th-pf .cm{fill:none;stroke:var(--amber);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:.22 1;stroke-dashoffset:.22;vector-effect:non-scaling-stroke}.th-pf .cm.sw{stroke-width:1.6}
+.th-pf .cmh{fill:var(--amber)}.th-pf .cmh.h{opacity:.3}
+.th-pf .bb{fill:none;stroke:#fff;stroke-opacity:.7;stroke-width:.9;vector-effect:non-scaling-stroke;pointer-events:none}
 /* as the slate opens the dives draw themselves in, oldest to newest */
 .dslate.go .th-pf .p{stroke-dasharray:1;animation:pfdraw 1.5s cubic-bezier(.3,.6,.2,1) both;animation-delay:calc(var(--i,0)*9ms)}
 @keyframes pfdraw{from{stroke-dashoffset:1}}
@@ -3737,14 +3740,33 @@ function trFit(root=$('#app')){
   for(let tr=$$('[data-trim]',sl);tr.length>3&&sl.getBoundingClientRect().bottom>floor+1;)tr.pop().remove();   // still too tall: the shortest of the list go
   const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';   // nothing in it stretches: it still reaches down to the same line
 }
+/* The totals' amber glows. A few at a time, at random, a glow runs a dive from end to end: a short bright stretch with a lit head,
+   letting off bubbles that rise and fade as it goes. Tap the dives and a wave of amber runs through all of them, oldest first. */
+const SVGN='http://www.w3.org/2000/svg',svgEl=(n,a)=>{const e=document.createElementNS(SVGN,n);for(const k in a)e.setAttribute(k,a[k]);return e};
 function trGlow(){
-  clearTimeout(trGlow.t);if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  const tick=()=>{const svg=$('#app .th-pf svg');if(!svg)return;   // the totals are gone: stop until they are shown again
-    if(!document.hidden&&svg.querySelectorAll('.cm').length<3){const ps=svg.querySelectorAll('path.p'),src=ps[Math.random()*ps.length|0];
-      if(src){const c=document.createElementNS('http://www.w3.org/2000/svg','path');c.setAttribute('d',src.getAttribute('d'));c.setAttribute('pathLength','1');c.setAttribute('class','cm');svg.appendChild(c);
-        c.animate([{strokeDashoffset:.22,opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.85},{strokeDashoffset:-1,opacity:0}],{duration:4200+Math.random()*2800,easing:'cubic-bezier(.45,.05,.55,.95)'}).onfinish=()=>c.remove()}}
-    trGlow.t=setTimeout(tick,600+Math.random()*1400)};
-  trGlow.t=setTimeout(tick,1800)}
+  cancelAnimationFrame(trGlow.raf);if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const C=[];let next=performance.now()+1800;
+  const spawn=(svg,now)=>{const ps=svg.querySelectorAll('path.p'),src=ps[Math.random()*ps.length|0];if(!src)return;
+    const g=svgEl('g',{class:'cmg'}),p=svgEl('path',{d:src.getAttribute('d'),pathLength:'1',class:'cm'}),hh=svgEl('circle',{r:'7',class:'cmh h'}),hd=svgEl('circle',{r:'2.6',class:'cmh'});
+    g.append(p,hh,hd);svg.appendChild(g);C.push({g,p,hh,hd,len:p.getTotalLength(),t0:now,dur:4200+Math.random()*2800,lb:now})};
+  const bubble=(svg,x,y)=>{const c=svgEl('circle',{cx:x.toFixed(1),cy:y.toFixed(1),r:(.8+Math.random()*1.4).toFixed(1),class:'bb'});svg.appendChild(c);
+    c.animate([{transform:'translate(0,0)',opacity:.9},{transform:`translate(${(Math.random()*6-3).toFixed(1)}px,${-(14+Math.random()*16).toFixed(1)}px)`,opacity:0}],{duration:1300+Math.random()*900,easing:'ease-out'}).onfinish=()=>c.remove()};
+  const frame=now=>{const svg=$('#app .th-pf svg');if(!svg)return;   // the totals are gone: stop until they are shown again
+    trGlow.raf=requestAnimationFrame(frame);if(document.hidden)return;
+    if(now>=next&&C.length<3){spawn(svg,now);next=now+600+Math.random()*1400}
+    for(let i=C.length-1;i>=0;i--){const c=C[i],u=(now-c.t0)/c.dur;
+      if(u>=1||!c.g.isConnected){c.g.remove();C.splice(i,1);continue}
+      const e=u<.5?2*u*u:1-Math.pow(2-2*u,2)/2,h=e*1.22,op=Math.min(1,u*8)*(h>1?Math.max(0,1-(h-1)/.22):1);
+      c.p.style.strokeDashoffset=(.22-h).toFixed(4);c.g.style.opacity=op.toFixed(3);
+      const pt=c.p.getPointAtLength(Math.min(h,1)*c.len);[c.hh,c.hd].forEach(k=>{k.setAttribute('cx',pt.x.toFixed(1));k.setAttribute('cy',pt.y.toFixed(1))});
+      if(h<1&&now-c.lb>180+Math.random()*160){c.lb=now;bubble(svg,pt.x,pt.y)}}};
+  trGlow.raf=requestAnimationFrame(frame)}
+function trSweep(){
+  const svg=$('#app .th-pf svg');if(!svg)return;buzz('select');
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const ps=[...svg.querySelectorAll('path.p')],k=Math.min(1,900/ps.length/14);   // the whole wave takes about a second, however many dives
+  ps.forEach((src,i)=>{const p=svgEl('path',{d:src.getAttribute('d'),pathLength:'1',class:'cm sw'});svg.appendChild(p);
+    p.animate([{strokeDashoffset:.22,opacity:0},{opacity:1,offset:.15},{opacity:1,offset:.8},{strokeDashoffset:-1,opacity:0}],{duration:1400,delay:i*14*k,easing:'ease-in-out',fill:'backwards'}).onfinish=()=>p.remove()})}
 function trTab(t){
   TR.tab=t;const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trGo(app);trBar();preTrend();trGlow()}
 const trGo=root=>{const s=$('.dslate',root);if(s){s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}};
@@ -3796,7 +3818,7 @@ function viewTrends(){
       for(let i=0;i<p.length;i+=k){const q=i+k>=p.length?p[p.length-1]:p[i];d+=(d?'L':'M')+(q[0]/tmax*W).toFixed(1)+' '+(T+(q[1]||0)/dmax*Hs).toFixed(1)}
       const z=p[p.length-1];return d+'L'+(z[0]/tmax*W).toFixed(1)+' '+(T+(z[1]||0)/dmax*Hs).toFixed(1)};
     let g='';pfs.forEach((r,i)=>{const f=(r.t-t0)/span;g+=`<path class="p" pathLength="1" style="--i:${i};stroke-opacity:${(.05+.5*f*f).toFixed(3)}" d="${path(r)}"/>`});   // oldest first, so the newer lie on top
-    return `<span class="th-pf" data-fit style="height:${h}px${h<40?';margin-top:0':''}">${h<40?'':`<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`}</span>`})():'';   // on a short screen there may be no room for them
+    return `<span class="th-pf" data-act="tr-sweep" data-fit style="height:${h}px${h<40?';margin-top:0':''}">${h<40?'':`<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`}</span>`})():'';   // on a short screen there may be no room for them
   const hero=`<div class="thero${band?' pf':''}" id="tr-stats">
 <span class="th-top"><b>Totals</b><span>${yr||(y0===y1?y0:y0+' – '+y1)}</span></span>
 <span class="th-big"><b>${nDives}</b><i>${discNow()==='free'?'Freedives':'Dives'}</i></span>${band}
@@ -5725,6 +5747,7 @@ const ACT={
     if(el.dataset.all==='2'){send('Slate trip '+trip[0].start.slice(0,10)+' to '+trip[trip.length-1].start.slice(0,10)+'.slatedive',trip);return}
     tericDlg('Send to a buddy',`<div class="exl"><button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="0"><b>This dive</b></button>${day.length>1?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="1"><b>The day</b><i>${day.length} dives</i></button>`:''}${trip.length>day.length?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="2"><b>The trip</b><i>${esc(fRange(trip[0].start,trip[trip.length-1].start).replace(/, \d{4}/g,''))} · ${trip.length} dives</i></button>`:''}</div>`)},
   'tr-card':()=>trendCardOpen(),
+  'tr-sweep':()=>trSweep(),
   'map-card':()=>{const r=mapReg(MAPV.dest);if(r){const nm=r.place?r.name:(CAT.data.regions||{})[r.key]||r.name;
     cardsShow(async()=>[[await destShareCard(r),'']],'Slate '+(nm.replace(/[^\w \-]+/g,'').trim()||'destination'),'Share '+nm,'An image of '+nm+': the sites you have dived there, on a map, and your figures');return}
     cardsShow(async()=>{const y=TR.year;TR.year='all';try{return (await trendCards()).filter(x=>x[1]==='map')}finally{TR.year=y}},'Slate','Share your map','An image of the places you have dived, on a map')},
