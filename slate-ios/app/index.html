@@ -1104,6 +1104,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-row{margin-top:14px;display:grid!important;grid-template-columns:repeat(3,1fr);gap:8px}
 .th-row>span{display:block;padding:10px 2px;border-radius:14px;text-align:center;background:rgba(255,255,255,.13)}
 .th-row b{display:block;font-size:1.125rem;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.th-row b small,.hl-figs b small{font-size:.7em;font-weight:600;opacity:.72;margin-left:2px}
+.sfacts b small{font-size:.75em;font-weight:600;color:var(--ink2);margin-left:2px}
 .th-row i{display:block;font-style:normal;font-size:.75rem;white-space:nowrap;color:rgba(255,255,255,.78)}
 .th-sw{position:absolute;left:0;bottom:0;width:200%;height:40px;z-index:-1}
 .th-sw path{fill:rgba(255,255,255,.09)}
@@ -3436,9 +3438,9 @@ function render(){
 
 function countUp(els){
   if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
-  els.forEach(b=>{const full=b.textContent,m=full.match(/^(\D*)(\d+(?:\.\d+)?)(.*)$/);if(!m)return;
+  els.forEach(B=>{const b=B.querySelector('small')?B.firstChild:B;if(!b||b.nodeType===1&&b!==B)return;const full=b.textContent,m=full.match(/^(\D*)(\d+(?:\.\d+)?)(.*)$/);if(!m)return;
     const to=+m[2],dec=(m[2].split('.')[1]||'').length,t0=performance.now();
-    const step=now=>{if(!b.isConnected)return;const u=Math.min(1,(now-t0)/1700),e=1-Math.pow(1-u,5);   /* fast at first, the last few numbers ticking over slowly */b.textContent=u<1?m[1]+(to*e).toFixed(dec)+m[3]:full;if(u<1)requestAnimationFrame(step)};
+    const step=now=>{if(!B.isConnected)return;const u=Math.min(1,(now-t0)/1700),e=1-Math.pow(1-u,5);   /* fast at first, the last few numbers ticking over slowly */b.textContent=u<1?m[1]+(to*e).toFixed(dec)+m[3]:full;if(u<1)requestAnimationFrame(step)};
     b.textContent=m[1]+(0).toFixed(dec)+m[3];requestAnimationFrame(step)});
 }
 function homeIntro(app){   // once, when the app opens
@@ -3639,7 +3641,7 @@ function insightList(rows){
 /* an insight about several dives opens the list of them, not just one */
 const INSL={};
 /* an insight is a figure and its name, set like the figures on a dive; the sentence behind it is read out, and a tap opens what it is about */
-const insRow=(i,bare)=>`<button class="ist ${i.tone}" ${i.list?`data-act="ins-list" data-k="${i.list}"`:i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'} aria-label="${esc(i.title+' '+i.text)}">${bare?'':`<i class="ii">${icon(i.ic)}</i>`}<b>${esc(String(i.v))}</b><span>${esc(i.k)}</span></button>`;
+const insRow=(i,bare)=>`<button class="ist ${i.tone}" ${i.list?`data-act="ins-list" data-k="${i.list}"`:i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'} aria-label="${esc(i.title+' '+i.text)}">${bare?'':`<i class="ii">${icon(i.ic)}</i>`}<b>${unitSm(esc(String(i.v)))}</b><span>${esc(i.k)}</span></button>`;
 /* a chart's explanation waits behind a ? beside its name */
 const helpQ=(title,text)=>`<button class="lnk" data-act="help" data-t="${esc(title)}" data-h="${esc(text)}" aria-label="About ${esc(title.toLowerCase())}">?</button>`;
 /* A trend over time is drawn a trip at a time: the dives of a trip (none more than three days from the last) make one dot at
@@ -3745,7 +3747,7 @@ function viewTrends(){
   if(TR.year!=='all'&&!years.includes(+TR.year))TR.year='all';
   const yr=TR.year==='all'?null:+TR.year,rows=yr?all.filter(r=>new Date(r.t).getFullYear()===yr):all;
   const best=(f,dir)=>{let b=null;rows.forEach(r=>{const v=f(r);if(v!=null&&(b==null||dir*(v-f(b))>0))b=r});return b};
-  const rec=(lab,r,val)=>r?`<button class="ist" data-act="open" data-id="${esc(r.id)}" aria-label="${lab}: ${val}, ${esc(r.site||r.place||'Dive')}, ${esc(fDate(r.d.start))}"><b>${val}</b><span>${lab}</span></button>`:'';
+  const rec=(lab,r,val)=>r?`<button class="ist" data-act="open" data-id="${esc(r.id)}" aria-label="${lab}: ${val}, ${esc(r.site||r.place||'Dive')}, ${esc(fDate(r.d.start))}"><b>${unitSm(val)}</b><span>${lab}</span></button>`:'';
   const R={d:best(r=>r.depth,1),l:best(r=>r.dur,1),s:best(r=>r.sac,-1),c:best(r=>r.temp,-1),w:best(r=>r.temp,1),a:best(r=>r.asc,1)};
   const recs=a=>a.filter(x=>x[1]).map(x=>rec(x[0],x[1],x[2])).join('');
   /* The records, each a tile of its own colour with a small picture of what it was: water darkening as it deepens, an arrow sinking through it,
@@ -3775,7 +3777,7 @@ function viewTrends(){
   const hero=`<div class="thero" id="tr-stats"><svg class="th-sw" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="${wave(7,0)}"/><path class="w2" d="${wave(5,2)}"/></svg>
 <span class="th-top"><b>Totals</b><span>${yr||(y0===y1?y0:y0+' – '+y1)}</span></span>
 <span class="th-big"><b>${nDives}</b><i>${discNow()==='free'?'Freedives':'Dives'}</i></span>
-<span class="th-row"><span><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)} h</b><i>Underwater</i></span><span><b>${dm!=null?fD(dm,1):'–'}</b><i>Avg max depth</i></span><span><b>${Object.keys(sites).length}</b><i>${Object.keys(sites).length===1?'Location':'Locations'}</i></span></span></div>`;
+<span class="th-row"><span><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)}<small>h</small></b><i>Underwater</i></span><span><b>${dm!=null?unitSm(fD(dm,1)):'–'}</b><i>Avg max depth</i></span><span><b>${Object.keys(sites).length}</b><i>${Object.keys(sites).length===1?'Location':'Locations'}</i></span></span></div>`;
   /* The page as slates, one subject to each, side by side like a dive's: the tabs above, or a swipe, move between them.
      Each slate ends just above the tab bar; its charts grow or shrink to fill it. */
   const ex=k=>TR.h[k]||0,tsl=(k,...parts)=>{const h=parts.filter(Boolean).join('\n');return h?`<div class="hcard htr dslate trs" data-tab="${k}">${h}</div>`:''};
@@ -3783,7 +3785,7 @@ function viewTrends(){
     ['overview','Overview',tsl('overview',hero,recHtml?`<div class="card"><div class="mc-h"><span>Records${inY}</span></div><div class="recs">${recHtml}</div></div>`:'')],
     ['activity','Activity',tsl('activity',yearRings(rows,yr,clamp(300+ex('activity'),150,PW)))],
     ['dives','Dives',tsl('dives',scatter(rows,{h:230+ex('dives'),hang:true,id:'tr-depth',title:'Max depth',unit:du(),get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a trip: the middle of its dives, with a faint bar from the shallowest to the deepest. Tap one to see its dives. The line is the trend.'}),scatter(rows,{h:230+ex('dives'),col:'time',id:'tr-time',title:'Dive time',unit:'min',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{h:230+ex('dives'),heat:v=>(v-tv(12))/(tv(28)-tv(12)),id:'tr-temp',title:'Water temperature',unit:tu(),get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))],
-    ['breathing','Breathing',tsl('breathing',sa!=null?`<div class="st3"><div><b>${fSacR(sa)}</b><span>Average</span></div>${rm10?`<div><b>${fSAC(rm10.l)}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{h:230+ex('breathing'),id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows))],
+    ['breathing','Breathing',tsl('breathing',sa!=null?`<div class="st3"><div><b>${unitSm(fSacR(sa))}</b><span>Average</span></div>${rm10?`<div><b>${unitSm(fSAC(rm10.l))}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{h:230+ex('breathing'),id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows))],
     ['safety','Safety',tsl('safety',(x=>x?`<div class="st3 two">${x}</div>`:'')(pick('asc')+recs([['Fastest ascent',R.a,R.a&&fD(R.a.asc,1)+'/min']])+pick('ss')+pick('gf')),scatter(rows,{h:230+ex('safety'),id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))+' '+du()+'/min'}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{h:230+ex('safety'),id:'tr-gf',title:'Surface GF at exit',unit:'%',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'limit 100%'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'your GF high '+Math.round((rows[rows.length-1]||{}).gfHi||S.settings.gfHi)+'%'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',help:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))],
   ].filter(x=>x[2]);
   TR.tabs=TS.map(x=>x[0]);const cur=TS.find(x=>x[0]===TR.tab)||TS[0];
@@ -3907,7 +3909,7 @@ function viewHome(){
 <span class="hl-site">${esc(last.site||'Untitled dive')}</span>
 ${last.place?`<span class="hl-place">${esc(placeShort(last.place))}</span>`:''}
 ${hlProf(last)}
-<span class="hl-figs"><span><b>${fD(last.maxDepth)}</b><i>Depth</i></span><span><b>${fMin(last.duration)}</b><i>Time</i></span><span><b>${fT(lan&&lan.tMin!=null?lan.tMin:last.tMin)}</b><i>Water</i></span></span>
+<span class="hl-figs"><span><b>${unitSm(fD(last.maxDepth))}</b><i>Depth</i></span><span><b>${unitSm(fMin(last.duration))}</b><i>Time</i></span><span><b>${unitSm(fT(lan&&lan.tMin!=null?lan.tMin:last.tMin))}</b><i>Water</i></span></span>
 <span class="hl-go" aria-hidden="true">›</span>
 </button>
 <div class="hcard htr"><button class="hc-head" data-act="trends" aria-label="Open trends"><b>Trends</b><i aria-hidden="true">›</i></button>
@@ -3981,7 +3983,7 @@ function viewDives(){
   return `<div id="dlist">${diveRows()}</div>`;
 }
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
-const unitSm=v=>{v=String(v);return /^\d+[dhm]( \d+[hm])?$/.test(v)?v.replace(/(\d)([dhm])/g,'$1<small>$2</small>'):v.replace(/^([<>~]?[\d.,]+) ([^\d\s\/<&][^<]*)$/,'$1<small>$2</small>')};   // a figure's unit set small beside it, so the two fit on one line
+const unitSm=v=>{v=String(v);return /^\d+[dhm]( \d+[hm])?$/.test(v)?v.replace(/(\d)([dhm])/g,'$1<small>$2</small>'):v.replace(/^([<>~]?[\d.,]+) ([^\d\s\/<&][^<\d]*)$/,'$1<small>$2</small>')};   // a figure's unit set small beside it, so the two fit on one line
 /* a figure in a box; one past a caution level opens what it means in the glossary */
 const WARNGL={'Surface GF':'gl-sgf','Decompression':'gl-deco','Fastest ascent':'gl-asc','Peak ppO₂':'gl-ppo2','Oxygen clock':'gl-cns','Safety stop':'gl-ss','Peak density':'gl-dens'};
 const stBox=(v,k,c)=>{const cl=c==='warn'||c==='bad'||c==='ok'||c==='na'?` class="${c}"`:'',g=(c==='warn'||c==='bad')&&WARNGL[k],in_=`<b>${unitSm(v)}</b><span>${k}</span>`;
@@ -4528,7 +4530,7 @@ function siteGuide(q,dive,sheet){
   const akaH=aka.length?`<span class="aka">Also called ${aka.slice(0,6).map(esc).join(' · ')}</span>`:'';
   const acts=`<div class="sacts">${sheet?`<button class="btn sm" data-act="site-open" data-id="${esc(q.id)}">Show on map</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}${dive?`<button class="btn sm" data-act="site-choose" data-id="${esc(dive)}">Change</button>`:''}</div>${(dv=>{if(!dv)return '';const o=siteOther(dv),pl=placeFix(dv.place,q);if(!o&&pl===dv.place)return '';   // logged under another name, or with the place spelt another way
   return `<div class="srn"><span>Logged as “${esc(o?dv.site:dv.place)}”</span><button class="btn sm" data-act="site-rename" data-id="${esc(dive)}">Rename to ${esc(o?q.name:pl)}</button></div>`})(dive&&S.dives.find(d=>d.id===dive))}`;
-  const own=`<div class="sfacts">${facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('')}</div>
+  const own=`<div class="sfacts">${facts.map(f=>`<div><b>${unitSm(f[0])}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,sheet?5:999).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}`;
   return `<div class="${sheet?'':'card '}siteg">${sheet?`<div class="sitehero" data-id="${esc(q.id)}"></div>`:''}
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${siteNm(q)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}${!sheet&&mine.length?` · <u>${mine.length} ${mine.length===1?'dive':'dives'}</u>`:''}</span>${akaH}</div>${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
