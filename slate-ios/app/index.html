@@ -1111,13 +1111,10 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-pf{position:relative;display:block;margin:12px -18px 0}
 .th-pf svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .th-pf .p{fill:none;stroke:#fff;stroke-opacity:.16;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.th-pf .dp{stroke:var(--amber);stroke-opacity:1;stroke-width:2.2}
-.th-pf .diver circle{fill:var(--amber)}.th-pf .diver .halo{opacity:.28}
-/* as the slate opens the dives draw themselves in, oldest to newest, the latest last; then the light sets off */
+.th-pf .cm{fill:none;stroke:var(--amber);stroke-width:2.2;stroke-linecap:round;stroke-dasharray:.22 1;stroke-dashoffset:.22;vector-effect:non-scaling-stroke}
+/* as the slate opens the dives draw themselves in, oldest to newest */
 .dslate.go .th-pf .p{stroke-dasharray:1;animation:pfdraw 1.5s cubic-bezier(.3,.6,.2,1) both;animation-delay:calc(var(--i,0)*9ms)}
-.dslate.go .th-pf .dp{animation-duration:2s}
 @keyframes pfdraw{from{stroke-dashoffset:1}}
-.dslate.go .th-pf .diver{animation:pffade 1s ease 2.4s both}@keyframes pffade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.th-pf *{animation:none!important}}
 .stack.hg{position:relative}
 .hbub{display:none;position:absolute;left:0;right:0;z-index:3;pointer-events:none}
@@ -3389,7 +3386,7 @@ function dgClose(go){
     $$('#top .dtabs>.btn').forEach(b=>b.classList.toggle('on',b.dataset.t===g.t));
     document.documentElement.scrollTop=0;app.replaceChildren(...g.pg.childNodes);g.el.remove();bindDive(g.d);preDive()}
   else if(go&&g.kind==='trend'&&route().name==='trends'){const app=$('#app');app.style.transition=app.style.transform='';
-    TR.tab=g.t;document.documentElement.scrollTop=0;{const sl=$('.dslate',g.pg);if(sl)sl.classList.remove('go')}app.replaceChildren(...g.pg.childNodes);g.el.remove();trBar();preTrend()}
+    TR.tab=g.t;document.documentElement.scrollTop=0;{const sl=$('.dslate',g.pg);if(sl)sl.classList.remove('go')}app.replaceChildren(...g.pg.childNodes);g.el.remove();trBar();preTrend();trGlow()}
   else if(go&&g.kind==='book'&&$('#sheetRoot .sheet.book')){BOOK.tab=g.t;BOOK.sc=0;BOOK.q='';openSheet(sitesSheet());bookFind();const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=0}
   else dgDrop(g);
   thumbs(true)}
@@ -3427,7 +3424,7 @@ function render(){
   $('#top').innerHTML=r.name==='dive'?`<div class="top">${topbar(r,title)}</div><div class="top2">${dtabsHtml(S.dives.find(x=>x.id===r.id))}</div>`:pageBar(r);
   pinHeight();
   const app=$('#app');app.innerHTML=html;
-  if(r.name==='trends'){trFit(app);trGo(app);preTrend()}
+  if(r.name==='trends'){trFit(app);trGo(app);preTrend();trGlow()}
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d){fitSlate(d);bindDive(d)}}
   if(r.name==='map')initMap();
   if(r.name==='home'){homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
@@ -3740,8 +3737,16 @@ function trFit(root=$('#app')){
   for(let tr=$$('[data-trim]',sl);tr.length>3&&sl.getBoundingClientRect().bottom>floor+1;)tr.pop().remove();   // still too tall: the shortest of the list go
   const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';   // nothing in it stretches: it still reaches down to the same line
 }
+function trGlow(){
+  clearTimeout(trGlow.t);if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const tick=()=>{const svg=$('#app .th-pf svg');if(!svg)return;   // the totals are gone: stop until they are shown again
+    if(!document.hidden&&svg.querySelectorAll('.cm').length<3){const ps=svg.querySelectorAll('path.p'),src=ps[Math.random()*ps.length|0];
+      if(src){const c=document.createElementNS('http://www.w3.org/2000/svg','path');c.setAttribute('d',src.getAttribute('d'));c.setAttribute('pathLength','1');c.setAttribute('class','cm');svg.appendChild(c);
+        c.animate([{strokeDashoffset:.22,opacity:0},{opacity:1,offset:.12},{opacity:1,offset:.85},{strokeDashoffset:-1,opacity:0}],{duration:4200+Math.random()*2800,easing:'cubic-bezier(.45,.05,.55,.95)'}).onfinish=()=>c.remove()}}
+    trGlow.t=setTimeout(tick,600+Math.random()*1400)};
+  trGlow.t=setTimeout(tick,1800)}
 function trTab(t){
-  TR.tab=t;const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trGo(app);trBar();preTrend()}
+  TR.tab=t;const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trGo(app);trBar();preTrend();trGlow()}
 const trGo=root=>{const s=$('.dslate',root);if(s){s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}};
 function trBar(){   // the tab for the slate on screen lit, and in view
   const bar=$('#top .dtabs');if(!bar)return;let on=null;
@@ -3781,7 +3786,7 @@ function viewTrends(){
   /* the page opens on the totals, written large */
   const nDives=rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0),y0=new Date(Math.min(...rows.map(r=>r.t))).getFullYear(),y1=new Date(Math.max(...rows.map(r=>r.t))).getFullYear();
   /* The totals open the page, and under them every dive's profile, drawn over one another: the oldest faintest, each newer one
-     brighter, the latest in amber with a small amber light that follows it down and back up again. */
+     brighter. Now and then a few of them, picked at random, light up in amber: a short glow that runs the dive from end to end. */
   const pfs=rows.filter(r=>r.d.profile&&r.d.profile.length>3);
   const band=pfs.length?(()=>{
     const W=Math.max(200,PW-28),h=Math.round(clamp(150+(TR.h.overview||0),0,520)),T=4,Hs=h-8;
@@ -3790,9 +3795,7 @@ function viewTrends(){
     const path=r=>{const p=r.d.profile,k=Math.max(1,Math.ceil(p.length/140));let d='';
       for(let i=0;i<p.length;i+=k){const q=i+k>=p.length?p[p.length-1]:p[i];d+=(d?'L':'M')+(q[0]/tmax*W).toFixed(1)+' '+(T+(q[1]||0)/dmax*Hs).toFixed(1)}
       const z=p[p.length-1];return d+'L'+(z[0]/tmax*W).toFixed(1)+' '+(T+(z[1]||0)/dmax*Hs).toFixed(1)};
-    let g='';pfs.forEach((r,i)=>{if(r===last)return;const f=(r.t-t0)/span;g+=`<path class="p" pathLength="1" style="--i:${i};stroke-opacity:${(.05+.5*f*f).toFixed(3)}" d="${path(r)}"/>`});   // oldest first, so the newer lie on top
-    g+=`<path class="p dp" pathLength="1" id="trdp" style="--i:${pfs.length}" d="${path(last)}"/>`;
-    if(!matchMedia('(prefers-reduced-motion:reduce)').matches)g+=`<g class="diver"><circle class="halo" r="6"><animate attributeName="r" values="4;9;4" dur="2.6s" repeatCount="indefinite"/></circle><circle r="3"/><animateMotion dur="16s" repeatCount="indefinite"><mpath href="#trdp"/></animateMotion></g>`;
+    let g='';pfs.forEach((r,i)=>{const f=(r.t-t0)/span;g+=`<path class="p" pathLength="1" style="--i:${i};stroke-opacity:${(.05+.5*f*f).toFixed(3)}" d="${path(r)}"/>`});   // oldest first, so the newer lie on top
     return `<span class="th-pf" data-fit style="height:${h}px${h<40?';margin-top:0':''}">${h<40?'':`<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`}</span>`})():'';   // on a short screen there may be no room for them
   const hero=`<div class="thero${band?' pf':''}" id="tr-stats">
 <span class="th-top"><b>Totals</b><span>${yr||(y0===y1?y0:y0+' – '+y1)}</span></span>
