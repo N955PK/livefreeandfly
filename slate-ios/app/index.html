@@ -1112,8 +1112,10 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-pf svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .th-pf .p{fill:none;stroke:#fff;stroke-opacity:.16;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .th-pf{cursor:pointer;-webkit-tap-highlight-color:transparent}
-.th-pf .cm{fill:none;stroke:var(--amber);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:.45 1;stroke-dashoffset:.45;vector-effect:non-scaling-stroke;pointer-events:none}
-.th-pf .cmw{stroke-width:7;opacity:.16}.th-pf .cm.sw{stroke-width:1.2;stroke-dasharray:none;opacity:0}
+.th-pf .flow{opacity:0;animation:flowin 2.5s ease 1.6s forwards;pointer-events:none}
+.th-pf .flow path{fill:none;stroke:var(--amber);stroke-width:1.2;stroke-linecap:round;stroke-dasharray:.008 .092;vector-effect:non-scaling-stroke;animation:flow 9s linear infinite}
+@keyframes flowin{to{opacity:.42}}@keyframes flow{from{stroke-dashoffset:.1}to{stroke-dashoffset:0}}
+.th-pf .cm{fill:none;stroke:var(--amber);stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;pointer-events:none}.th-pf .cm.sw{stroke-width:1.2;opacity:0}
 /* as the slate opens the dives draw themselves in, oldest to newest */
 .dslate.go .th-pf .p{stroke-dasharray:1;animation:pfdraw 1.5s cubic-bezier(.3,.6,.2,1) both;animation-delay:calc(var(--i,0)*9ms)}
 @keyframes pfdraw{from{stroke-dashoffset:1}}
@@ -3739,21 +3741,16 @@ function trFit(root=$('#app')){
   for(let tr=$$('[data-trim]',sl);tr.length>3&&sl.getBoundingClientRect().bottom>floor+1;)tr.pop().remove();   // still too tall: the shortest of the list go
   const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';   // nothing in it stretches: it still reaches down to the same line
 }
-/* The totals' amber glow. Now and then, at random, a soft light drifts slowly along one dive, from the surface to the bottom and back up,
-   and fades; seldom more than one at a time. Tap the dives and they all warm to amber for a moment, oldest first, and cool again. */
+/* The totals' amber current. Along every dive, faint flecks of amber flow steadily from the descent to the ascent, like a current in a wire;
+   each dive at its own pace and phase, the newer brighter. Tap the dives and they all warm to amber for a moment, oldest first, and cool again. */
 const SVGN='http://www.w3.org/2000/svg',svgEl=(n,a)=>{const e=document.createElementNS(SVGN,n);for(const k in a)e.setAttribute(k,a[k]);return e};
 const calm=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
 function trGlow(){
-  clearTimeout(trGlow.t);if(calm())return;
-  const tick=first=>{const svg=$('#app .th-pf svg');if(!svg)return;   // the totals are gone: stop until they are shown again
-    trGlow.t=setTimeout(()=>tick(),first?1500:2600+Math.random()*2600);
-    if(document.hidden||svg.querySelectorAll('.cmg').length>=2)return;
-    const ps=svg.querySelectorAll('path.p'),src=ps[Math.random()*ps.length|0];if(!src)return;
-    const d=src.getAttribute('d'),g=svgEl('g',{class:'cmg'}),dur=8000+Math.random()*3000;
-    const lit=[svgEl('path',{d,pathLength:'1',class:'cm cmw'}),svgEl('path',{d,pathLength:'1',class:'cm'})];g.append(...lit);svg.appendChild(g);
-    lit.forEach(p=>p.animate([{strokeDashoffset:.45},{strokeDashoffset:-1}],{duration:dur,easing:'ease-in-out'}));
-    g.animate([{opacity:0},{opacity:1,offset:.2},{opacity:1,offset:.75},{opacity:0}],{duration:dur,easing:'ease-in-out'}).onfinish=()=>g.remove()};
-  tick(true)}
+  const svg=$('#app .th-pf svg');if(!svg||calm()||$('.flow',svg))return;
+  const g=svgEl('g',{class:'flow'});
+  svg.querySelectorAll('path.p').forEach(src=>{const o=parseFloat(src.style.strokeOpacity)||.3;
+    g.appendChild(svgEl('path',{d:src.getAttribute('d'),pathLength:'1',style:`stroke-opacity:${Math.min(1,.25+o*1.4).toFixed(2)};animation-duration:${(7+Math.random()*4).toFixed(2)}s;animation-delay:-${(Math.random()*11).toFixed(2)}s`}))});
+  svg.appendChild(g)}
 function trSweep(){
   const svg=$('#app .th-pf svg');if(!svg)return;buzz('select');if(calm())return;
   svg.querySelectorAll('.cm.sw').forEach(p=>p.remove());
