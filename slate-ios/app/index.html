@@ -1388,6 +1388,7 @@ body.picking #mappins{pointer-events:none}
 :is(#app,#pgin) .dslate.trs>.card+.card{border-top:1px solid var(--line);padding-top:12px}
 :is(#app,#pgin) .dslate.trs>.thero{flex:1 1 auto;display:flex;flex-direction:column;justify-content:space-between;padding-bottom:22px;box-shadow:none}
 .dslate.trs>.thero .th-row{margin-top:10px}
+@media (max-height:700px){.dslate.trs>.thero .th-big b{font-size:3.2rem}}
 /* the records: a colour each, a little picture on the right that moves */
 :is(#app,#pgin) .recs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .rec{--rc:var(--accent);position:relative;display:block;min-width:0;margin:0;padding:8px 52px 8px 12px;border:0;border-radius:14px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;overflow:hidden;
@@ -3648,13 +3649,13 @@ function scatter(rows,o){
   if(raw.length<2)return '';
   const pts=[];raw.forEach(p=>{const l=pts[pts.length-1];if(l&&p.r.t-l.ps[l.ps.length-1].r.t<=3*864e5)l.ps.push(p);else pts.push({ps:[p]})});
   pts.forEach(q=>{const vs=q.ps.map(p=>p.v).sort((a,b)=>a-b),n=vs.length;q.v=n%2?vs[(n-1)/2]:(vs[n/2-1]+vs[n/2])/2;q.lo=vs[0];q.hi=vs[n-1];q.t=(q.ps[0].r.t+q.ps[n-1].r.t)/2});
-  const W=PW,H=Math.max(120,o.h||230),L=0,R=0,T=18,B=22;
+  const W=PW,H=Math.max(76,o.h||230),L=0,R=0,T=18,B=22;
   const t0=Math.min(...rows.map(r=>r.t)),t1=Math.max(...rows.map(r=>r.t)),span=Math.max(t1-t0,864e5*30);
   const X=t=>L+30+(t-t0)/span*(W-L-R-36);   /* the dots keep clear of the scale's numbers on the left */
   let mn=Math.min(...raw.map(p=>p.v)),mx=Math.max(...raw.map(p=>p.v));
   (o.lines||[]).forEach(l=>{if(l.v>mx)mx=l.v;if(l.v<mn)mn=l.v});
   const pad=(mx-mn)*.12||1;mx+=pad;mn=o.min0?0:mn-pad;if(mn<0&&!o.neg)mn=0;
-  const st=nice(mx-mn,4);mn=Math.floor(mn/st+1e-9)*st;mx=Math.ceil(mx/st-1e-9)*st;
+  const st=nice(mx-mn,H<100?1:H<120?2:H<170?3:4);mn=Math.floor(mn/st+1e-9)*st;mx=Math.ceil(mx/st-1e-9)*st;   // a short chart has fewer lines, so its numbers keep apart
   const Y=v=>T+(1-(clamp(v,mn,mx)-mn)/(mx-mn))*(H-T-B);
   let g='',lab='';
   for(let v=mn;v<=mx+1e-9;v+=st){g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>`;lab+=`<text x="${L+4}" y="${(Y(v)-4).toFixed(1)}">${(+v).toFixed(o.dec||0)}</text>`}
@@ -3705,8 +3706,9 @@ function trFit(root=$('#app')){
   const t=TR.tab,floor=slateFloor();let sl=$('.dslate',root),last=null;if(!sl)return;
   for(let k=0;k<4;k++){const n=$$('[data-fit]',sl).length,gap=floor-sl.getBoundingClientRect().bottom;
     if(!n||Math.abs(gap)<2||(last!=null&&Math.abs(gap-last)<1))break;last=gap;
-    const e=Math.round(clamp((TR.h[t]||0)+gap/n,-140,700));if(e===(TR.h[t]||0))break;
+    const e=Math.round(clamp((TR.h[t]||0)+gap/n,-160,700));if(e===(TR.h[t]||0))break;
     TR.h[t]=e;root.innerHTML=viewTrends();sl=$('.dslate',root)}
+  for(let tr=$$('[data-trim]',sl);tr.length>3&&sl.getBoundingClientRect().bottom>floor+1;)tr.pop().remove();   // still too tall: the shortest of the list go
   const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';   // nothing in it stretches: it still reaches down to the same line
   $$('.heatwrap',root).forEach(e=>{e.scrollLeft=e.scrollWidth})}
 function trTab(t){
@@ -3741,7 +3743,6 @@ function viewTrends(){
      they are plain figures, since the lists behind them cover the whole logbook. */
   const mine=insightList(rows),pick=c=>{const i=mine.find(x=>x.cat===c);return i?insRow(yr?{...i,list:null,id:null,go:null,sec:null}:i,true):''};
   const rm10=rmvNow(rows);
-  const HL=insightList(all).filter(i=>!['asc','ss','gf','rmv','deep','long','tot'].includes(i.cat)&&!(i.cat==='sac'&&i.score<70));
   // activity bars
   let cols;
   if(yr){const m=new Array(12).fill(0);rows.forEach(r=>m[new Date(r.t).getMonth()]++);const mx=Math.max(1,...m);
@@ -3769,8 +3770,8 @@ function viewTrends(){
      Each slate ends just above the tab bar; its charts grow or shrink to fill it. */
   const ex=k=>TR.h[k]||0,tsl=(k,...parts)=>{const h=parts.filter(Boolean).join('\n');return h?`<div class="hcard htr dslate trs" data-tab="${k}">${h}</div>`:''};
   const TS=[
-    ['overview','Overview',tsl('overview',hero,HL.length?`<div class="card"><div class="mc-h"><span>Highlights</span></div><div class="st3">${HL.slice(0,6).map(i=>insRow(i)).join('')}</div></div>`:'',recHtml?`<div class="card"><div class="mc-h"><span>Records${inY}</span></div><div class="recs">${recHtml}</div></div>`:'')],
-    ['activity','Activity',tsl('activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols" data-fit style="height:${Math.max(96,128+ex('activity'))}px">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'location':'locations'}</b></div>${ts.map(([n,c])=>`<div class="hb2"><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))],
+    ['overview','Overview',tsl('overview',hero,recHtml?`<div class="card"><div class="mc-h"><span>Records${inY}</span></div><div class="recs">${recHtml}</div></div>`:'')],
+    ['activity','Activity',tsl('activity',`<div class="card" id="tr-act"><div class="mc-h"><span>${yr?'Dives by month':'Dives by year'}</span><b>${rows.length} total</b></div><div class="cols" data-fit style="height:${Math.max(64,128+ex('activity'))}px">${cols}</div></div>`,heatCal(rows,yr),(ts.length?`<div class="card"><div class="mc-h"><span>Where you dive</span><b>${Object.keys(sites).length} ${Object.keys(sites).length===1?'location':'locations'}</b></div>${ts.map(([n,c])=>`<div class="hb2" data-trim><span>${esc(n)}</span><i><u style="width:${c/tsm*100}%"></u></i><b>${c}</b></div>`).join('')}</div>`:''))],
     ['dives','Dives',tsl('dives',scatter(rows,{h:230+ex('dives'),id:'tr-depth',title:'Max depth',unit:du(),get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a trip: the middle of its dives, with a faint bar from the shallowest to the deepest. Tap one to see its dives. The line is the trend.'}),scatter(rows,{h:230+ex('dives'),id:'tr-time',title:'Dive time',unit:'min',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{h:230+ex('dives'),id:'tr-temp',title:'Water temperature',unit:tu(),get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))],
     ['breathing','Breathing',tsl('breathing',sa!=null?`<div class="st3"><div><b>${fSacR(sa)}</b><span>Average</span></div>${rm10?`<div><b>${fSAC(rm10.l)}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{h:230+ex('breathing'),id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows),sacBands('Breathing rate by water temp <em>'+tu()+'</em>',tband,r=>r.temp,'tr-sacT'))],
     ['safety','Safety',tsl('safety',(x=>x?`<div class="st3 two">${x}</div>`:'')(pick('asc')+recs([['Fastest ascent',R.a,R.a&&fD(R.a.asc,1)+'/min']])+pick('ss')+pick('gf')),scatter(rows,{h:230+ex('safety'),id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))+' '+du()+'/min'}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{h:230+ex('safety'),id:'tr-gf',title:'Surface GF at exit',unit:'%',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'limit 100%'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'your GF high '+Math.round((rows[rows.length-1]||{}).gfHi||S.settings.gfHi)+'%'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',help:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))],
