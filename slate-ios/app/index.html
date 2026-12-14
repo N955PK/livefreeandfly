@@ -569,7 +569,6 @@ button.ins:not([disabled]):active{transform:scale(.985)}
 .recb small{display:block;font-size:.75rem;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chart .trl{fill:none;stroke:var(--ink);stroke-width:2;opacity:.55;stroke-linejoin:round;pointer-events:none}
 .chart .tp{cursor:pointer}
-.chart.sc .surf{fill:none;stroke:var(--accent);stroke-width:1.6;opacity:.55}
 .chart.sc .hang{stroke:var(--accent);stroke-width:5;stroke-linecap:round;opacity:.3}.chart.sc .hang.max{opacity:.85}
 .chart.sc.c-time .tp .dot{fill:var(--m-time)}.chart.sc.c-time .tp .rng{stroke:var(--m-time);stroke-width:10;opacity:.22}
 .chart.sc.heat .tp .dot{fill:var(--hc)}.chart.sc.heat .tp .rng{stroke:var(--hc);opacity:.3}.chart.sc.heat .trl{opacity:.8}
@@ -3638,7 +3637,7 @@ function scatter(rows,o){
   const raw=rows.map(r=>({r,v:o.get(r)})).filter(p=>p.v!=null&&isFinite(p.v));
   if(raw.length<2)return '';
   const pts=[];raw.forEach(p=>{const l=pts[pts.length-1];if(l&&p.r.t-l.ps[l.ps.length-1].r.t<=3*864e5)l.ps.push(p);else pts.push({ps:[p]})});
-  pts.forEach(q=>{const vs=q.ps.map(p=>p.v).sort((a,b)=>a-b),n=vs.length;q.v=n%2?vs[(n-1)/2]:(vs[n/2-1]+vs[n/2])/2;q.lo=vs[0];q.hi=vs[n-1];q.t=(q.ps[0].r.t+q.ps[n-1].r.t)/2});
+  pts.forEach(q=>{const vs=q.ps.map(p=>p.v).sort((a,b)=>a-b),n=vs.length;q.v=o.mean?mean(vs):n%2?vs[(n-1)/2]:(vs[n/2-1]+vs[n/2])/2;q.lo=vs[0];q.hi=vs[n-1];q.t=(q.ps[0].r.t+q.ps[n-1].r.t)/2});
   const W=PW,H=Math.max(76,o.h||230),L=0,R=0,T=18,B=22;
   const t0=Math.min(...rows.map(r=>r.t)),t1=Math.max(...rows.map(r=>r.t)),span=Math.max(t1-t0,864e5*30);
   const X=t=>L+30+(t-t0)/span*(W-L-R-36);   /* the dots keep clear of the scale's numbers on the left */
@@ -3667,9 +3666,9 @@ function scatter(rows,o){
       d+=' C'+(a[0]+dx).toFixed(1)+' '+a[1].toFixed(1)+' '+(b[0]-dx).toFixed(1)+' '+b[1].toFixed(1)+' '+b[0].toFixed(1)+' '+b[1].toFixed(1)}
     return d})();
   const deep=o.hang?pts.reduce((a,q)=>q.hi>a.hi?q:a,pts[0]):null;   // the trip that went deepest hangs darkest
-  /* behind the plot: for depth, water darkening downward under a rippled surface; for temperature, warm above shading to cold below */
-  const Yu=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B),gid='sg'+(o.id||''),wave=(()=>{let d='M'+L+' '+T;for(let x=L;x<W-R;x+=12)d+='q3 -2.4 6 0t6 0';return d})();
-  const back=o.hang?`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.03"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:.24"/></linearGradient></defs><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="url(#${gid})"/><path class="surf" d="${wave}"/>`
+  /* behind the plot: for depth, water darkening downward; for temperature, warm above shading to cold below */
+  const Yu=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B),gid='sg'+(o.id||'');
+  const back=o.hang?`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.03"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:.24"/></linearGradient></defs><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="url(#${gid})"/>`
     :o.heat?`<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--amber);stop-opacity:.16"/><stop offset="1" style="stop-color:var(--m-tmp);stop-opacity:.16"/></linearGradient><linearGradient id="${gid}l" gradientUnits="userSpaceOnUse" x1="0" y1="${Yu(tv(28)).toFixed(1)}" x2="0" y2="${Yu(tv(12)).toFixed(1)}"><stop offset="0" style="stop-color:var(--amber)"/><stop offset=".5" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--m-tmp)"/></linearGradient></defs><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="url(#${gid})"/>`:'';
   const dots=pts.map((q,i)=>{const x=X(q.t).toFixed(1),y=Y(q.v),top=Y(q.hi),bot=Y(q.lo),one=q.ps.length===1,ds=q.ps.map(p=>p.r.d);
     const where=tripWhere(ds),when=one?fDate(ds[0].start):fRange(ds[0].start,ds[ds.length-1].start),k='t'+(o.id||'')+i;
@@ -3789,7 +3788,7 @@ function viewTrends(){
   const TS=[
     ['overview','Overview',tsl('overview',hero,recHtml?`<div class="card"><div class="mc-h"><span>Records${inY}</span></div><div class="recs">${recHtml}</div></div>`:'')],
     ['activity','Activity',tsl('activity',yearRings(rows,yr,clamp(300+ex('activity'),150,PW)))],
-    ['dives','Dives',tsl('dives',scatter(rows,{h:230+ex('dives'),hang:true,id:'tr-depth',title:'Max depth',unit:du(),get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a trip: the middle of its dives, with a faint bar from the shallowest to the deepest. Tap one to see its dives. The line is the trend.'}),scatter(rows,{h:230+ex('dives'),col:'time',id:'tr-time',title:'Dive time',unit:'min',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{h:230+ex('dives'),heat:v=>(v-tv(12))/(tv(28)-tv(12)),id:'tr-temp',title:'Water temperature',unit:tu(),get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))],
+    ['dives','Dives',tsl('dives',scatter(rows,{h:230+ex('dives'),hang:true,mean:true,id:'tr-depth',title:'Max depth',unit:du(),get:r=>r.depth==null?null:dv(r.depth),dec:0,min0:true,sum:'avg '+(dm!=null?fD(dm,1):'–'),fmt:v=>v.toFixed(1)+' '+du(),help:'Each dot is a trip: the average max depth of its dives, with a faint bar from the shallowest to the deepest. Tap one to see its dives. The line is the trend.'}),scatter(rows,{h:230+ex('dives'),col:'time',id:'tr-time',title:'Dive time',unit:'min',get:r=>r.dur,dec:0,min0:true,sum:'avg '+(du_!=null?fMin(du_):'–'),fmt:v=>fMin(v)}),scatter(rows,{h:230+ex('dives'),heat:v=>(v-tv(12))/(tv(28)-tv(12)),id:'tr-temp',title:'Water temperature',unit:tu(),get:r=>r.temp==null?null:tv(r.temp),dec:0,sum:'avg '+(te!=null?fT(te):'–'),fmt:v=>v.toFixed(1)+' '+tu()}))],
     ['breathing','Breathing',tsl('breathing',sa!=null?`<div class="st3"><div><b>${unitSm(fSacR(sa))}</b><span>Average</span></div>${rm10?`<div><b>${unitSm(fSAC(rm10.l))}</b><span>Last ${rm10.n} dives</span></div>`:''}${recs([['Lowest',R.s,R.s&&fSacR(R.s.sac)]])}</div>`:'',scatter(rows,{h:230+ex('breathing'),id:'tr-sac',title:'Breathing rate',unit:imp()?'ft³/min':'L/min',get:r=>r.sac==null?null:(imp()?r.sac/CUFT:r.sac),dec:imp()?2:1,min0:true,sum:'avg '+(sa!=null?fSacR(sa):'–'),fmt:v=>v.toFixed(imp()?2:1)+(imp()?' ft³/min':' L/min'),help:'Gas breathed per minute, as a volume at the surface. Lower means you are breathing more calmly. A dive with no tank logged uses your default tank.'}),rmvCard(rows))],
     ['safety','Safety',tsl('safety',(x=>x?`<div class="st3 two">${x}</div>`:'')(pick('asc')+recs([['Fastest ascent',R.a,R.a&&fD(R.a.asc,1)+'/min']])+pick('ss')+pick('gf')),scatter(rows,{h:230+ex('safety'),id:'tr-asc',title:'Fastest ascent',unit:du()+'/min',get:r=>r.asc==null?null:dv(r.asc),dec:0,min0:true,lines:[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))+' '+du()+'/min'}],sum:'avg '+(avg(r=>r.asc)!=null?fD(avg(r=>r.asc),1)+'/min':'–'),fmt:v=>v.toFixed(1)+' '+du()+'/min'}),scatter(rows,{h:230+ex('safety'),id:'tr-gf',title:'Surface GF at exit',unit:'%',get:r=>r.sgf,dec:0,min0:true,lines:[{v:100,cls:'tl-r',lab:'limit 100%'},{v:(rows[rows.length-1]||{}).gfHi||S.settings.gfHi,cls:'tl-a',lab:'your GF high '+Math.round((rows[rows.length-1]||{}).gfHi||S.settings.gfHi)+'%'}],sum:'avg '+(avg(r=>r.sgf)!=null?Math.round(avg(r=>r.sgf))+'%':'–'),fmt:v=>Math.round(v)+'%',help:'How full your fullest tissue was when you surfaced. Below the amber line is inside your limit.'}))],
   ].filter(x=>x[2]);
