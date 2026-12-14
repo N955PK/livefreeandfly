@@ -1107,11 +1107,19 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-row b small,.hl-figs b small{font-size:.7em;font-weight:600;opacity:.72;margin-left:2px}
 .sfacts b small{font-size:.75em;font-weight:600;color:var(--ink2);margin-left:2px}
 .th-row i{display:block;font-style:normal;font-size:.75rem;white-space:nowrap;color:rgba(255,255,255,.78)}
-.th-sw{position:absolute;left:0;bottom:0;width:200%;height:40px;z-index:-1}
-.th-sw path{fill:rgba(255,255,255,.09)}
-.th-sw .w1{animation:thsw 14s linear infinite}.th-sw .w2{animation:thsw 9s linear infinite reverse;fill:rgba(255,255,255,.07)}
-@keyframes thsw{to{transform:translateX(-50%)}}
-@media (prefers-reduced-motion:reduce){.th-sw path{animation:none}}
+.thero.pf{justify-content:flex-start!important}
+.th-pf{position:relative;display:block;margin:12px -18px 0}
+.th-pf svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.th-pf .p{fill:none;stroke:#fff;stroke-opacity:.16;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.th-pf .lg{stroke-opacity:.75;stroke-width:1.6}
+.th-pf .dp{stroke:var(--amber);stroke-opacity:1;stroke-width:2.2}
+.th-pf .diver circle{fill:var(--amber)}.th-pf .diver .halo{opacity:.28}
+/* as the slate opens the dives draw themselves in, one after another, the deepest last; then the light sets off */
+.dslate.go .th-pf .p{stroke-dasharray:1;animation:pfdraw 1.5s cubic-bezier(.3,.6,.2,1) both;animation-delay:calc(var(--i,0)*9ms)}
+.dslate.go .th-pf :is(.lg,.dp){animation-duration:2s;animation-delay:.7s}
+@keyframes pfdraw{from{stroke-dashoffset:1}}
+.dslate.go .th-pf .diver{animation:pffade 1s ease 2.4s both}@keyframes pffade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.th-pf *{animation:none!important}}
 .stack.hg{position:relative}
 .hbub{display:none;position:absolute;left:0;right:0;z-index:3;pointer-events:none}
 .bubup>.hbub{display:block}.bubup .hl-bub{display:none}
@@ -3771,12 +3779,26 @@ function viewTrends(){
   const sites={},inYr=new Set(rows.map(r=>r.id));mapData().groups.forEach(G=>{const c=G.dives.filter(d=>inYr.has(d.id)).length;if(c)sites[G.place]=(sites[G.place]||0)+c});   // places, as on the map
   PGB={actions:discSwitch(),sub:years.length>1?`<button class="btn yrsub" data-act="tr-years" aria-haspopup="menu" aria-label="Year: ${yr||'all time'}">${yr||'All time'}<i aria-hidden="true"></i></button>`:'',icon:'<button class="icon-btn" data-act="tr-card" aria-label="Share as an image"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.500-1.500V12"/></svg></button>'};
   const inY=yr?' in '+yr:'';
-  /* the page opens on the totals, written large on the water with a slow swell rolling under them */
+  /* the page opens on the totals, written large */
   const nDives=rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0),y0=new Date(Math.min(...rows.map(r=>r.t))).getFullYear(),y1=new Date(Math.max(...rows.map(r=>r.t))).getFullYear();
-  const wave=(a,ph)=>{let d='M0 40';for(let x=0;x<=800;x+=20)d+='L'+x+' '+(18+a*Math.sin(x/400*2*Math.PI+ph)+a*.4*Math.sin(x/400*4*Math.PI+ph*2)).toFixed(1);return d+'L800 40Z'};
-  const hero=`<div class="thero" id="tr-stats"><svg class="th-sw" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true"><path class="w1" d="${wave(7,0)}"/><path class="w2" d="${wave(5,2)}"/></svg>
+  /* The totals open the page, and under them every dive's profile, drawn over one another as the water's pale lines: the longest
+     in white, the deepest in amber, with a small amber light that follows it down and back up again. */
+  const pfs=rows.filter(r=>r.d.profile&&r.d.profile.length>3);
+  const band=pfs.length?(()=>{
+    const W=Math.max(200,PW-28),h=Math.round(clamp(150+(TR.h.overview||0),0,520)),T=4,Hs=h-8;
+    const tmax=Math.max(...pfs.map(r=>r.d.profile[r.d.profile.length-1][0]))||1,dmax=Math.max(...pfs.map(r=>Math.max(...r.d.profile.map(q=>q[1]||0))))||1;
+    const deep=pfs.reduce((a,r)=>(r.depth||0)>(a.depth||0)?r:a,pfs[0]),long=pfs.reduce((a,r)=>(r.dur||0)>(a.dur||0)?r:a,pfs[0]);
+    const path=r=>{const p=r.d.profile,k=Math.max(1,Math.ceil(p.length/140));let d='';
+      for(let i=0;i<p.length;i+=k){const q=i+k>=p.length?p[p.length-1]:p[i];d+=(d?'L':'M')+(q[0]/tmax*W).toFixed(1)+' '+(T+(q[1]||0)/dmax*Hs).toFixed(1)}
+      const z=p[p.length-1];return d+'L'+(z[0]/tmax*W).toFixed(1)+' '+(T+(z[1]||0)/dmax*Hs).toFixed(1)};
+    let g='';pfs.forEach((r,i)=>{if(r!==deep&&r!==long)g+=`<path class="p" pathLength="1" style="--i:${i}" d="${path(r)}"/>`});
+    if(long!==deep)g+=`<path class="p lg" pathLength="1" d="${path(long)}"/>`;
+    g+=`<path class="p dp" pathLength="1" id="trdp" d="${path(deep)}"/>`;
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches)g+=`<g class="diver"><circle class="halo" r="6"><animate attributeName="r" values="4;9;4" dur="2.6s" repeatCount="indefinite"/></circle><circle r="3"/><animateMotion dur="16s" repeatCount="indefinite"><mpath href="#trdp"/></animateMotion></g>`;
+    return `<span class="th-pf" data-fit style="height:${h}px${h<40?';margin-top:0':''}">${h<40?'':`<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`}</span>`})():'';   // on a short screen there may be no room for them
+  const hero=`<div class="thero${band?' pf':''}" id="tr-stats">
 <span class="th-top"><b>Totals</b><span>${yr||(y0===y1?y0:y0+' – '+y1)}</span></span>
-<span class="th-big"><b>${nDives}</b><i>${discNow()==='free'?'Freedives':'Dives'}</i></span>
+<span class="th-big"><b>${nDives}</b><i>${discNow()==='free'?'Freedives':'Dives'}</i></span>${band}
 <span class="th-row"><span><b>${(rows.reduce((a,r)=>a+(r.dur||0),0)/60).toFixed(1)}<small>h</small></b><i>Underwater</i></span><span><b>${dm!=null?unitSm(fD(dm,1)):'–'}</b><i>Avg max depth</i></span><span><b>${Object.keys(sites).length}</b><i>${Object.keys(sites).length===1?'Location':'Locations'}</i></span></span></div>`;
   /* The page as slates, one subject to each, side by side like a dive's: the tabs above, or a swipe, move between them.
      Each slate ends just above the tab bar; its charts grow or shrink to fill it. */
