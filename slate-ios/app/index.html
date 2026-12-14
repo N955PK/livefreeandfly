@@ -1111,12 +1111,11 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-pf{position:relative;display:block;margin:12px -18px 0}
 .th-pf svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .th-pf .p{fill:none;stroke:#fff;stroke-opacity:.16;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
-.th-pf .lg{stroke-opacity:.75;stroke-width:1.6}
 .th-pf .dp{stroke:var(--amber);stroke-opacity:1;stroke-width:2.2}
 .th-pf .diver circle{fill:var(--amber)}.th-pf .diver .halo{opacity:.28}
-/* as the slate opens the dives draw themselves in, one after another, the deepest last; then the light sets off */
+/* as the slate opens the dives draw themselves in, oldest to newest, the latest last; then the light sets off */
 .dslate.go .th-pf .p{stroke-dasharray:1;animation:pfdraw 1.5s cubic-bezier(.3,.6,.2,1) both;animation-delay:calc(var(--i,0)*9ms)}
-.dslate.go .th-pf :is(.lg,.dp){animation-duration:2s;animation-delay:.7s}
+.dslate.go .th-pf .dp{animation-duration:2s}
 @keyframes pfdraw{from{stroke-dashoffset:1}}
 .dslate.go .th-pf .diver{animation:pffade 1s ease 2.4s both}@keyframes pffade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.th-pf *{animation:none!important}}
@@ -3781,19 +3780,18 @@ function viewTrends(){
   const inY=yr?' in '+yr:'';
   /* the page opens on the totals, written large */
   const nDives=rows.length+(yr||discNow()==='free'?0:+S.settings.startNum||0),y0=new Date(Math.min(...rows.map(r=>r.t))).getFullYear(),y1=new Date(Math.max(...rows.map(r=>r.t))).getFullYear();
-  /* The totals open the page, and under them every dive's profile, drawn over one another as the water's pale lines: the longest
-     in white, the deepest in amber, with a small amber light that follows it down and back up again. */
+  /* The totals open the page, and under them every dive's profile, drawn over one another: the oldest faintest, each newer one
+     brighter, the latest in amber with a small amber light that follows it down and back up again. */
   const pfs=rows.filter(r=>r.d.profile&&r.d.profile.length>3);
   const band=pfs.length?(()=>{
     const W=Math.max(200,PW-28),h=Math.round(clamp(150+(TR.h.overview||0),0,520)),T=4,Hs=h-8;
     const tmax=Math.max(...pfs.map(r=>r.d.profile[r.d.profile.length-1][0]))||1,dmax=Math.max(...pfs.map(r=>Math.max(...r.d.profile.map(q=>q[1]||0))))||1;
-    const deep=pfs.reduce((a,r)=>(r.depth||0)>(a.depth||0)?r:a,pfs[0]),long=pfs.reduce((a,r)=>(r.dur||0)>(a.dur||0)?r:a,pfs[0]);
+    const last=pfs[pfs.length-1],t0=pfs[0].t,span=Math.max(1,last.t-t0);
     const path=r=>{const p=r.d.profile,k=Math.max(1,Math.ceil(p.length/140));let d='';
       for(let i=0;i<p.length;i+=k){const q=i+k>=p.length?p[p.length-1]:p[i];d+=(d?'L':'M')+(q[0]/tmax*W).toFixed(1)+' '+(T+(q[1]||0)/dmax*Hs).toFixed(1)}
       const z=p[p.length-1];return d+'L'+(z[0]/tmax*W).toFixed(1)+' '+(T+(z[1]||0)/dmax*Hs).toFixed(1)};
-    let g='';pfs.forEach((r,i)=>{if(r!==deep&&r!==long)g+=`<path class="p" pathLength="1" style="--i:${i}" d="${path(r)}"/>`});
-    if(long!==deep)g+=`<path class="p lg" pathLength="1" d="${path(long)}"/>`;
-    g+=`<path class="p dp" pathLength="1" id="trdp" d="${path(deep)}"/>`;
+    let g='';pfs.forEach((r,i)=>{if(r===last)return;const f=(r.t-t0)/span;g+=`<path class="p" pathLength="1" style="--i:${i};stroke-opacity:${(.05+.5*f*f).toFixed(3)}" d="${path(r)}"/>`});   // oldest first, so the newer lie on top
+    g+=`<path class="p dp" pathLength="1" id="trdp" style="--i:${pfs.length}" d="${path(last)}"/>`;
     if(!matchMedia('(prefers-reduced-motion:reduce)').matches)g+=`<g class="diver"><circle class="halo" r="6"><animate attributeName="r" values="4;9;4" dur="2.6s" repeatCount="indefinite"/></circle><circle r="3"/><animateMotion dur="16s" repeatCount="indefinite"><mpath href="#trdp"/></animateMotion></g>`;
     return `<span class="th-pf" data-fit style="height:${h}px${h<40?';margin-top:0':''}">${h<40?'':`<svg viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`}</span>`})():'';   // on a short screen there may be no room for them
   const hero=`<div class="thero${band?' pf':''}" id="tr-stats">
