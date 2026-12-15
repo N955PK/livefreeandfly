@@ -192,7 +192,6 @@ details[open]>summary{margin-bottom:10px}
 @media (min-width:860px){.toast{bottom:24px}}
 /* charts */
 .chartwrap{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.chartwrap>.buddy-key{position:absolute;z-index:3;top:0;right:0}
 .buddy-legend span{overflow-wrap:anywhere}
 .buddy-legend svg{flex:none}
 svg.chart{width:100%;height:auto;display:block;overflow:visible}
@@ -4140,10 +4139,11 @@ function viewDive(d){
   let profile='',tiles='';
   if(an){
     const pc=profChart(an,d);
-    const buddyKey=grpProfiles(d).length?`<button class="lnk buddy-key" data-act="buddy-key" aria-label="Buddy legend">?</button>`:'';
+    const buddies=grpProfiles(d);
+    const buddyKey=buddies.length?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:'You',color:'var(--accent)',opacity:1},...buddies].map(x=>`<span><svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}</span>`).join('')}</div>`:'';
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','Ascent over '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
-    profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${buddyKey}${pc}</div>${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
+    profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}</div>${buddyKey}${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
     const lim=an.gfHi,sgfC=an.endSGF>lim+.5?(an.endSGF>100?'bad':'warn'):'ok';
     const decoC=an.deco?'warn':'ok',ascC=an.maxAsc>12?'bad':an.maxAsc>10?'warn':'ok',poC=an.poC||'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
     const stopOk=an.safetySec!=null&&an.safetySec>=120;
@@ -5743,11 +5743,6 @@ const ACT={
   phases:el=>{const v=el.dataset.v.split('|');openPop('Phases of the dive',`<div class="legend" style="flex-direction:column;gap:10px;margin:2px 4px 10px">${[['ph-d','Descending'],['ph-l','Level'],['ph-a','Ascending']].map(([c,n],k)=>`<span><i class="${c}"></i>${n}, ${v[k]}</span>`).join('')}</div>`,el)},
   'tank-legend':el=>openPop('Tanks',`<div class="legend" style="margin:0 4px 8px"><span><i class="lg-used"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`,el),   // the bar's colours, as a legend
   note:el=>{const n=NOTE(el.dataset.k);if(n)openPop(n[0],`<div class="pnote">${n[1]}</div>`,el)},
-  'buddy-key':el=>{
-    const d=S.dives.find(x=>x.id===route().id);if(!d)return;
-    const entries=[{name:'You',color:'var(--accent)',opacity:1,dash:''},...grpProfiles(d)];
-    openPop('Buddies',`<div class="legend buddy-legend">${entries.map(x=>`<span><svg width="24" height="10" aria-hidden="true"><line x1="1" y1="5" x2="23" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}</span>`).join('')}</div>`,el,true);
-  },
   help:el=>openPop(el.dataset.t,`<p class="muted" style="margin:0 4px 8px;font-size:.85rem;line-height:1.45">${esc(el.dataset.h)}</p>`,el,true),
   'tr-year':el=>{TR.year=el.dataset.y;TR.go=true;render()},
   'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
@@ -6421,19 +6416,17 @@ async function grpSet(el,on){
   catch(e){d.pub.with=before;toast((e&&e.message)||'Could not reach iCloud')}
   const g=$('#grpwith');if(g)g.innerHTML=grpWithHtml(d)}
 /* Color slots follow the joined list, independent of CloudKit's response order. */
-const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac'];
-const BUDDY_DASHES=['','5 3','2 3','7 3 2 3'];
-const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8"${x.dash?` stroke-dasharray="${x.dash}"`:''}`;
+const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac','--m-dens','--m-avgd','--m-pres'];
+const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8" stroke-linecap="round"`;
 function grpProfiles(d){
   const start=startMin(d.start);
   const profiles=GRP.dives.get(d.id)||[];
   return (d.pub?.with||[]).flatMap((name,i)=>{
     const x=profiles.find(profile=>profile.id===name);if(!x)return [];
     const color=`var(${BUDDY_COLORS[i%BUDDY_COLORS.length]})`;
-    const dash=BUDDY_DASHES[Math.floor(i/BUDDY_COLORS.length)%BUDDY_DASHES.length];
     const offset=start&&x.start?(x.start-start)*60:0;
     const points=(Array.isArray(x.d.profile)?x.d.profile:[]).filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=0&&q[1]>=0).map(q=>[q[0]+offset,q[1]]);
-    return points.length>1?[{name:budName(x.owner),points,color,dash,opacity:.65}]:[];
+    return points.length>1?[{name:budName(x.owner),points,color,opacity:.65}]:[];
   });
 }
 async function grpFill(){
