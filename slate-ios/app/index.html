@@ -952,6 +952,9 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .cardrow::-webkit-scrollbar{display:none}
 .cardrow .sharecard{flex:0 0 100%;scroll-snap-align:center;margin:0;min-width:0}
 .carddots{display:flex;justify-content:center;gap:7px;margin:0 0 14px}
+.cardbtns{display:flex;gap:10px}.cardbtns .btn{justify-content:center}.cardbtns .primary{flex:1}.cardbtns .btn:not(.primary){flex:0 0 auto;min-width:96px}
+.linkurl{display:block;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel,rgba(127,127,127,.1));font:500 14px/1.35 var(--mono,ui-monospace,monospace);word-break:break-all;color:inherit;text-decoration:none}
+.linkbtns{display:flex;flex-direction:column;gap:10px}.linkbtns .btn{justify-content:center}#pubpop>p{margin:0 0 16px}
 .carddots i{width:7px;height:7px;border-radius:50%;background:var(--ink2);opacity:.3}
 .carddots i.on{opacity:1;background:var(--accent)}
 /* the dive check: each box takes the colour of its verdict */
@@ -5780,7 +5783,7 @@ const ACT={
     const joined=to!==from&&S.dives.some(d=>d.site===to),before=snapDives(S.dives.filter(d=>d.site===from).map(d=>d.id)),n=siteJoin(from,to,pl);ACT['book-back']();toast(joined?`Joined ${n} ${n===1?'dive':'dives'} under ${to}`:'Site saved',()=>undoTo(before))},
   'site-join':el=>{const names=SH&&SH.sites;if(!names)return;const to=names[+el.dataset.i],from=el.dataset.from.split(',').map(i=>names[+i]).filter(f=>f!=null),before=snapDives(S.dives.filter(d=>from.includes(d.site)).map(d=>d.id));
     if(to!=null)from.forEach(f=>siteJoin(f,to,''));if(siteDups(siteList()).length)openSheet(dupsSheet());else ACT['book-back']();toast('Sites joined',()=>undoTo(before))},
-  'del-dive':el=>{const id=el.dataset.id;confirmBox('Delete this dive?','It will be removed from this logbook. Export a backup first if you might want it back.','Delete dive',()=>{const before=snapDives([id]);S.dives=S.dives.filter(x=>x.id!==id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted',()=>{clearAC();undoTo(before)})})},
+  'del-dive':el=>{const id=el.dataset.id,dv=S.dives.find(x=>x.id===id),pub=dv&&dv.pub;confirmBox('Delete this dive?','It will be removed from this logbook'+(pub?', and its web link will stop working':'')+'. Export a backup first if you might want it back.','Delete dive',()=>{if(dv)pubDrop(dv);const before=snapDives([id]);S.dives=S.dives.filter(x=>x.id!==id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted',()=>{clearAC();undoTo(before)})})},
   'close-sheet':()=>askClose(),
   'save-dive':()=>{
     collectForm();const d=SH.draft;
@@ -5831,6 +5834,14 @@ const ACT={
     cardsShow(async()=>[[await destShareCard(r),'']],'Slate '+(nm.replace(/[^\w \-]+/g,'').trim()||'destination'),'Share '+nm,'An image of '+nm+': the sites you have dived there, on a map, and your figures');return}
     cardsShow(async()=>{const y=TR.year;TR.year='all';try{return (await trendCards()).filter(x=>x[1]==='map')}finally{TR.year=y}},'Slate','Share your map','An image of the places you have dived, on a map')},
   'card-share':()=>diveCardShare(),
+  'dive-link':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(d)pubShow(d)},
+  'link-make':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!pubP()||el.disabled)return;el.disabled=true;el.textContent='Making the link…';
+    try{await pubSave(d,pubName());pubRedraw(d)}catch(e){el.disabled=false;el.textContent='Make a link';toast((e&&e.message)||'Could not make the link')}},
+  'link-share':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!d.pub)return;const url=PUB_URL+d.pub.id;
+    try{if(navigator.share){await navigator.share({url});return}}catch(e){if(e&&e.name==='AbortError')return}
+    try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast('Could not copy the link')}},
+  'link-remove':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!d.pub||el.disabled)return;el.disabled=true;
+    try{await pubP().remove({id:d.pub.id});delete d.pub;save();pubRedraw(d);toast('Link removed')}catch(e){el.disabled=false;toast((e&&e.message)||'Could not remove the link')}},
   'card-fmt':el=>{const f=el.dataset.f;if(f===CARDFMT||!CARDGEN)return;CARDFMT=f;const g=CARDGEN;cardsShow(g.gen,g.base,g.title,g.alt,true)},
   'fly':()=>flyOpen(),
   'ins-list':el=>{const L=INSL[el.dataset.k]||TRIPL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
@@ -5869,7 +5880,7 @@ const ACT={
   storage:el=>{const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
     openPop('Storage',`<div class="stpop"><div class="opt"><div class="ot"><b>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</b>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Erases every dive, gear item, and site of yours on this device, in iCloud, and on your other devices.':'Erases every dive, gear item, and site of yours on this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div></div>`,el)},
-  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'All dives, gear, and your sites will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives, gear, and your sites on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives=[];S.gear=[];S.sites=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')})},
+  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'All dives, gear, and your sites will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives, gear, and your sites on this device will be erased. This cannot be undone.','Delete everything',()=>{S.dives.forEach(pubDrop);S.dives=[];S.gear=[];S.sites=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')})},
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:{...g}};openSheet(gearSheet(SH.gear))},
@@ -6261,14 +6272,38 @@ async function cardsShow(gen,base,title,alt,keep){
   for(const [cv,tag] of list){if(!cv)continue;const blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));if(blob)made.push({blob,url:URL.createObjectURL(blob),name:[base,tag,story?'story':''].filter(Boolean).join(' ')+'.png'})}
   if(!made.length){toast('Could not make the image');return}
   CARDS.forEach(k=>URL.revokeObjectURL(k.url));if(CARD&&!CARDS.includes(CARD))URL.revokeObjectURL(CARD.url);CARDS=made;CARD=made[0];
-  tericDlg(title,`<div class="sw cardfmt" role="group" aria-label="Image shape">${[['story','Story'],['post','Post']].map(([k,l])=>`<button class="btn ${CARDFMT===k?'on':''}" data-act="card-fmt" data-f="${k}" aria-pressed="${CARDFMT===k}">${l}</button>`).join('')}</div><div class="cardrow${story?' story':''}" id="cardrow">${made.map((k,i)=>`<img class="sharecard" src="${k.url}" alt="${esc(alt)}${made.length>1?`, image ${i+1} of ${made.length}`:''}">`).join('')}</div>${made.length>1?`<div class="carddots" id="carddots" aria-hidden="true">${made.map((k,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}<button class="btn primary" style="width:100%;justify-content:center" data-act="card-share">Share</button>`);
+  tericDlg(title,`<div class="sw cardfmt" role="group" aria-label="Image shape">${[['story','Story'],['post','Post']].map(([k,l])=>`<button class="btn ${CARDFMT===k?'on':''}" data-act="card-fmt" data-f="${k}" aria-pressed="${CARDFMT===k}">${l}</button>`).join('')}</div><div class="cardrow${story?' story':''}" id="cardrow">${made.map((k,i)=>`<img class="sharecard" src="${k.url}" alt="${esc(alt)}${made.length>1?`, image ${i+1} of ${made.length}`:''}">`).join('')}</div>${made.length>1?`<div class="carddots" id="carddots" aria-hidden="true">${made.map((k,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}${CARDDIVE&&pubP()?`<div class="cardbtns"><button class="btn primary" data-act="card-share">Share</button><button class="btn" data-act="dive-link" data-id="${esc(CARDDIVE)}">Link</button></div>`:`<button class="btn primary" style="width:100%;justify-content:center" data-act="card-share">Share</button>`}`);
   const row=$('#cardrow');if(row)row.addEventListener('scroll',()=>{const i=clamp(Math.round(row.scrollLeft/(row.clientWidth+12)),0,CARDS.length-1);CARD=CARDS[i];$$('#carddots i').forEach((d,j)=>d.classList.toggle('on',j===i))},{passive:true});
 }
+/* A web link to one dive. The dive goes, without where it is or its notes, into one record in Slate's public CloudKit
+   database, which livefreeandfly.org/slate/dive/ reads. The dive keeps the record's name in pub, and the record follows
+   the dive: it is brought up to date when its link is next opened, and removed when the dive is deleted. */
+const PUB_URL='https://livefreeandfly.org/slate/dive/#',pubP=()=>nativePlugin('SlatePublish');
+const pubName=()=>{const a='abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(14));return [...r].map(b=>a[b%a.length]).join('')};
+const pubHash=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33+t.charCodeAt(i))|0;return (h>>>0).toString(36)};
+function pubJson(d){
+  const an=analysisFor(d),pf=d.profile&&d.profile.length>2?d.profile:null,step=pf?Math.max(1,Math.ceil(pf.length/400)):1;
+  const o={v:1,n:diveNums().get(d.id)||null,free:disc(d)==='free'?1:null,type:MODES[d.mode]||null,site:d.site||null,place:d.place?placeShort(d.place):null,start:d.start,
+    duration:d.duration,maxDepth:d.maxDepth,avgDepth:d.avgDepth,temp:an&&an.tMin!=null?an.tMin:d.tMin,vis:d.vis,water:d.water||null,
+    gases:d.mode==='free'?null:(d.gases||[]).map(gname),computer:d.computer&&d.computer.model||null,units:imp()?'imperial':'metric',
+    profile:pf?pf.filter((q,i)=>i%step===0||i===pf.length-1).map(q=>[Math.round(q[0]),Math.round(q[1]*10)/10]):null};
+  Object.keys(o).forEach(k=>{if(o[k]==null||o[k]===''||(Array.isArray(o[k])&&!o[k].length))delete o[k]});
+  return JSON.stringify(o)}
+async function pubSave(d,name){const data=pubJson(d);await pubP().publish({id:name,data});d.pub={id:name,h:pubHash(data)};save()}
+function pubDrop(d){if(!d.pub)return;const id=d.pub.id,P=pubP();delete d.pub;if(P)P.remove({id}).catch(()=>{})}   // a dive going away takes its link with it
+function pubBody(d){
+  if(!d.pub)return `<p>Anyone with the link can see this dive’s site, profile, and figures, but not where it is or your notes.</p><div class="linkbtns"><button class="btn primary" data-act="link-make" data-id="${esc(d.id)}">Make a link</button></div>`;
+  const u=PUB_URL+d.pub.id;
+  return `<a class="linkurl" href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://',''))}</a><div class="linkbtns"><button class="btn primary" data-act="link-share" data-id="${esc(d.id)}">Share link</button><button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove link</button></div>`}
+function pubShow(d){tericDlg('Web link',`<div id="pubpop">${pubBody(d)}</div>`);
+  if(d.pub&&pubHash(pubJson(d))!==d.pub.h)pubSave(d,d.pub.id).catch(()=>{})}   // changed since it was shared: the page catches up
+function pubRedraw(d){const b=$('#pubpop');if(b)b.innerHTML=pubBody(d)}
+let CARDDIVE=null;   // the dive whose pictures are showing, for its web link
 async function diveCardOpen(id){
-  const d=S.dives.find(x=>x.id===id);if(!d)return;
+  const d=S.dives.find(x=>x.id===id);if(!d)return;CARDDIVE=id;
   cardsShow(async()=>[[await diveCard(d),'']],'Slate '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10),'Share this dive','An image of this dive: the site, its depth profile, and its figures');
 }
-async function trendCardOpen(){
+async function trendCardOpen(){CARDDIVE=null;
   const t=TR.year==='all'?'all time':String(TR.year);
   cardsShow(()=>trendCards(),'Slate '+t,TR.year==='all'?'Your diving in review':TR.year+' in review','Your diving, '+t);
 }

@@ -120,6 +120,7 @@ class SlateViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(SlateBLEPlugin())
         bridge?.registerPluginInstance(SlateCloudPlugin())
         bridge?.registerPluginInstance(SlateWherePlugin())
+        bridge?.registerPluginInstance(SlatePublishPlugin())
         // the page coasts after a flick the way lists in other iPhone apps do
         webView?.scrollView.decelerationRate = .normal
         // the cover comes off once the page has loaded, with a moment for it to be drawn
