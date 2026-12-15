@@ -12,7 +12,7 @@ What to paste into App Store Connect, and what is already handled in the project
 
 - `ios/App/App/PrivacyInfo.xcprivacy`: no tracking, no data collected, and the one system feature that must be declared (saved settings).
 - `Info.plist`: the Bluetooth permission text, and the answer that the app uses no encryption that needs an export filing.
-- A one-time notice at first launch, repeated on the More tab under Help, that Slate is a logbook and not a dive computer or planner.
+- A one-time notice at first launch, repeated on the More tab under About, that Slate is a logbook and not a dive computer or planner.
 - "Try it with sample dives" on the empty logbook, so the app can be reviewed without a dive computer or a file.
 
 ## Listing
