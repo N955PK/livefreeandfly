@@ -347,7 +347,7 @@ svg.tbars{width:100%;height:auto;display:block;margin-top:8px;touch-action:pan-y
 .hlp summary::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--ink2);border-bottom:2px solid var(--ink2);transform:rotate(45deg);margin:-3px 4px 0 0;transition:transform .2s}
 .hlp details[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
 :is(#app,#pgin,.sheet) .hlp .foldbody{padding:2px 0 16px;font-size:.85rem;color:var(--ink2)}.hlp .foldbody>*{margin:0}.hlp .foldbody>*+*{margin-top:10px}
-.hlp .foldbody :is(p,li,dd){text-align:justify}.hlp .foldbody a{color:var(--accent)}.hlp .foldbody a[href^=tel]{white-space:nowrap}.hlp .gloss dt{color:var(--ink)}
+.hlp .foldbody :is(p,li,.gloss dd){text-align:justify}.hlp .foldbody .rows{margin:0}.hlp .foldbody .rows dt{flex:1 1 auto;font-size:.85rem}.hlp .foldbody .rows dd{flex:none}.hlp .foldbody .rows a{text-decoration:none}.hlp .foldbody a{color:var(--accent)}.hlp .foldbody a[href^=tel]{white-space:nowrap}.hlp .gloss dt{color:var(--ink)}
 .pnote{margin:0 4px 8px;font-size:.85rem;line-height:1.45;color:var(--ink2)}.pnote>*{margin:0}.pnote>*+*{margin-top:8px}.pnote :is(p,li){text-align:justify}
 ul.howto{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:.85rem;color:var(--ink2)}ul.howto b{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.tbar{transition:none}}
@@ -3641,6 +3641,38 @@ function insightList(rows){
 const INSL={};
 /* an insight is a figure and its name, set like the figures on a dive; the sentence behind it is read out, and a tap opens what it is about */
 const insRow=(i,bare)=>`<button class="ist ${i.tone}" ${i.list?`data-act="ins-list" data-k="${i.list}"`:i.id?`data-act="open" data-id="${esc(i.id)}"`:i.sec?`data-act="tr-go" data-s="${i.sec}"`:i.go?`data-act="nav" data-to="${i.go}"`:'disabled'} aria-label="${esc(i.title+' '+i.text)}">${bare?'':`<i class="ii">${icon(i.ic)}</i>`}<b>${unitSm(esc(String(i.v)))}</b><span>${esc(i.k)}</span></button>`;
+/* emergency numbers, for where you last dived: the local number, then the DAN hotline for that part of the world. The DAN
+   numbers are from DAN's own sites; the local ones from Wikipedia's list of emergency numbers, both read in December 2026 */
+const EMN=new Map('USA:911;CAN:911;MEX:911;BLZ:911;HND:911;CRI:911;PAN:911;COL:123;ECU:911/131;PER:911/106;CHL:/131;ARG:911/107;BRA:/192;BHS:911;CYM:911;JAM:/110;CUB:/104;DOM:911;PRI:911;VIR:911;VGB:911;TCA:911;ABW:911;CUW:911;BES:911;LCA:911;GRD:911;BRB:/511;TTO:999/811;DMA:999;KNA:911;ATG:911;GLP:112/15;MTQ:112/15;BMU:911;GBR:999;IRL:112;FRA:112/15;ESP:112/061;PRT:112;ITA:112/118;MLT:112;GRC:112/166;HRV:112/194;SVN:112;MNE:112/124;CYP:112;TUR:112;NOR:112/113;ISL:112;SWE:112;FIN:112;DNK:112;NLD:112;BEL:112;DEU:112;AUT:112/144;CHE:112/144;POL:112/999;CZE:112/155;EGY:/123;ISR:/101;JOR:911;SAU:911/997;ARE:/998;OMN:9999;QAT:999;IND:112/108;THA:/1669;MYS:999;IDN:112/118;PHL:911;VNM:/115;KHM:/119;MMR:/192;SGP:/995;TWN:/119;KOR:/119;JPN:/119;CHN:/120;HKG:999;PLW:911;FSM:911;MHL:911;GUM:911;MNP:911;SLB:/111;VUT:112;FJI:911;NCL:112/15;PYF:112/15;WSM:/996;TON:/933;COK:999;AUS:000;NZL:111;ZAF:112/10177;MOZ:/117;TZA:112/115;KEN:112;MDG:/124;MUS:/114;SYC:/151;DJI:/19;CPV:/130'.split(';').map(x=>{const [c,v]=x.split(':'),[g,a]=v.split('/');return [c,{g,a}]}));
+const DANL={us:['DAN America',[['','+1 919 684 9111']]],
+  lac:['DAN Latin America and Caribbean',[['English','+1 919 684 9111'],['Spanish','+52 55 7100 0540'],['Portuguese','+55 11 3042 1157']]],
+  eu:['DAN Europe',[['','+39 06 4211 5685']]],
+  ap:['DAN Asia-Pacific',[['within Australia','1800 088 200'],['from elsewhere','+1 919 684 9111']]],
+  jp:['DAN Japan',[['','+81 3 3812 4999']]],
+  cn:['DAN China',[['within China','400 007 2000'],['from elsewhere','+86 21 6839 1606']]],
+  sa:['DAN Southern Africa',[['within South Africa','0800 020 111'],['from elsewhere','+27 82 810 6010']]]};
+const DANR=(()=>{const m=new Map(),put=(k,l)=>l.split(' ').forEach(c=>m.set(c,k));
+  put('us','USA CAN PRI VIR GUM MNP ASM UMI BMU');put('jp','JPN');put('ap','AUS NZL IDN MYS PHL THA VNM KHM MMR SGP TWN KOR PLW FSM MHL PNG SLB VUT FJI NCL PYF WSM TON COK IND LKA MDV BRN TLS NIU KIR TUV NRU');put('cn','CHN HKG MAC');
+  put('lac','MEX BLZ HND GTM SLV NIC CRI PAN COL VEN ECU PER BOL CHL ARG URY PRY BRA GUY SUR GUF BHS CYM JAM CUB DOM HTI VGB TCA ABW CUW BES SXM MAF BLM LCA GRD BRB TTO DMA KNA ATG GLP MTQ AIA MSR VCT');
+  put('eu','GBR IRL FRA ESP PRT ITA MLT GRC HRV SVN MNE CYP TUR NOR ISL SWE FIN DNK NLD BEL DEU AUT CHE POL CZE ALB BIH SRB MKD BGR ROU HUN SVK EST LVA LTU LUX MCO GIB FRO EGY ISR JOR SAU ARE OMN QAT BHR KWT LBN LBY TUN DZA MAR SDN DJI ERI YEM CPV');
+  put('sa','ZAF NAM BWA ZWE MOZ MDG MUS SYC TZA KEN REU MYT COM AGO ZMB MWI LSO SWZ');return m})();
+const danZone=(lat,lon)=>lon<-30?(lat>=24.5?'us':'lac'):lat>34&&lon<45?'eu':lat>=10&&lon<60?'eu':lat<10&&lon>-20&&lon<55?'sa':'ap';   // for a country not listed above
+const iso3Of=label=>{const k=x=>x.trim().toLowerCase().replace(/[’']/g,"'"),a=String(label||'').split(','),t=a[a.length-1].trim();
+  if(/^[A-Z]{3}$/.test(t))return t;if(/^[A-Z]{2}$/.test(t)&&a.length>1&&[...USST.values()].includes(t))return 'USA';return CTRY.get(k(t))||(/^[A-Z]{2}$/.test(t)&&ISO2.get(t))||null};
+function emWhere(){   // the place of your latest dive on the map, and the country your phone is set to
+  let at=null,t='';mapData().groups.forEach(g=>g.dives.forEach(d=>{if(d.start>t){t=d.start;at=g}}));
+  let ph=null;try{const r=new Intl.Locale(navigator.language).maximize().region,n=r&&new Intl.DisplayNames(['en'],{type:'region'}).of(r),c=n&&CTRY.get(n.toLowerCase());if(c)ph={c,n}}catch(e){}   // by its name: two letters such as DE are also US states
+  return {at:at&&{label:at.label,c:iso3Of(at.label),lat:at.lat,lon:at.lon},ph}}
+const telA=n=>`<a href="tel:${n.replace(/[^\d+]/g,'')}">${n}</a>`;
+function emergencyHtml(){
+  const {at,ph}=emWhere(),reg=at&&at.c&&DANR.get(at.c)||(at&&at.lat!=null?danZone(at.lat,at.lon):ph&&DANR.get(ph.c))||null;
+  const loc=(iso,lab)=>{const e=EMN.get(iso);if(!e)return '';return (e.g?`<div><dt>${lab}</dt><dd>${telA(e.g)}</dd></div>`:'')+(e.a?`<div><dt>${e.g?'Ambulance':lab}</dt><dd>${telA(e.a)}</dd></div>`:'')};
+  const dan=k=>DANL[k][1].map(([l,n])=>`<div><dt>${DANL[k][0]}${l?', '+l:''}</dt><dd>${telA(n)}</dd></div>`).join('');
+  const here=at&&at.c?loc(at.c,'Emergency'):'',home=ph&&ph.c!==(at&&at.c)?loc(ph.c,'Emergency in '+esc(ph.n)):'';
+  return `<p>Call emergency services first. DAN’s dive medicine team answers around the clock, and can advise on a diving injury and help arrange treatment.</p>
+${at?`<p>Near <b>${esc(placeShort(at.label))}</b>, where you last dived.</p>`:''}<dl class="rows">${here}${home}${reg?dan(reg):''}</dl>
+${here||home?'':'<p>112 reaches emergency services from a mobile phone in most countries.</p>'}
+<p><b>Other DAN hotlines</b></p><dl class="rows">${Object.keys(DANL).filter(k=>k!==reg).map(dan).join('')}</dl>`}
 /* what a tab or the map shows, behind the ? beside its tabs or its buttons */
 const NOTE=k=>{const A=fD(10,0)+'/min';return ({
   overview:['Overview','<p>Your depth through the dive, from the surface and back. The amber shading is the decompression ceiling, when there is one. Drag along the profile to read the depth and time at any moment.</p><p>Swipe sideways for the other tabs. A tab shows only when the dive has the data for it.</p>'],
@@ -5028,6 +5060,7 @@ ${!CL.known?'':`<div class="opt"><div class="ot"><b>iCloud sync</b><small id="cl
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Erases every dive, gear item, and site of yours on this device, in iCloud, and on your other devices.':'Erases every dive, gear item, and site of yours on this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div>
 ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook on this device could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div></section>
 <section class="gsec helph" data-sec="reference"><h2 class="gh eyebrow">Reference</h2><div class="card hlp">
+<details id="emergency"><summary><span><b>Emergency</b></span></summary><div class="foldbody">${emergencyHtml()}</div></details>
 <details id="about-tissue"><summary><span><b>Decompression</b></span></summary><div class="foldbody"><p>Slate rebuilds the ceiling, gradient factors, tissue loading, oxygen clock, and OTU from the depth samples in each dive, using the Bühlmann ZHL-16C model. They are estimates for looking back at a dive, and can differ from what your dive computer showed.</p><p>Going down, your body soaks up nitrogen. Coming up, it lets it go. The model tracks sixteen imaginary tissues: fast ones fill and empty within minutes, slow ones take hours. Each is shown as a share of the most it can safely hold.</p><ul class="howto">
 <li><b>Colour and bar height</b> show how full a tissue is. The darkest blue is a tissue holding only the gas it carries at rest. A bar above the surface-pressure line means it holds more than the surface can balance, and amber and red are closing in on the limit. A repeat dive starts higher than a first dive because earlier dives are still in the slow tissues.</li>
 <li><b>Fast tissues</b> are at the top of the grid and the left of the bars. They react within minutes and set your limit on short, deep dives. <b>Slow tissues</b> barely move on one dive, but build up over a week of diving, which is why repeat days count.</li>
@@ -5036,7 +5069,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 <li><b>The white line</b> on the grid is your depth. Replay the dive to watch the tissues fill and empty, or drag across either chart to look at any moment.</li></ul></div></details>
 <details id="gl"><summary><span><b>Glossary</b></span></summary><div class="foldbody"><input type="text" id="gl-q" placeholder="Search terms" aria-label="Search the glossary"><dl class="gloss" id="gl-list">
 ${glossHtml()}</dl><p class="muted small" id="gl-none" hidden>No terms match.</p></div></details>
-<details id="resources"><summary><span><b>Resources</b></span></summary><div class="foldbody"><ul class="howto"><li><a href="https://dan.org" target="_blank" rel="noopener"><b>Divers Alert Network (DAN)</b></a>: dive medicine, safety research, and a 24-hour emergency line, <a href="tel:+19196849111">+1 919 684 9111</a>.</li><li><a href="https://www.daneurope.org" target="_blank" rel="noopener"><b>DAN Europe</b></a>: the same for divers in Europe.</li><li><a href="https://www.padi.com" target="_blank" rel="noopener"><b>PADI</b></a>, <a href="https://www.divessi.com" target="_blank" rel="noopener"><b>SSI</b></a>, and <a href="https://www.naui.org" target="_blank" rel="noopener"><b>NAUI</b></a>: courses from your first dive to instructor.</li><li><a href="https://www.tdisdi.com" target="_blank" rel="noopener"><b>TDI</b></a> and <a href="https://www.gue.org" target="_blank" rel="noopener"><b>GUE</b></a>: technical training, from nitrox and decompression to trimix and cave.</li></ul></div></details>
+<details id="resources"><summary><span><b>Resources</b></span></summary><div class="foldbody"><ul class="howto"><li><a href="https://dan.org" target="_blank" rel="noopener"><b>Divers Alert Network (DAN)</b></a>: dive medicine and safety research. Its hotlines are under Emergency.</li><li><a href="https://www.daneurope.org" target="_blank" rel="noopener"><b>DAN Europe</b></a>: the same for divers in Europe.</li><li><a href="https://www.padi.com" target="_blank" rel="noopener"><b>PADI</b></a>, <a href="https://www.divessi.com" target="_blank" rel="noopener"><b>SSI</b></a>, and <a href="https://www.naui.org" target="_blank" rel="noopener"><b>NAUI</b></a>: courses from your first dive to instructor.</li><li><a href="https://www.tdisdi.com" target="_blank" rel="noopener"><b>TDI</b></a> and <a href="https://www.gue.org" target="_blank" rel="noopener"><b>GUE</b></a>: technical training, from nitrox and decompression to trimix and cave.</li></ul></div></details>
 </div></section>
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
