@@ -3357,7 +3357,7 @@ function preTrend(){clearTimeout(preTrend.t);preTrend.t=setTimeout(()=>{
     const f=trFace(t);f.el.remove();f.k=k;TPRE[t]=f},{timeout:1500}),n*120))},400)}
 function trOpen(t,sign){
   const c=TPRE[t];let f;if(c&&c.k===tkey(t)){f=c;delete TPRE[t];stage().appendChild(f.el)}else{f=trFace(t);f.k=tkey(t)}
-  trGo(f.pg);const g={...f,kind:'trend',sign,w:innerWidth,inn:f.el,out:[$('#app')],cap:tabCap($('#top .dtabs'),t),dx:0,raf:0,busy:false};
+  const g={...f,kind:'trend',sign,w:innerWidth,inn:f.el,out:[$('#app')],cap:tabCap($('#top .dtabs'),t),dx:0,raf:0,busy:false};
   paint(g,0,true);return g}
 /* The site directory's two tabs, Sites and Dives, move the same way: the other one rides in under the finger */
 function bkOpen(t,sign){
@@ -3422,7 +3422,7 @@ function render(){
   $('#top').innerHTML=r.name==='dive'?`<div class="top">${topbar(r,title)}</div><div class="top2">${dtabsHtml(S.dives.find(x=>x.id===r.id))}</div>`:pageBar(r);
   pinHeight();
   const app=$('#app');app.innerHTML=html;
-  if(r.name==='trends'){trFit(app);trGo(app);preTrend()}
+  if(r.name==='trends'){trFit(app);if(TR.go)trGo(app);TR.go=false;preTrend()}
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d){fitSlate(d);bindDive(d)}}
   if(r.name==='map')initMap();
   if(r.name==='home'){homeFit();homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
@@ -3493,6 +3493,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash;
   const hadSheet=!!$('#sheetRoot .sheet');if(hadSheet&&h!==lastRoute)closeSheet();
   let back=0,kind=null,shot=null,fade=null;const a=nameOf(lastRoute),b=nameOf(h),y0=scrollY;
   if(h!==lastRoute){
+    if(b==='trends'&&a!=='dive')TR.go=true;
     if(LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':b==='glossary'?'more':'home'):a;
     if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
     if(kind)shot=snap();
@@ -3519,7 +3520,7 @@ function emptyBlock(){
 }
 
 /* ============ insights and trends ============ */
-const TR={year:'all',key:'',rows:[],tab:'overview',tabs:[],h:{}};   // tab: the slate open; h: how much each slate's charts were grown or shrunk to end above the tab bar
+const TR={year:'all',key:'',rows:[],tab:'overview',tabs:[],h:{},go:true};   // go: the profiles draw as Trends is come to, or a year is picked; not back from a dive   // tab: the slate open; h: how much each slate's charts were grown or shrunk to end above the tab bar
 const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
 const pctd=(a,b)=>b?Math.round((a-b)/b*100):0;
 const fSacR=v=>fSAC(v);
@@ -3817,7 +3818,7 @@ function trFit(root=$('#app')){
   const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';   // nothing in it stretches: it still reaches down to the same line
 }
 function trTab(t){
-  TR.tab=t;const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trGo(app);trBar();preTrend()}
+  TR.tab=t;const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trBar();preTrend()}
 const trGo=root=>{const s=$('.dslate',root);if(s){s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}};
 function trBar(){   // the tab for the slate on screen lit, and in view
   const bar=$('#top .dtabs');if(!bar)return;let on=null;
@@ -5733,7 +5734,7 @@ const ACT={
   'tank-legend':el=>openPop('Tanks',`<div class="legend" style="margin:0 4px 8px"><span><i class="lg-used"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`,el),   // the bar's colours, as a legend
   note:el=>{let k=el.dataset.k;if(k==='trends')k='tr-'+TR.tab;if(k==='dive'){const d=S.dives.find(x=>x.id===route().id);if(!d)return;k=dtabCur(d,analysisFor(d))}const n=NOTE(k);if(n)openPop(n[0],`<div class="pnote">${n[1]}</div>`,el)},
   help:el=>openPop(el.dataset.t,`<p class="muted" style="margin:0 4px 8px;font-size:.85rem;line-height:1.45">${esc(el.dataset.h)}</p>`,el),
-  'tr-year':el=>{TR.year=el.dataset.y;render()},
+  'tr-year':el=>{TR.year=el.dataset.y;TR.go=true;render()},
   'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
   back:()=>goBack(),
   open:el=>{location.hash='dive-'+el.dataset.id},
