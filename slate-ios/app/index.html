@@ -3080,26 +3080,30 @@ const sheetBar=(t,l,r,cls)=>`<div class="bar sbar${cls?' '+cls:''}">${l||'<span>
 const DONE='<button class="btn" data-act="close-sheet">Done</button>';
 const XICON='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
 /* A popup opens from the side of the screen its trigger is on: below the header for something up top, above the bar otherwise. */
-function popSide(from){
+function popSide(from,below){   // below: just under what opened it, wherever that is on the screen
   if(!from||!document.contains(from))return 'bottom';
   const inp=from.closest('#pop,#popgone,.modal');if(inp)return inp.classList.contains('fromtop')?'top':'bottom';   // opened from inside a popup: take that popup's place
   const r=from.getBoundingClientRect();
-  if(r.top+r.height/2>=innerHeight*.45)return 'bottom';
+  if(!below&&r.top+r.height/2>=innerHeight*.45)return 'bottom';
   const h=from.closest('.sheet .bar')||$('#top'),hb=h?h.getBoundingClientRect().bottom:0;
   document.documentElement.style.setProperty('--popt',Math.round(Math.max(hb,r.bottom)+14)+'px');return 'top'}
 function setPopB(){const n=$('#nav'),wide=matchMedia('(min-width:860px)').matches;
   document.documentElement.style.setProperty('--popb',(wide||!n?24:Math.round(innerHeight-n.getBoundingClientRect().top+14))+'px')}
 function scrimOut(){const g=document.createElement('div');g.className='scrimout';document.body.appendChild(g);setTimeout(()=>g.remove(),260)}
-function openPop(title,html,from){const had=!!document.getElementById('popback');closePop(true);setPopB();
+function openPop(title,html,from,below){const had=!!document.getElementById('popback');closePop(true);setPopB();
   const b=document.createElement('div');b.id='popback';if(had)b.className='still';
   const m=document.createElement('div');m.id='pop';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-label',title);
-  if(popSide(from)==='top')m.classList.add('fromtop');
+  const top=popSide(from,below)==='top';if(top)m.classList.add('fromtop');
   m.innerHTML=`<div class="grab"><b>${esc(title)}</b><button data-act="pop-close" aria-label="Close">${XICON}</button></div><div class="popbody" role="menu">${html}</div>`;
   document.body.appendChild(b);document.body.appendChild(m);
+  if(below&&top){   // too little room above the tab bar for all of it: it comes up from the bottom instead
+    const n=$('#nav'),nr=n&&n.getBoundingClientRect(),floor=nr&&nr.width>innerWidth*.5&&nr.top>innerHeight*.5?nr.top-12:innerHeight-16;
+    if(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--popt'))+m.querySelector('.grab').offsetHeight+m.querySelector('.popbody').scrollHeight+2>floor)m.classList.remove('fromtop')}
   openPop.from=from||null;if(from)from.setAttribute('aria-expanded','true');
   const f=m.querySelector('.popbody button');f&&f.focus({preventScroll:true})}
 function popGhost(e){const o=document.getElementById('popgone');if(o)o.remove();e.id='popgone';e.inert=true;e.setAttribute('aria-hidden','true');e.removeAttribute('role');setTimeout(()=>e.remove(),230)}
-function closePop(swap){const st=!!$('#pop.stay');if(!swap&&document.getElementById('popback'))scrimOut();if(st)setTimeout(render,0);['pop','popback'].forEach(id=>{const e=document.getElementById(id);if(e){if(id==='pop'&&!swap)popGhost(e);else e.remove()}});const f=openPop.from;openPop.from=null;if(f){f.setAttribute('aria-expanded','false');if(document.contains(f))f.focus({preventScroll:true})}}
+function closePop(swap){
+  const st=!!$('#pop.stay');if(!swap&&document.getElementById('popback'))scrimOut();if(st)setTimeout(render,0);['pop','popback'].forEach(id=>{const e=document.getElementById(id);if(e){if(id==='pop'&&!swap)popGhost(e);else e.remove()}});const f=openPop.from;openPop.from=null;if(f){f.setAttribute('aria-expanded','false');if(document.contains(f))f.focus({preventScroll:true})}}
 document.addEventListener('click',e=>{if(!$('#pop'))return;if(e.target.id==='popback'||e.target.closest('#pop:not(.stay) .popbody button'))closePop()},true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#pop')){e.preventDefault();closePop()}});
 if(window.visualViewport){const kb=()=>{const v=visualViewport,h=Math.max(0,Math.round(innerHeight-v.height-v.offsetTop));document.documentElement.style.setProperty('--kb',h>80?h+'px':'0px')};visualViewport.addEventListener('resize',kb);visualViewport.addEventListener('scroll',kb)}   // the keyboard's height, for what has to stay above it
@@ -5723,7 +5727,7 @@ const ACT={
   phases:el=>{const v=el.dataset.v.split('|');openPop('Phases of the dive',`<div class="legend" style="flex-direction:column;gap:10px;margin:2px 4px 10px">${[['ph-d','Descending'],['ph-l','Level'],['ph-a','Ascending']].map(([c,n],k)=>`<span><i class="${c}"></i>${n}, ${v[k]}</span>`).join('')}</div>`,el)},
   'tank-legend':el=>openPop('Tanks',`<div class="legend" style="margin:0 4px 8px"><span><i class="lg-used"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`,el),   // the bar's colours, as a legend
   note:el=>{const n=NOTE(el.dataset.k);if(n)openPop(n[0],`<div class="pnote">${n[1]}</div>`,el)},
-  help:el=>openPop(el.dataset.t,`<p class="muted" style="margin:0 4px 8px;font-size:.85rem;line-height:1.45">${esc(el.dataset.h)}</p>`,el),
+  help:el=>openPop(el.dataset.t,`<p class="muted" style="margin:0 4px 8px;font-size:.85rem;line-height:1.45">${esc(el.dataset.h)}</p>`,el,true),
   'tr-year':el=>{TR.year=el.dataset.y;TR.go=true;render()},
   'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
   back:()=>goBack(),
