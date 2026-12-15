@@ -582,7 +582,10 @@ function seed(){
   const members = names.map((name,i) => ({ id:uid(), name, email:name.split(' ')[0].toLowerCase()+'@example.com',
     phone:'(530) 555-01'+(40+i), color:PALETTE[i], active:true, is_admin: i === 0, venmo: i % 2 ? name.replace(' ', '-').toLowerCase() : '' }));
   const fri = weekendFriday(), t = today(), stays = [], M = i => members[i].id;
-  const stay = (i, off, names=[], note='') => stays.push({ id:uid(), member_id:M(i), night:iso(addDays(fri,off)), guests:names.length, note, ...(names.length ? { guest_names:names, guest_fee_cents:6000 } : {}) });
+  const stay = (i, off, names=[], note='') => {
+    const night = iso(addDays(fri, off));
+    stays.push({ id:uid(), member_id:M(i), night, guests:names.length, note, ...(names.length ? { guest_names:names, guest_fee_cents:guestRate(night) } : {}) });
+  };
   stay(0,-7); stay(4,-7); stay(0,-6); stay(3,-6); stay(4,-6,['Dana']); stay(5,-6);
   stay(0,0); stay(1,0); stay(3,0);
   stay(0,1,['Asha'],'Bringing my sister'); stay(1,1); stay(2,1,['Luis','Carmen']); stay(3,1); stay(4,1);
@@ -601,7 +604,7 @@ function seed(){
   ];
   const payments = [{ id:uid(), from_member:M(5), to_member:M(1), amount_cents:7000, paid_on:iso(addDays(t,-4)), note:'Venmo' }];
   expenses.forEach(e => { e.created_by = e.paid_by; }); payments.forEach(p => { p.created_by = p.from_member; });
-  const house = { id:1, name:'Tahoe house', address:'', door_code:'4821', wifi_name:'CabinNet', wifi_password:'powderday', beds:8, guest_fee_cents:6000,
+  const house = { id:1, name:'Tahoe house', address:'', door_code:'4821', wifi_name:'CabinNet', wifi_password:'powderday', beds:8,
     notes:'Trash goes out Sunday night.\nLeave the heat at 55 when you’re the last one out.' };
   house.guest_collector = members[1].id; members[5].part_time = true; members[5].lease_cents = 90000;
   return { members, stays, expenses, payments, house, meId:members[0].id };
@@ -702,8 +705,12 @@ function defaultMonth(){
   return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 
-const guestRate = () => (S.house.guest_fee_cents === null || S.house.guest_fee_cents === undefined) ? 6000 : Number(S.house.guest_fee_cents) || 0;
-const perGuest = s => (s.guest_fee_cents === null || s.guest_fee_cents === undefined) ? guestRate() : Number(s.guest_fee_cents) || 0;
+const GUEST_WEEKDAY = 4000, GUEST_WEEKEND = 7000;
+const guestRate = night => {
+  const next = addDays(parse(night), 1), day = next.getDay();
+  return day === 0 || day === 6 || holidayOn(iso(next)) ? GUEST_WEEKEND : GUEST_WEEKDAY;
+};
+const perGuest = s => (s.guest_fee_cents === null || s.guest_fee_cents === undefined) ? guestRate(s.night) : Number(s.guest_fee_cents) || 0;
 const guestNames = s => (Array.isArray(s.guest_names) && s.guest_names.length) ? s.guest_names : Array.from({ length: s.guests || 0 }, () => 'Guest');
 const guestStays = () => S.stays.filter(s => (s.guests || 0) > 0 && member(s.member_id));
 // Guests pay one member, picked by the admin, directly. This sits outside the house balances.
@@ -760,7 +767,7 @@ function guestLedger(){
   }
   return { by, tot };
 }
-const stayFee = s => (s.guests || 0) * ((s.guest_fee_cents === null || s.guest_fee_cents === undefined) ? guestRate() : Number(s.guest_fee_cents) || 0);
+const stayFee = s => (s.guests || 0) * perGuest(s);
 // A guest night is owed once it has happened (tonight counts).
 const guestCharges = () => { const t = iso(today()); return S.stays.filter(s => (s.guests || 0) > 0 && s.night <= t && member(s.member_id) && stayFee(s) > 0); };
 function balances(){
@@ -1021,7 +1028,7 @@ function viewHouse(){
       <div><dt>Door code</dt>${v(h.door_code,'code')}</div>
       <div><dt>Wi-Fi</dt>${h.wifi_name ? `<dd>${esc(h.wifi_name)}${h.wifi_password ? `<br><span class="code">${esc(h.wifi_password)}</span>` : ''}</dd>` : `<dd class="unset">Not set</dd>`}</div>
       <div><dt>Beds</dt>${v(h.beds ? String(h.beds) : '')}</div>
-      <div><dt>Guest fee</dt><dd>${guestRate() ? (guestRate() % 100 ? money(guestRate()) : '$' + (guestRate() / 100).toLocaleString('en-US')) + ' / night' : 'None'}</dd></div>
+      <div><dt>Guest fee per person</dt><dd>${money(GUEST_WEEKDAY)} per night, or ${money(GUEST_WEEKEND)} if the next day is a weekend or holiday</dd></div>
       <div><dt>House notes</dt>${v(h.notes)}</div></dl>
     ${isAdmin() ? `<div class="actions"><button class="btn" data-act="house-edit">Edit house info</button></div>` : ''}
     <h2>Members</h2>
@@ -1576,7 +1583,6 @@ function sheetHouse(){
     <label>Beds<input name="beds" inputmode="numeric" maxlength="2" value="${esc(h.beds||'')}"></label>
     ${isAdmin() ? `<label>Lease starts, first night<input type="date" name="lease_start" value="${esc(h.lease_start || '')}"></label>
     <label>Lease ends, move-out day<input type="date" name="lease_end" value="${esc(h.lease_end || '')}"></label>
-    <label>Guest fee per night, in dollars<input name="guest_fee" inputmode="decimal" autocomplete="off" value="${(guestRate()/100).toFixed(2)}"></label>
     <p class="each">Only admins can change this. A new rate applies to guest nights added after the change. Enter 0 for no fee.</p>` : ''}
     <label>House notes<textarea name="notes" maxlength="600">${esc(h.notes||'')}</textarea></label>
     <div class="actions"><button type="button" class="btn" data-act="sheet-close">Cancel</button><button class="btn primary">Save house info</button></div></form>`;
@@ -1600,7 +1606,7 @@ function setGuests(st, names){
   if (!names.length && st.host_away) return void del('stays', st.id);
   const row = { ...st, guests:names.length, guest_names:names };
   // Keep the rate the night was first booked at; a later rate change only affects new guest nights.
-  if (names.length && !((st.guests || 0) > 0 && st.guest_fee_cents !== null && st.guest_fee_cents !== undefined)) row.guest_fee_cents = guestRate();
+  if (names.length && !((st.guests || 0) > 0 && st.guest_fee_cents !== null && st.guest_fee_cents !== undefined)) row.guest_fee_cents = guestRate(row.night);
   save('stays', row);
 }
 function addGuest(st, raw){
@@ -1616,7 +1622,7 @@ function addGuestTo(night, raw){
   if (!S.me || !inLease(night)) return false;
   if (!canBook(S.me, night)) return err('That night is outside your part-time dates.');
   if (!name) return err('Type your guest’s name first.');
-  save('stays', { id:uid(), member_id:S.me.id, night, guests:1, guest_names:[name], guest_fee_cents:guestRate(), host_away:true, note:'' });
+  save('stays', { id:uid(), member_id:S.me.id, night, guests:1, guest_names:[name], guest_fee_cents:guestRate(night), host_away:true, note:'' });
   return true;
 }
 /* ---------- export: every number in the app, laid out for checking by hand ---------- */
@@ -1630,7 +1636,7 @@ function financeTables(){
 
   tab('Members');
   add('cabin finances'); add('House', S.house.name || ''); add('Exported', new Date().toLocaleString('en-US'));
-  add('Lease', leaseText()); add('Guest fee per night', num(guestRate())); add('Guests and part-timers pay', col ? col.name : 'Not set');
+  add('Lease', leaseText()); add('Guest fee per person', num(GUEST_WEEKDAY) + ' weekday, ' + num(GUEST_WEEKEND) + ' before a weekend or holiday'); add('Guests and part-timers pay', col ? col.name : 'Not set');
   add('Pot paid out', yes(pt.paidOut)); gap();
   add('Member', 'Role', 'Balance now', 'Deposit due back', 'Share of guest fees and leases', 'Share of house bills', 'Due back from the pot', 'Lease', 'Lease received');
   for (const m of people){ if (m.active === false && !b[m.id]) continue;
@@ -1823,10 +1829,10 @@ const actions = {
     for (const night of B.nights){
       const st = myStay(night);
       if (!st){ save('stays', { id:uid(), member_id:S.me.id, night, guests:B.guests.length, note:'',
-        ...(B.guests.length ? { guest_names:[...B.guests], guest_fee_cents:guestRate() } : {}), ...(B.staying ? {} : { host_away:true }) }); continue; }
+        ...(B.guests.length ? { guest_names:[...B.guests], guest_fee_cents:guestRate(night) } : {}), ...(B.staying ? {} : { host_away:true }) }); continue; }
       const names = guestNames(st).slice(); B.guests.forEach(g => { if (!names.some(n => n.toLowerCase() === g.toLowerCase())) names.push(g); });
       const row = { ...st, guests:names.length };
-      if (names.length){ row.guest_names = names; if (!(st.guests > 0) || st.guest_fee_cents === null || st.guest_fee_cents === undefined) row.guest_fee_cents = guestRate(); }
+      if (names.length){ row.guest_names = names; if (!(st.guests > 0) || st.guest_fee_cents === null || st.guest_fee_cents === undefined) row.guest_fee_cents = guestRate(row.night); }
       if (B.staying && st.host_away) row.host_away = false;
       save('stays', row);
     }
@@ -2115,7 +2121,6 @@ const forms = {
       if ('lease_start' in S.house || a) row.lease_start = a;
       if ('lease_end' in S.house || b) row.lease_end = b;
     }
-    if (f.guest_fee && isAdmin()){ const fee = toCents(f.guest_fee.value); if ('guest_fee_cents' in S.house || fee !== 6000) row.guest_fee_cents = fee; }
     closeSheet(); save('house', row); S.month = defaultMonth(); toast('House info saved');
   }
 };

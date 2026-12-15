@@ -65,7 +65,7 @@ In your profile, **Calendar** makes a private link that your phone's calendar su
 - Address, door code, Wi-Fi, bed count, and house notes. Every member can see them; only admins can change them.
 - The member list with call, text, and email links.
 - Only an admin can add a member, with name, email, and phone. After that, a profile (name, picture, phone, Venmo) can only be edited by its owner.
-- Admins can correct a sign-in email, remove a member, and set the guest fee. Removing someone keeps their past expenses on the books.
+- Admins can correct a sign-in email and remove a member. Removing someone keeps their past expenses on the books.
 
 ### Snow
 
@@ -178,3 +178,5 @@ One type scale, defined once at the top of the stylesheet in `cabin/index.html` 
 | Codes (door code, Wi-Fi password) | Lexend | 16, spaced |
 
 When adding something new, pick the job it does and use that style rather than choosing a size.
+
+Guest nights cost $40 per person, or $70 if the following day is Saturday, Sunday, or a holiday shown on the Cabin calendar. Existing guest nights keep their recorded rate. For an existing Supabase database, run `cabin/migrations/20261120_guest_night_rates.sql` in the SQL Editor so the database applies the same pricing as the app.
