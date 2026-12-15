@@ -347,7 +347,7 @@ svg.tbars{width:100%;height:auto;display:block;margin-top:8px;touch-action:pan-y
 .hlp summary::after{content:"";flex:none;width:7px;height:7px;border-right:2px solid var(--ink2);border-bottom:2px solid var(--ink2);transform:rotate(45deg);margin:-3px 4px 0 0;transition:transform .2s}
 .hlp details[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
 :is(#app,#pgin,.sheet) .hlp .foldbody{padding:2px 0 16px;font-size:.85rem;color:var(--ink2)}.hlp .foldbody>*{margin:0}.hlp .foldbody>*+*{margin-top:10px}
-.hlp .foldbody :is(p,li,.gloss dd){text-align:justify}.hlp .foldbody .rows{margin:0}.hlp .foldbody .rows dt{flex:1 1 auto;font-size:.85rem}.hlp .foldbody .rows dd{flex:none}.hlp .foldbody .rows a{text-decoration:none}.hlp .foldbody a{color:var(--accent)}.hlp .foldbody a[href^=tel]{white-space:nowrap}.reslist{display:flex;flex-direction:column;gap:12px}.hlp .reslist a{display:block;text-decoration:none}.reslist b{display:block;font-weight:600;color:var(--accent)}.reslist span{display:block;margin-top:1px;color:var(--ink2)}.gls .gloss dd{text-align:justify}.gls .body>input{margin-bottom:4px}
+.hlp .foldbody :is(p,li,.gloss dd){text-align:justify}.hlp .foldbody .rows{margin:0}.hlp .foldbody .rows dt{flex:1 1 auto;font-size:.85rem}.hlp .foldbody .rows dd{flex:none}.hlp .foldbody .rows a{text-decoration:none}.hlp .foldbody a{color:var(--accent)}.hlp .foldbody a[href^=tel]{white-space:nowrap}.reslist{display:flex;flex-direction:column;gap:12px}.hlp .reslist a{display:block;text-decoration:none}.reslist b{display:block;font-weight:600;color:var(--accent)}.reslist span{display:block;margin-top:1px;color:var(--ink2)}.gls .gloss dd{text-align:justify}.gls .bktabs .bkq{margin:0}.gls .gloss{margin-top:0}.gls .gloss dt:first-child{margin-top:0}
 .pnote{margin:0 4px 8px;font-size:.85rem;line-height:1.45;color:var(--ink2)}.pnote>*{margin:0}.pnote>*+*{margin-top:8px}.pnote :is(p,li){text-align:justify}
 ul.howto{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:.85rem;color:var(--ink2)}ul.howto b{color:var(--ink)}
 @media (prefers-reduced-motion:reduce){.tbar{transition:none}}
@@ -3052,7 +3052,7 @@ function flyStatus(){
   return{h,at,ok:Date.now()>=at,n,dc,last:L};
 }
 const flyWhen=t=>new Date(t).toLocaleString(undefined,{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:S.settings.clock!=='24'});
-const flyBtn=()=>{const f=flyStatus();if(!f)return '';   // beside the cog wherever it is, once there is a dive to time it from
+const flyBtn=()=>{const f=flyStatus();if(!f||Date.now()-(f.at-f.h*36e5)>3*864e5)return '';   // beside the cog wherever it is, for three days after your last dive
   return `<button class="sy ${f.ok?'ok':'wait'}" data-act="fly" aria-label="${f.ok?'Cleared to fly':'Not yet cleared to fly'}">${PLANE}</button>`};
 function flyOpen(){
   const f=flyStatus();if(!f)return;
@@ -5078,7 +5078,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 }
 
 /* the glossary on a page of its own, searchable */
-const glossSheet=()=>`<div class="sheet gls" role="dialog" aria-modal="true" aria-label="Glossary">${sheetBar('Glossary','',DONE)}<div class="body"><input type="text" id="gl-q" placeholder="Search terms" aria-label="Search the glossary"><dl class="gloss" id="gl-list">
+const glossSheet=()=>`<div class="sheet book gls" role="dialog" aria-modal="true" aria-label="Glossary"><div class="bkstick">${sheetBar('Glossary','',DONE)}<div class="bktabs"><label class="qbox bkq">${ICON.find}<input type="text" id="gl-q" inputmode="search" placeholder="Search terms" autocomplete="off" aria-label="Search the glossary"></label></div></div><div class="body"><dl class="gloss" id="gl-list">
 ${glossHtml()}</dl><p class="muted small" id="gl-none" hidden>No terms match.</p></div></div>`;
 /* the glossary terms, for its page and for a figure's popup */
 const glossHtml=()=>`<dt id="gl-gf">Gradient factor (GF)</dt><dd>How close to the model’s limit you let your tissues get, as a percentage: 0% is no extra gas and 100% is the limit itself, the M-value. Lower is more conservative. It is set as two numbers, such as 50/80. <b>GF low</b> applies at your first, deepest stop and <b>GF high</b> when you surface. Slate starts at 50/80, and you can change it in Settings.</dd>
@@ -5844,7 +5844,7 @@ const ACT={
   'tis-play':()=>tissuePlay(),
   'gloss-pop':el=>{const t=document.createElement('template');t.innerHTML=glossHtml();const dt=t.content.getElementById(el.dataset.t),dd=dt&&dt.nextElementSibling;if(!dd)return;   // the term's meaning over the dive, so you stay on it
     openPop(dt.textContent,`<p class="muted" style="margin:0 4px 8px;font-size:.85rem;line-height:1.45">${dd.innerHTML}</p>`,el)},
-  gloss:el=>{const id=el.dataset.t;closePop();openSheet(glossSheet());if(id==='gl')return;const e=$('#sheetRoot #'+id),sh=$('#sheetRoot .sheet'),bar=sh&&$('.bar',sh);if(!e)return;sh.scrollTop+=e.getBoundingClientRect().top-(bar?bar.getBoundingClientRect().bottom:0)-12;e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1800)},
+  gloss:el=>{const id=el.dataset.t;closePop();openSheet(glossSheet());if(id==='gl')return;const e=$('#sheetRoot #'+id),sh=$('#sheetRoot .sheet'),bar=sh&&($('.bkstick',sh)||$('.bar',sh));if(!e)return;sh.scrollTop+=e.getBoundingClientRect().top-(bar?bar.getBoundingClientRect().bottom:0)-12;e.classList.add('flash');setTimeout(()=>e.classList.remove('flash'),1800)},
   'map-grp':el=>{const d=MAPV.dest;mapSelect(+el.dataset.i,true);if(d&&String(d).startsWith('p:')&&!MAPV.dest){MAPV.dest=d;mapPanel()}},   // a site of yours opened from your place goes back to it
   'map-pin':el=>{if(Date.now()-(MAPV.dragged||0)<350)return;mapStop(true);mapSelect(+el.dataset.i)},
   'map-cluster':el=>{
