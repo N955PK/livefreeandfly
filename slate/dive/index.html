@@ -14,26 +14,32 @@ h1{margin:0;font-size:2rem;line-height:1.15;color:var(--accent);overflow-wrap:an
 .chart text{fill:var(--ink2);font-size:11px}
 .figs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0 0}
 .fig{background:var(--panel);border-radius:16px;padding:14px 16px}.fig b{display:block;font-size:1.45rem;line-height:1.2}.fig span{color:var(--ink2);font-size:14px}
+.key{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 4px 4px;font-size:14px;color:var(--ink2)}.key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .msg{margin:60px 0;text-align:center;color:var(--ink2)}.msg b{display:block;color:var(--ink);font-size:1.2rem;margin-bottom:6px}
 footer{margin-top:36px;padding-top:16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;color:var(--ink2);font-size:14px}</style></head>
 <body><main><a class="top" href="../"><img src="../icon-180.png" alt="">Slate</a><div id="dive"><p class="msg">Loading the dive…</p></div>
 <footer><span>Logged with <a href="../">Slate</a>, a dive logbook for iPhone.</span><a href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20shared%20dive">Report this page</a></footer></main>
 <script>
 /* One dive someone shared from Slate. Its record sits in Slate's public CloudKit database under the name after the #,
-   and is read here through CloudKit's web service with a read-only key. Nothing about the person comes with it. */
+   and is read here through CloudKit's web service with a read-only key. A diver with a Slate profile is named by it,
+   and a group dive draws the dives it was joined to, each only when the iCloud account behind it is its diver's. */
 const CONTAINER='iCloud.org.livefreeandfly.slate';
 const TOKEN='';   // the CloudKit API token for this container (CloudKit Console, Tokens & Keys): it can only read public records
 const FT=3.28084;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function lookup(env,name){
+async function lookup(env,names){
   const r=await fetch(`https://api.apple-cloudkit.com/database/1/${CONTAINER}/${env}/public/records/lookup?ckAPIToken=${encodeURIComponent(TOKEN)}`,
-    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({records:[{recordName:name}]})});
+    {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({records:names.map(n=>({recordName:n}))})});
   if(!r.ok)throw new Error('CloudKit '+r.status);
-  const rec=((await r.json()).records||[])[0];
-  if(!rec||rec.serverErrorCode)return null;
-  return JSON.parse(rec.fields.data.value)}
+  return ((await r.json()).records||[]).filter(x=>x&&!x.serverErrorCode)}
+const by=x=>x.created&&x.created.userRecordName,fv=(x,k)=>x.fields&&x.fields[k]&&x.fields[k].value;
+const data=x=>{try{return JSON.parse(fv(x,'data'))}catch(e){return null}};
+async function people(env,recs){   // each dive's diver's name, where the profile and the dive come from one account
+  const own=[...new Set(recs.map(x=>fv(x,'owner')).filter(Boolean))];if(!own.length)return new Map();
+  const ds=await lookup(env,own.map(o=>'u.'+o)),m=new Map();
+  recs.forEach(x=>{const o=fv(x,'owner'),d=ds.find(p=>p.recordName==='u.'+o);if(d&&by(d)===by(x))m.set(x.recordName,fv(d,'name')||'@'+o)});return m}
 function gone(title,text){document.getElementById('dive').innerHTML=`<div class="msg"><b>${esc(title)}</b>${esc(text)}</div>`}
-function show(d){
+function show(d,who,group){
   const imp=d.units==='imperial',dep=m=>m==null?null:imp?Math.round(m*FT)+' ft':(Math.round(m*10)/10)+' m',
     tmp=c=>c==null?null:imp?Math.round(c*9/5+32)+' °F':(Math.round(c*10)/10)+' °C',
     dur=m=>{if(m==null)return null;const t=Math.round(m),h=Math.floor(t/60),mm=t%60;return h?h+'h '+String(mm).padStart(2,'0')+'m':mm+' min'};
@@ -44,22 +50,30 @@ function show(d){
   const figs=[[dep(d.maxDepth),'Max depth'],[dur(d.duration),'Dive time'],[tmp(d.temp),'Water'],[dep(d.avgDepth),'Average depth'],[dep(d.vis),'Visibility'],
     [d.gases&&d.gases.length?d.gases.join(', '):null,d.gases&&d.gases.length>1?'Gases':'Gas'],[d.water?d.water==='fresh'?'Fresh':'Salt':null,'Water type'],[d.computer||null,'Computer']].filter(f=>f[0]);
   document.title=(d.site||'A dive')+' · Slate';
-  document.getElementById('dive').innerHTML=`<p class="kind">${esc(kind)}</p><h1>${esc(d.site||'Untitled dive')}</h1><p class="when">${esc([d.place,when].filter(Boolean).join(' · '))}</p>${chart(d,imp)}<div class="figs">${figs.map(([v,l])=>`<div class="fig"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>`}
-function chart(d,imp){
-  const p=d.profile;if(!p||p.length<3)return '';
-  const W=360,H=190,L=26,R=6,T=6,B=22,tm=p[p.length-1][0]||1,u=imp?FT:1,dm=Math.max(...p.map(q=>q[1]))*u||1;
-  const step=[1,2,5,10,20,25,50,100].find(s=>dm/s<=5)||200,bot=Math.ceil(dm/step)*step,X=t=>L+t/tm*(W-L-R),Y=v=>T+v*u/bot*(H-T-B);
-  const tstep=[1,2,5,10,15,20,30,60].find(s=>tm/60/s<=6)||120;
+  document.getElementById('dive').innerHTML=`<p class="kind">${esc([kind,who].filter(Boolean).join(' · '))}</p><h1>${esc(d.site||'Untitled dive')}</h1><p class="when">${esc([d.place,when].filter(Boolean).join(' · '))}</p>${group.length?`<p class="when">With ${esc(group.map(g=>g.name).join(', '))}</p>`:''}${chart(d,imp,who,group)}<div class="figs">${figs.map(([v,l])=>`<div class="fig"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>`}
+const COLORS=['#E07A5F','#7B61FF','#E9A23B','#3D9BE9','#D64E9A'];
+function chart(d,imp,who,group){
+  const all=[{name:who||'This dive',c:'var(--accent)',p:d.profile||[]},...group.map((g,i)=>({name:g.name,c:COLORS[i%COLORS.length],p:g.p}))].filter(x=>x.p.length>2);
+  if(!all.length||!(d.profile||[]).length)return '';
+  const W=360,H=190,L=26,R=6,T=6,B=22,t0=Math.min(0,...all.map(x=>x.p[0][0])),t1=Math.max(...all.map(x=>x.p[x.p.length-1][0]))||1,u=imp?FT:1,dm=Math.max(...all.flatMap(x=>x.p.map(q=>q[1])))*u||1;
+  const step=[1,2,5,10,20,25,50,100].find(s=>dm/s<=5)||200,bot=Math.ceil(dm/step)*step,X=t=>L+(t-t0)/((t1-t0)||1)*(W-L-R),Y=v=>T+v*u/bot*(H-T-B);
+  const tstep=[1,2,5,10,15,20,30,60].find(s=>(t1-t0)/60/s<=6)||120;
   let g='';for(let v=0;v<=bot;v+=step)g+=`<line x1="${L}" x2="${W-R}" y1="${T+v/bot*(H-T-B)}" y2="${T+v/bot*(H-T-B)}" stroke="currentColor" stroke-opacity=".12"/><text x="${L-6}" y="${T+v/bot*(H-T-B)+4}" text-anchor="end">${v}</text>`;
-  for(let m=0;m<=tm/60+1e-9;m+=tstep)g+=`<text x="${X(m*60)}" y="${H-4}" text-anchor="middle">${m}</text>`;
-  const line=p.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('');
-  const deep=p.reduce((a,q)=>q[1]>a[1]?q:a,p[0]);
-  return `<div class="chart" role="img" aria-label="Depth profile, ${imp?'feet':'meters'} by minutes"><svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".06"/><stop offset="1" stop-color="var(--accent)" stop-opacity=".32"/></linearGradient></defs>${g}<text x="${W-R}" y="${H-4}" text-anchor="end">min</text><path d="${line}L${X(tm)} ${T}L${L} ${T}Z" fill="url(#f)"/><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(deep[0])}" cy="${Y(deep[1])}" r="3.5" fill="var(--accent)"/></svg></div>`}
+  for(let m=Math.ceil(t0/60/tstep)*tstep;m<=t1/60+1e-9;m+=tstep)g+=`<text x="${X(m*60)}" y="${H-4}" text-anchor="middle">${m}</text>`;
+  const path=p=>p.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join(''),mine=all[0].p,line=path(mine);
+  const deep=mine.reduce((a,q)=>q[1]>a[1]?q:a,mine[0]),solo=all.length===1;
+  const others=all.slice(1).reverse().map(x=>`<path d="${path(x.p)}" fill="none" stroke="${x.c}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+  return `<div class="chart" role="img" aria-label="Depth profile${solo?'':'s of everyone on this dive'}, ${imp?'feet':'meters'} by minutes"><svg viewBox="0 0 ${W} ${H}"><defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--accent)" stop-opacity=".06"/><stop offset="1" stop-color="var(--accent)" stop-opacity="${solo?.32:.18}"/></linearGradient></defs>${g}<text x="${W-R}" y="${H-4}" text-anchor="end">min</text><path d="${line}L${X(mine[mine.length-1][0])} ${T}L${X(mine[0][0])} ${T}Z" fill="url(#f)"/>${others}<path d="${line}" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>${solo?`<circle cx="${X(deep[0])}" cy="${Y(deep[1])}" r="3.5" fill="var(--accent)"/>`:''}</svg>${solo?'':`<div class="key">${all.map(x=>`<span><i style="background:${x.c}"></i>${esc(x.name)}</span>`).join('')}</div>`}</div>`}
 (async()=>{
   const name=decodeURIComponent(location.hash.slice(1));
   if(!/^[A-Za-z0-9]{6,40}$/.test(name))return gone('No dive here','This link is missing part of its address.');
-  try{const d=await lookup('production',name)||await lookup('development',name);
-    if(d)show(d);else gone('This dive isn’t shared anymore','Whoever shared it has removed the link.')}
+  try{let env='production',rec=(await lookup(env,[name]))[0];if(!rec){env='development';rec=(await lookup(env,[name]))[0]}
+    const d=rec&&data(rec);if(!d)return gone('This dive isn’t shared anymore','Whoever shared it has removed the link.');
+    let who=null,group=[];
+    try{const w=(d.with||[]).filter(n=>/^[A-Za-z0-9]{6,40}$/.test(n)).slice(0,8),others=w.length?await lookup(env,w):[],names=await people(env,[rec,...others]);
+      who=names.get(rec.recordName)||null;const s0=fv(rec,'start');
+      group=others.filter(x=>names.has(x.recordName)).map(x=>{const g=data(x)||{},sh=((fv(x,'start')||s0)-(s0||0))*60;return {name:names.get(x.recordName),p:(g.profile||[]).map(q=>[q[0]+(s0?sh:0),q[1]])}})}catch(e){}
+    show(d,who,group)}
   catch(e){gone('The dive couldn’t load','Check your connection and try again.')}
 })();
 </script></body></html>
