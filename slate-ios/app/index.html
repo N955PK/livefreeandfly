@@ -192,6 +192,9 @@ details[open]>summary{margin-bottom:10px}
 @media (min-width:860px){.toast{bottom:24px}}
 /* charts */
 .chartwrap{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.chartwrap>.buddy-key{position:absolute;z-index:3;top:0;right:0}
+.buddy-legend span{overflow-wrap:anywhere}
+.buddy-legend svg{flex:none}
 svg.chart{width:100%;height:auto;display:block;overflow:visible}
 .chart .grid line{stroke:var(--line);stroke-width:1}
 .chart .grid line.faint{opacity:.55}
@@ -2713,7 +2716,7 @@ function profChart(an,d){
   for(let i=0;i<n;i++){if(-an.vs[i]>10&&an.depth[i]>=1)fr.push(pt(i,an.depth));else fl()}fl();
   let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]||an.oc[i]!==an.oc[i-1]){const x=X(an.t[i]/60).toFixed(1),w=an.oc[i]?'OC ':an.oc[i-1]?'CC ':'';gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(w+(an.gnames[an.gi[i]]||''))}</text></g>`}
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
-  const overlays=buddies.map(x=>`<polyline class="buddy-depth" fill="none" stroke="var(--accent)" stroke-opacity=".5" stroke-width="1.8" points="${x.points.map(q=>X(q[0]/60).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"><title>${esc(x.name)}</title></polyline>`).join('');
+  const overlays=buddies.map(x=>`<polyline class="buddy-depth" fill="none" ${buddyStroke(x)} points="${x.points.map(q=>X(q[0]/60).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"><title>${esc(x.name)}</title></polyline>`).join('');
   return `<svg class="chart" id="pc" data-top="${topM}" data-first="${first*60}" data-last="${last*60}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${buddies.length?'Depth profile with buddies':'Depth profile'}">
 <defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0).toFixed(1)}" y2="${Y(dv(40)).toFixed(1)}"><stop offset="0" stop-color="var(--accent)" stop-opacity=".07"/><stop offset=".45" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#00131a)" stop-opacity=".8"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
 <g class="grid">${g}</g><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
@@ -4137,9 +4140,10 @@ function viewDive(d){
   let profile='',tiles='';
   if(an){
     const pc=profChart(an,d);
+    const buddyKey=grpProfiles(d).length?`<button class="lnk buddy-key" data-act="buddy-key" aria-label="Buddy legend">?</button>`:'';
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','Ascent over '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
-    profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}</div>${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
+    profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${buddyKey}${pc}</div>${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
     const lim=an.gfHi,sgfC=an.endSGF>lim+.5?(an.endSGF>100?'bad':'warn'):'ok';
     const decoC=an.deco?'warn':'ok',ascC=an.maxAsc>12?'bad':an.maxAsc>10?'warn':'ok',poC=an.poC||'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
     const stopOk=an.safetySec!=null&&an.safetySec>=120;
@@ -5739,6 +5743,11 @@ const ACT={
   phases:el=>{const v=el.dataset.v.split('|');openPop('Phases of the dive',`<div class="legend" style="flex-direction:column;gap:10px;margin:2px 4px 10px">${[['ph-d','Descending'],['ph-l','Level'],['ph-a','Ascending']].map(([c,n],k)=>`<span><i class="${c}"></i>${n}, ${v[k]}</span>`).join('')}</div>`,el)},
   'tank-legend':el=>openPop('Tanks',`<div class="legend" style="margin:0 4px 8px"><span><i class="lg-used"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`,el),   // the bar's colours, as a legend
   note:el=>{const n=NOTE(el.dataset.k);if(n)openPop(n[0],`<div class="pnote">${n[1]}</div>`,el)},
+  'buddy-key':el=>{
+    const d=S.dives.find(x=>x.id===route().id);if(!d)return;
+    const entries=[{name:'You',color:'var(--accent)',opacity:1,dash:''},...grpProfiles(d)];
+    openPop('Buddies',`<div class="legend buddy-legend">${entries.map(x=>`<span><svg width="24" height="10" aria-hidden="true"><line x1="1" y1="5" x2="23" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}</span>`).join('')}</div>`,el,true);
+  },
   help:el=>openPop(el.dataset.t,`<p class="muted" style="margin:0 4px 8px;font-size:.85rem;line-height:1.45">${esc(el.dataset.h)}</p>`,el,true),
   'tr-year':el=>{TR.year=el.dataset.y;TR.go=true;render()},
   'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
@@ -6411,14 +6420,21 @@ async function grpSet(el,on){
     GRP.dives.delete(d.id);if(route().name==='dive')render()}
   catch(e){d.pub.with=before;toast((e&&e.message)||'Could not reach iCloud')}
   const g=$('#grpwith');if(g)g.innerHTML=grpWithHtml(d)}
-/* on the dive's Overview: the joined dives' profiles over yours */
+/* Color slots follow the joined list, independent of CloudKit's response order. */
+const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac'];
+const BUDDY_DASHES=['','5 3','2 3','7 3 2 3'];
+const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8"${x.dash?` stroke-dasharray="${x.dash}"`:''}`;
 function grpProfiles(d){
   const start=startMin(d.start);
-  return (GRP.dives.get(d.id)||[]).map(x=>{
+  const profiles=GRP.dives.get(d.id)||[];
+  return (d.pub?.with||[]).flatMap((name,i)=>{
+    const x=profiles.find(profile=>profile.id===name);if(!x)return [];
+    const color=`var(${BUDDY_COLORS[i%BUDDY_COLORS.length]})`;
+    const dash=BUDDY_DASHES[Math.floor(i/BUDDY_COLORS.length)%BUDDY_DASHES.length];
     const offset=start&&x.start?(x.start-start)*60:0;
     const points=(Array.isArray(x.d.profile)?x.d.profile:[]).filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=0&&q[1]>=0).map(q=>[q[0]+offset,q[1]]);
-    return {name:budName(x.owner),points};
-  }).filter(x=>x.points.length>1);
+    return points.length>1?[{name:budName(x.owner),points,color,dash,opacity:.65}]:[];
+  });
 }
 async function grpFill(){
   const pc=$('#pc'),d=S.dives.find(x=>x.id===route().id),P=pubP();
@@ -6428,7 +6444,7 @@ async function grpFill(){
     const r=await P.lookup({names});await diversOf((r.records||[]).map(x=>x.fields.owner));
     if(d.pub?.with!==names)return;
     const list=(r.records||[]).filter(x=>{const owner=BUD.divers.get(x.fields.owner);return owner&&owner.user===x.creator}).flatMap(x=>{
-      try{const profile=JSON.parse(x.fields.data);return profile?[{owner:x.fields.owner,start:x.fields.start,d:profile}]:[]}catch(e){return []}
+      try{const profile=JSON.parse(x.fields.data);return profile?[{id:x.name,owner:x.fields.owner,start:x.fields.start,d:profile}]:[]}catch(e){return []}
     });
     GRP.dives.set(d.id,list);
     if(pc.isConnected&&grpProfiles(d).length)render()
