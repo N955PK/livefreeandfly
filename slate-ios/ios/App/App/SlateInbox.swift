@@ -113,12 +113,13 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// The web view, with the sharing, Bluetooth, and iCloud plugins added.
+/// The web view, with the sharing, Bluetooth, iCloud, and location plugins added.
 class SlateViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SlateInboxPlugin())
         bridge?.registerPluginInstance(SlateBLEPlugin())
         bridge?.registerPluginInstance(SlateCloudPlugin())
+        bridge?.registerPluginInstance(SlateWherePlugin())
         // the page coasts after a flick the way lists in other iPhone apps do
         webView?.scrollView.decelerationRate = .normal
         // the cover comes off once the page has loaded, with a moment for it to be drawn
