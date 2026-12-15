@@ -952,14 +952,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .cardrow::-webkit-scrollbar{display:none}
 .cardrow .sharecard{flex:0 0 100%;scroll-snap-align:center;margin:0;min-width:0}
 .carddots{display:flex;justify-content:center;gap:7px;margin:0 0 14px}
-.cardbtns{display:flex;gap:10px}.cardbtns .btn{justify-content:center}.cardbtns .primary{flex:1}.cardbtns .btn:not(.primary){flex:0 0 auto;min-width:96px}
 .linkurl{display:block;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--panel,rgba(127,127,127,.1));font:500 14px/1.35 var(--mono,ui-monospace,monospace);word-break:break-all;color:inherit;text-decoration:none}
 .linkbtns{display:flex;flex-direction:column;gap:10px}
 .bdform label{display:block;font-size:.85rem;font-weight:600;margin:0 0 12px}.bdform input{display:block;width:100%;margin-top:6px;box-sizing:border-box}.bdform .muted{margin:0 0 14px}.bdform .wide{width:100%;justify-content:center}
 .dngt{color:var(--coral)}.bdq{margin:2px 0 4px}#bd-res .opt:first-child{border-top:0}.bdrep{display:block;margin:4px 2px 0;font-size:.85rem}.bdx{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink2)}.bdx svg{width:16px;height:16px}
 .grpwith{margin-top:18px}.grph{font-size:.85rem;margin:0 0 2px}.grpwith .opt:first-of-type{border-top:0}
-.grpsvg{display:block;width:100%;height:auto;margin-top:8px}.grpsvg text{fill:var(--ink2);font-size:10px}
-.grpkey{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:.85rem}.grpkey i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}.linkbtns .btn{justify-content:center}#pubpop>p{margin:0 0 16px}
+.linkbtns .btn{justify-content:center}#pubpop>p{margin:0 0 16px}
 .carddots i{width:7px;height:7px;border-radius:50%;background:var(--ink2);opacity:.3}
 .carddots i.on{opacity:1;background:var(--accent)}
 /* the dive check: each box takes the colour of its verdict */
@@ -2692,14 +2690,16 @@ function sparkSvg(p,maxD,w,h){
 /* The plot runs the full width; the scale's numbers sit on the plot, just above their lines. */
 let PW=720,PH=240;const PL=0,PR=0,PB=26;
 const chartW=()=>Math.round(clamp(innerWidth-(innerWidth>=900?208+96:32),300,780));
-function profChart(an){
+function profChart(an,d){
   const H=PH,Tp=16,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
-  const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD),topM=dIn(topD);
-  const X=m=>PL+m/tm*(PW-PL-PR),Y=m=>Tp+m/topM*(H-Tp-B);
+  const buddies=grpProfiles(d),samples=buddies.flatMap(x=>x.points);
+  const first=Math.min(0,...samples.map(q=>q[0]/60)),last=Math.max(tm,...samples.map(q=>q[0]/60));
+  const dmaxD=dv(Math.max(an.maxDepth,...samples.map(q=>q[1])))||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD),topM=dIn(topD);
+  const X=m=>PL+(m-first)/(last-first)*(PW-PL-PR),Y=m=>Tp+m/topM*(H-Tp-B);
   let g='',lab='';
   for(let v=0;v<=topD+1e-9;v+=stepD){const y=Y(dIn(v));g+=`<line class="${v?'faint':''}" x1="${PL}" x2="${PW-PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;lab+=`<text x="${PL+4}" y="${(y-4).toFixed(1)}">${Math.round(v)}${v?'':' '+du()}</text>`}
-  const sT=nice(tm,6);
-  for(let t=0;t<=tm+1e-9;t+=sT){const x=X(t);g+=`<line class="tk" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H-B}" y2="${H-B+4}"/>${x<PW-PR-30?`<text x="${x.toFixed(1)}" y="${H-5}" text-anchor="middle">${Math.round(t)}</text>`:''}`}
+  const sT=nice(last-first,6);
+  for(let t=Math.ceil(first/sT)*sT;t<=last+1e-9;t+=sT){const x=X(t);g+=`<line class="tk" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H-B}" y2="${H-B+4}"/>${x<PW-PR-30?`<text x="${x.toFixed(1)}" y="${H-5}" text-anchor="middle">${Math.round(t)}</text>`:''}`}
   const stride=Math.max(1,Math.ceil(n/700)),idx=[];for(let i=0;i<n;i+=stride)idx.push(i);if(idx[idx.length-1]!==n-1)idx.push(n-1);
   const pt=(i,ar)=>X(an.t[i]/60).toFixed(1)+','+Y(ar[i]).toFixed(1);
   const line=idx.map(i=>pt(i,an.depth)).join(' ');
@@ -2713,10 +2713,11 @@ function profChart(an){
   for(let i=0;i<n;i++){if(-an.vs[i]>10&&an.depth[i]>=1)fr.push(pt(i,an.depth));else fl()}fl();
   let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]||an.oc[i]!==an.oc[i-1]){const x=X(an.t[i]/60).toFixed(1),w=an.oc[i]?'OC ':an.oc[i-1]?'CC ':'';gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(w+(an.gnames[an.gi[i]]||''))}</text></g>`}
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
-  return `<svg class="chart" id="pc" viewBox="0 0 ${PW} ${H}" role="img" aria-label="Depth profile">
+  const overlays=buddies.map(x=>`<polyline class="buddy-depth" fill="none" stroke="var(--accent)" stroke-opacity=".5" stroke-width="1.8" points="${x.points.map(q=>X(q[0]/60).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"><title>${esc(x.name)}</title></polyline>`).join('');
+  return `<svg class="chart" id="pc" data-top="${topM}" data-first="${first*60}" data-last="${last*60}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${buddies.length?'Depth profile with buddies':'Depth profile'}">
 <defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0).toFixed(1)}" y2="${Y(dv(40)).toFixed(1)}"><stop offset="0" stop-color="var(--accent)" stop-opacity=".07"/><stop offset=".45" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#00131a)" stop-opacity=".8"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
 <g class="grid">${g}</g><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
-<g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g><g class="ylab">${lab}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
+<g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g>${overlays}<g class="ylab">${lab}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="5"/></g></svg>`;
 }
 
@@ -2943,17 +2944,18 @@ function bindProfile(an){
 rect={left:r.left,width:r.width};RECTS.set(el,rect)}
     rect.at=ev.timeStamp;
     const xv=(ev.clientX-rect.left)/rect.width*PW;
-    const tsec=clamp((xv-PL)/(PW-PL-PR),0,1)*tmx;
+    const pc=el.querySelector('#pc'),first=pc?+pc.dataset.first:0,last=pc?+pc.dataset.last:tmx;
+    const tsec=first+clamp((xv-PL)/(PW-PL-PR),0,1)*(last-first);
     let lo=0,hi=an.t.length-1;while(lo<hi){const m=(lo+hi)>>1;if(an.t[m]<tsec)lo=m+1;else hi=m}
     pend=lo;ro.classList.remove('idle');if(!raf)raf=requestAnimationFrame(()=>{raf=0;setAt(pend)});
   };
   wraps.forEach(w=>{w.addEventListener('pointermove',move);w.addEventListener('pointerdown',move)});
 }
 function cursorAt(an,i,curs,mvs){   // the line across every chart, and the figures beside their names, at one moment of the dive
-    const x=PL+an.t[i]/an.t[an.t.length-1]*(PW-PL-PR);
-    curs.forEach(g=>{const sv=g.closest('svg');g.style.display='';const ln=g.querySelector('line');ln.setAttribute('x1',x);ln.setAttribute('x2',x);
+    curs.forEach(g=>{const sv=g.closest('svg'),first=sv.id==='pc'?+sv.dataset.first:0,last=sv.id==='pc'?+sv.dataset.last:an.t[an.t.length-1];
+      const x=PL+(an.t[i]-first)/(last-first||1)*(PW-PL-PR);g.style.display='';const ln=g.querySelector('line');ln.setAttribute('x1',x);ln.setAttribute('x2',x);
       const ci=g.querySelector('circle');ci.setAttribute('cx',x);
-      if(sv.id==='pc'){const H=sv.viewBox.baseVal.height,top=12,bot=PB;ci.setAttribute('cy',top+an.depth[i]/(+sv.dataset.top)*(H-top-bot))}
+      if(sv.id==='pc'){const H=sv.viewBox.baseVal.height,top=16,bot=PB;ci.setAttribute('cy',top+an.depth[i]/(+sv.dataset.top)*(H-top-bot))}
       else{const m=METD[sv.dataset.k];if(!m)return;const v=m.at(an,i);
         if(v==null||!isFinite(v)){ci.style.display='none';return}ci.style.display='';
         const mn=+sv.dataset.min,mx=+sv.dataset.max,H=+sv.dataset.h,tp=+sv.dataset.tp,bt=+sv.dataset.b;
@@ -2963,7 +2965,7 @@ function cursorAt(an,i,curs,mvs){   // the line across every chart, and the figu
 /* When a dive is opened its profile is traced from the start of the dive to the end, at an even, unhurried pace: a dot runs along
    the line, and the line and the water under it appear behind the dot. The marks on the plot come in once the dot has arrived. */
 function drawProfile(d){
-  const app=$('#app'),pc=$('#pc',app),an=analysisFor(d);if(!pc||!an||!an.t||an.t.length<3||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const app=$('#app'),pc=$('#pc',app),an=analysisFor(d);if(!pc||pc.querySelector('.buddy-depth')||!an||!an.t||an.t.length<3||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   const r=pc.querySelector('#pcw rect'),tip=pc.querySelector('.tip');if(!r||!tip)return;
   const H=pc.viewBox.baseVal.height,n=an.t.length,tm=an.t[n-1]||1,top=+pc.dataset.top||an.maxDepth||1,t0=performance.now()+380,D=3200;let i=0;
   app.classList.add('drawp');r.setAttribute('width',PL);
@@ -2990,7 +2992,7 @@ function fitSlate(d,root=$('#app')){   // before anything is shown: grow or shri
     const gap=floor-sl.getBoundingClientRect().bottom;if(Math.abs(gap)<2)break;
     const pc=$('#pc',sl);
     if(pc){const s=pc.getBoundingClientRect().height/PH||1,h=Math.round(clamp(PH+gap/s,120,900));if(h===PH)break;
-      PH=h;const top=pc.dataset.top;pc.outerHTML=profChart(an).replace('id="pc"',`id="pc" data-top="${top}"`)}
+      PH=h;pc.outerHTML=profChart(an,d)}
     else{const cs=$$('.mc svg.chart',sl);if(!cs.length)break;const s=cs[0].getBoundingClientRect().height/SLH||1,h=Math.round(clamp(SLH+gap/s/cs.length,80,400));if(h===SLH)break;
       SLH=h;cs.forEach(c=>{c.closest('.mc').outerHTML=metChart(an,c.dataset.k,SLH)})}
   }
@@ -3078,7 +3080,7 @@ function topbar(r,title){
   if(r.name==='map')return `<button class="icon-btn" data-act="back-home" aria-label="Back">${ICON.back}</button><div class="ttl">Map</div>`;
   if(r.name==='trends')return `<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">${ICON.back}</button><div class="ttl">Trends</div>`;
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(!d)return '';
-    return `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><div class="ttl2">${d.siteMatch?`<button class="sitebtn" data-act="site-sheet" data-id="${esc(d.siteMatch.id)}" aria-label="${esc(d.site||'Untitled dive')}, site guide"><b>${PINM}${esc(d.site||'Untitled dive')}</b></button>`:ownSite(d)?`<button class="sitebtn" data-act="own-open" data-id="${esc(d.id)}" aria-label="${esc(d.site||'Untitled dive')}, on the map"><b>${PINO}${esc(d.site||'Untitled dive')}</b></button>`:`<b>${esc(d.site||'Untitled dive')}</b>`}<span class="sub">${siteOther(d)?`<span class="pl">${esc(siteOther(d))} ·&nbsp;</span>`:''}${d.place?`<span class="pl" title="${esc(d.place)}">${esc(placeShort(d.place))}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" data-act="dive-card" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.500M5 12v6.500A1.500 1.500 0 0 0 6.500 20h11a1.500 1.500 0 0 0 1.500-1.500V12"/></svg>Share as an image</button>${`<button role="menuitem" data-act="dive-send" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20a6.500 6.500 0 0 1 11.500-4"/><path d="M15 18h6.500M18.500 15l3 3-3 3"/></svg>Send to a buddy</button>`}<button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`}
+    return `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><div class="ttl2">${d.siteMatch?`<button class="sitebtn" data-act="site-sheet" data-id="${esc(d.siteMatch.id)}" aria-label="${esc(d.site||'Untitled dive')}, site guide"><b>${PINM}${esc(d.site||'Untitled dive')}</b></button>`:ownSite(d)?`<button class="sitebtn" data-act="own-open" data-id="${esc(d.id)}" aria-label="${esc(d.site||'Untitled dive')}, on the map"><b>${PINO}${esc(d.site||'Untitled dive')}</b></button>`:`<b>${esc(d.site||'Untitled dive')}</b>`}<span class="sub">${siteOther(d)?`<span class="pl">${esc(siteOther(d))} ·&nbsp;</span>`:''}${d.place?`<span class="pl" title="${esc(d.place)}">${esc(placeShort(d.place))}</span><span class="dt">· ${fDate(d.start)}</span>`:`<span class="dt">${fDate(d.start)}</span>`}</span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" data-act="dive-card" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.500M5 12v6.500A1.500 1.500 0 0 0 6.500 20h11a1.500 1.500 0 0 0 1.500-1.500V12"/></svg>Share as an image</button>${pubP()&&((ME()&&d.profile?.length>1)||d.pub)?`<button role="menuitem" data-act="group-dive" data-id="${esc(d.id)}">Group dive</button>`:''}${`<button role="menuitem" data-act="dive-send" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20a6.500 6.500 0 0 1 11.500-4"/><path d="M15 18h6.500M18.500 15l3 3-3 3"/></svg>Send to a buddy</button>`}<button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`}
   return '';
 }
 /* a site's pin on the map, at a size: 1 a site not dived yet, 1.7 a dived site or one of the diver's own, 2.3 the one chosen */
@@ -4134,8 +4136,7 @@ function viewDive(d){
   const factsCard=facts||meta?`<div class="card">${facts?`<div class="st3">${facts}</div>`:''}${meta?`<p class="ovmeta">${meta}</p>`:''}</div>`:'';
   let profile='',tiles='';
   if(an){
-    const dmaxD=dv(an.maxDepth)||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD);
-    const pc=profChart(an).replace('id="pc"',`id="pc" data-top="${dIn(topD)}"`);
+    const pc=profChart(an,d);
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','Ascent over '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
     profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}</div>${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
@@ -4199,7 +4200,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(sc||ncyl(gases[0])),!!sc)+(noAir?'':plots(['pres','ppo2','cns']))}   // with no air data the slate is the whole page
   else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+plots(['avgd','tmp'])}
   else if(tab==='details')body=detailsCard+sig;
-  else body=diveSiteRow(d)+slate(hero+profile+factsCard,!!an)+tiles+grpCard(d)+notes+photos;
+  else body=diveSiteRow(d)+slate(hero+profile+factsCard,!!an)+tiles+notes+photos;
   return `<div class="stack">${body}</div>`;
 }
 
@@ -5116,7 +5117,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 </div></section>
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
-<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate sends nothing anywhere else unless you make a web link to a dive or a buddy profile; a backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate sends nothing anywhere else unless you share a depth profile or make a buddy profile; a backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section></div>`;
 }
@@ -5791,7 +5792,7 @@ const ACT={
     const joined=to!==from&&S.dives.some(d=>d.site===to),before=snapDives(S.dives.filter(d=>d.site===from).map(d=>d.id)),n=siteJoin(from,to,pl);ACT['book-back']();toast(joined?`Joined ${n} ${n===1?'dive':'dives'} under ${to}`:'Site saved',()=>undoTo(before))},
   'site-join':el=>{const names=SH&&SH.sites;if(!names)return;const to=names[+el.dataset.i],from=el.dataset.from.split(',').map(i=>names[+i]).filter(f=>f!=null),before=snapDives(S.dives.filter(d=>from.includes(d.site)).map(d=>d.id));
     if(to!=null)from.forEach(f=>siteJoin(f,to,''));if(siteDups(siteList()).length)openSheet(dupsSheet());else ACT['book-back']();toast('Sites joined',()=>undoTo(before))},
-  'del-dive':el=>{const id=el.dataset.id,dv=S.dives.find(x=>x.id===id),pub=dv&&dv.pub;confirmBox('Delete this dive?','It will be removed from this logbook'+(pub?', and its web link will stop working':'')+'. Export a backup first if you might want it back.','Delete dive',()=>{if(dv)pubDrop(dv);const before=snapDives([id]);S.dives=S.dives.filter(x=>x.id!==id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted',()=>{clearAC();undoTo(before)})})},
+  'del-dive':el=>{const id=el.dataset.id,dv=S.dives.find(x=>x.id===id),pub=dv&&dv.pub;confirmBox('Delete this dive?','It will be removed from this logbook'+(pub?', and its shared profile will be removed':'')+'. Export a backup first if you might want it back.','Delete dive',()=>{if(dv)pubDrop(dv);const before=snapDives([id]);S.dives=S.dives.filter(x=>x.id!==id);clearAC();save();confirmBox.close();go('dives');toast('Dive deleted',()=>{clearAC();undoTo(before)})})},
   'close-sheet':()=>askClose(),
   'save-dive':()=>{
     collectForm();const d=SH.draft;
@@ -5855,24 +5856,21 @@ const ACT={
   'bud-me':el=>{const me=ME();if(!me)return;openPop('Your profile',`<div class="stpop bdform"><label>Name<input type="text" id="bd-name2" maxlength="40" value="${esc(me.name)}"></label><p class="muted small">@${esc(me.username)}</p><div class="linkbtns"><button class="btn primary" data-act="bud-rename">Save</button><button class="btn danger" data-act="bud-delete">Delete profile</button></div></div>`,el,true)},
   'bud-rename':el=>{const me=ME(),name=($('#bd-name2').value||'').trim().slice(0,40);if(!me||!name||el.disabled)return;el.disabled=true;
     pubP().save({type:'Diver',name:'u.'+me.username,fields:{name,username:me.username,user:me.user}}).then(()=>{me.name=name;BUD.divers.set(me.username,{...me});save();closePop();render()}).catch(e=>{el.disabled=false;toast((e&&e.message)||'Could not reach iCloud')})},
-  'bud-delete':()=>{closePop();confirmBox('Delete your profile?','Your buddies, and the asks you sent, go with it. Your dives and their web links stay.','Delete profile',()=>{confirmBox.close();budDrop();save();render();toast('Profile deleted')})},
+  'bud-delete':()=>{closePop();confirmBox('Delete your profile?','Your buddies, and the asks you sent, go with it. Your shared depth profiles stay.','Delete profile',()=>{confirmBox.close();budDrop();save();render();toast('Profile deleted')})},
   'grp-join':el=>grpSet(el,true),
   'grp-leave':el=>grpSet(el,false),
-  'dive-link':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(d)pubShow(d)},
-  'link-make':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!pubP()||el.disabled)return;el.disabled=true;el.textContent='Making the link…';
-    try{await pubSave(d,pubName());pubRedraw(d)}catch(e){el.disabled=false;el.textContent='Make a link';toast((e&&e.message)||'Could not make the link')}},
-  'link-share':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!d.pub)return;const url=PUB_URL+d.pub.id;
-    try{if(navigator.share){await navigator.share({url});return}}catch(e){if(e&&e.name==='AbortError')return}
-    try{await navigator.clipboard.writeText(url);toast('Link copied')}catch(e){toast('Could not copy the link')}},
+  'group-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(d){closePop();pubShow(d)}},
+  'link-make':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!ME()||!pubP()||el.disabled)return;el.disabled=true;el.textContent='Sharing…';
+    try{await pubSave(d,pubName());pubRedraw(d)}catch(e){el.disabled=false;el.textContent='Share profile';toast((e&&e.message)||'Could not share profile')}},
   'link-remove':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!d.pub||el.disabled)return;el.disabled=true;
-    try{await pubP().remove({id:d.pub.id});delete d.pub;save();pubRedraw(d);toast('Link removed')}catch(e){el.disabled=false;toast((e&&e.message)||'Could not remove the link')}},
+    try{await pubP().remove({id:d.pub.id});delete d.pub;GRP.dives.delete(d.id);save();render();pubRedraw(d);toast('Profile removed')}catch(e){el.disabled=false;toast((e&&e.message)||'Could not remove the profile')}},
   'card-fmt':el=>{const f=el.dataset.f;if(f===CARDFMT||!CARDGEN)return;CARDFMT=f;const g=CARDGEN;cardsShow(g.gen,g.base,g.title,g.alt,true)},
   'fly':()=>flyOpen(),
   'ins-list':el=>{const L=INSL[el.dataset.k]||TRIPL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
   'ins-site':el=>{UI.q=el.dataset.q;UI.mode='all';go('dives')},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   ttab:el=>{if(el.dataset.t!==TR.tab)trTab(el.dataset.t)},
-  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive()},
+  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();grpFill()},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'add-photo':()=>$('#phin').click(),
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
@@ -6298,33 +6296,25 @@ async function cardsShow(gen,base,title,alt,keep){
   for(const [cv,tag] of list){if(!cv)continue;const blob=await new Promise(ok=>cv.toBlob(ok,'image/png'));if(blob)made.push({blob,url:URL.createObjectURL(blob),name:[base,tag,story?'story':''].filter(Boolean).join(' ')+'.png'})}
   if(!made.length){toast('Could not make the image');return}
   CARDS.forEach(k=>URL.revokeObjectURL(k.url));if(CARD&&!CARDS.includes(CARD))URL.revokeObjectURL(CARD.url);CARDS=made;CARD=made[0];
-  tericDlg(title,`<div class="sw cardfmt" role="group" aria-label="Image shape">${[['story','Story'],['post','Post']].map(([k,l])=>`<button class="btn ${CARDFMT===k?'on':''}" data-act="card-fmt" data-f="${k}" aria-pressed="${CARDFMT===k}">${l}</button>`).join('')}</div><div class="cardrow${story?' story':''}" id="cardrow">${made.map((k,i)=>`<img class="sharecard" src="${k.url}" alt="${esc(alt)}${made.length>1?`, image ${i+1} of ${made.length}`:''}">`).join('')}</div>${made.length>1?`<div class="carddots" id="carddots" aria-hidden="true">${made.map((k,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}${CARDDIVE&&pubP()?`<div class="cardbtns"><button class="btn primary" data-act="card-share">Share</button><button class="btn" data-act="dive-link" data-id="${esc(CARDDIVE)}">Link</button></div>`:`<button class="btn primary" style="width:100%;justify-content:center" data-act="card-share">Share</button>`}`);
+  tericDlg(title,`<div class="sw cardfmt" role="group" aria-label="Image shape">${[['story','Story'],['post','Post']].map(([k,l])=>`<button class="btn ${CARDFMT===k?'on':''}" data-act="card-fmt" data-f="${k}" aria-pressed="${CARDFMT===k}">${l}</button>`).join('')}</div><div class="cardrow${story?' story':''}" id="cardrow">${made.map((k,i)=>`<img class="sharecard" src="${k.url}" alt="${esc(alt)}${made.length>1?`, image ${i+1} of ${made.length}`:''}">`).join('')}</div>${made.length>1?`<div class="carddots" id="carddots" aria-hidden="true">${made.map((k,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div>`:''}<button class="btn primary" style="width:100%;justify-content:center" data-act="card-share">Share</button>`);
   const row=$('#cardrow');if(row)row.addEventListener('scroll',()=>{const i=clamp(Math.round(row.scrollLeft/(row.clientWidth+12)),0,CARDS.length-1);CARD=CARDS[i];$$('#carddots i').forEach((d,j)=>d.classList.toggle('on',j===i))},{passive:true});
 }
-/* A web link to one dive. The dive goes, without where it is or its notes, into one record in Slate's public CloudKit
-   database, which livefreeandfly.org/slate/dive/ reads. The dive keeps the record's name in pub, and the record follows
-   the dive: it is brought up to date when its link is next opened, and removed when the dive is deleted. */
-const PUB_URL='https://livefreeandfly.org/slate/dive/#',pubP=()=>nativePlugin('SlatePublish');
+/* Opt-in depth profiles for group dives. The local pub ID also supports removing older shared records. */
+const pubP=()=>nativePlugin('SlatePublish');
 const pubName=()=>{const a='abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=crypto.getRandomValues(new Uint8Array(14));return [...r].map(b=>a[b%a.length]).join('')};
 const pubHash=t=>{let h=5381;for(let i=0;i<t.length;i++)h=(h*33+t.charCodeAt(i))|0;return (h>>>0).toString(36)};
 function pubJson(d){
-  const an=analysisFor(d),pf=d.profile&&d.profile.length>2?d.profile:null,step=pf?Math.max(1,Math.ceil(pf.length/400)):1;
-  const o={v:1,n:diveNums().get(d.id)||null,free:disc(d)==='free'?1:null,type:MODES[d.mode]||null,site:d.site||null,place:d.place?placeShort(d.place):null,start:d.start,
-    duration:d.duration,maxDepth:d.maxDepth,avgDepth:d.avgDepth,temp:an&&an.tMin!=null?an.tMin:d.tMin,vis:d.vis,water:d.water||null,
-    gases:d.mode==='free'?null:(d.gases||[]).map(gname),computer:d.computer&&d.computer.model||null,units:imp()?'imperial':'metric',
-    profile:pf?pf.filter((q,i)=>i%step===0||i===pf.length-1).map(q=>[Math.round(q[0]),Math.round(q[1]*10)/10]):null,
-    owner:ME()?ME().username:null,with:d.pub&&d.pub.with&&d.pub.with.length?d.pub.with:null};
-  Object.keys(o).forEach(k=>{if(o[k]==null||o[k]===''||(Array.isArray(o[k])&&!o[k].length))delete o[k]});
+  const pf=d.profile||[],step=Math.max(1,Math.ceil(pf.length/400));
+  const o={v:3,owner:ME()?.username,profile:pf.filter((q,i)=>i%step===0||i===pf.length-1).map(q=>[Math.round(q[0]),Math.round(q[1]*10)/10])};
   return JSON.stringify(o)}
-async function pubSave(d,name){const data=pubJson(d),me=ME(),f={data,v:2,start:startMin(d.start)};if(me)f.owner=me.username;
+async function pubSave(d,name){const data=pubJson(d),me=ME(),f={data,v:3,start:startMin(d.start)};if(me)f.owner=me.username;
   await pubP().save({type:'Dive',name,fields:f});d.pub={...(d.pub&&d.pub.id===name?d.pub:{}),id:name,h:pubHash(data)};save()}
 function pubDrop(d){if(!d.pub)return;const id=d.pub.id,P=pubP();delete d.pub;if(P)P.remove({id}).catch(()=>{})}   // a dive going away takes its link with it
 function pubBody(d){
-  if(!d.pub)return `<p>Anyone with the link can see this dive’s site, profile, and figures, but not where it is or your notes.</p><div class="linkbtns"><button class="btn primary" data-act="link-make" data-id="${esc(d.id)}">Make a link</button></div>`;
-  const u=PUB_URL+d.pub.id;
-  return `<a class="linkurl" href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace('https://',''))}</a><div class="linkbtns"><button class="btn primary" data-act="link-share" data-id="${esc(d.id)}">Share link</button><button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove link</button></div>${ME()&&budNames().length?`<div class="grpwith" id="grpwith" data-id="${esc(d.id)}">${grpWithHtml(d)}</div>`:''}`}
-function pubShow(d){tericDlg('Web link',`<div id="pubpop">${pubBody(d)}</div>`);
-  if(d.pub&&pubHash(pubJson(d))!==d.pub.h)pubSave(d,d.pub.id).catch(()=>{});if(d.pub)grpLook(d)}   // changed since it was shared: the page catches up
+  if(!d.pub)return `<p>Your depth profile, start time, and username are saved to public iCloud storage.</p><div class="linkbtns"><button class="btn primary" data-act="link-make" data-id="${esc(d.id)}">Share profile</button></div>`;
+  return `<div class="grpwith" id="grpwith" data-id="${esc(d.id)}">${grpWithHtml(d)}</div><div class="linkbtns"><button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove profile</button></div>`}
+function pubShow(d){tericDlg('Group dive',`<div id="pubpop">${pubBody(d)}</div>`);
+  if(d.pub&&pubHash(pubJson(d))!==d.pub.h)pubSave(d,d.pub.id).catch(()=>{});if(d.pub)grpLook(d)}
 function pubRedraw(d){const b=$('#pubpop');if(b)b.innerHTML=pubBody(d);if(d.pub)grpLook(d)}
 /* ---- Buddies. A Slate account is the person's iCloud account: no sign-up and no password. A profile, a name and a
    username, is one Diver record in Slate's public CloudKit database, named by the username, so a username is
@@ -6395,9 +6385,7 @@ function budSearch(v){
     if(String(BUD.q).toLowerCase().replace(/^@/,'').trim()!==q)return;const el=$('#bd-res');if(el)el.innerHTML=budResHtml()}catch(e){const el=$('#bd-res');if(el)el.innerHTML=`<p class="small dngt" style="margin:10px 0 2px">${esc((e&&e.message)||'Could not search')}</p>`}},300)}
 async function budAct(el,fn){if(el.disabled)return;el.disabled=true;try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(route().name==='buddies')render()}
 
-/* ---- Group dives. A published dive is found by its owner and the clock time it began. When a buddy has published one
-   that began within a few minutes of yours, the Web link offers to join it: yours then lists theirs, and both
-   profiles are drawn together here and on the web page. Each logbook stays its owner's. */
+/* ---- Look up shared profiles from buddies who started around the same time. */
 const GRP={look:new Map(),dives:new Map()};
 async function grpCands(d){   // buddies' published dives that began near this one, each checked to be theirs
   const names=budNames();if(!names.length||!d.pub)return [];const s=startMin(d.start);if(!s)return [];
@@ -6405,10 +6393,11 @@ async function grpCands(d){   // buddies' published dives that began near this o
   await diversOf((r.records||[]).map(x=>x.fields.owner));
   return (r.records||[]).filter(x=>{const o=BUD.divers.get(x.fields.owner);return o&&o.user===x.creator&&x.name!==d.pub.id}).map(x=>{let j={};try{j=JSON.parse(x.fields.data)}catch(e){}return {name:x.name,owner:x.fields.owner,d:j}})}
 function grpWithHtml(d){
+  if(!ME()||!budNames().length)return '';
   const c=GRP.look.get(d.id),w=(d.pub&&d.pub.with)||[];
   if(!c)return `<p class="muted small">Looking for buddies on this dive…</p>`;
-  if(c.err)return '';const rows=c.list.map(x=>budRow(x.owner,w.includes(x.name)?`<button class="btn sm" data-act="grp-leave" data-id="${esc(d.id)}" data-n="${esc(x.name)}">Joined</button>`:`<button class="btn sm primary" data-act="grp-join" data-id="${esc(d.id)}" data-n="${esc(x.name)}">Join</button>`));
-  return rows.length?`<h3 class="grph">On this dive too</h3>${rows.join('')}`:''}
+  if(c.err)return '<p class="muted small">Could not reach iCloud</p>';const rows=c.list.map(x=>budRow(x.owner,w.includes(x.name)?`<button class="btn sm" data-act="grp-leave" data-id="${esc(d.id)}" data-n="${esc(x.name)}">Joined</button>`:`<button class="btn sm primary" data-act="grp-join" data-id="${esc(d.id)}" data-n="${esc(x.name)}">Join</button>`));
+  return rows.length?rows.join(''):'<p class="muted small">No matching buddy dives</p>'}
 async function grpLook(d){
   if(!ME()||!budNames().length||!d.pub)return;
   try{GRP.look.set(d.id,{list:await grpCands(d)})}catch(e){GRP.look.set(d.id,{list:[],err:1})}
@@ -6419,37 +6408,37 @@ async function grpSet(el,on){
   const c=(GRP.look.get(d.id)||{list:[]}).list.find(x=>x.name===n);
   try{await pubSave(d,d.pub.id);
     if(on&&c){const nm=budName(c.owner),l=buddyList(d.buddy);if(!l.includes(nm)){l.push(nm);d.buddy=l.join(', ');touch(d);clearAC();save()}}   // they go on the dive as a buddy too
-    GRP.dives.delete(d.id);if(route().name==='dive')render()}   // the Overview gains, or loses, the group card
+    GRP.dives.delete(d.id);if(route().name==='dive')render()}
   catch(e){d.pub.with=before;toast((e&&e.message)||'Could not reach iCloud')}
   const g=$('#grpwith');if(g)g.innerHTML=grpWithHtml(d)}
 /* on the dive's Overview: the joined dives' profiles over yours */
-const GRPC=['#E07A5F','#7B61FF','#E9A23B','#3D9BE9','#D64E9A'];
-const grpCard=d=>d.pub&&d.pub.with&&d.pub.with.length&&pubP()?`<div class="card" id="grpcard" data-id="${esc(d.id)}"><h3>Group dive</h3><div class="grpbody"><p class="muted small">Loading…</p></div></div>`:'';
+function grpProfiles(d){
+  const start=startMin(d.start);
+  return (GRP.dives.get(d.id)||[]).map(x=>{
+    const offset=start&&x.start?(x.start-start)*60:0;
+    const points=(Array.isArray(x.d.profile)?x.d.profile:[]).filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=0&&q[1]>=0).map(q=>[q[0]+offset,q[1]]);
+    return {name:budName(x.owner),points};
+  }).filter(x=>x.points.length>1);
+}
 async function grpFill(){
-  const el=$('#grpcard');if(!el)return;const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!d.pub)return;
-  let list=GRP.dives.get(d.id);
-  if(!list)try{const r=await pubP().lookup({names:d.pub.with});await diversOf((r.records||[]).map(x=>x.fields.owner));
-    list=(r.records||[]).filter(x=>{const o=BUD.divers.get(x.fields.owner);return o&&o.user===x.creator}).map(x=>{let j={};try{j=JSON.parse(x.fields.data)}catch(e){}return {owner:x.fields.owner,start:x.fields.start,d:j}});
-    GRP.dives.set(d.id,list)}catch(e){list=null}
-  const b=el.querySelector('.grpbody');if(!b||!document.contains(el))return;
-  if(!list){b.innerHTML='<p class="muted small">Could not reach iCloud.</p>';return}
-  if(!list.length){b.innerHTML='<p class="muted small">The other dives are no longer shared.</p>';return}
-  b.innerHTML=grpChart(d,list)}
-function grpChart(d,list){
-  const s0=startMin(d.start),mine=(d.profile||[]).map(q=>[q[0],q[1]]),all=[{name:ME()?ME().name:'You',p:mine,c:'var(--accent)'},...list.map((x,i)=>({name:budName(x.owner),p:(x.d.profile||[]).map(q=>[q[0]+((x.start||s0)-s0)*60,q[1]]),c:GRPC[i%GRPC.length]}))].filter(x=>x.p.length>1);
-  if(!all.length)return '';
-  const W=340,H=170,L=26,R=6,T=6,B=20,t0=Math.min(0,...all.map(x=>x.p[0][0])),t1=Math.max(...all.map(x=>x.p[x.p.length-1][0])),u=imp()?FT:1,dm=Math.max(...all.flatMap(x=>x.p.map(q=>q[1])))*u||1;
-  const st=[1,2,5,10,20,25,50,100].find(v=>dm/v<=5)||200,bot=Math.ceil(dm/st)*st,X=t=>L+(t-t0)/((t1-t0)||1)*(W-L-R),Y=v=>T+v*u/bot*(H-T-B);
-  let g='';for(let v=0;v<=bot;v+=st)g+=`<line x1="${L}" x2="${W-R}" y1="${T+v/bot*(H-T-B)}" y2="${T+v/bot*(H-T-B)}" stroke="currentColor" stroke-opacity=".12"/><text x="${L-6}" y="${T+v/bot*(H-T-B)+4}" text-anchor="end">${v}</text>`;
-  const ts=[1,2,5,10,15,20,30,60].find(v=>(t1-t0)/60/v<=6)||120;for(let m=Math.ceil(t0/60/ts)*ts;m<=t1/60;m+=ts)g+=`<text x="${X(m*60)}" y="${H-4}" text-anchor="middle">${m}</text>`;
-  const lines=all.slice().reverse().map(x=>`<path d="${x.p.map((q,i)=>(i?'L':'M')+X(q[0]).toFixed(1)+' '+Y(q[1]).toFixed(1)).join('')}" fill="none" stroke="${x.c}" stroke-width="1.8" stroke-linejoin="round"/>`).join('');
-  return `<svg class="grpsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Depth profiles of everyone on this dive">${g}${lines}</svg><div class="grpkey">${all.map(x=>`<span><i style="background:${x.c}"></i>${esc(x.name)}</span>`).join('')}</div>`}
-let CARDDIVE=null;   // the dive whose pictures are showing, for its web link
+  const pc=$('#pc'),d=S.dives.find(x=>x.id===route().id),P=pubP();
+  if(!pc||!P||!d?.pub?.with?.length||GRP.dives.has(d.id))return;
+  const names=d.pub.with;
+  try{
+    const r=await P.lookup({names});await diversOf((r.records||[]).map(x=>x.fields.owner));
+    if(d.pub?.with!==names)return;
+    const list=(r.records||[]).filter(x=>{const owner=BUD.divers.get(x.fields.owner);return owner&&owner.user===x.creator}).flatMap(x=>{
+      try{const profile=JSON.parse(x.fields.data);return profile?[{owner:x.fields.owner,start:x.fields.start,d:profile}]:[]}catch(e){return []}
+    });
+    GRP.dives.set(d.id,list);
+    if(pc.isConnected&&grpProfiles(d).length)render()
+  }catch(e){}
+}
 async function diveCardOpen(id){
-  const d=S.dives.find(x=>x.id===id);if(!d)return;CARDDIVE=id;
+  const d=S.dives.find(x=>x.id===id);if(!d)return;
   cardsShow(async()=>[[await diveCard(d),'']],'Slate '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10),'Share this dive','An image of this dive: the site, its depth profile, and its figures');
 }
-async function trendCardOpen(){CARDDIVE=null;
+async function trendCardOpen(){
   const t=TR.year==='all'?'all time':String(TR.year);
   cardsShow(()=>trendCards(),'Slate '+t,TR.year==='all'?'Your diving in review':TR.year+' in review','Your diving, '+t);
 }
