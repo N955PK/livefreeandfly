@@ -66,7 +66,7 @@ Paste into App Review Information, Notes:
 >
 > iCloud sync (More, Export) is off until the user turns it on. It keeps the logbook as one file in the app's iCloud container so the user's other devices show the same dives. No server of ours is involved.
 >
-> Group dives: open a dive’s menu, choose Group dive, then Share profile. The app saves the depth samples, start time, and username to public CloudKit. Join a matching buddy dive to see both profiles on the existing depth chart. Remove profile, deleting the dive, or Delete all data removes the shared copy.
+> Group dives: open a dive’s menu, choose Group dive, then Share profile. The app saves the depth samples, start time, and username to public CloudKit. Open a dive with a depth profile to find buddy profiles with nearby start times. Tap Review match, then Join to overlay a buddy’s profile. Joining does not publish your own profile. Remove profile, deleting the dive, or Delete all data removes the shared copy.
 >
 > Buddies: More, Buddies. The person's iCloud account is their account; they choose a name and a username, and add buddies by username, who accept from their own Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a username" on that page reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app. A published dive whose start time is within a few minutes of a buddy's published dive can be joined to it, and both profiles are drawn together.
 >

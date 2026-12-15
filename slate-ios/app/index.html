@@ -958,7 +958,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .linkbtns{display:flex;flex-direction:column;gap:10px}
 .bdform label{display:block;font-size:.85rem;font-weight:600;margin:0 0 12px}.bdform input{display:block;width:100%;margin-top:6px;box-sizing:border-box}.bdform .muted{margin:0 0 14px}.bdform .wide{width:100%;justify-content:center}
 .dngt{color:var(--coral)}.bdq{margin:2px 0 4px}#bd-res .opt:first-child{border-top:0}.bdrep{display:block;margin:4px 2px 0;font-size:.85rem}.bdx{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink2)}.bdx svg{width:16px;height:16px}
-.grpwith{margin-top:18px}.grph{font-size:.85rem;margin:0 0 2px}.grpwith .opt:first-of-type{border-top:0}
+.grpwith{margin-top:18px}.grp-match:empty{display:none}.grph{font-size:.85rem;margin:0 0 2px}.grpwith .opt:first-of-type{border-top:0}
 .linkbtns .btn{justify-content:center}#pubpop>p{margin:0 0 16px}
 .carddots i{width:7px;height:7px;border-radius:50%;background:var(--ink2);opacity:.3}
 .carddots i.on{opacity:1;background:var(--accent)}
@@ -3445,7 +3445,7 @@ function render(){
   if(r.name==='dive'){const d=S.dives.find(x=>x.id===r.id);if(d){fitSlate(d);bindDive(d)}}
   if(r.name==='map')initMap();
   if(r.name==='home'){homeFit();homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
-  if(r.name==='dive'){diveSiteFill();preDive();grpFill()}
+  if(r.name==='dive'){diveSiteFill();preDive();grpFill();grpMatch()}
   if(r.name==='buddies')budEnter();
   thumbs();
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
@@ -4204,7 +4204,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(sc||ncyl(gases[0])),!!sc)+(noAir?'':plots(['pres','ppo2','cns']))}   // with no air data the slate is the whole page
   else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+plots(['avgd','tmp'])}
   else if(tab==='details')body=detailsCard+sig;
-  else body=diveSiteRow(d)+slate(hero+profile+factsCard,!!an)+tiles+notes+photos;
+  else body=diveSiteRow(d)+(an&&grpCanMatch(d)?`<div class="card grp-match" id="grp-match" data-id="${esc(d.id)}">${grpMatchHtml(d)}</div>`:'')+slate(hero+profile+factsCard,!!an)+tiles+notes+photos;
   return `<div class="stack">${body}</div>`;
 }
 
@@ -5121,7 +5121,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 </div></section>
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
-<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate sends nothing anywhere else unless you share a depth profile or make a buddy profile; a backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Buddy profiles and shared depth profiles use public iCloud storage. If you have buddies, Slate uses the dive’s start time to look for matching shared profiles. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section></div>`;
 }
@@ -5867,14 +5867,14 @@ const ACT={
   'link-make':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!ME()||!pubP()||el.disabled)return;el.disabled=true;el.textContent='Sharing…';
     try{await pubSave(d,pubName());pubRedraw(d)}catch(e){el.disabled=false;el.textContent='Share profile';toast((e&&e.message)||'Could not share profile')}},
   'link-remove':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!d.pub||el.disabled)return;el.disabled=true;
-    try{await pubP().remove({id:d.pub.id});delete d.pub;GRP.dives.delete(d.id);save();render();pubRedraw(d);toast('Profile removed')}catch(e){el.disabled=false;toast((e&&e.message)||'Could not remove the profile')}},
+    try{await pubP().remove({id:d.pub.id});if(!d.groupWith&&Array.isArray(d.pub.with))d.groupWith=d.pub.with;delete d.pub;touch(d);save();render();pubRedraw(d);toast('Profile removed')}catch(e){el.disabled=false;toast((e&&e.message)||'Could not remove the profile')}},
   'card-fmt':el=>{const f=el.dataset.f;if(f===CARDFMT||!CARDGEN)return;CARDFMT=f;const g=CARDGEN;cardsShow(g.gen,g.base,g.title,g.alt,true)},
   'fly':()=>flyOpen(),
   'ins-list':el=>{const L=INSL[el.dataset.k]||TRIPL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
   'ins-site':el=>{UI.q=el.dataset.q;UI.mode='all';go('dives')},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   ttab:el=>{if(el.dataset.t!==TR.tab)trTab(el.dataset.t)},
-  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();grpFill()},
+  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();grpFill();grpMatch()},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'add-photo':()=>$('#phin').click(),
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
@@ -6315,11 +6315,17 @@ async function pubSave(d,name){const data=pubJson(d),me=ME(),f={data,v:3,start:s
   await pubP().save({type:'Dive',name,fields:f});d.pub={...(d.pub&&d.pub.id===name?d.pub:{}),id:name,h:pubHash(data)};save()}
 function pubDrop(d){if(!d.pub)return;const id=d.pub.id,P=pubP();delete d.pub;if(P)P.remove({id}).catch(()=>{})}   // a dive going away takes its link with it
 function pubBody(d){
-  if(!d.pub)return `<p>Your depth profile, start time, and username are saved to public iCloud storage.</p><div class="linkbtns"><button class="btn primary" data-act="link-make" data-id="${esc(d.id)}">Share profile</button></div>`;
-  return `<div class="grpwith" id="grpwith" data-id="${esc(d.id)}">${grpWithHtml(d)}</div><div class="linkbtns"><button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove profile</button></div>`}
+  const matches=`<div class="grpwith" id="grpwith" data-id="${esc(d.id)}">${grpWithHtml(d)}</div>`;
+  const share=d.pub
+    ?`<div class="linkbtns"><button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove profile</button></div>`
+    :`<p>Your depth profile, start time, and username are saved to public iCloud storage when you share.</p><div class="linkbtns"><button class="btn primary" data-act="link-make" data-id="${esc(d.id)}">Share profile</button></div>`;
+  return matches+share;
+}
 function pubShow(d){tericDlg('Group dive',`<div id="pubpop">${pubBody(d)}</div>`);
-  if(d.pub&&pubHash(pubJson(d))!==d.pub.h)pubSave(d,d.pub.id).catch(()=>{});if(d.pub)grpLook(d)}
-function pubRedraw(d){const b=$('#pubpop');if(b)b.innerHTML=pubBody(d);if(d.pub)grpLook(d)}
+  if(d.pub&&pubHash(pubJson(d))!==d.pub.h)pubSave(d,d.pub.id).catch(()=>{});
+  grpLook(d,true);
+}
+function pubRedraw(d){const b=$('#pubpop');if(b)b.innerHTML=pubBody(d)}
 /* ---- Buddies. A Slate account is the person's iCloud account: no sign-up and no password. A profile, a name and a
    username, is one Diver record in Slate's public CloudKit database, named by the username, so a username is
    anyone's who takes it first and only theirs to change. Asking someone to be your buddy is one Link record, from you
@@ -6391,37 +6397,67 @@ async function budAct(el,fn){if(el.disabled)return;el.disabled=true;try{await fn
 
 /* ---- Look up shared profiles from buddies who started around the same time. */
 const GRP={look:new Map(),dives:new Map()};
-async function grpCands(d){   // buddies' published dives that began near this one, each checked to be theirs
-  const names=budNames();if(!names.length||!d.pub)return [];const s=startMin(d.start);if(!s)return [];
+const grpJoined=d=>Array.isArray(d.groupWith)?d.groupWith:Array.isArray(d.pub?.with)?d.pub.with:[];
+const grpCanMatch=d=>!!(pubP()&&ME()&&budNames().length&&startMin(d.start));
+const grpLookKey=d=>JSON.stringify([ME()?.username,d.start,budNames()]);
+const grpResult=d=>{const result=GRP.look.get(d.id);return result?.key===grpLookKey(d)?result:null};
+async function grpCands(d){
+  const names=budNames(),s=startMin(d.start);
   const r=await pubP().query({type:'Dive',filters:[{f:'owner',op:'in',v:names},{f:'start',op:'>=',v:s-15},{f:'start',op:'<=',v:s+15}],limit:50});
-  await diversOf((r.records||[]).map(x=>x.fields.owner));
-  return (r.records||[]).filter(x=>{const o=BUD.divers.get(x.fields.owner);return o&&o.user===x.creator&&x.name!==d.pub.id}).map(x=>{let j={};try{j=JSON.parse(x.fields.data)}catch(e){}return {name:x.name,owner:x.fields.owner,d:j}})}
+  const records=(r.records||[]).filter(x=>names.includes(x.fields?.owner)&&Number.isFinite(x.fields.start)&&Math.abs(x.fields.start-s)<=15&&x.name!==d.pub?.id);
+  await diversOf(records.map(x=>x.fields.owner));
+  return records.flatMap(x=>{
+    const owner=BUD.divers.get(x.fields.owner);if(!owner||owner.user!==x.creator)return [];
+    try{
+      const data=JSON.parse(x.fields.data);
+      return Array.isArray(data?.profile)&&data.profile.length>1?[{name:x.name,owner:x.fields.owner}]:[];
+    }catch(e){return []}
+  });
+}
+function grpMatchHtml(d){
+  const count=grpResult(d)?.list?.filter(x=>!grpJoined(d).includes(x.name)).length||0;
+  if(!count)return '';
+  return `<div class="opt"><div class="ot"><b>${count===1?'Buddy dive match':count+' buddy dive matches'}</b></div><button class="btn sm" data-act="group-dive" data-id="${esc(d.id)}">${count===1?'Review match':'Review matches'}</button></div>`;
+}
 function grpWithHtml(d){
-  if(!ME()||!budNames().length)return '';
-  const c=GRP.look.get(d.id),w=(d.pub&&d.pub.with)||[];
-  if(!c)return `<p class="muted small">Looking for buddies on this dive…</p>`;
-  if(c.err)return '<p class="muted small">Could not reach iCloud</p>';const rows=c.list.map(x=>budRow(x.owner,w.includes(x.name)?`<button class="btn sm" data-act="grp-leave" data-id="${esc(d.id)}" data-n="${esc(x.name)}">Joined</button>`:`<button class="btn sm primary" data-act="grp-join" data-id="${esc(d.id)}" data-n="${esc(x.name)}">Join</button>`));
-  return rows.length?rows.join(''):'<p class="muted small">No matching buddy dives</p>'}
-async function grpLook(d){
-  if(!ME()||!budNames().length||!d.pub)return;
-  try{GRP.look.set(d.id,{list:await grpCands(d)})}catch(e){GRP.look.set(d.id,{list:[],err:1})}
-  const el=$('#grpwith');if(el&&el.dataset.id===d.id)el.innerHTML=grpWithHtml(d)}
-async function grpSet(el,on){
-  const d=S.dives.find(x=>x.id===el.dataset.id),n=el.dataset.n;if(!d||!d.pub||el.disabled)return;el.disabled=true;
-  const w=new Set(d.pub.with||[]);on?w.add(n):w.delete(n);const before=d.pub.with;d.pub.with=[...w];
-  const c=(GRP.look.get(d.id)||{list:[]}).list.find(x=>x.name===n);
-  try{await pubSave(d,d.pub.id);
-    if(on&&c){const nm=budName(c.owner),l=buddyList(d.buddy);if(!l.includes(nm)){l.push(nm);d.buddy=l.join(', ');touch(d);clearAC();save()}}   // they go on the dive as a buddy too
-    GRP.dives.delete(d.id);if(route().name==='dive')render()}
-  catch(e){d.pub.with=before;toast((e&&e.message)||'Could not reach iCloud')}
-  const g=$('#grpwith');if(g)g.innerHTML=grpWithHtml(d)}
+  if(!grpCanMatch(d))return '';
+  const c=grpResult(d),w=grpJoined(d);
+  if(!c?.list)return '<p class="muted small">Looking for buddies on this dive…</p>';
+  if(c.err)return '<p class="muted small">Could not reach iCloud</p>';
+  return c.list.length?c.list.map(x=>budRow(x.owner,`<button class="btn sm ${w.includes(x.name)?'':'primary'}" data-act="${w.includes(x.name)?'grp-leave':'grp-join'}" data-id="${esc(d.id)}" data-n="${esc(x.name)}">${w.includes(x.name)?'Remove':'Join'}</button>`)).join(''):'<p class="muted small">No matching buddy dives</p>';
+}
+function grpMatch(){
+  const el=$('#grp-match');if(!el)return;
+  const d=S.dives.find(x=>x.id===el.dataset.id);if(d)grpLook(d);
+}
+async function grpLook(d,refresh=false){
+  if(!grpCanMatch(d))return;
+  const cached=grpResult(d);
+  if(cached?.pending||(!refresh&&cached&&Date.now()-cached.at<30000))return;
+  const result={key:grpLookKey(d),at:Date.now(),pending:true,list:cached?.list,err:cached?.err};
+  GRP.look.set(d.id,result);
+  try{result.list=await grpCands(d);result.err=false}catch(e){result.list=[];result.err=true}
+  result.pending=false;
+  if(grpResult(d)!==result)return;
+  const match=$('#grp-match');if(match?.dataset.id===d.id&&match.innerHTML!==grpMatchHtml(d))render();
+  const dialog=$('#grpwith');if(dialog?.dataset.id===d.id)dialog.innerHTML=grpWithHtml(d);
+}
+function grpSet(el,on){
+  const d=S.dives.find(x=>x.id===el.dataset.id),n=el.dataset.n;if(!d)return;
+  const c=grpResult(d)?.list?.find(x=>x.name===n);if(on&&!c)return;
+  const w=new Set(grpJoined(d));on?w.add(n):w.delete(n);d.groupWith=[...w];
+  if(on){const nm=budName(c.owner),l=buddyList(d.buddy);if(!l.includes(nm)){l.push(nm);d.buddy=l.join(', ');clearAC()}}
+  touch(d);save();
+  GRP.dives.delete(d.id);if(route().id===d.id)render();
+  const g=$('#grpwith');if(g?.dataset.id===d.id)g.innerHTML=grpWithHtml(d);
+}
 /* Color slots follow the joined list, independent of CloudKit's response order. */
 const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac','--m-dens','--m-avgd','--m-pres'];
 const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8" stroke-linecap="round"`;
 function grpProfiles(d){
   const start=startMin(d.start);
   const profiles=GRP.dives.get(d.id)||[];
-  return (d.pub?.with||[]).flatMap((name,i)=>{
+  return grpJoined(d).flatMap((name,i)=>{
     const x=profiles.find(profile=>profile.id===name);if(!x)return [];
     const color=`var(${BUDDY_COLORS[i%BUDDY_COLORS.length]})`;
     const offset=start&&x.start?(x.start-start)*60:0;
@@ -6431,11 +6467,11 @@ function grpProfiles(d){
 }
 async function grpFill(){
   const pc=$('#pc'),d=S.dives.find(x=>x.id===route().id),P=pubP();
-  if(!pc||!P||!d?.pub?.with?.length||GRP.dives.has(d.id))return;
-  const names=d.pub.with;
+  if(!pc||!P||!d||!grpJoined(d).length||GRP.dives.has(d.id))return;
+  const names=grpJoined(d);
   try{
     const r=await P.lookup({names});await diversOf((r.records||[]).map(x=>x.fields.owner));
-    if(d.pub?.with!==names)return;
+    if(grpJoined(d)!==names)return;
     const list=(r.records||[]).filter(x=>{const owner=BUD.divers.get(x.fields.owner);return owner&&owner.user===x.creator}).flatMap(x=>{
       try{const profile=JSON.parse(x.fields.data);return profile?[{id:x.name,owner:x.fields.owner,start:x.fields.start,d:profile}]:[]}catch(e){return []}
     });
