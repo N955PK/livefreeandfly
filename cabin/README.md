@@ -180,3 +180,5 @@ One type scale, defined once at the top of the stylesheet in `cabin/index.html` 
 When adding something new, pick the job it does and use that style rather than choosing a size.
 
 Guest nights cost $40 per person, or $70 if the following day is Saturday, Sunday, or a holiday shown on the Cabin calendar. Existing guest nights keep their recorded rate. For an existing Supabase database, run `cabin/migrations/20261120_guest_night_rates.sql` in the SQL Editor so the database applies the same pricing as the app.
+
+To apply the new rates to existing unpaid guest nights from today onward, run `cabin/migrations/20261121_reprice_current_guest_nights.sql` after the rate migration. It uses Tahoe's local date and preserves past nights and any night with a recorded guest payment.
