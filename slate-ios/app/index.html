@@ -2104,6 +2104,7 @@ ${dups?`<div class="opt bkdups"><div class="ot"><b>Names that look alike</b></di
 }
 // A destination pin is approximate. A linked catalog site already has a name and location.
 const needsSite=d=>!d.siteMatch&&(noName(d.site?.trim())||!ownSite(d));
+const cleanupLocation=d=>d.loc?.trim()?'Near '+d.loc.trim():d.place?.trim()||(ownSite(d)?llDeg(d.lat,d.lon):'');
 function openSiteCleanup(scroll=0){
   const dives=sorted().reverse().filter(needsSite),nums=diveNums();
   SP=null;
@@ -2112,9 +2113,9 @@ function openSiteCleanup(scroll=0){
   for(const d of dives){
     const unnamed=noName(d.site?.trim());
     const group=ownSite(d)?'Missing name':unnamed?'Missing name and location':'Missing location';
-    const number='Dive '+nums.get(d.id),place=d.loc?'Near '+d.loc:d.place;
+    const number='Dive '+nums.get(d.id),place=cleanupLocation(d);
     const title=unnamed?(place||number):d.site;
-    const location=[!unnamed&&place,ownSite(d)&&llDeg(d.lat,d.lon)].filter(Boolean).join(' · ');
+    const location=unnamed?'':place;
     const details=[title!==number&&number,fDate(d.start),fTime(d.start)].filter(Boolean);
     if(!groups.has(group))groups.set(group,[]);
     groups.get(group).push(`<div class="mrow"><button class="mgo" data-act="tidy-site" data-id="${esc(d.id)}"><span class="mid"><b>${esc(title)}</b>${location?`<span>${esc(location)}</span>`: ''}<span>${esc(details.join(' · '))}</span></span>${CHEVR}</button></div>`);
@@ -5846,7 +5847,7 @@ const ACT={
     const scroll=el.closest('.sheet').scrollTop;
     if(!ownSite(d))return spOpen(d.id,{back:'cleanup',scroll,title:noName(d.site?.trim())?fDate(d.start):d.site});
     tericDlg('Name site',`<div class="bdform"><label>Site name<input id="tidy-name" type="text" maxlength="100" autocomplete="off"></label>
-<p class="muted small">${esc(llDeg(d.lat,d.lon))}</p><button class="btn primary wide" data-act="tidy-name" data-id="${esc(d.id)}">Save</button></div>`);
+<p class="muted small">${esc(cleanupLocation(d))}</p><button class="btn primary wide" data-act="tidy-name" data-id="${esc(d.id)}">Save</button></div>`);
     $('#modalRoot #tidy-name').focus({preventScroll:true})},
   'tidy-name':el=>{
     const name=$('#modalRoot #tidy-name').value.trim(),d=S.dives.find(x=>x.id===el.dataset.id);
