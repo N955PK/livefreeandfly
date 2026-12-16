@@ -116,11 +116,8 @@ def fingerprint(browser, theme):
     page.route('https://slate.test/**', lambda r: r.fulfill(path=ROOT / (r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
     page.add_init_script(INIT + """
     const log = JSON.parse(localStorage.getItem('tidemark-v1'));
-    log.dives = Array.from({length:13}, (_,i)=>({
-      ...log.dives[0], id:'d'+i, start:'2026-05-'+String(i+1).padStart(2,'0')+'T09:15',
-      profile:i===12?null:Array.from({length:241},(_,j)=>[j*12,
-        Math.min(1,j/18,(240-j)/28)*(14+3*Math.sin(j/(7+i)+i)+Math.sin(j/4+i)+Math.cos(j/2.7))])
-    }));
+    log.dives = [];
+    log.settings.me.diveCount = 0;
     localStorage.setItem('tidemark-v1', JSON.stringify(log));
     """)
     def show():
@@ -131,10 +128,11 @@ def fingerprint(browser, theme):
     def art():
         return page.locator('.buddy-summary canvas').evaluate('c=>c.toDataURL()')
     show()
-    assert page.evaluate('BUD.art.recent.map(d=>d.id)') == ['d'+str(i) for i in range(11,1,-1)]
     assert page.evaluate("""()=>{
-      const z=buddyTrace([[5,0],[6,1],[55,50],[105,100]],'test');
-      return z[0]>=0 && z.at(-1)<=100 && Math.abs(z.at(-1)-z[0]-50)<1e-8
+      const curves=buddyTraces(ME().username);
+      return S.dives.length===0 && new Set(BUDDY_CURVES).size===50 &&
+        BUDDY_CURVES.every(c=>/^[A-Z]{65}$/.test(c)) &&
+        curves.length===10 && curves.every(c=>c.length===33 && Math.max(...c)>Math.min(...c))
     }""")
     original = art()
     if 'SLATE_SHOTS' in os.environ:
@@ -146,7 +144,13 @@ def fingerprint(browser, theme):
     page.reload()
     show()
     assert art()==original
-    page.evaluate('S.dives=S.dives.filter(d=>d.id!=="d11");save();render()')
+    page.evaluate("""()=>{
+      S.settings.me.name='New Name';
+      S.dives.push({id:'new',start:'2026-05-12T08:00',duration:24,profile:[[0,0],[60,9],[1440,0]]});
+      save();BUD.art=null;render()
+    }""")
+    assert art()==original
+    page.evaluate("S.settings.me.username='another';render()")
     assert art()!=original
     page.close()
     print('fingerprint', theme, 'passed')

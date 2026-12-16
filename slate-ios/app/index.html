@@ -6912,44 +6912,89 @@ function sharedBuddyDives(){
     seen.add(key);return true;
   }).sort((a,b)=>b.d.start.localeCompare(a.d.start));
 }
-// A repeatable random half of elapsed time, even for irregularly sampled dives.
-// Short logbooks reuse dives with a different starting point on each pass.
-function buddyTrace(p,seed){
+// Fingerprint v1. Keep these curves, their order, and the selection algorithm
+// fixed so a profile ID always produces the same card on every device.
+// Each letter is a relative height at one of 65 equally spaced points.
+const BUDDY_CURVES=[
+  'RRRQRSTTSRQPOOPQRRRSTWXXVSTYZYVVWYYXWUTTTTUUVUTRPOQPLHHHIJJHECCCA',
+  'AABDEHLPUXYYYYXXYZZZZZWUSSRQOONNMKKKNPQQQPMMLLKJIJJKKKJIHHGEDBBCE',
+  'ABCDEFGILTXYYZZYZZZYXWXVTQONNNMLLKJIJLKIIHHHIHHIJJKKJIHHHHGECAABB',
+  'EJPSVYZZYXXWXXWVTSSRRPNMLMNNNMMMMMMKJIHGGGGEDEEEECBBBCCDDDDDDDDBA',
+  'QVYZZZXXYYZYWUUUTSQPPOPPOMLJIIIIHGFFHIIHFEEEEEDDDDDEEEEDCCBBBAAAB',
+  'MMLKKLMMLKKMOQQSSTVVWXXWVWXYYYYYZZYWUSRSTTUTRRTROLJJJKKJIHGGEDCBA',
+  'MPQRRQSWZZWTRPONMMLMNMNOMNNQSPNNNMNPOKHFFGHIKJJJKKLKKJIIIHFCAACDF',
+  'PONNNPQQQRSTTTSSSTUUVWXYZYXVTSQONMLLNNNMLKIIHHHGEEFGGGGGGGFECCCBA',
+  'NOOPPPPPPQSSRQTUXYZZYXYYYXWVTSRRQPONOQTSQOLKKKKJIIKMOONMIFCCBAAAB',
+  'DFHIIIIIJLMNOOOOOPRPRTSONNOPRTWXYXWXZZWUUUTSRQPNMLKJHFFEEEEEDDDBA',
+  'FIJGJOSVWXYZZYYXWVUUTRQQRSSRQPOONMLKKLMNNLJGEEEDDCCCCDDDCBCDDDBAA',
+  'MMMMLMNQSUYZYWWXXXYXXXXVUSQRTSQQQPOONMKKKMMLLLMNNNMKJJKJHEBCCCCBA',
+  'ORSXZXVWXYYVSSSTVUTTUUWXYWVTQQQQOMMPPPPQSSPPTTROLLNONKJJJGABBBGIH',
+  'SSSUYZYUSSSUVWWURSSUVTURXYWWVUVTRPOQQRQQNMLLLLKJIJLNOOONMMMMKJIEA',
+  'AIQUUWYZYVRNNPRSTTTUVXYWTQQSUVWWWXZZYVSQQSUWVVWXZZXURQRTUVVVWYZVK',
+  'EEGGGGFEDDEEEEFEEDEHILPUYZZYXXXXWVSQPPPNMLJIIIIIIDEFEAHIHGGFEDDCD',
+  'KNRUTTTXYWURQRRSSTVXXYWVUUTTSTVWWVUWYYWUTTUVWWVVYZWUSRSRQSTROJDAA',
+  'ACDFHGGFEDCAEEGIHHGHJLMLKKKMMOPSUWXZZYXWVVTTQOMNNOONMKJJJJGFFFGFD',
+  'CBBBBCFINPSVXXXXXZYWTQPOPQQQPONMLJIFEDEFHGGGFFGFFFGHIHECCCCDCBAAA',
+  'NNOQUZZWVUTUVVUTSSRQPONOPPOMKKIIIHGEFGHJKLLJIIHFEEEFHIIIIIIGDBAAB',
+  'NORPORSPNLLKMOPPOLLTVWSNNMMNPQPOQTXZXVUUWXUMPIIJHFFBADGJLORTUQMMI',
+  'KPUYZYXXYYXWUSRPONMLKKLLLKJHGGFGFFFFHIJIGFEEEEDEFGHJJIGFEEDBAAACD',
+  'ABBCCCCCCCBCDGMORSSTUUUUUVWYYZXVTTSRRQNLIHGHHGFFFFEDCCDDEFGGHGFFF',
+  'CHLOPONOQSVVVWZZYXVTUVTRPOOONMKJIJJJJIGFEEDEFFGHIIHFECBABCCCCCDDC',
+  'ACINPRRRTUWYXWWWVVWWWXYZZXWVUSRQPOMKIHHIHGGGFDEFGGHJJJHFDCCCCCEFF',
+  'BJQWYZZZWUTUUTTTSTUWYXVSQQQQTWXWSQNKHFEGIJJJJJJJJIHGHIJJJHIIFDCCA',
+  'BAFLNPPOQUWXVQICCBEKPPQRRKLOOOSSQPOMKJIHGEGGLMJJGEHNVZYUPMNUSNILD',
+  'AKOOOOQSTTTUVVXZZYYWUTTSRRRQPPPPPPOPONNNNNLJJLKKLKHHHIKLLLLJJLOMH',
+  'ACHNQSUUWYZZXWUUTTRQOOONMNLKJIIJIHFFGHHIIHHHGGEDDDDFGGGFDCCCBBBCC',
+  'WZYYWWXZYYXVUURPPPQRSRPNMMNPRSSSTTTSPMKKLLNMLLMNONLKIHHHHHHJKIGDA',
+  'CFILNOQTVYZXVTSRQPONOOPPONLMNNNLKKLLKJHFEEEEEEFEFGGFEDDCBAAAAABBB',
+  'OPSXYXXYZZWSPPPQRUTSRTUVSRQQQPPPOOOOQRRPONNNNNNNMNMMMLIFDDDCBBAAB',
+  'HLQUVWZZXWUTSTTTSQOMMOOLLNKIHFFHHIIJJIIHHIJJJIHIJJJIFDCEDCAABBCCA',
+  'ADINQQRRQOMLKLMMLNRWZYYYUTTUVWVVVUSQONLLOPQRRRRQOMKIGEEEDCBBBBCBA',
+  'DEEEJOQSVXYZYWRQUVVUUUUVWTRPNKLIKMNNPRTUURRSQPRSPOPQQPMJGGHFDABBB',
+  'FFILLLLKJKLMMLKMPSRQQTVZXUUTTSQMLKKMNNOQRONLKJIHGHJKLLKJJJIFCBACB',
+  'BDGKQUWYZYXWWWXYXWUTRPNKJIJLLKKJIHFDBAABDFGGGGGFEDBAABCDDDDDDDDCB',
+  'AEJNQQPOOPRRRRSUVXZZYYYYXWWWUVVURQQRRRQOMLLLKKKJKKHFEDDDCBBBBBBCC',
+  'NNOSWZZXWVWWXYZYWWYYXWWWXXXXWWWYYXWUTSTTUURQQSUVVUUUVWYWURMIFFECA',
+  'EGGHJLMNNNNOSXZZXUUVSQMOSUUTSRPNNNMMMMMMPPPOOOOOLHGGFHJJIIHGFEDCA',
+  'GGHIKMOQSVXZYVRRQRSTVUSSQPPOMKKMOMKHHIJIHHFEEFHIHHHHIHHFDDECCBAAB',
+  'HFHHJJIIIHIMOLJGJKIBAGJOQPMLMMOPQNKLLNNPNLMMMKIJLNQTXZZSNIGFIJHGI',
+  'ABCCCDEGJPSUVXZZYYWUVVSRQQQPQQQPPPQSQMKIIIIIIGGGHHHGEDCCCCCCCCDDC',
+  'ABEGIJKKJJIHGFFGGIJJLMOOONNNPQRSSUUVXWUTTTSRTTUWYZZYVRONMLKJHGFGG',
+  'XWWWXWUQPPQRTSRSTSTSSTTSPOPRSSRRQOQTVXTTVYZZYXWVTPOPPSSPNMLGFEEDA',
+  'APQPORWXWXYZYXVWWWVXWWXZYWTPOOQONMLKLMNPQRQPPQRQPNMNRWYWVVWVSQLJF',
+  'QTVXYZYZZZYWWVSRSQPQQRSTTSRPPPPPPOONNOOOONMMMMLJJJKKKJIIHHGGDBAAC',
+  'OQTVXYZYZZXWTRPQQPNMMNNOONMLKIJIHGFFFFFECCBBBBBBCDEEDCBBAABAAABBC',
+  'KRRSSSVXYYWVTTTUZZYXXVTQPOOQRSSSSVYZXVSTTSRRSTUUSQOMLJJLMOPNOROGA',
+  'CFILNNORUZZXVUTTRQPPQQPNKHFFFFFGGGGGGFEDDFGGGFFFFEEDBAABBBCCCDDDC',
+];
+function buddyHash(seed){
   let hash=2166136261;
   for(const c of seed)hash=Math.imul(hash^c.charCodeAt(0),16777619);
-  // Mix the last digits too, so consecutive dives and repeated passes differ.
   hash=Math.imul(hash^(hash>>>16),0x7feb352d);
   hash=Math.imul(hash^(hash>>>15),0x846ca68b);
   hash^=hash>>>16;
-  const half=(p.at(-1)[0]-p[0][0])/2,start=p[0][0]+half*(hash>>>0)/4294967296;
-  let j=1;
-  return Array.from({length:121},(_,i)=>{
-    const t=start+half*i/120;
-    while(j<p.length-1&&p[j][0]<t)j++;
-    const [a,x]=p[j-1],[b,y]=p[j];
-    return x+(y-x)*clamp((t-a)/(b-a||1),0,1)
+  return hash>>>0
+}
+function buddyTraces(key){
+  const pool=BUDDY_CURVES.slice();
+  return Array.from({length:10},(_,row)=>{
+    const seed=key+':'+row;
+    const [curve]=pool.splice(buddyHash(seed)%pool.length,1);
+    const start=buddyHash(seed+':offset')%33;
+    return Array.from(curve.slice(start,start+33),c=>c.charCodeAt(0)-65)
   })
 }
-// Only the owner sees this local drawing. Keep it when another tab replaces the card.
 function drawBuddyTraces(root){
   const canvas=root.querySelector('.buddy-summary canvas');
   if(!canvas)return;
-  const key=ME().username,cache=BUD.art,rows=10;
-  if(cache?.key===key&&cache.version===saveV){
-    canvas.getContext('2d').drawImage(cache.canvas,0,0);return
+  const key=ME().username;
+  if(BUD.art?.key===key){
+    canvas.getContext('2d').drawImage(BUD.art.canvas,0,0);return
   }
-  const recent=sorted().reverse().filter(d=>d.profile?.length>1&&d.profile.at(-1)[0]>d.profile[0][0])
-    .slice(0,rows).map(d=>({id:d.id,p:d.profile}));
-  if(!recent.length){BUD.art=null;return}
-  if(cache?.key===key&&cache.recent.length===recent.length&&recent.every(({id,p},i)=>cache.recent[i].id===id&&cache.recent[i].p===p)){
-    cache.version=saveV;
-    canvas.getContext('2d').drawImage(cache.canvas,0,0);return
-  }
-  const art=canvas.cloneNode(false),ctx=art.getContext('2d'),step=art.height/rows;
+  const traces=buddyTraces(key);
+  const art=canvas.cloneNode(false),ctx=art.getContext('2d'),step=art.height/traces.length;
   ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap='round';
-  for(let row=0;row<rows;row++){
-    const {id,p}=recent[row%recent.length];
-    const depths=buddyTrace(p,key+':'+id+':'+Math.floor(row/recent.length));
+  for(const [row,depths] of traces.entries()){
     // Center each excerpt in its own band, leaving space between adjacent traces.
     const lo=Math.min(...depths),hi=Math.max(...depths),mid=(lo+hi)/2;
     const scale=step*.74/Math.max(hi-lo,1);
@@ -6964,7 +7009,7 @@ function drawBuddyTraces(root){
     ctx.lineTo(lastX,lastY);ctx.stroke()
   }
   canvas.getContext('2d').drawImage(art,0,0);
-  BUD.art={canvas:art,version:saveV,key,recent}
+  BUD.art={canvas:art,key}
 }
 function buddySummary(me,shared){
   const count=new Set(shared.map(x=>x.d.id)).size;
