@@ -6912,47 +6912,59 @@ function sharedBuddyDives(){
     seen.add(key);return true;
   }).sort((a,b)=>b.d.start.localeCompare(a.d.start));
 }
-// Only the profile owner sees these traces. Keep the raster local and reuse it across tab changes.
+// A repeatable random half of elapsed time, even for irregularly sampled dives.
+// Short logbooks reuse dives with a different starting point on each pass.
+function buddyTrace(p,seed){
+  let hash=2166136261;
+  for(const c of seed)hash=Math.imul(hash^c.charCodeAt(0),16777619);
+  // Mix the last digits too, so consecutive dives and repeated passes differ.
+  hash=Math.imul(hash^(hash>>>16),0x7feb352d);
+  hash=Math.imul(hash^(hash>>>15),0x846ca68b);
+  hash^=hash>>>16;
+  const half=(p.at(-1)[0]-p[0][0])/2,start=p[0][0]+half*(hash>>>0)/4294967296;
+  let j=1;
+  return Array.from({length:121},(_,i)=>{
+    const t=start+half*i/120;
+    while(j<p.length-1&&p[j][0]<t)j++;
+    const [a,x]=p[j-1],[b,y]=p[j];
+    return x+(y-x)*clamp((t-a)/(b-a||1),0,1)
+  })
+}
+// Only the owner sees this local drawing. Keep it when another tab replaces the card.
 function drawBuddyTraces(root){
   const canvas=root.querySelector('.buddy-summary canvas');
-  if(!canvas||!S.dives.length){BUD.art=null;return}
-  const key=ME().username;
-  if(BUD.art?.version===saveV&&BUD.art.dives===S.dives&&BUD.art.key===key&&BUD.art.count===S.dives.length){
-    canvas.getContext('2d').drawImage(BUD.art.canvas,0,0);return;
+  if(!canvas)return;
+  const key=ME().username,cache=BUD.art,rows=10;
+  if(cache?.key===key&&cache.version===saveV){
+    canvas.getContext('2d').drawImage(cache.canvas,0,0);return
   }
-  const art=canvas.cloneNode(false),ctx=art.getContext('2d');
-  // Stable selection independent of log order. Repeat a short log across the card.
-  const profiles=[];
-  for(const d of S.dives){
-    if(!(d.profile?.length>1))continue;
-    let rank=2166136261;
-    for(const c of key+':'+d.id)rank=Math.imul(rank^c.charCodeAt(0),16777619);
-    profiles.push({p:d.profile,rank:rank>>>0});
+  const recent=sorted().reverse().filter(d=>d.profile?.length>1&&d.profile.at(-1)[0]>d.profile[0][0])
+    .slice(0,rows).map(d=>({id:d.id,p:d.profile}));
+  if(!recent.length){BUD.art=null;return}
+  if(cache?.key===key&&cache.recent.length===recent.length&&recent.every(({id,p},i)=>cache.recent[i].id===id&&cache.recent[i].p===p)){
+    cache.version=saveV;
+    canvas.getContext('2d').drawImage(cache.canvas,0,0);return
   }
-  profiles.sort((a,b)=>a.rank-b.rank);
-  const {width,height}=art,rows=9,step=height/rows;
+  const art=canvas.cloneNode(false),ctx=art.getContext('2d'),step=art.height/rows;
   ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap='round';
-  for(let row=0;profiles.length&&row<rows;row++){
-    const {p,rank}=profiles[row%profiles.length];
-    const offset=((rank/4294967296+row*.618)%1);
-    // Keep each trace inside one band, even when adjacent dives have very different shapes.
-    const left=-width*.12*offset,span=width*1.12;
-    const top=(row+.1)*step,amplitude=step*.65;
-    const start=p[0][0],duration=p.at(-1)[0]-start||1,n=Math.min(100,p.length-1);
-    const max=p.reduce((m,q)=>Math.max(m,q[1]||0),1);
-    ctx.beginPath();
-    let lastX=left,lastY=top;
-    ctx.moveTo(left,top);
-    for(let i=0;i<=n;i++){
-      const [t,z]=p[Math.round(i*(p.length-1)/n)];
-      const x=left+span*(t-start)/duration,y=top+amplitude*(z||0)/max;
-      ctx.quadraticCurveTo(lastX,lastY,(lastX+x)/2,(lastY+y)/2);
-      lastX=x;lastY=y;
+  for(let row=0;row<rows;row++){
+    const {id,p}=recent[row%recent.length];
+    const depths=buddyTrace(p,key+':'+id+':'+Math.floor(row/recent.length));
+    // Center each excerpt in its own band, leaving space between adjacent traces.
+    const lo=Math.min(...depths),hi=Math.max(...depths),mid=(lo+hi)/2;
+    const scale=step*.74/Math.max(hi-lo,1);
+    const y=z=>(row+.5)*step+(z-mid)*scale;
+    let lastX=0,lastY=y(depths[0]);
+    ctx.beginPath();ctx.moveTo(lastX,lastY);
+    for(let i=1;i<depths.length;i++){
+      const x=art.width*i/(depths.length-1),nextY=y(depths[i]);
+      ctx.quadraticCurveTo(lastX,lastY,(lastX+x)/2,(lastY+nextY)/2);
+      lastX=x;lastY=nextY
     }
-    ctx.lineTo(lastX,lastY);ctx.stroke();
+    ctx.lineTo(lastX,lastY);ctx.stroke()
   }
   canvas.getContext('2d').drawImage(art,0,0);
-  BUD.art={canvas:art,version:saveV,dives:S.dives,key,count:S.dives.length};
+  BUD.art={canvas:art,version:saveV,key,recent}
 }
 function buddySummary(me,shared){
   const count=new Set(shared.map(x=>x.d.id)).size;

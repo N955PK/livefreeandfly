@@ -109,6 +109,49 @@ def onboarding(browser, scenario):
     print(scenario, 'passed')
 
 
+def fingerprint(browser, theme):
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, color_scheme=theme,
+                            has_touch=True, is_mobile=True, reduced_motion='reduce')
+    page.set_default_timeout(5000)
+    page.route('https://slate.test/**', lambda r: r.fulfill(path=ROOT / (r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    page.add_init_script(INIT + """
+    const log = JSON.parse(localStorage.getItem('tidemark-v1'));
+    log.dives = Array.from({length:13}, (_,i)=>({
+      ...log.dives[0], id:'d'+i, start:'2026-05-'+String(i+1).padStart(2,'0')+'T09:15',
+      profile:i===12?null:Array.from({length:241},(_,j)=>[j*12,
+        Math.min(1,j/18,(240-j)/28)*(14+3*Math.sin(j/(7+i)+i)+Math.sin(j/4+i)+Math.cos(j/2.7))])
+    }));
+    localStorage.setItem('tidemark-v1', JSON.stringify(log));
+    """)
+    def show():
+        page.goto('https://slate.test/#buddies')
+        page.locator('#splash').wait_for(state='hidden')
+        page.tap('[data-tab=buddies]')
+        page.wait_for_selector('.buddy-summary canvas')
+    def art():
+        return page.locator('.buddy-summary canvas').evaluate('c=>c.toDataURL()')
+    show()
+    assert page.evaluate('BUD.art.recent.map(d=>d.id)') == ['d'+str(i) for i in range(11,1,-1)]
+    assert page.evaluate("""()=>{
+      const z=buddyTrace([[5,0],[6,1],[55,50],[105,100]],'test');
+      return z[0]>=0 && z.at(-1)<=100 && Math.abs(z.at(-1)-z[0]-50)<1e-8
+    }""")
+    original = art()
+    if 'SLATE_SHOTS' in os.environ:
+        page.screenshot(path=str(Path(os.environ['SLATE_SHOTS']) / f'fingerprint-{theme}.png'))
+    page.evaluate('window.savedArt=BUD.art.canvas')
+    page.tap('[data-tab=requests]')
+    page.tap('[data-tab=buddies]')
+    assert page.evaluate('BUD.art.canvas===window.savedArt') and art()==original
+    page.reload()
+    show()
+    assert art()==original
+    page.evaluate('S.dives=S.dives.filter(d=>d.id!=="d11");save();render()')
+    assert art()!=original
+    page.close()
+    print('fingerprint', theme, 'passed')
+
+
 def check(browser, theme):
     page = browser.new_page(viewport={'width': 390, 'height': 844}, color_scheme=theme,
                             has_touch=True, is_mobile=True, reduced_motion='reduce')
@@ -239,5 +282,6 @@ if __name__ == '__main__':
         for scenario in ('existing','new','offline','web'):
             onboarding(browser, scenario)
         for theme in ('light','dark'):
+            fingerprint(browser, theme)
             check(browser, theme)
         browser.close()
