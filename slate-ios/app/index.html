@@ -962,7 +962,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddies .opt:first-child{border-top:0}
 .buddies .card:not(.bdform){padding-top:3px;padding-bottom:3px}
 #bd-res:empty{display:none}
-.buddy-summary{margin-bottom:22px;position:relative;isolation:isolate;overflow:hidden;border-radius:24px;padding:19px 17px 16px;background:linear-gradient(118deg,#064b50,#087a75);color:white}
+.buddy-summary{margin-bottom:22px;position:relative;isolation:isolate;overflow:hidden;border-radius:24px;padding:19px 17px 16px;background:linear-gradient(118deg,color-mix(in srgb,var(--buddy-accent) 64%,black),var(--buddy-accent));color:white}
 .buddy-summary canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;opacity:.22;mask-image:linear-gradient(110deg,#000,#0007 40%,#000 70%);pointer-events:none}
 .buddy-id{display:flex;align-items:center;gap:12px;margin:0 0 18px}
 .buddy-id>div{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -973,7 +973,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddy-summary .buddy-id{gap:10px}
 .buddy-summary .buddy-id small{line-height:1.25}
 .buddy-summary .buddy-id small+small{margin-top:1px}
-.buddy-summary .buddy-avatar{width:clamp(68px,22vw,84px);height:clamp(68px,22vw,84px);font-size:1.5rem;background:#ddf7f1;color:#075553}
+.buddy-summary .buddy-avatar{width:clamp(68px,22vw,84px);height:clamp(68px,22vw,84px);font-size:1.5rem;background:color-mix(in srgb,var(--buddy-accent) 12%,white);color:color-mix(in srgb,var(--buddy-accent) 72%,black)}
 .buddy-summary .buddy-edit{align-self:flex-start;flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-10px -8px 0 0;padding:0;color:inherit;background:transparent;border:none}
 .buddy-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #ffffff40;padding-top:13px;text-align:center}
 .buddy-stats div+div{border-left:1px solid #ffffff36}
@@ -6080,11 +6080,11 @@ $('#phin').addEventListener('change',async e=>{
 /* the accent: one of the named ones, or one the user picked. From a picked colour come the three the page uses: the colour itself (lifted
    a little in the dark, where a deep one would not show), the ink on it, white or near black by whichever reads better, and a soft wash of it. */
 const accKey=()=>{const a=S.settings.accent||'teal';return a==='custom'&&S.settings.accentCustom?'custom':ACCENTS[a]?a:a==='pink'?'red':a==='orange'?'red':'teal'};
-function accMake(hex){
+function accMake(hex,maxLight=.55){
   const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)),hx=c=>'#'+c.map(v=>Math.round(Math.max(0,Math.min(255,v))).toString(16).padStart(2,'0')).join(''),
     mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t),lum=c=>{const f=v=>{v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2])},
     ink=c=>lum(c)>.36?'#111111':'#ffffff',base=rgb(hex);
-  let lt=base;while(lum(lt)>.55)lt=mix(lt,[0,0,0],.12);   // a colour too pale to show on white is deepened
+  let lt=base;while(lum(lt)>maxLight)lt=mix(lt,[0,0,0],.12);   // a colour too pale to show on white is deepened
   let dk=base;while(lum(dk)<.2)dk=mix(dk,[255,255,255],.12);
   return [['',hx(lt),ink(lt),hx(mix(lt,[255,255,255],.86))].slice(1),[hx(dk),ink(dk),hx(mix(dk,[24,26,28],.84))]];
 }
@@ -6095,6 +6095,9 @@ const hueOf=hex=>{const m=/^#([0-9a-f]{6})$/i.exec(hex||'');if(!m)return null;co
 function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t==='light'||t==='dark')de.setAttribute('data-theme',t);else de.removeAttribute('data-theme');
   const dark=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches),a=accPair(),c=a&&a[dark?2:1];
   ['--accent','--accent-ink','--accent-soft'].forEach((k,i)=>c?de.style.setProperty(k,c[i]):de.style.removeProperty(k));
+  // The profile card has white lettering in both themes. Keep pale custom colors readable.
+  const card=accKey()==='custom'?accMake(S.settings.accentCustom,.17)[0][0]:a[1]?.[0]||'#087A75';
+  de.style.setProperty('--buddy-accent',card);
   /* Known sites are amber and the diver's own the accent; an accent near amber would make them one, so the sites turn slate */
   {const h=hueOf(getComputedStyle(de).getPropertyValue('--accent').trim()),am=36;
     if(h!=null&&Math.min(Math.abs(h-am),360-Math.abs(h-am))<30)de.style.setProperty('--site',dark?'#A3B1C8':'#56647E');else de.style.removeProperty('--site')}
@@ -6605,7 +6608,7 @@ function drawBuddyTraces(){
   }
   profiles.sort((a,b)=>a.rank-b.rank);
   const {width,height}=art,rows=9,step=height/(rows-1);
-  ctx.strokeStyle='#a2fff2';ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap='round';
+  ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap='round';
   for(let row=0;profiles.length&&row<rows;row++){
     const {p,rank}=profiles[row%profiles.length];
     const offset=((rank/4294967296+row*.618)%1);
