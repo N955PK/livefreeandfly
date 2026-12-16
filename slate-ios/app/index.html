@@ -245,6 +245,8 @@ table.t tr:last-child td{border-bottom:0}
 .photo-progress div{display:flex;gap:10px;justify-content:center}
 .photo-progress [hidden]{display:none}
 .photo-open{display:block;width:100%;padding:0;background:none;border:0}
+.photos .photo-first{position:absolute;bottom:4px;left:4px;width:32px;height:32px;border-radius:50%;border:0;background:#0009;color:white;font-size:19px}
+.form .photos .x{width:32px;height:32px}
 .photos .x{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:16px;line-height:1}
 .sig{border:1px dashed var(--line);border-radius:12px;background:var(--surface);touch-action:none;width:100%;height:120px;display:block}
 .sigimg{max-width:240px;height:auto;border-radius:10px;background:#fff;border:1px solid var(--line);display:block}
@@ -1036,7 +1038,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddy-summary .buddy-avatar{width:clamp(68px,22vw,84px);height:clamp(68px,22vw,84px);font-size:1.5rem;background:color-mix(in srgb,var(--buddy-accent) 12%,white);color:color-mix(in srgb,var(--buddy-accent) 72%,black)}
 .buddy-summary .buddy-edit{align-self:flex-start;flex:none;display:grid;place-items:center;width:44px;height:44px;margin:-10px -8px 0 0;padding:0;color:inherit;background:transparent;border:none}
 .buddy-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #ffffff40;padding-top:13px;text-align:center}
-.buddy-stats div+div{border-left:1px solid #ffffff36}
+.buddy-stats button .post-chevron{display:inline;margin:0;font-weight:700}
+.buddy-stats button{font:inherit;color:inherit;border:0;background:none;padding:0}
+.post-archive .buddy-open{display:flex;align-items:center;justify-content:space-between;padding:14px 0}
+.post-archive .ot{display:grid;gap:3px;text-align:left}
+.post-archive small{color:var(--ink2)}
+.buddy-stats>*+*{border-left:1px solid #ffffff36}
 .buddy-stats b{display:block;font-variant-numeric:tabular-nums;font-size:1.45rem;line-height:1.1}
 .buddy-stats span{display:block;font-size:.77rem;margin-top:4px}
 .buddy-open{display:block;color:inherit;font:inherit;text-align:left;padding:0;width:100%;background:none;border:0;cursor:pointer}
@@ -1434,6 +1441,9 @@ body.picking #mappins{pointer-events:none}
 .mgo em{font-style:normal;font-weight:600;color:var(--ink)}.pinm.pinu{color:var(--muted)}
 .mrow>.btn{flex:none}
 .cleanup .mgo .mid>span{white-space:normal}
+.sheet .body .opt .row [data-act^="batch-"]{width:auto;min-width:76px}
+.batch input[type=checkbox]{appearance:auto;width:22px;height:22px;accent-color:var(--accent);flex:none}
+.batch .body>.row{margin-top:10px}
 .cleanup .mgo{cursor:default}
 .cleanup .lnk{flex:none;min-height:44px;min-width:44px;justify-content:center}
 .cleanup .icon-btn{flex:none;width:44px;height:44px;padding:0;margin-right:-5px}
@@ -1620,7 +1630,9 @@ html:has(.sf-view[open]),body:has(.sf-view[open]){overflow:hidden}
 .sf-view .exit{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;z-index:1;height:44px;width:44px;background:#21272ddd;border-radius:50%}
 .sf-view .gallery{width:100%;height:100%;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
 .sf-view .gallery::-webkit-scrollbar{display:none}
-.sf-view .frame{position:relative;flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:center;scroll-snap-stop:always}
+.sf .scene,.sf .sf-note{touch-action:manipulation}
+.sf-view .gallery{touch-action:none}
+.sf-view .frame{overflow:hidden;position:relative;flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:center;scroll-snap-stop:always}
 .sf-view .pages{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));display:flex;background:#0008;border-radius:24px}
 .sf-view .pages button{width:min(36px,7.5vw);height:36px}
 .sf-view .pages button::before{content:"";width:7px;height:7px;border-radius:50%;background:#ffffff60}
@@ -2308,7 +2320,8 @@ function openSiteCleanup(scroll=0){
   const groups=new Map();
   for(const d of dives){
     const unnamed=noName(d.site?.trim());
-    const group=ownSite(d)?'Missing name':unnamed?'Missing name and location':'Missing location';
+    const missing=cleanupLocation(d)?'pin':'location';
+    const group=ownSite(d)?'Missing name':unnamed?'Missing name and '+missing:'Missing '+missing;
     const number='Dive '+nums.get(d.id),place=cleanupLocation(d);
     const title=unnamed?(place||number):d.site;
     const location=unnamed?'':place;
@@ -3289,10 +3302,10 @@ function renderNav(r){
 function updateBuddyDot(){
   const tab=$('#nav [data-to=buddies]');
   if(!tab)return;
-  const pending=ME()&&(BUD.links?.asks.length||pendingBuddyDives().length);
+  const pending=ME()&&(BUD.links?.asks.length||pendingBuddyDives().length||FEED.unread());
   const dot=tab.querySelector('.ndot');
   if(!pending)dot?.remove();
-  else if(!dot)tab.insertAdjacentHTML('beforeend','<i class="ndot" role="img" aria-label="Incoming requests"></i>');
+  else if(!dot)tab.insertAdjacentHTML('beforeend','<i class="ndot" role="img" aria-label="New activity"></i>');
 }
 let NAVT=null;
 function navThumb(snap){
@@ -4345,10 +4358,13 @@ function filtered(){
   });
 }
 function placeLabels(){const m=new Map();mapData().groups.forEach(g=>g.dives.forEach(d=>m.set(d.id,g.place)));return m}
+document.addEventListener('keydown',e=>{
+  if(e.target.matches?.('[data-act=feed-retry]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
+});
 function feedMark(d){
   if(!d.feedId)return '';
   const label=d.feedPending?'Feed update pending':'Shared to feed';
-  return `<i class="feed-mark" data-shared="${esc(d.feedId)}" role="img" title="${label}" aria-label="${label}">${ICON.buddies}</i>`
+  return `<i class="feed-mark" data-shared="${esc(d.feedId)}" ${d.feedPending?'role="button" tabindex="0" data-act="feed-retry"':'role="img"'} title="${label}" aria-label="${label}">${ICON.buddies}</i>`
 }
 function diveRows(){
   const nums=diveNums(),list=filtered(),pl=placeLabels();if(!list.length)return `<p class="muted" style="margin-top:16px">No dives match.${UI.mode!=='all'?` <button class="lnk" data-act="mode" data-m="all">Show every type</button>`:''}</p>`;
@@ -4397,11 +4413,12 @@ function viewDive(d){
   const usedBar=gases.reduce((a,g)=>warnUsed(g)?a+(g.p0-g.p1):a,0);
   const gasUsedTxt=sac?(imp()?(sac.used/CUFT).toFixed(0)+' ft³':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):(usedBar>0?fP(usedBar):'–'));
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(()=>{const b=breathing(d,an);return b?fSAC(b.l)+' est.':'–'})();
-  const bl=loggedBuddies(d).map(b=>b.name);
+  const bl=loggedBuddies(d).map(b=>b.id&&budNames().includes(b.id)?
+    `<button class="lnk" data-act="logged-profile" data-u="${esc(b.id)}">${esc(b.name)}</button>`:esc(b.name));
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
   const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface interval']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
-  const meta=[bl.length?'With '+esc(bl.join(', ')):'',esc((d.tags||[]).join(', ')),d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''].filter(Boolean).join(' · ');
+  const meta=[bl.length?'With '+bl.join(', '):'',esc((d.tags||[]).join(', ')),d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''].filter(Boolean).join(' · ');
   const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
   const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${clock}</b><span>Start</span></div></div></div>`;
   const factsCard=facts||meta?`<div class="card">${facts?`<div class="st3">${facts}</div>`:''}${meta?`<p class="ovmeta">${meta}</p>`:''}</div>`:'';
@@ -5346,14 +5363,16 @@ function collectGear(){
 /* Settings: the gear at the top of every page opens them over the page, and a change shows at once behind them */
 function prefsHtml(){
   const sw=(k,opts)=>`<div class="sw">${opts.map(([v,l])=>`<button class="btn ${S.settings[k]===v?'on':''}" data-act="set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
-  return `<div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
-<div class="sr"><span>Clock</span>${sw('clock',[['12','12-hour'],['24','24-hour']])}</div>
-<div class="sr"><span>Accent</span><div class="swats" role="radiogroup" aria-label="Accent colour">${Object.entries(ACCENTS).map(([k,a])=>`<button class="swat ${accKey()===k?'on':''}" role="radio" aria-checked="${accKey()===k}" aria-label="${a[0]}" data-act="accent" data-v="${k}" style="--c:${a[1]?a[1][0]:'#087A75'}"></button>`).join('')}<label class="swat cust ${accKey()==='custom'?'on set':''}" role="radio" aria-checked="${accKey()==='custom'}" aria-label="Custom colour" style="--c:${S.settings.accentCustom||'#087A75'}"><input type="color" id="accent-custom" value="${S.settings.accentCustom||'#087A75'}" aria-label="Pick a custom accent colour"></label></div></div>
-<div class="sr"><span>Theme</span>${sw('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>
-<div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
+  const section=(title,body)=>`<section class="gsec"><h2 class="gh eyebrow">${title}</h2><div class="card sf-settings">${body}</div></section>`;
+  const units=`<div class="sr"><span>Units</span>${sw('units',[['metric','Metric'],['imperial','Imperial']])}</div>
+<div class="sr"><span>Clock</span>${sw('clock',[['12','12-hour'],['24','24-hour']])}</div>`;
+  const appearance=`<div class="sr"><span>Accent</span><div class="swats" role="radiogroup" aria-label="Accent color">${Object.entries(ACCENTS).map(([k,a])=>`<button class="swat ${accKey()===k?'on':''}" role="radio" aria-checked="${accKey()===k}" aria-label="${a[0]}" data-act="accent" data-v="${k}" style="--c:${a[1]?a[1][0]:'#087A75'}"></button>`).join('')}<label class="swat cust ${accKey()==='custom'?'on set':''}" role="radio" aria-checked="${accKey()==='custom'}" aria-label="Custom colour" style="--c:${S.settings.accentCustom||'#087A75'}"><input type="color" id="accent-custom" value="${S.settings.accentCustom||'#087A75'}" aria-label="Pick a custom accent colour"></label></div></div>
+<div class="sr"><span>Theme</span>${sw('theme',[['auto','Auto'],['light','Light'],['dark','Dark']])}</div>`;
+  const diving=`<div class="sr"><span>Gradient factors <button class="lnk" data-act="gloss" data-t="gl-gf" aria-label="What is a gradient factor?">?</button></span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="GF low" data-set="gfLo" value="${S.settings.gfLo}"><i>/</i><input class="mini" type="number" inputmode="numeric" aria-label="GF high" data-set="gfHi" value="${S.settings.gfHi}"></span></div>
 <div class="sr"><span>Reserve pressure</span><span class="duo"><input class="mini" type="number" inputmode="numeric" aria-label="Reserve pressure" data-set="reserve" value="${Math.round(pv(RES()))}"><span class="unit">${pu()}</span></span></div>
 <div class="sr"><span>Default tank</span><select data-set="tank" aria-label="Default tank" style="max-width:58%">${TANKS.map(t=>`<option value="${esc(t[0])}" ${usualTank()===t?'selected':''}>${esc(t[0])}</option>`).join('')}</select></div>
  <div class="sr"><span>Dives before Slate</span><input class="mini" type="number" inputmode="numeric" aria-label="Scuba dives before this app" data-set="startNum" value="${S.settings.startNum||0}"></div>`;
+  return section('Appearance',appearance)+section('Units and time',units)+section('Diving',diving)
 }
 function viewMore(){
   const missing=S.dives.filter(needsSite).length;
@@ -5368,6 +5387,7 @@ ${!CL.known?'':`<div class="opt"><div class="ot"><b>iCloud sync</b><small id="cl
 <div class="opt"><div class="ot"><b>Backup and export</b><small>${backupText()}</small></div><span class="oa"><button class="btn sm${backupAge()===0?'':' primary'}" data-act="export"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v5h14v-5"/></svg>Export</button></span></div></div></section>
 <section class="gsec" data-sec="logbook"><h2 class="gh eyebrow">Logbook</h2><div class="card">
 <div class="opt"><div class="ot"><b>Site directory</b></div><button class="btn sm" data-act="sites"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>Open</button></div>
+${S.dives.length>1?`<div class="opt"><div class="ot"><b>Edit multiple dives</b></div><button class="btn sm" data-act="batch-start">Select dives</button></div>`:''}
 ${missing?`<div class="opt"><div class="ot"><b>Tidy up sites</b><small>${missing} ${missing===1?'dive':'dives'}</small></div><button class="btn sm" data-act="tidy-sites"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6l2.5 2.5L9 4M13 6.5h9M2 17l2.5 2.5L9 15M13 17.5h9"/></svg>Review</button></div>`:''}
 
 <div class="opt"><div class="ot"><b>Storage</b><small>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</small></div><button class="btn sm" data-act="storage" aria-haspopup="dialog"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/></svg>Manage</button></div>
@@ -5385,7 +5405,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 </div></section>
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
-<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate checks iCloud for an existing profile on first launch. People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings. Logbook edits update shared dives until you remove them from the feed. Buddy selections stay private. Photos you select may download from iCloud. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate checks iCloud for an existing profile on first launch. People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings. Logbook edits update shared dives until you remove them from the feed. Buddy selections stay private. Photos you select may download from iCloud. Pending privacy changes and read markers stay on this device. Optional iPhone alerts use Apple services and omit names and post content. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
 ${pubP()?`<a class="hlink" href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20Slate%20profile" target="_blank" rel="noopener"><b>Report a profile</b></a>`:''}
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section></div>`;
@@ -5542,33 +5562,36 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
 ${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'','number','data-change="watertemp"')}</div>
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
 ${d.mode==='ccr'?`<div class="fgrid c3" style="margin-top:8px">${fld('f-sp','Low setpoint (bar)',d.setpoint||1.3,'number','step="0.1"')}${fld('f-sph','High setpoint (bar)',d.spHigh||'','number','step="0.1"')}${fld('f-sps','Switch depth ('+du()+')',d.spSwitch?r1(dv(d.spSwitch)):'')}</div><p class="muted small" style="margin:6px 0 0">Leave the high setpoint blank for a single setpoint all dive.</p>`:''}</section>
-${gearPick}<section class="fsec"><h3 class="fh">Exposure protection and weight</h3><div class="fgrid">
+<section class="fsec"><h3 class="fh">Buddies</h3>${buddyField(d)}</section>
+<section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
+<div class="fgrid"><label class="f full">Tags (comma separated)<input type="text" id="f-tags" value="${esc((d.tags||[]).join(', '))}" placeholder="wreck, drift, night"></label>
+<label class="f full">Notes<textarea id="f-notes">${esc(d.notes||'')}</textarea></label></div></section>
+<details class="fsec fold2" data-group="photos" ${(d.photos||[]).length?'open':''}><summary>Photos${(d.photos||[]).length?' ('+d.photos.length+')':''}</summary><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><button type="button" class="photo-open" data-act="draft-photo" data-i="${i}"><img src="${esc(p)}" alt="Dive photo ${i+1}"></button>${i?`<button type="button" class="photo-first" data-act="photo-first" data-i="${i}" aria-label="Make photo ${i+1} first">↑</button>`:''}<button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
+<button class="btn sm" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.plus} Add photos</button></details>
+<details class="fsec fold2" data-group="conditions"><summary>Conditions</summary><div class="fgrid">${fld('f-vis','Visibility ('+du()+')',d.vis!=null?r1(dv(d.vis)):'')}
+<label class="f">Current<select id="f-cur">${[['','—'],['none','None'],['light','Light'],['medium','Medium'],['strong','Strong']].map(([v,l])=>`<option value="${v}" ${(d.current||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+<label class="f">Entry<select id="f-entry">${[['','—'],['shore','Shore'],['boat','Boat']].map(([v,l])=>`<option value="${v}" ${(d.entry||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
+${fld('f-surf','Surface pressure (mbar)',d.surfP?Math.round(d.surfP*1000):'')}
+</div>
+</details>
+<details class="fsec fold2" data-group="kit"><summary>Gear and suit</summary>${gearPick}<section class="fsec"><h3 class="fh">Exposure protection and weight</h3><div class="fgrid">
 ${suitPick}<label class="f full">Suit<select id="f-suit-t" data-change="suittype">${[['','Not recorded'],['wet','Wetsuit'],['dry','Drysuit'],['other','Other']].map(([v,l])=>`<option value="${v}" ${su.type===v?'selected':''}>${l}</option>`).join('')}</select></label>
 ${su.type==='wet'?`<label class="f">Thickness (mm)<input type="text" inputmode="text" autocapitalize="off" autocorrect="off" id="f-smm" placeholder="5 or 8/7" value="${esc(su.mm!=null?su.mm:'')}"></label><label class="f">Style<select id="f-sstyle"><option value="">—</option>${SUITSTYLES.map(x=>`<option ${su.style===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Seals<select id="f-ssemi"><option value="">Standard</option><option value="1" ${su.semi?'selected':''}>Semi-dry</option></select></label>`:''}
 ${su.type==='dry'?`<label class="f">Material<select id="f-smat"><option value="">—</option>${DRYMATS.map(x=>`<option ${su.mat===x?'selected':''}>${x}</option>`).join('')}</select></label><label class="f">Undergarment<select id="f-sund"><option value="">—</option>${DRYUNDER.map(x=>`<option ${su.under===x?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
 ${su.type==='other'?`<label class="f full">Description<input type="text" id="f-suit" value="${esc(su.text)}" placeholder="Rash guard and shorts"></label>`:''}
 ${su.type==='wet'?fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):''):fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'').replace('<label class="f">','<label class="f full">')}</div></section>
-${d.mode==='free'?`<section class="fsec"><h3 class="fh">Freediving</h3><div class="fgrid"><label class="f full">Discipline<select id="f-fdd"><option value="">—</option>${FDISC.map(x=>`<option ${d.fdDisc===x?'selected':''}>${x}</option>`).join('')}</select></label>
-${fld('f-fdn','Dives in session',d.fdCount||'')}<label class="f">Longest breath-hold<input type="text" id="f-fdh" inputmode="numeric" placeholder="m:ss" value="${esc(holdText(d.fdHold))}"></label></div></section>`:`<section class="fsec"><h3 class="fh">Gas</h3>${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add tank</button>`:''}</section>`}
-<section class="fsec"><h3 class="fh">Conditions</h3><div class="fgrid">${fld('f-vis','Visibility ('+du()+')',d.vis!=null?r1(dv(d.vis)):'')}
-<label class="f">Current<select id="f-cur">${[['','—'],['none','None'],['light','Light'],['medium','Medium'],['strong','Strong']].map(([v,l])=>`<option value="${v}" ${(d.current||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
-<label class="f">Entry<select id="f-entry">${[['','—'],['shore','Shore'],['boat','Boat']].map(([v,l])=>`<option value="${v}" ${(d.entry||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
-${fld('f-surf','Surface pressure (mbar)',d.surfP?Math.round(d.surfP*1000):'')}
-</div></section>
-<section class="fsec"><h3 class="fh">Buddies</h3>${buddyField(d)}</section>
-<section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
-<div class="fgrid"><label class="f full">Tags (comma separated)<input type="text" id="f-tags" value="${esc((d.tags||[]).join(', '))}" placeholder="wreck, drift, night"></label>
-<label class="f full">Notes<textarea id="f-notes">${esc(d.notes||'')}</textarea></label></div></section>
-<details class="fsec fold2" ${(d.photos||[]).length?'open':''}><summary>Photos${(d.photos||[]).length?' ('+d.photos.length+')':''}</summary><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><button type="button" class="photo-open" data-act="draft-photo" data-i="${i}"><img src="${esc(p)}" alt="Dive photo ${i+1}"></button><button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
-<button class="btn sm" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.plus} Add photos</button></details>
-<details class="fsec fold2" ${d.sig?'open':''}><summary>Buddy sign-off${d.sig?' <span class="signed">Signed</span>':''}</summary>
+</details>
+<details class="fsec fold2" data-group="gas"><summary>${d.mode==='free'?'Freediving':'Tanks and gas'}</summary>${d.mode==='free'?`<section class="fsec"><div class="fgrid"><label class="f full">Discipline<select id="f-fdd"><option value="">—</option>${FDISC.map(x=>`<option ${d.fdDisc===x?'selected':''}>${x}</option>`).join('')}</select></label>
+${fld('f-fdn','Dives in session',d.fdCount||'')}<label class="f">Longest breath-hold<input type="text" id="f-fdh" inputmode="numeric" placeholder="m:ss" value="${esc(holdText(d.fdHold))}"></label></div></section>`:`<section class="fsec">${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add tank</button>`:''}</section>`}
+</details>
+<details class="fsec fold2" data-group="sign" ${d.sig?'open':''}><summary>Buddy sign-off${d.sig?' <span class="signed">Signed</span>':''}</summary>
 ${d.sig?`<img class="sigimg" src="${esc(d.sig)}" alt="Saved signature"><div class="muted small" style="margin:6px 0 10px">${esc(d.sigName||'')}</div>
 <div class="row" style="gap:8px"><button class="btn sm" data-act="sig-redo">Sign again</button><button class="btn sm danger" data-act="sig-remove">Remove</button></div>`
 :`<div class="muted small" style="margin-bottom:8px">Your buddy signs below with a finger or mouse, then saves it.</div>
 <canvas id="sig" class="sig" width="600" height="240" aria-label="Signature pad"></canvas>
 <input type="text" id="f-signame" aria-label="Name or certification number of the person signing" value="${esc(d.sigName||'')}" placeholder="Name or cert number" style="margin-top:8px">
 <div class="row" style="margin-top:8px;gap:8px"><button class="btn sm" data-act="sig-clear">Clear</button><button class="btn sm primary" data-act="sig-save">Save signature</button></div>`}</details>
-<details class="fsec fold2"><summary>Dive computer</summary><div class="fgrid c4">${fld('f-gflo','GF low',d.gfLo)}${fld('f-gfhi','GF high',d.gfHi)}
+<details class="fsec fold2" data-group="computer"><summary>Dive computer</summary><div class="fgrid c4">${fld('f-gflo','GF low',d.gfLo)}${fld('f-gfhi','GF high',d.gfHi)}
 ${fld('f-bat0','Battery start %',c.bat0)}${fld('f-bat1','Battery end %',c.bat1)}
 <label class="f">Serial<input type="text" id="f-ser" value="${esc(c.serial||'')}"></label><label class="f">Firmware<input type="text" id="f-fw" value="${esc(c.fw||'')}"></label></div></details>
 </div></div></div>`;
@@ -5633,7 +5656,10 @@ document.addEventListener('keydown',e=>{
 });
 function showDiveSheet(keepScroll){
   const sc=keepScroll&&$('#sheetRoot .sheet')?$('#sheetRoot .sheet').scrollTop:0;
-  openSheet(diveSheet(SH.draft));initSig();if(ME())budEnter();
+  const expanded=$$('#frm details[data-group][open]').map(el=>el.dataset.group);
+  openSheet(diveSheet(SH.draft));
+  for(const el of $$('#frm details[data-group]'))if(expanded.includes(el.dataset.group))el.open=true;
+  initSig();if(ME())budEnter();
   if(keepScroll)$('#sheetRoot .sheet').scrollTop=sc;
 }
 function initSig(){
@@ -6187,7 +6213,83 @@ function openBuddySearch(value=''){
   addEventListener('hashchange',focus,{once:true});go('buddies')
 }
 
+function batchSheet(ids=new Set(),query=''){
+  SH={view:1,ids};
+  openSheet(`<div class="sheet batch" role="dialog" aria-label="Edit dives">${sheetBar('Edit dives','<button class="btn ghost" data-act="close-sheet">Cancel</button>','<button class="btn primary" data-act="batch-next">Next</button>')}
+    <div class="body">${searchPill('batch-q','Search dives','Search dives',query)}
+    <div class="row"><b class="sp" id="batch-count"></b><button class="lnk" data-act="batch-all">Select all</button></div>
+    <div id="batch-list"></div></div></div>`);
+  const nums=diveNums(),rows=sorted().reverse().map(d=>({d}));
+  const input=$('#batch-q'),list=$('#batch-list');
+  function count(){
+    $('#batch-count').textContent=ids.size+' selected';
+    $('[data-act=batch-next]').disabled=!ids.size;
+    $('[data-act=batch-all]').textContent=SH.matches.length&&SH.matches.every(d=>ids.has(d.id))?'Deselect all':'Select all'
+  }
+  function draw(){
+    const q=SlateSites.norm(input.value);
+    SH.query=input.value;SH.matches=rows.filter(r=>!q||(r.key??=diveHay(r.d,nums)).includes(q)).map(r=>r.d);
+    list.innerHTML=SH.matches.map(d=>`<label class="opt"><input type="checkbox" value="${esc(d.id)}" ${ids.has(d.id)?'checked':''}><span class="ot"><b>${esc(d.site||d.place||'Untitled dive')}</b><small>Dive ${nums.get(d.id)} · ${esc(fDate(d.start))} · ${esc(fTime(d.start))}</small></span>${feedMark(d)}</label>`).join('')||'<p class="muted">No dives match</p>';
+    count()
+  }
+  input.oninput=draw;
+  list.onchange=e=>{ids[e.target.checked?'add':'delete'](e.target.value);count()};
+  SH.draw=draw;draw()
+}
+function batchAction(){
+  const {ids,query}=SH;
+  if(!ids.size)return;
+  SH={view:1,ids,query};
+  const shared=S.dives.filter(d=>ids.has(d.id)&&d.feedId).length;
+  openSheet(`<div class="sheet" role="dialog" aria-label="Edit selection">${sheetBar(ids.size+(ids.size===1?' dive':' dives'),'<button class="btn" data-act="batch-back">Back</button>',DONE)}
+  <div class="body"><div class="opt"><b class="sp">Dive site</b><button class="btn sm" data-act="batch-site">Change site</button></div>
+  ${shared?`<p class="small muted">Site changes update ${shared} shared ${shared===1?'post':'posts'}.</p>`:''}
+  <div class="opt"><b class="sp">Buddies</b><div class="row"><button class="btn sm" data-act="batch-add" aria-label="Add buddies">Add</button><button class="btn sm" data-act="batch-remove" aria-label="Remove buddies">Remove</button></div></div></div></div>`)
+}
+const buddyKey=b=>b.id?'id:'+b.id:'name:'+b.name.toLowerCase();
+function batchPeople(remove){
+  const {ids,query}=SH,all=new Map();
+  for(const d of S.dives)if(ids.has(d.id))for(const b of loggedBuddies(d))all.set(buddyKey(b),b);
+  SH={view:1,ids,query,remove,all,draft:{}};
+  const title=remove?'Remove buddies':'Add buddies';
+  const items=[...all].map(([key,b])=>`<label class="opt"><input type="checkbox" value="${esc(key)}"><b>${esc(b.name)}</b></label>`).join('');
+  openSheet(`<div class="sheet batch" role="dialog" aria-label="${title}">${sheetBar(title,'<button class="btn" data-act="batch-next">Back</button>','<button class="btn primary" data-act="batch-save">Save</button>')}
+   <div class="body">${remove?items||'No buddies on these dives':buddyField(SH.draft)}</div></div>`);
+  if(!remove&&ME())budEnter()
+}
+function batchSave(){
+  const {ids,remove,draft}=SH;
+  if(!remove&&$('#f-bud-in').value.trim())editBuddies();
+  const chosen=remove?$$('#sheetRoot input:checked').map(e=>SH.all.get(e.value)):loggedBuddies(draft);
+  if(!chosen.length){toast('Choose a buddy');return}
+  const old=S.dives,before=snapDives(ids);
+  S.dives=old.map(d=>{
+    if(!ids.has(d.id))return d;
+    const people=new Map(loggedBuddies(d).map(b=>[buddyKey(b),b]));
+    for(const b of chosen){
+      if(remove)people.delete(buddyKey(b));
+      else{
+        if(b.id)people.delete(buddyKey({name:b.name}));
+        people.set(buddyKey(b),b)
+      }
+    }
+    const copy={...d};setLoggedBuddies(copy,[...people.values()]);return touch(copy)
+  });
+  if(!save()){S.dives=old;noteSeen();toast('Could not save');return}
+  closeSheet();render();toast('Buddies updated',()=>undoTo(before))
+}
 const ACT={
+  'batch-start':()=>batchSheet(),
+  'batch-all':()=>{
+    const {matches,ids}=SH,action=matches.every(d=>ids.has(d.id))?'delete':'add';
+    matches.forEach(d=>ids[action](d.id));SH.draw()
+  },
+  'batch-next':batchAction,
+  'batch-back':()=>batchSheet(SH.ids,SH.query),
+  'batch-site':()=>spOpen([...SH.ids][0],{ids:SH.ids,title:SH.ids.size+' selected',back:'batch'}),
+  'batch-add':()=>batchPeople(false),
+  'batch-remove':()=>batchPeople(true),
+  'batch-save':batchSave,
   'search-slate':searchSlate,
   'cat-explore':()=>{location.hash='map'},
   'em-here':()=>emHere(),
@@ -6210,8 +6312,8 @@ const ACT={
       else{d.lat=o.ll[0];d.lon=o.ll[1];d.llBy='hand';d.site=nm;delete d.loc;delete d.siteMatch}
       SC=null;SP=null;SH.dirty=true;confirmBox.close();showDiveSheet();return}
     SC=null;confirmBox.close();
-    if(o.q)siteLinkDive(o.id,o.q,o.ids);else if(o.gaz!=null)placeRough(o.ids,o.gaz);else placeDives(o.id,o.ll[0],o.ll[1],nm,o.ids,o.trip,o.own&&'Linked to '+o.own)},
-  'sp-back':()=>{if(!SP)return;if(SP.draft){SP=null;showDiveSheet();return}if(SP.back==='cleanup')openSiteCleanup(SP.scroll);else if(SP.back==='book')ACT['book-back']();else if(SP.back==='matches')openSheet(siteMatchesSheet());else if(SP.back==='tidy')openSheet(siteEditSheet(SP.name))},
+    if(o.q)siteLinkDive(o.id,o.q,o.ids);else if(o.gaz!=null)placeRough(o.ids,o.gaz);else placeDives(o.id,o.ll[0],o.ll[1],nm,o.ids,o.trip&&SP?.back!=='batch',o.own&&'Linked to '+o.own)},
+  'sp-back':()=>{if(!SP)return;if(SP.draft){SP=null;showDiveSheet();return}if(SP.back==='batch'){SP=null;batchAction();return}if(SP.back==='cleanup')openSiteCleanup(SP.scroll);else if(SP.back==='book')ACT['book-back']();else if(SP.back==='matches')openSheet(siteMatchesSheet());else if(SP.back==='tidy')openSheet(siteEditSheet(SP.name))},
   'link-names':el=>{S.settings.linkNames=el.dataset.v;save();const w=el.closest('.sw'),sub=w&&w.parentNode.querySelector('.lnsub');if(sub)sub.textContent=LNSUB[el.dataset.v];if(w)w.querySelectorAll('.btn').forEach(b=>{const on=b===el;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})},
   'match-link':el=>{const q=catSite(el.dataset.s);if(!q)return;const sc=$('#sheetRoot .sheet')?.scrollTop||0,kin=siteKin(el.dataset.id,q),before=snapDives(kin),n=linkIds(new Map([...kin].map(i=>[i,q])));if(!n)return;
     render();if(siteSure().length){openSheet(siteMatchesSheet());$('#sheetRoot .sheet').scrollTop=sc}else closeSheet();toast(n===1?'Linked to '+q.name:n+' dives linked to '+q.name,()=>undoTo(before))},
@@ -6411,6 +6513,11 @@ const ACT={
   'bud-no':el=>budAct(el,async()=>{S.settings.budNo=[...new Set([...(S.settings.budNo||[]),el.dataset.u])];save()}),
   'bud-off':el=>{const n=el.dataset.u,is=BUD.links&&BUD.links.buddies.includes(n);if(!is){budAct(el,()=>budLink(n,false));return}
     confirmBox('Remove '+budName(n)+'?','You stop being each other’s buddies. Their depth profiles will no longer show on your charts.','Remove',()=>{confirmBox.close();budAct(el,()=>budLink(n,false))})},
+  'logged-profile':async el=>{
+    const n=el.dataset.u;
+    if(!BUD.divers.has(n))try{await diversOf([n])}catch{toast('Could not load buddy');return}
+    if(el.isConnected&&BUD.divers.has(n))buddyDetailOpen(n)
+  },
   'buddy-detail':el=>buddyDetailOpen(el.dataset.u),
   'buddy-open-dive':el=>{confirmBox.close();go('dive-'+encodeURIComponent(el.dataset.id))},
   'bud-me':()=>{const me=ME();if(me)tericDlg('Your profile',buddyProfileEditor(me))},
@@ -6436,6 +6543,7 @@ const ACT={
   'fly':()=>flyOpen(),
   'ins-list':el=>{const L=INSL[el.dataset.k]||TRIPL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
   'ins-site':el=>{UI.q=el.dataset.q;UI.mode='all';go('dives')},
+  'feed-retry':()=>FEED.retry(),
   'feed-review':el=>{closePop();FEED.preview(S.dives.find(d=>d.id===el.dataset.id))},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   ttab:el=>{if(el.dataset.t!==TR.tab)trTab(el.dataset.t)},
@@ -6443,6 +6551,10 @@ const ACT={
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'draft-photo':el=>FEED.gallery(SH.draft.photos,+el.dataset.i),
   'add-photo':()=>pickDivePhotos(),
+  'photo-first':el=>{
+    collectForm();const photos=SH.draft.photos;
+    photos.unshift(...photos.splice(+el.dataset.i,1));SH.dirty=true;showDiveSheet(true)
+  },
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
   'bud-pick':editBuddies,
   'bud-add':()=>editBuddies(),
@@ -6912,7 +7024,13 @@ async function budFindMe(){
   if(ME())return ME();
   const profile=await lookupMyProfile();if(!profile)return null;
   S.settings.me=profile;save();return profile}
-async function budLoad(){
+function budLoad(){
+  const me=ME();
+  if(BUD.fetching?.me===me)return BUD.fetching.promise;
+  const job={me};BUD.fetching=job;
+  return job.promise=fetchBuddyLinks().finally(()=>{if(BUD.fetching===job)BUD.fetching=null})
+}
+async function fetchBuddyLinks(){
   const me=ME();if(!me)return;const P=pubP();
   const [inn,out]=await Promise.all([P.query({type:'Link',filters:[{f:'to',op:'==',v:me.username}],limit:100}),P.query({type:'Link',filters:[{f:'from',op:'==',v:me.username}],limit:100})]);
   const outs=(out.records||[]).filter(x=>x.creator===me.user&&x.fields.from===me.username&&x.name==='b.'+me.username+'.'+x.fields.to).map(x=>x.fields.to).filter(Boolean),ins=inn.records||[];
@@ -7179,12 +7297,12 @@ function drawBuddyTraces(root){
 }
 function buddySummary(me,shared){
   const count=new Set(shared.map(x=>x.d.id)).size;
-  const sites=new Set(shared.map(x=>x.d.site?.trim().toLowerCase()).filter(s=>s&&s!=='untitled dive')).size;
-  const stats=[[budNames().length,budNames().length===1?'Buddy':'Buddies'],[count,count===1?'Shared dive':'Shared dives'],[sites,sites===1?'Shared site':'Shared sites']];
+  const total=FEED.postCount();
+  const stats=[[budNames().length,budNames().length===1?'Buddy':'Buddies'],[count,'Dives together']];
   return `<section class="buddy-summary" aria-label="Your profile">
     <canvas width="720" height="400" aria-hidden="true"></canvas>
     <div class="buddy-id">${buddyAvatar(me.name,me.photo)}<div><b>${esc(me.name)}</b>${buddyLines({...me,diveCount:S.dives.length})}</div><button class="buddy-edit" data-act="bud-me" aria-label="Edit profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l4.5-1L20 7.5a2.5 2.5 0 0 0-3.5-3.5L4 16.5 3 21Z M14.5 6l3.5 3.5"/></svg></button></div>
-    <div class="buddy-stats">${stats.map(([n,label])=>`<div><b>${n}</b><span>${label}</span></div>`).join('')}</div>
+    <div class="buddy-stats">${stats.map(([n,label])=>`<div><b>${n}</b><span>${label}</span></div>`).join('')}<button data-feed="archive" aria-label="My posts"><b>${total}</b><span>Feed posts <span class="post-chevron" aria-hidden="true">›</span></span></button></div>
   </section>`;
 }
 /* Buddy feed. No CloudKit row contains a plaintext dive. Only the native
@@ -7200,7 +7318,7 @@ const FEED=(()=>{
  const safeId=k=>typeof k==='string'&&/^sf\.[a-z0-9_.]{1,110}$/.test(k);
  const txt=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
  const coords=p=>p&&Number.isFinite(p.lat)&&Math.abs(p.lat)<=90&&Number.isFinite(p.lon)&&Math.abs(p.lon)<=180;
- const visible=(p,prefs)=>{
+ const visible=(p,prefs,local=false)=>{
   const allow=k=>prefs[k]!==false,o={};
   if(allow('location')){
    if(coords(p.region))o.region={lat:p.region.lat,lon:p.region.lon};
@@ -7214,7 +7332,7 @@ const FEED=(()=>{
   if(allow('note')&&txt(p.note,20000))o.note=txt(p.note,20000);
   if(allow('samples')&&Array.isArray(p.samples)&&p.samples.length>2&&p.samples.length<=150&&p.samples.every(x=>Number.isInteger(x)&&x>=0&&x<=54))o.samples=p.samples;
   if(allow('photos')&&Array.isArray(p.photos)){
-   const images=p.photos.slice(0,12).filter(v=>isImg(v)&&v.length<=800000);
+   const images=p.photos.slice(0,12).filter(v=>isImg(v)&&(local||v.length<=800000));
    if(images.length)o.photos=images
   }
   return o
@@ -7248,15 +7366,95 @@ const FEED=(()=>{
   const c=document.createElement('canvas'),scale=Math.min(1,860/Math.max(im.naturalWidth,im.naturalHeight));
   c.width=Math.max(1,Math.round(im.naturalWidth*scale));c.height=Math.max(1,Math.round(im.naturalHeight*scale));
   c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-  return c.toDataURL('image/jpeg',.72)
+  for(const quality of [.72,.56,.4,.28]){
+   const jpeg=c.toDataURL('image/jpeg',quality);
+   if(isImg(jpeg)&&jpeg.length<=700000)return jpeg
+  }
+  err('Photo too large to share')
  }
  let account='',posts=[],prefs={},ready=false,loading=null,failure='',loaded=0,limit=12,working=false;
  let preview=null,focusReply=false;
  const current=()=>ME()&&account===ME().user+'|'+mine();
  function reset(){
-  if(!current()){prefsReady=false;changes={};privacyError='';prefs={}}
+  if(!current()){
+   prefsReady=false;changes={};privacyError='';prefs={};pushState=null;seen=new Set();
+   if(ME())try{seen=new Set(JSON.parse(localStorage.getItem(localKey('seen'))||'[]'))}catch{}
+   if(ME())try{
+    const saved=JSON.parse(localStorage.getItem(localKey('privacy'))||'{}');
+    for(const k of Object.keys(options))if(typeof saved[k]==='boolean')changes[k]=saved[k]
+   }catch{}
+  }
   account=ME()?ME().user+'|'+mine():'';
-  mapCache.clear();posts=[];ready=false;failure='';loaded=0;limit=12;preview=null;focusReply=false
+  notices=[];archive=[];extra=null;indexStamp='';mapCache.clear();posts=[];ready=false;failure='';loaded=0;limit=12;preview=null;focusReply=false
+ }
+ // Store only opaque event identifiers on this device. Names and text come
+ // from the same authenticated, decrypted activity used in the thread.
+ let notices=[],archive=[],extra=null,seen=new Set(),pushState=null,pushBusy=false;
+ const unread=()=>current()?notices.filter(n=>!seen.has(n.key)).length:0;
+ const postCount=()=>current()&&ready?archive.length:S.dives.filter(d=>d.feedId).length;
+ function recordNotices(p,out){
+  const visibleComments=comments(p);
+  for(const [who,a] of p.actions){
+   if(who===mine()||blocked(who))continue;
+   const add=(key,label,at)=>out.push({id:p.id,who,key:p.id+'.'+who+'.'+key,label,at:at||a.modified||a.created||p.row.created});
+   if(a.data.like)add('like','gave your post a Chaka');
+   for(const c of visibleComments)if(c.who===who)add(c.id,'commented on your post',c.at);
+   for(const k of a.data.shells)if(visibleComments.some(c=>c.id===k&&c.who===mine()))add('shell.'+k,'gave your comment a shell')
+  }
+ }
+ function markRead(){
+  if(!current()||!notices.length)return;
+  seen=new Set(notices.map(n=>n.key));
+  try{localStorage.setItem(localKey('seen'),JSON.stringify([...seen]))}catch{}
+  updateBuddyDot()
+ }
+ function alertsList(){
+  if(!current())return '';
+  const rows=notices.map(n=>`<button class="buddy-open" data-feed="open-post" data-key="${n.id}">${buddyPageRow(name(n.who),'<small>'+esc(n.label)+'</small>','<small>'+esc(age(n.at))+'</small>',fn(n.who)?.photo)}</button>`).join('');
+  return buddySection('Feed activity',rows)
+ }
+ function openArchive(){
+  SH={view:1};
+  const rows=archive.map(a=>{
+   const d=S.dives.find(d=>d.feedId===a.id);
+   return `<button class="buddy-open" data-feed="open-post" data-key="${a.id}"><span class="ot"><b>${esc(a.site||d?.site||'Dive')}</b><small>${esc(d?fDate(d.start):new Date(a.at).toLocaleDateString())}</small></span>${CHEVR}</button>`
+  }).join('');
+  openSheet(`<div class="sheet" role="dialog" aria-label="My posts">${sheetBar('My posts','',DONE)}<div class="body post-archive">${rows||'<p>No posts yet</p>'}</div></div>`)
+ }
+ async function openPost(id){
+  if(!archive.some(a=>a.id===id))return;
+  if(!find(id)){
+   if(loading)await loading;
+   if(!find(id))await refresh(true,id);
+   if(!find(id))err('Post unavailable')
+  }
+  if($('#sheetRoot .post-archive'))closeSheet();
+  go('slate-'+id)
+ }
+ async function push(enabled){
+  const me=ME(),P=pubP();
+  if(!me||pushBusy||!P?.alerts)return;
+  pushBusy=true;
+  const paint=()=>{
+   const b=$('#push-alerts');
+   if(!b)return;
+   b.disabled=pushBusy;
+   b.setAttribute('aria-checked',!!pushState?.enabled);
+   $('#push-status').textContent=pushState?.partial?'Check notification permissions and reconnect.':pushState?.error||''
+  };
+  paint();
+  try{
+   const state=await P.alerts({profile:me.username,user:me.user,...(enabled===undefined?{}:{enabled})});
+   assertMe(me);pushState=state
+  }catch(e){
+   if(current()){
+    pushState={...pushState,error:e.message||'Could not check notifications'};
+    if(enabled!==undefined)toast('Could not change notifications')
+   }
+  }finally{pushBusy=false;paint()}
+ }
+ function pushSettings(){
+  return pubP()?.alerts?`<section class="gsec"><h2 class="gh eyebrow">Notifications</h2><div class="card sf-settings"><div class="sr"><span>iPhone alerts</span><button id="push-alerts" data-feed="push" role="switch" aria-label="iPhone alerts" aria-checked="${!!pushState?.enabled}" disabled></button></div><small id="push-status" role="status"></small></div></section>`:''
  }
  const blocked=n=>(S.settings.feedBlocked||[]).includes(n);
  const err=s=>{throw Error(s)};
@@ -7275,10 +7473,10 @@ const FEED=(()=>{
  }
  // Never trust a cached buddy list or profile IDs on an incoming Link.
  // Validate both directions and each record creator before distributing keys.
- async function audience(owner,me){
+ async function audience(owner,me,cache){
   assertMe(me);
   const P=pubP(),ids=new Set([owner]),q=await P.query({type:'Link',filters:[{f:'from',op:'==',v:owner}],limit:100});
-  await diversOf([owner],true);
+  if(!cache?.profiles.has(owner))await diversOf([owner],true);
   const profile=BUD.divers.get(owner);
   if(!profile||owner===me.username&&profile.user!==me.user)err('Profile unavailable');
   for(const r of q.records||[]){
@@ -7286,10 +7484,13 @@ const FEED=(()=>{
    if(valid(n)&&r.creator===profile.user&&r.name==='b.'+owner+'.'+n&&r.fields.from===owner)ids.add(n)
   }
   const candidates=[...ids].filter(n=>n!==owner);
-  await diversOf(candidates,true);
-  const names=[...ids].map(n=>'fk.'+n).concat(candidates.flatMap(n=>['b.'+n+'.'+owner,'b.'+owner+'.'+n])),records=new Map();
-  for(let i=0;i<names.length;i+=50){
-   for(const r of (await P.lookup({names:names.slice(i,i+50)})).records||[])records.set(r.name,r)
+  const need=candidates.filter(n=>!cache?.profiles.has(n));
+  await diversOf(need,true);
+  if(cache)for(const n of [owner,...need])cache.profiles.add(n);
+  const names=[...ids].map(n=>'fk.'+n).concat(candidates.flatMap(n=>['b.'+n+'.'+owner,'b.'+owner+'.'+n])),records=cache?.records||new Map();
+  const missing=names.filter(k=>!records.has(k));
+  for(let i=0;i<missing.length;i+=50){
+   for(const r of (await P.lookup({names:missing.slice(i,i+50)})).records||[])records.set(r.name,r)
   }
   assertMe(me);
   const people=new Map();
@@ -7347,59 +7548,98 @@ const FEED=(()=>{
   if(JSON.stringify(data)===JSON.stringify(row.data)&&JSON.stringify(row.keys?.sort())===JSON.stringify(keys(people)))return row;
   return write(me,row,people,data,row.private)
  }
- async function load(){
+ let checkingIndex=false,indexStamp='';
+ const stamp=rows=>rows.filter(r=>r.fields.kind==='activity'&&r.fields.actor!==mine()).map(r=>r.name+':'+r.revision).sort().join('|');
+ // Check only metadata on foreground and on the existing request timer.
+ async function checkActivity(){
+  if(!ME()||!pubP()?.feedIndex||loading||syncing||editing||checkingIndex||!S.dives.some(d=>d.feedId))return;
+  checkingIndex=true;
+  try{
+   const me=ME(),rows=await index(me,me.username);
+   assertMe(me);
+   if(stamp(rows)!==indexStamp&&!$('#app .sf-thread'))await refresh(true)
+  }catch{}finally{checkingIndex=false}
+ }
+ function listen(){
+  const P=pubP();
+  if(!P?.addListener)return;
+  P.addListener('activity',e=>{
+   if(!ME())return;
+   BUD.loaded=0;loaded=0;
+   if(e.open&&!$('#sheetRoot .sheet,#modalRoot .modal,dialog[open]')){
+    BUD.tab='requests';go('buddies')
+   }else{budEnter();checkActivity()}
+  })?.catch?.(()=>{})
+ }
+ async function load(target){
   const me=await identity();
   await budLoad();assertMe(me);
-  const self=await audience(me.username,me);
+  // Reuse only records verified during this refresh. Writes always recheck membership.
+  const cache={profiles:new Set([me.username,...budNames()]),records:new Map()};
+  const self=await audience(me.username,me,cache);
   if(!self)err('Could not verify your profile');
   const config=await preferences(me,self);
   assertMe(me);prefs=config?.data||{};prefsReady=true;paintPrivacy();
   const sources=[];
+  let nextStamp='';
   for(const n of [me.username,...budNames()].filter(n=>valid(n)&&!blocked(n))){
    if(n!==me.username&&!self.has(n))continue;
-   const people=n===me.username?self:await audience(n,me);
+   const people=n===me.username?self:await audience(n,me,cache);
    if(!people)continue;
-   const rows=(await index(me,n)).filter(r=>authorized(r,n,people));
+   const raw=await index(me,n);
+   if(n===me.username)nextStamp=stamp(raw);
+   const rows=raw.filter(r=>authorized(r,n,people));
    for(const r of rows)if(validPost(r,n))sources.push({r,rows,people,n})
   }
-  const result=[];
+  const result=[],mineRows=[],events=[];
+  let selected=null;
   for(const {r,rows,people,n} of sources.sort((a,b)=>b.r.created-a.r.created)){
    if(result.length>=limit&&n!==me.username)continue;
    if((S.settings.feedHidden||[]).includes(r.name))continue;
-   let row=await read(me,r,people);
+   const previous=posts.find(p=>p.id===r.name&&p.owner===n);
+   const reusable=previous&&JSON.stringify(keys(previous.people))===JSON.stringify(keys(people));
+   let row=reusable&&r.revision&&previous.row.revision===r.revision?previous.row:await read(me,r,people);
    if(n===me.username)row=await reconcile(me,row,self,prefs);
-   if(!row||result.length>=limit)continue;
+   if(!row)continue;
    const data=visible(row.data,{});
-   if(!Object.keys(data).length)continue;
+   if(!Object.keys(data).length&&n!==me.username)continue;
    const p={id:r.name,owner:n,row,people,data,actions:new Map()};
    for(const meta of rows){
     const f=meta.fields;
     if(f.kind!=='activity'||f.thread!==p.id||meta.name!==actionId(p.id,f.actor))continue;
-    let a=await read(me,meta,people);
+    const prior=reusable&&previous.actions.get(f.actor);
+    let a=prior&&meta.revision&&prior.revision===meta.revision?{...prior}:await read(me,meta,people);
     if(a&&f.actor===me.username&&JSON.stringify(a.keys?.sort())!==JSON.stringify(keys(people))){
      a=await write(me,a,people,activity(a.data))
     }
-    if(a){a.data=activity(a.data);p.actions.set(f.actor,a)}
+    if(a){a.modified=meta.modified;a.data=activity(a.data);p.actions.set(f.actor,a)}
    }
-   result.push(p)
+   if(n===me.username){
+    mineRows.push({id:p.id,site:data.site,at:row.created});recordNotices(p,events)
+   }
+   if(result.length<limit&&Object.keys(data).length)result.push(p);
+   else if(p.id===target||p.id===route().id)selected=p
   }
-  assertMe(me);posts=result;more=result.length>=limit&&sources.length>limit;
+  assertMe(me);indexStamp=nextStamp;archive=mineRows;extra=selected;notices=events.sort((a,b)=>b.at-a.at);
+  posts=result;more=result.length>=limit&&sources.length>limit;
   loaded=Date.now();ready=true
  }
  let more=false;
- function refresh(force=false){
+ function refresh(force=false,target){
   if(!current())reset();
   if(force)schedule();
   if(syncing||editing||activeWrites.size&&ready)return;
+  if(pending()){if(!privacyError)syncPrivacy();return}
   if(!ME()||loading||!force&&Date.now()-loaded<45000)return loading;
   failure='';
-  loading=load().catch(e=>{
+  loading=load(target).catch(e=>{
    loaded=Date.now();
    if(pulling&&ready){toast('Could not refresh feed');return}
    posts=[];ready=false;failure=e.message||'Cannot load feed'
   }).finally(()=>{
    loading=null;pulling=false;
-   if(route().name==='buddies'&&BUD.tab==='feed'||route().name==='slate'&&!$('#app .sf-thread'))render()
+   updateBuddyDot();
+   if(route().name==='buddies'&&(BUD.tab!=='buddies'||!$('#bd-q:focus'))||route().name==='slate'&&!$('#app .sf-thread'))render()
   });
   return loading
  }
@@ -7450,6 +7690,11 @@ const FEED=(()=>{
  }
  // Match edits by both the encrypted logbook ID and the existing post ID.
  let editing=null,editTimer=0;
+ function retry(){
+  if(!ME()||!pubP()){toast('Sign in to iCloud');return}
+  if(pending()){syncPrivacy();return}
+  clearTimeout(editTimer);toast('Updating feed…');flushEdits()
+ }
  function schedule(){
   if(!ME()||!S.dives.some(d=>d.feedPending&&d.feedId))return;
   clearTimeout(editTimer);editTimer=setTimeout(flushEdits,350)
@@ -7464,12 +7709,13 @@ const FEED=(()=>{
   const row=await read(me,rec,people);
   if(row?.private?.dive!==d.id)err('Check the shared dive');
   const allowed=row.private.allowed||config?.data||{};
-  const source=await prepare(visible(project(d),allowed));
+  const source=await prepare(visible(project(d),allowed,true));
   const data=visible(source,config?.data||{});
   if(Array.isArray(row.data.removed))data.removed=row.data.removed;
   const same=()=>S.dives.find(x=>x.id===d.id&&x.feedId===id&&feedStamp(x)===stamp);
   if(!same()||pending())return;
   const saved=await write(me,row,people,data,{dive:d.id,source,allowed});
+  const item=archive.find(a=>a.id===id);if(item)item.site=data.site;
   const post=find(id);
   if(post)Object.assign(post,{data,row:saved,people});
   const live=same();
@@ -7492,10 +7738,17 @@ const FEED=(()=>{
    if(!ready&&route().name==='buddies'&&BUD.tab==='feed')refresh()
   })
  }
- window.addEventListener('online',schedule);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)schedule()});
+ window.addEventListener('online',resume);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
  async function prepare(data){
-  if(data.photos){const clean=[];for(const src of data.photos)clean.push(await photoCopy(src));data.photos=clean}
+  if(data.photos){
+   const clean=[];
+   for(const src of data.photos){
+    try{clean.push(await photoCopy(src))}
+    catch{err('Could not share photo '+(clean.length+1))}
+   }
+   data.photos=clean
+  }
   if(JSON.stringify(data).length>9000000)err('Too many photos to share');
   return data
  }
@@ -7511,6 +7764,7 @@ const FEED=(()=>{
   const row=await write(me,{name:id,fields:{actor:me.username,owner:me.username,thread:id,kind:'post'}},people,data,{dive:draft.dive,source:data,allowed:draft.prefs});
   const d=S.dives.find(x=>x.id===draft.dive);
   if(d){d.feedId=id;touch(d);save()}
+  archive.unshift({id,site:data.site,at:row.created});
   posts.unshift({row,id,owner:me.username,data,people,actions:new Map()});
   preview=null;confirmBox.close();toast('Shared with buddies');loaded=0;render()
  }
@@ -7518,6 +7772,18 @@ const FEED=(()=>{
  let prefsReady=false,prefsRead=null,syncing=null,changes={},privacyError='';
  const desired=()=>({...prefs,...changes});
  const pending=()=>Object.keys(changes).length>0;
+ const localKey=kind=>'slate-'+kind+'-'+ME().user+'-'+mine();
+ function retainChanges(){
+  try{
+   if(pending())localStorage.setItem(localKey('privacy'),JSON.stringify(changes));
+   else localStorage.removeItem(localKey('privacy'))
+  }catch{toast('Keep Slate open until privacy updates finish')}
+ }
+ function resume(){
+  if(!ME()||!pubP())return;
+  if(!current())reset();
+  if(pending())syncPrivacy();else schedule()
+ }
  const privacyStatus=()=>privacyError?'<p class="small dngt">'+esc(privacyError)+'</p>'+button('retry-privacy','Try again','','btn sm'):
    '<p class="small muted">'+(pending()?'Updating past posts…':!prefsReady?'Loading…':'Changes apply to past and future posts.')+'</p>';
  function paintPrivacy(){
@@ -7549,13 +7815,14 @@ const FEED=(()=>{
     assertMe(me);
     const batch={...changes};
     await privacy(batch);
-    for(const [k,v] of Object.entries(batch))if(changes[k]===v)delete changes[k]
+    for(const [k,v] of Object.entries(batch))if(changes[k]===v)delete changes[k];
+    retainChanges()
    }
   })().catch(()=>{
    if(current()){privacyError='Privacy update incomplete';toast(privacyError)}
   }).finally(()=>{
    syncing=null;paintPrivacy();schedule();
-   if(route().name==='buddies'&&BUD.tab==='feed')render()
+   if(route().name==='buddies'&&BUD.tab!=='buddies')render()
   })
  }
  async function privacy(batch){
@@ -7684,6 +7951,73 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    (images.length?'<div class="sf-photos">'+images.slice(0,2).map((src,i)=>button('photo','<img alt="Dive photo '+(i+1)+'" src="'+src+'">'+(i&&images.length>2?'<span>+'+(images.length-2)+'</span>':''),i)).join('')+'</div>':'')+
    (d.note?'<p class="sf-note">'+esc(d.note)+'</p>':'')+(isPreview?'':social(p))+'</article>'
  }
+ // A double tap gives a Chaka once. Leave the photo viewer and controls alone.
+ let lastTap=null;
+ document.addEventListener('click',e=>{
+  const card=e.target.closest('#app .sf[data-post]');
+  if(!card||e.target.closest('button,a,input,.sf-thread,.social')){lastTap=null;return}
+  const p=find(card.dataset.post);
+  if(!p||p.owner===mine())return;
+  const now=performance.now();
+  if(lastTap?.card===card&&now-lastTap.at<350&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<40){
+   lastTap=null;
+   if(!reactions(p).includes(mine())){react(p,'');buzz('select')}
+  }else lastTap={card,at:now,x:e.clientX,y:e.clientY}
+ });
+ // Keep horizontal paging at normal size. A zoomed photo pans instead.
+ function photoGestures(v,rail,pos,move){
+  let scale=1,x=0,y=0,drag=null,img;
+  const center=t=>({x:(t[0].clientX+t[1].clientX)/2-innerWidth/2,y:(t[0].clientY+t[1].clientY)/2-innerHeight/2});
+  const span=t=>Math.max(1,Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY));
+  function paint(){
+   const w=rail.clientWidth,h=rail.clientHeight,fit=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+   const mx=Math.max(0,(img.naturalWidth*fit*scale-w)/2),my=Math.max(0,(img.naturalHeight*fit*scale-h)/2);
+   x=clamp(x,-mx,mx);y=clamp(y,-my,my);
+   img.style.transform='translate('+x+'px,'+y+'px) scale('+scale+')'
+  }
+  function reset(){
+   if(img)img.style.transform='';
+   scale=1;x=y=0;drag=null
+  }
+  function start(t){
+   img=rail.children[pos()]?.querySelector('img');
+   if(!img?.naturalWidth)return;
+   if(t.length===2)drag={zoom:true,p:center(t),s:scale,d:span(t),x,y};
+   else if(t.length===1)drag={a:t[0].clientX,b:t[0].clientY,x,y,dx:0,dy:0,pan:scale>1}
+  }
+  rail.addEventListener('touchstart',e=>start(e.touches),{passive:true});
+  rail.addEventListener('touchmove',e=>{
+   const t=e.touches;if(!drag)return;
+   if(e.cancelable)e.preventDefault();
+   if(drag.zoom&&t.length===2){
+    const p=center(t);scale=clamp(drag.s*span(t)/drag.d,1,5);
+    x=p.x-(drag.p.x-drag.x)*scale/drag.s;y=p.y-(drag.p.y-drag.y)*scale/drag.s;paint()
+   }else if(!drag.zoom&&t.length===1){
+    const dx=drag.dx=t[0].clientX-drag.a,dy=drag.dy=t[0].clientY-drag.b;
+    if(drag.pan){x=drag.x+dx;y=drag.y+dy;paint();return}
+    if(!drag.axis&&Math.hypot(dx,dy)>7)drag.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
+    if(drag.axis==='x')for(const f of rail.children)f.style.transform='translateX('+dx+'px)';
+    else if(drag.axis==='y')img.style.transform='translateY('+Math.max(0,dy)+'px)'
+   }
+  },{passive:false});
+  function finish(e){
+   for(const f of rail.children)f.style.transform='';
+   if(e.type==='touchcancel'){reset();return}
+   const g=drag;drag=null;
+   if(!g)return;
+   if(g.pan||g.zoom){
+    if(scale<1.04)reset();
+    if(e.touches.length===1)start(e.touches);
+    return
+   }
+   reset();
+   if(g.axis==='y'&&g.dy>90)v.close();
+   else if(g.axis==='x'&&Math.abs(g.dx)>42)move(clamp(pos()-Math.sign(g.dx),0,rail.children.length-1))
+  }
+  rail.addEventListener('touchend',finish);
+  rail.addEventListener('touchcancel',finish);
+  return reset
+ }
  function gallery(images,start){
   const v=document.createElement('dialog');v.className='sf-view';v.setAttribute('aria-label','Dive photos');
   v.innerHTML='<button class="exit" aria-label="Close">'+XICON+'</button><div class="gallery">'+images.map((src,i)=>'<div class="frame"><img src="'+esc(src)+'" alt="Photo '+(i+1)+'"></div>').join('')+'</div>'+
@@ -7691,7 +8025,8 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   document.body.append(v);const rail=$('.gallery',v),dots=$$('.pages button',v);
   const pos=()=>Math.round(rail.scrollLeft/rail.clientWidth);
   rail.onscroll=()=>dots.forEach((b,i)=>b.setAttribute('aria-current',i===pos()));
-  const move=i=>rail.scrollTo({left:rail.clientWidth*i,behavior:motionOK()?'smooth':'instant'});
+  const move=i=>{resetPhoto();rail.scrollTo({left:rail.clientWidth*i,behavior:motionOK()?'smooth':'instant'})};
+  const resetPhoto=photoGestures(v,rail,pos,move);
   dots.forEach((b,i)=>b.onclick=()=>move(i));
   $('.exit',v).onclick=()=>v.close();v.onclose=()=>v.remove();
   v.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();move(pos()+(e.key==='ArrowRight'?1:-1))}};
@@ -7716,8 +8051,8 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  function settings(){
   if(!current())reset();
   const state=desired();
-  return '<div class="stack"><div class="card sf-settings">'+prefsHtml()+'</div>'+
-   (ME()?'<section class="gsec"><h2 class="gh eyebrow">Feed privacy</h2><div class="card sf-settings">'+
+  return '<div class="stack">'+prefsHtml()+
+   (ME()?pushSettings()+'<section class="gsec"><h2 class="gh eyebrow">Feed privacy</h2><div class="card sf-settings">'+
     Object.entries(options).map(([k,label])=>'<div class="sr"><span>'+label+'</span><button role="switch" aria-label="'+label+'" data-feed="privacy" data-key="'+k+'" aria-checked="'+(state[k]!==false&&(k!=='site'||state.location!==false))+'" '+(!prefsReady||k==='site'&&state.location===false?'disabled':'')+'></button></div>').join('')+
     '<div id="privacy-status" role="status">'+privacyStatus()+'</div>'+
     (S.settings.feedBlocked||[]).filter(valid).map(n=>buddyPageRow(name(n),'',button('unblock','Unblock',n,'lnk'),fn(n)?.photo)).join('')+'</div></section>':'')+'</div>'
@@ -7725,12 +8060,12 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  const status=()=>failure?'<div class="card"><p class="small dngt">'+esc(failure)+'</p>'+button('refresh','Try again','','btn sm')+'</div>':'<p class="muted small" role="status">Loading…</p>';
  function list(){
   if(!current())reset();
-  if(syncing)return privacyStatus();
+  if(syncing||pending())return privacyStatus();
   if(failure||!ready)return status();
   if(!posts.length)return '<div class="card empty">'+BOWL+'<h2>No posts yet</h2><button class="btn primary" data-act="add-buddy">'+ICON.buddies+' Add buddies</button></div>';
   return '<div class="sf-list">'+posts.map(p=>card(p)).join('')+(more?button('older','Show more','','btn wide'):'')+'</div>'
  }
- const find=id=>current()&&posts.find(p=>p.id===id);
+ const find=id=>current()&&(posts.find(p=>p.id===id)||(extra?.id===id?extra:null));
  function detail(id){
   const p=find(id);
   if(!p)return ready?'<p class="muted">Slate unavailable</p>':status();
@@ -7796,7 +8131,8 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  function after(r){
   document.body.classList.toggle('sf-reading',r.name==='slate');
   if(!ME()||!pubP())return;
-  if(r.name==='settings'){loadPrefs();return}
+  if(r.name==='settings'){loadPrefs();push();return}
+  if(r.name==='buddies'&&BUD.tab==='requests'){markRead();refresh()}
   if(r.name==='gear'&&BUD.tab==='feed')fineFetch();
   if(r.name==='slate'||r.name==='buddies'&&BUD.tab==='feed'){
    if(r.name==='buddies')bindPull($('#app .buddies'));
@@ -7973,7 +8309,7 @@ document.addEventListener('click',e=>{
   if(!people)err('Cannot verify buddies');
   const config=await preferences(who,people);prefs=config?.data||{};
   if(added&&(route().name!=='dive'||route().id!==d.id||$('#modalRoot .modal')))return;
-  const data=visible(project(d),prefs);
+  const data=visible(project(d),prefs,true);
   if(!Object.keys(data).length){toast('All feed details are hidden');return}
   preview={id:'preview',dive:d.id,user:me.user,owner:me.username,prefs,data};
   tericDlg(added?'Dive saved':'Share dive',card(preview,true)+'<div class="exl">'+button('publish','Share to feed','','btn primary')+'<button class="btn" data-act="modal-cancel">Keep private</button></div>');
@@ -7995,12 +8331,20 @@ document.addEventListener('click',e=>{
   }
   if(row)await pubP().remove({names:[id]});
   for(const d of S.dives)if(d.feedId===id){delete d.feedId;delete d.feedPending;touch(d)}
-  posts=posts.filter(p=>p.id!==id);save()
+  posts=posts.filter(p=>p.id!==id);archive=archive.filter(a=>a.id!==id);notices=notices.filter(n=>n.id!==id);
+  if(extra?.id===id)extra=null;
+  save()
  }
  async function clear(){
   if(editing)await editing;
   if(syncing)await syncing;
   const me=ME();if(!me||!pubP()?.feedIndex)return;
+  if(pubP().alerts){
+   try{await pubP().alerts({profile:me.username,user:me.user,enabled:false})}
+   catch(e){if(e.code!=='UNIMPLEMENTED')throw e}
+  }
+  try{localStorage.removeItem(localKey('seen'))}catch{}
+  changes={};retainChanges();
   const key=(await pubP().lookup({names:['fk.'+me.username]})).records?.[0];
   if(!key&&!S.dives.some(d=>d.feedId))return;
   const rows=(await index(me,me.username,true)).filter(r=>r.creator===me.user&&r.fields.actor===me.username&&safeId(r.name));
@@ -8015,6 +8359,12 @@ document.addEventListener('click',e=>{
   const {feed:a,key:k}=b.dataset;
   const id=b.closest('[data-post]')?.dataset.post||k;
   const p=id==='preview'?preview:find(id);
+  if(a==='push')return push(!pushState?.enabled);
+  if(a==='archive')return run(b,async()=>{
+   if(!ready)await refresh(true);
+   if(ready)openArchive();else toast('Could not load posts')
+  });
+  if(a==='open-post')return run(b,()=>openPost(k));
   if(a==='photo'&&p)return gallery(p.data.photos,+k);
   if(a==='refresh'||a==='older'){if(a==='older')limit+=12;refresh(true);return}
   if(a==='comments'&&p){
@@ -8033,7 +8383,7 @@ document.addEventListener('click',e=>{
   if(a==='chaka'&&p&&p.owner!==mine())return react(p,'');
   if(a==='retry-privacy'){privacyError='';if(pending())syncPrivacy();else loadPrefs();return}
   if(a==='privacy'&&Object.hasOwn(options,k)&&prefsReady){
-   changes[k]=desired()[k]===false;syncPrivacy();return
+   changes[k]=desired()[k]===false;retainChanges();syncPrivacy();return
   }
   if(!valid(k)||k===mine())return;
   if(a==='report'){
@@ -8060,7 +8410,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {list,detail,after,settings,refresh,schedule,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 function buddyDetailOpen(n){
@@ -8092,19 +8442,19 @@ function viewBuddies(){
   const shared=sharedBuddyDives();
   const buddies=L?.buddies.map(n=>{
     const count=shared.filter(x=>x.buddy===n).length;
-    return `<button class="buddy-open" data-act="buddy-detail" data-u="${esc(n)}">${buddyPageRow(budName(n),BUD.divers.get(n)?.hometown?'<small>'+esc(BUD.divers.get(n).hometown)+'</small>':'',`<span class="buddy-count">${count?count+' shared':''}</span><span class="buddy-arrow" aria-hidden="true">${ICON.back}</span>`,BUD.divers.get(n)?.photo)}</button>`;
+    return `<button class="buddy-open" data-act="buddy-detail" data-u="${esc(n)}">${buddyPageRow(budName(n),BUD.divers.get(n)?.hometown?'<small>'+esc(BUD.divers.get(n).hometown)+'</small>':'',`<span class="buddy-count">${count?count+' together':''}</span><span class="buddy-arrow" aria-hidden="true">${ICON.back}</span>`,BUD.divers.get(n)?.photo)}</button>`;
   }).join('');
   const sent=L?.sent.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="bud-off" data-u="${esc(n)}" aria-label="Cancel request to ${esc(budName(n))}">Cancel</button>`)).join('');
   const error=BUD.err?`<div class="card"><div class="opt"><div class="ot"><small class="dngt">${esc(BUD.err)}</small></div><button class="btn sm" data-act="bud-retry">Try again</button></div></div>`:'';
-  const dives=buddyDiveInbox(),pending=(L?.asks.length||0)+dives.length;
-  const tabs=[['feed','Feed'],['buddies','Profile'],['requests',pending?'Requests ('+pending+')':'Requests']];
+  const dives=buddyDiveInbox(),pending=(L?.asks.length||0)+dives.length+(BUD.tab==='requests'?0:FEED.unread());
+  const tabs=[['feed','Feed'],['buddies','Profile'],['requests',pending?'Activity ('+pending+')':'Activity']];
   const waiting=!L&&!BUD.err?'<p class="muted small buddy-status" role="status">Loading…</p>':'';
-  const inbox=buddySection('Dive requests',dives.join(''))+buddySection('Buddy requests',requests)+buddySection('Sent requests',sent);
+  const inbox=buddySection('Dive requests',dives.join(''))+buddySection('Buddy requests',requests)+FEED.alertsList()+buddySection('Sent requests',sent);
   return `<div class="stack buddies">
 <div class="sw dtabs" role="group" aria-label="Buddy list">${tabs.map(([key,label])=>`<button class="btn ${BUD.tab===key?'on':''}" data-act="buddy-tab" data-tab="${key}">${label}</button>`).join('')}</div>
 ${BDIVE.error&&buddyDiveAvailable()?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}
 ${error}
-${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||(L?'<p class="muted small buddy-status">No requests</p>':''):
+${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||(L?'<p class="muted small buddy-status">No activity yet</p>':''):
   buddySummary(me,shared)+search+`<div id="bd-res" aria-live="polite">${budResHtml()}</div><div class="buddy-directory">${buddies||waiting||(L?'<p class="muted small buddy-status">No buddies yet</p>':'')}</div>`}
 </div>`;
 }
@@ -8291,7 +8641,7 @@ async function buddyDivesEnter(force=false){
 async function checkBuddyRequests(){
   const me=ME();
   if(document.hidden||!me||!pubP())return;
-  budEnter();
+  budEnter();FEED.checkActivity();
   if(['dive','buddies'].includes(route().name)){buddyDivesEnter();return}
   if(!buddyDiveAvailable()||BDIVE.busy||BUD.checking)return;
   BUD.checking=true;
@@ -8441,7 +8791,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;cons
 /* ============ boot ============ */
 load();
 
-bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();FEED.schedule();applyTheme();lastRoute=location.hash;render();checkBuddyRequests();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();FEED.resume();FEED.listen();applyTheme();lastRoute=location.hash;render();checkBuddyRequests();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>{landFetch();catalogLoad()})},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen

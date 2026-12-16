@@ -74,7 +74,7 @@ Paste into App Review Information, Notes:
 >
 > On first launch, acknowledge the safety notice. Slate checks iCloud for your existing profile and shows its name if found. Otherwise choose Create profile or Skip for now. Open Buddies at any time to complete setup or access your profile.
 
-> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name that can be changed without losing connections, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and find buddies by name. People with the same name have separate profiles. Accept requests on the Buddies page. Feed shows posts from the diver and their buddies. Open a dive menu to preview and share it. Tap Comment to view the thread. More → Settings → Feed privacy controls existing and future posts. A request can be dismissed, and a buddy removed. "Report a profile" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
+> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name that can be changed without losing connections, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and find buddies by name. People with the same name have separate profiles. Open Buddies → Activity to review requests, comments, and reactions. Tap Feed posts on your profile to see your own posts. iPhone alerts are optional in More → Settings. Feed shows posts from the diver and their buddies. Open a dive menu to preview and share it. Tap Comment to view the thread. More → Settings → Feed privacy controls existing and future posts. A request can be dismissed, and a buddy removed. "Report a profile" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
 >
 > The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.
 
@@ -101,7 +101,7 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 
 | Record type | Fields | Queryable fields |
 | --- | --- | --- |
-| FeedItem | owner, actor, thread, kind (String), post (Reference), payload (Asset) | recordName, owner, actor |
+| FeedItem | owner, actor, thread, kind (String), post (Reference), payload (Asset) | recordName, owner, actor, kind |
 | FeedKey | key (String) | recordName |
 | FeedSecret | secret (Bytes) | recordName |
 | FeedReport | post, profile (String) | recordName, post, profile |
@@ -115,6 +115,14 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. Review export compliance for this use of system cryptography.
 
 Before release, set up monitoring of FeedReport in the production public database. Reports contain identifiers only. Verify that moderators can act on reports within 24 hours, remove abusive records, and handle repeat offenders. Review filtering, terms, and support requirements under App Review Guideline 1.2. The app does not provide a staffed moderation service.
+
+## Optional iPhone alerts
+
+1. In Apple Developer, open Certificates, Identifiers & Profiles → Identifiers. Select the App ID matching the App target in Xcode, enable Push Notifications, and save.
+2. In Xcode, open the App target → Signing & Capabilities. Check Push Notifications is present for all configurations. If missing, use + Capability to add it. Refresh provisioning profiles if signing is manual. Check the signed build has the APS entitlement for its development or distribution environment.
+3. In CloudKit Console, select Slate’s container and public database. Under Schema → Indexes, confirm Link `to` and FeedItem `owner`, `kind`, and `actor` are Queryable. Deploy the indexes to Production before TestFlight. Slate creates the subscriptions for the signed-in account when alerts are enabled.
+4. Run `cd slate-ios && npm run sync` on the Mac and rebuild. On the receiving iPhone open More → Settings → Notifications, enable iPhone alerts, and allow them. On a second iPhone with a different iCloud account, send a buddy request. With the first phone locked, check for a generic alert. Accept the request and share a dive. Have the other account comment and react. Check the lock screen for generic activity, then open Buddies → Activity to verify the names and events. Updates to the same activity record can include removals or key changes. Apple may combine alerts.
+5. Test disabled and denied permissions, foreground activity, opening a notification, and disabling subscriptions. The subscriptions apply across the iCloud account. iOS permissions apply per device. Slate does not run its own token server. Review the privacy questionnaire before release. Read markers and unsent privacy edits stay on the device.
 
 ## Screenshots
 

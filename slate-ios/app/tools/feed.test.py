@@ -42,7 +42,7 @@ window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'
   }
   return {records:records.filter(r=>r.type==='FeedItem'&&r.fields[byActor?'actor':'owner']===owner)}
  },
- feedRead:async({name})=>records.find(r=>r.name===name),
+ feedRead:async({name})=>{window.readCount=(window.readCount||0)+1;return records.find(r=>r.name===name)},
  feedWrite:async r=>{
   const {name,actor,owner,thread,kind}=r;
   if(window.pauseWrite)await new Promise(resolve=>window.releaseWrite=()=>{window.pauseWrite=false;resolve()});
@@ -445,12 +445,174 @@ def editor(browser, theme):
     print('editor',theme,'passed')
 
 
+
+def improvements(browser, theme):
+    p=browser.new_page(viewport=dict(width=390,height=844),has_touch=True,is_mobile=True,
+                       color_scheme=theme,reduced_motion='reduce')
+    p.set_default_timeout(5500)
+    p.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    p.add_init_script(INIT.replace('dives:[dive]',"""dives:[dive,{...dive,id:'two',site:'Garden',start:'2026-05-21T10:00',lat:null,lon:null},
+      {...dive,id:'three',site:'Garden',start:'2026-05-22T10:00',lat:null,lon:null}]""").replace(' me:async()=>',""" alerts:async({enabled})=>({enabled:window.alertsOn=enabled??!!window.alertsOn}),
+ me:async()=>"""))
+    errors=[]
+    p.on('pageerror',lambda e:(print(e),errors.append(str(e))))
+    def shot(label):
+        p.wait_for_timeout(200)
+        if 'SLATE_SHOTS' in os.environ:
+            p.screenshot(path=str(Path(os.environ['SLATE_SHOTS'])/f'{label}-{theme}.png'))
+    def act(a):
+        p.locator('[data-act="'+a+'"]').first.tap()
+    p.goto('https://slate.test/#more')
+    p.locator('#splash').wait_for(state='hidden')
+    act('tidy-sites')
+    assert 'Missing pin' in p.locator('.cleanup').text_content()
+    act('close-sheet')
+    act('batch-start')
+    p.fill('#batch-q','Garden')
+    act('batch-all')
+    assert p.locator('#batch-count').inner_text()=='2 selected'
+    shot('batch')
+    act('batch-next')
+    shot('actions')
+    act('batch-add')
+    p.tap('[data-act=bud-pick][data-u=maya]')
+    act('batch-save')
+    assert p.evaluate("S.dives.filter(d=>d.slateBuddies?.[0].id==='maya').length===2")
+    p.goto('https://slate.test/#dive-two')
+    act('logged-profile')
+    assert 'Maya Chen' in p.locator('#modalRoot').inner_text()
+    p.tap('#modalRoot [data-act=modal-cancel]')
+    p.goto('https://slate.test/#more')
+    act('batch-start')
+    p.fill('#batch-q','Garden')
+    act('batch-all')
+    act('batch-next')
+    act('batch-site')
+    p.fill('#sp-ll','12.34, -54.32')
+    act('sp-llsave')
+    p.fill('#sc-name','New Garden')
+    act('sc-ok')
+    assert p.evaluate("S.dives.filter(d=>d.site==='New Garden'&&d.lat===12.34).length===2")
+    act('batch-start')
+    p.fill('#batch-q','Garden')
+    act('batch-all')
+    act('batch-next')
+    act('batch-remove')
+    p.tap('.batch input[value="id:maya"]')
+    act('batch-save')
+    assert p.evaluate("S.dives.every(d=>!d.slateBuddies && d.buddy==='Private')")
+    act('settings')
+    p.tap('#push-alerts')
+    assert p.evaluate('window.alertsOn')
+    p.wait_for_selector('#toast.on',state='hidden',timeout=12000)
+    shot('settings-alerts')
+    p.tap('#push-alerts')
+    assert not p.evaluate('window.alertsOn')
+    p.goto('https://slate.test/#buddies')
+    p.wait_for_selector('.sf .scene')
+    p.locator('.sf .scene').first.dblclick()
+    p.wait_for_selector('.chaka[aria-pressed=true]')
+    p.locator('.sf .scene').first.dblclick()
+    assert p.locator('.chaka').first.get_attribute('aria-pressed')=='true'
+    p.evaluate('''async()=>{
+        window.readCount=0;
+        await FEED.refresh(true);
+    }''')
+    assert p.evaluate('readCount===0')
+    p.goto('https://slate.test/#dive-demo')
+    p.evaluate("""()=>{
+      const c=document.createElement('canvas');c.width=900;c.height=900;
+      const g=c.getContext('2d'),im=g.createImageData(900,900);
+      for(let i=0;i<im.data.length;i+=4){
+       const f=i/im.data.length,v=Math.random()*24;
+       im.data[i]=15+v;im.data[i+1]=195-170*f+v;im.data[i+2]=205-110*f+v;im.data[i+3]=255
+      }
+      g.putImageData(im,0,0);S.dives[0].photos[1]=c.toDataURL('image/png')
+    }""")
+    assert p.evaluate('S.dives[0].photos[1].length>800000')
+    act('dive-menu')
+    p.tap('#pop [data-act=edit-dive]')
+    act('photo-first')
+    assert p.evaluate('SH.draft.photos[0].length>800000')
+    p.locator('[data-group=photos]').evaluate("e=>e.scrollIntoView({block:'center'})")
+    p.wait_for_selector('#toast.on',state='hidden')
+    shot('photo-editor')
+    cdp=p.context.new_cdp_session(p)
+    def touch(kind,*pts):
+        cdp.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=[dict(x=x,y=y,id=i) for i,(x,y) in enumerate(pts)]))
+    def drag(x,y,dx,dy):
+        touch('Start',(x,y))
+        for i in range(1,6):touch('Move',(x+dx*i/5,y+dy*i/5))
+        touch('End')
+    p.locator('.photo-open').first.tap()
+    p.wait_for_selector('.sf-view')
+    touch('Start',(125,400),(265,400))
+    for i in range(1,6):touch('Move',(125-12*i,400),(265+12*i,400))
+    touch('End')
+    assert p.locator('.sf-view img').first.bounding_box()['width']>500
+    drag(190,360,0,160)
+    assert p.locator('.sf-view').is_visible()
+    touch('Start',(45,400),(345,400))
+    for i in range(1,6):touch('Move',(45+i*26,400),(345-i*26,400))
+    touch('End')
+    drag(260,410,-170,0)
+    p.wait_for_selector('.pages button:nth-child(2)[aria-current=true]')
+    drag(200,330,0,160)
+    p.wait_for_selector('.sf-view',state='detached')
+    cdp.detach()
+    act('save-dive')
+    act('dive-menu')
+    p.tap('#pop [data-act=feed-review]')
+    p.tap('[data-feed=publish]')
+    p.wait_for_function('S.dives[0].feedId')
+    assert p.evaluate("JSON.parse(writes.find(x=>x.kind==='post').body).photos.length===2")
+    p.evaluate("""()=>{
+      const id=S.dives[0].feedId;
+      records.push({name:id+'.maya',type:'FeedItem',fields:{owner:'alex',actor:'maya',kind:'activity',thread:id},
+        creator:'maya-id',revision:'1',created:Date.now(),body:JSON.stringify({like:true,comments:[{id:'d'.repeat(32),text:'Wonderful',at:Date.now()}]})})
+    }""")
+    p.goto('https://slate.test/#buddies')
+    p.wait_for_selector('[data-tab=requests]:has-text("2")')
+    p.tap('[data-tab=requests]')
+    p.wait_for_selector('[data-feed=open-post]')
+    assert p.locator('[data-feed=open-post]').count()==2
+    p.wait_for_selector('#toast.on',state='hidden')
+    shot('activity')
+    p.tap('[data-tab=buddies]')
+    shot('new-profile')
+    p.tap('[data-feed=archive]')
+    p.wait_for_selector('.post-archive')
+    shot('archive')
+    p.tap('.post-archive [data-feed=open-post]')
+    p.wait_for_selector('.reply:has-text("Wonderful")')
+    p.goto('https://slate.test/#dive-demo')
+    p.evaluate("window.offlineOnce=true;S.dives[0].duration=52;save();render()")
+    p.wait_for_function('!window.offlineOnce && S.dives[0].feedPending')
+    p.tap('#top [data-act=feed-retry]')
+    p.wait_for_function('!S.dives[0].feedPending')
+    p.goto('https://slate.test/#more')
+    act('settings')
+    p.wait_for_selector('[data-feed=privacy]:enabled')
+    p.evaluate('window.pauseWrite=true')
+    p.tap('[data-key=note]')
+    p.wait_for_function('!!window.releaseWrite')
+    assert p.evaluate("JSON.parse(localStorage.getItem('slate-privacy-alex-id-alex')).note===false")
+    p.reload()
+    p.wait_for_function("writes.some(r=>r.kind==='prefs' && JSON.parse(r.body).note===false)")
+    p.wait_for_function("localStorage.getItem('slate-privacy-alex-id-alex')===null")
+    p.wait_for_selector('[data-key=note][aria-checked=false]')
+    assert not errors,errors
+    p.close()
+    print(theme,'improvements passed')
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
         for scenario in ('existing','new','offline','web'):
             onboarding(browser, scenario)
         for theme in ('light','dark'):
+            improvements(browser, theme)
             editor(browser, theme)
             fingerprint(browser, theme)
             check(browser, theme)

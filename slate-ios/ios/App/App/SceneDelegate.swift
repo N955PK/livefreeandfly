@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 import Capacitor
 
 class SceneDelegate: UIResponder, UIWindowSceneDelegate {
@@ -7,6 +8,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
         guard let windowScene = scene as? UIWindowScene else { return }
 
+        if connectionOptions.notificationResponse != nil { SlatePublishPlugin.deliverAlert(open: true) }
         window = UIWindow(windowScene: windowScene)
         window?.rootViewController = SlateViewController()
         window?.makeKeyAndVisible()

@@ -1,3 +1,5 @@
+import UIKit
+import UserNotifications
 import CloudKit
 import CryptoKit
 import Capacitor
@@ -9,6 +11,7 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "SlatePublishPlugin"
     public let jsName = "SlatePublish"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "alerts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "me", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateDiveCount", returnType: CAPPluginReturnPromise),
@@ -38,6 +41,91 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
     /// The iCloud account's id: the same on every device signed in to it, and only within Slate.
     @objc func me(_ call: CAPPluginCall) {
         withMe(call) { id in call.resolve(["user": id]) }
+    }
+
+    private static weak var bridgeInstance: SlatePublishPlugin?
+    private static var pendingOpen = false
+
+    override public func load() {
+        Self.bridgeInstance = self
+        if Self.pendingOpen { Self.deliverAlert(open: true) }
+    }
+
+    static func deliverAlert(open: Bool) {
+        guard let plugin = bridgeInstance else {
+            if open { pendingOpen = true }
+            return
+        }
+        pendingOpen = false
+        plugin.notifyListeners("activity", data: ["open": open], retainUntilConsumed: true)
+    }
+
+    // Subscriptions belong to the current iCloud account. The notification
+    // contains no names, locations, comment text, or encrypted assets.
+    @objc func alerts(_ call: CAPPluginCall) {
+        guard let user = call.getString("user"), let profile = call.getString("profile") else {
+            call.reject("Open your profile first")
+            return
+        }
+        Task {
+            do {
+                guard try await container.userRecordID().recordName == user else { throw FeedError.account }
+                let center = UNUserNotificationCenter.current()
+                let requests = "slate.buddies.requests"
+                let activity = "slate.buddies.activity"
+                let ids = [requests, activity]
+                let existing = Set(try await db.allSubscriptions().map { $0.subscriptionID })
+                if let enable = call.getBool("enabled") {
+                    if enable {
+                        let record = try await db.record(for: CKRecord.ID(recordName: "u." + profile))
+                        guard record.recordType == "Diver", Self.json(record, user)["creator"] as? String == user else {
+                            throw FeedError.account
+                        }
+                        guard try await center.requestAuthorization(options: [.alert, .sound]) else {
+                            call.reject("Allow notifications in iPhone Settings")
+                            return
+                        }
+                        await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
+                        let rules = [
+                            CKQuerySubscription(recordType: "Link",
+                                predicate: NSPredicate(format: "%K == %@", "to", profile),
+                                subscriptionID: requests, options: [.firesOnRecordCreation]),
+                            CKQuerySubscription(recordType: "FeedItem",
+                                predicate: NSPredicate(format: "owner == %@ AND kind == %@ AND actor != %@", profile, "activity", profile),
+                                subscriptionID: activity, options: [.firesOnRecordCreation, .firesOnRecordUpdate])
+                        ]
+                        var added: [String] = []
+                        do {
+                            for rule in rules where !existing.contains(rule.subscriptionID) {
+                                let info = CKSubscription.NotificationInfo()
+                                info.alertBody = rule.subscriptionID == requests ? "New buddy activity in Slate" : "New activity on your Slate post"
+                                info.soundName = "default"
+                                rule.notificationInfo = info
+                                _ = try await db.save(rule)
+                                added.append(rule.subscriptionID)
+                            }
+                        } catch {
+                            for id in added { _ = try? await db.deleteSubscription(withID: id) }
+                            throw error
+                        }
+                    } else {
+                        for id in ids where existing.contains(id) {
+                            _ = try await db.deleteSubscription(withID: id)
+                        }
+                    }
+                    call.resolve(["enabled": enable])
+                } else {
+                    let settings = await center.notificationSettings()
+                    let enabled = !existing.isDisjoint(with: ids)
+                    if enabled && settings.authorizationStatus == .authorized {
+                        await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
+                    }
+                    call.resolve(["enabled": enabled, "partial": enabled && (!ids.allSatisfy(existing.contains) || settings.authorizationStatus != .authorized)])
+                }
+            } catch {
+                call.reject(Self.message(error))
+            }
+        }
     }
 
     /// Saves the record `name` of `type` with `fields`. With `create`, only if no record has that name yet: a name in
@@ -259,6 +347,7 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
                 for (_, result) in page.matchResults {
                     let record = try result.get()
                     var row = Self.json(record, account)
+                    row["modified"] = (record.modificationDate ?? Date()).timeIntervalSince1970 * 1000
                     row["created"] = (record.creationDate ?? Date()).timeIntervalSince1970 * 1000
                     row["revision"] = record.recordChangeTag ?? ""
                     rows.append(row)
