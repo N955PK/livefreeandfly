@@ -410,7 +410,7 @@ begin
     or (weekday = 4 and m = 11 and d between 22 and 28)
     or next_day = make_date(y, easter_day / 31, easter_day % 31 + 1) - 47
   then
-    return 7000;
+    return 6000;
   end if;
   return 4000;
 end $$;
