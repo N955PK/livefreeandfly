@@ -958,6 +958,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .linkbtns{display:flex;flex-direction:column;gap:10px}
 .bdform label{display:block;font-size:.85rem;font-weight:600;margin:0 0 12px}.bdform input{display:block;width:100%;margin-top:6px;box-sizing:border-box}.bdform .muted{margin:0 0 14px}.bdform .wide{width:100%;justify-content:center}
 .dngt{color:var(--coral)}
+:is(#app,#pgin) .stack.buddies>.dtabs+*{margin-top:18px}
 .buddies .opt:first-child{border-top:0}
 .buddies .card:not(.bdform){padding-top:3px;padding-bottom:3px}
 #bd-res:empty{display:none}
@@ -1000,7 +1001,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 :is(#app,#pgin) .buddies .buddy-row .btn.buddy-response{width:44px;height:44px;padding:0;border-radius:50%}
 .buddy-response:not(.primary){background:var(--wash);color:var(--ink2);border-color:transparent}
 .buddy-response.primary svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.bdrep{margin-top:20px}
 #bd-res:not(:empty){margin-bottom:18px}
 .buddy-response:not(.primary) svg,.buddy-clear svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .buddy-searchbox{position:relative}
@@ -5176,6 +5176,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
 <details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Buddy profiles, including optional photos, hometowns, and dive totals, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+${pubP()?`<a class="hlink" href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20Slate%20username" target="_blank" rel="noopener"><b>Report a username</b></a>`:''}
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section></div>`;
 }
@@ -5910,6 +5911,7 @@ const ACT={
     if(!name)throw new Error('Add your name');if(!UNAME.test(u))throw new Error('A username is 3 to 20 letters, numbers, or _');
     const P=pubP(),{user}=await P.me();try{await P.save({type:'Diver',name:'u.'+u,create:true,fields:{name,username:u,user}})}catch(e){if(e&&e.code==='taken')throw new Error('@'+u+' is taken');throw e}
     S.settings.me={user,username:u,name};BUD.divers.set(u,{username:u,name,user});save()}),
+  'buddy-tab':el=>{BUD.tab=el.dataset.tab;render()},
   'bud-clear':()=>{const q=$('#top #bd-q');if(q){q.value='';budSearch('');q.focus()}},
   'bud-retry':()=>{BUD.links=null;BUD.err='';BUD.loaded=0;budEnter();render()},
   'bud-ask':el=>budAct(el,()=>budLink(el.dataset.u,true)),
@@ -6385,7 +6387,7 @@ function pubDrop(d){
    to them; they are your buddy once they have made the one back. Every record says which iCloud account made it, and
    a link or a dive counts only when the account that made it is the one behind the username it names. */
 const ME=()=>S.settings.me||null,UNAME=/^[a-z0-9_]{3,20}$/;
-const BUD={divers:new Map(),links:null,busy:false,err:'',res:null,q:'',searchRequest:0,searching:false,searchError:'',loaded:0};
+const BUD={tab:'buddies',divers:new Map(),links:null,busy:false,err:'',res:null,q:'',searchRequest:0,searching:false,searchError:'',loaded:0};
 const budNames=()=>S.settings.buddies||[];
 const startMin=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(s||'');return m?Math.round(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])/60000):0};   // the dive's own clock time, as minutes: two divers' computers on one boat agree on it
 const buddyPhoto=v=>typeof v==='string'&&v.length<=100000&&isImg(v)?v:'';
@@ -6547,17 +6549,19 @@ function viewBuddies(){
   }).join('');
   const sent=L?.sent.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="bud-off" data-u="${esc(n)}" aria-label="Cancel request to ${esc(budName(n))}">Cancel</button>`)).join('');
   const error=BUD.err?`<div class="card"><div class="opt"><div class="ot"><small class="dngt">${esc(BUD.err)}</small></div><button class="btn sm" data-act="bud-retry">Try again</button></div></div>`:'';
+  const dives=buddyDiveInbox(),pending=(L?.asks.length||0)+dives.length;
+  const tabs=[['buddies','Buddies'],['requests',pending?'Requests ('+pending+')':'Requests']];
+  const waiting=!L&&!BUD.err?'<p class="muted small buddy-status" role="status">Loading…</p>':'';
+  const inbox=buddySection('Dive requests',dives.join(''))+buddySection('Buddy requests',requests)+buddySection('Sent requests',sent);
   return `<div class="stack buddies">
 <div id="bd-res" aria-live="polite">${budResHtml()}</div>
 ${buddySummary(me,shared)}
 ${BDIVE.error&&buddyDiveAvailable()?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}
-${buddySection('Dive requests',buddyDiveInbox())}
-${buddySection('Buddy requests',requests)}
 ${error}
-${buddySection('Your buddies',buddies||(L?'<p class="muted small buddy-status">No buddies yet</p>':!BUD.err?'<p class="muted small buddy-status" role="status">Loading…</p>':''))}
-${buddySection('Sent requests',sent)}
-
-<a class="hlink bdrep" href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20Slate%20username" target="_blank" rel="noopener">Report a username</a></div>`;
+<div class="sw dtabs" role="group" aria-label="Buddy list">${tabs.map(([key,label])=>`<button class="btn ${BUD.tab===key?'on':''}" data-act="buddy-tab" data-tab="${key}">${label}</button>`).join('')}</div>
+${BUD.tab==='requests'?inbox||waiting||(L?'<p class="muted small buddy-status">No requests</p>':''):
+  buddies?`<div class="card">${buddies}</div>`:waiting||(L?'<p class="muted small buddy-status">No buddies yet</p>':'')}
+</div>`;
 }
 function budResHtml(){
   const L=BUD.links,me=ME();
@@ -6702,7 +6706,7 @@ function buddyDiveCard(d){
 }
 function buddyDiveInbox(){
   return BDIVE.items.filter(x=>x.incoming&&!x.answer&&BDIVE.items.filter(y=>y.incoming&&!y.answer&&y.d===x.d&&y.buddy===x.buddy).length===1)
-    .map(x=>buddyPageRow(budName(x.buddy),(x.d.site||'Dive')+' · '+fDate(x.d.start),`<button class="btn sm" data-act="open" data-id="${esc(x.d.id)}">Review dive</button>`,BUD.divers.get(x.buddy)?.photo)).join('');
+    .map(x=>buddyPageRow(budName(x.buddy),(x.d.site||'Dive')+' · '+fDate(x.d.start),`<button class="btn sm" data-act="open" data-id="${esc(x.d.id)}">Review dive</button>`,BUD.divers.get(x.buddy)?.photo));
 }
 async function buddyDivesEnter(force=false){
   if(!buddyDiveAvailable())return;
