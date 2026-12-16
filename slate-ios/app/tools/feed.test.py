@@ -38,6 +38,7 @@ window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'
  feedRead:async({name})=>records.find(r=>r.name===name),
  feedWrite:async r=>{
   const {name,actor,owner,thread,kind}=r;
+  if(window.pauseWrite)await new Promise(resolve=>window.releaseWrite=()=>{window.pauseWrite=false;resolve()});
   if(kind==='post'&&window.offlineOnce){window.offlineOnce=false;throw Error('Offline')}
   const old=records.find(x=>x.name===name);
   if(old?.revision!==r.revision)throw Error('Stale update');
@@ -172,15 +173,38 @@ def check(browser, theme):
         page.locator(s).first.tap()
     page.goto('https://slate.test/#buddies')
     page.locator('#splash').wait_for(state='hidden')
+    def hold(selector, title, person):
+        target=page.locator(selector).first
+        target.scroll_into_view_if_needed()
+        rect=target.bounding_box()
+        cdp=page.context.new_cdp_session(page)
+        point={'x':rect['x']+rect['width']/2,'y':rect['y']+rect['height']/2}
+        cdp.send('Input.dispatchTouchEvent',dict(type='touchStart',touchPoints=[point]))
+        page.wait_for_timeout(580)
+        cdp.send('Input.dispatchTouchEvent',dict(type='touchEnd',touchPoints=[]))
+        page.wait_for_selector(f'#modalRoot .grab b:text-is("{title}")')
+        assert person in page.locator('#modalRoot').inner_text()
+        assert target.get_attribute('aria-pressed')=='false'
+        shot(title)
+        tap('#modalRoot [data-act=modal-cancel]')
+        cdp.detach()
     shot('app-feed')
+    page.wait_for_selector('.sf-map[data-painted]')
+    assert page.evaluate("replica(buildPane('buddies')).querySelector('.sf-map').dataset.painted==='1'")
+    hold('.chaka','Chakas','Sam Patel')
     assert page.locator('.sf').count() == 1, page.locator('#app').inner_text()
     assert page.locator('.sf .likers').inner_text().endswith('1')
+    page.evaluate('window.pauseWrite=true')
     tap('.chaka')
     page.wait_for_selector('.chaka[aria-pressed=true]')
+    page.wait_for_function("!!window.releaseWrite")
+    page.evaluate('window.releaseWrite()')
+    page.wait_for_function('writes.length>0')
     assert page.evaluate("writes.at(-1).keys.join(',')==='alex-key,maya-key,sam-key'")
     tap('.commentLink')
     page.wait_for_selector('.reply')
     shot('app-comments')
+    hold('.shell','Shells','Maya Chen')
     tap('.shell')
     page.wait_for_selector('.shell[aria-pressed=true]')
     tap('.respond')
@@ -211,25 +235,56 @@ def check(browser, theme):
     page.wait_for_selector('#toast.on',state='hidden')
     shot('app-settings')
     for v in ('false','true'):
+        page.evaluate('window.releaseWrite=null;window.pauseWrite=true')
         tap('[data-key=location]')
         page.wait_for_selector(f'[data-key=location][aria-checked={v}]:enabled')
+        page.wait_for_function('!!window.releaseWrite')
+        page.evaluate('window.releaseWrite()')
+        page.wait_for_function("document.querySelector('#privacy-status').textContent.includes('Changes apply')")
         assert page.evaluate("'pin' in JSON.parse(writes.filter(r=>r.kind==='post').at(-1).body)") == (v == 'true')
     page.evaluate('window.offlineOnce=true')
     tap('[data-key=note]')
-    tap('[data-feed=refresh]')
+    tap('[data-feed=retry-privacy]')
+    page.wait_for_function("document.querySelector('#privacy-status').textContent.includes('Changes apply')")
     page.wait_for_selector('[data-key=note][aria-checked=false]:enabled')
     assert page.evaluate("!('note' in JSON.parse(writes.filter(r=>r.kind==='post').at(-1).body))")
     tap('#top [data-act=back]')
     page.wait_for_url('**/#more')
     page.goto('https://slate.test/#buddies')
     tap('[data-tab=feed]')
-    page.wait_for_selector('.sf')
+    page.wait_for_selector('.sf .chaka[data-feed=likes]')
+    before=page.evaluate("writes.length")
+    tap('.sf .chaka[data-feed=likes]')
+    page.wait_for_selector('#modalRoot .grab b:text-is("Chakas")')
+    assert page.evaluate("writes.length")==before
+    tap('#modalRoot [data-act=modal-cancel]')
     tap('.commentLink')
     page.wait_for_selector('.sf-thread input:focus')
+    page.goto('https://slate.test/#dives')
+    page.wait_for_selector('.dive .feed-mark')
+    page.wait_for_selector('#toast.on',state='hidden')
+    page.wait_for_selector('.dive .pinm + .feed-mark')
+    shot('shared-logbook')
+    tap('.dive[data-id=demo]')
+    page.wait_for_selector('#top .feed-mark')
+    page.evaluate('window.offlineOnce=true;S.dives[0].duration=49;save();render()')
+    page.wait_for_function('!window.offlineOnce && S.dives[0].feedPending')
+    page.evaluate("window.dispatchEvent(new Event('online'))")
+    page.wait_for_function('!S.dives[0].feedPending')
+    assert page.evaluate('''() => {
+        const posts=records.filter(r=>r.fields.actor==='alex'&&r.fields.kind==='post');
+        return posts.length===1 && posts[0].name===S.dives[0].feedId &&
+          JSON.parse(posts[0].body).mins===49 && !('note' in JSON.parse(posts[0].body))
+    }''')
+    page.wait_for_selector('#toast.on',state='hidden')
+    page.wait_for_selector('#top .dt .feed-mark')
+    shot('shared-dive')
     page.goto('https://slate.test/#dive-demo')
     tap('[data-act=dive-menu]')
     tap('#pop [data-act=feed-review]')
     tap('[data-feed=remove]')
+    page.wait_for_function("!S.dives[0].feedId")
+    assert not page.locator('#top .feed-mark').count()
     assert not page.evaluate("records.some(x=>x.fields.actor==='alex'&&x.fields.kind==='post')")
     page.evaluate("records.splice(0,records.length,...records.filter(x=>x.type!=='FeedItem'))")
     page.goto('https://slate.test/#buddies')
@@ -280,12 +335,82 @@ def check(browser, theme):
     print(theme, 'passed')
 
 
+
+def editor(browser, theme):
+    page = browser.new_page(viewport={'width':390,'height':844}, color_scheme=theme,
+                            has_touch=True, is_mobile=True, reduced_motion='reduce')
+    page.set_default_timeout(5500)
+    page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    page.add_init_script(INIT.replace('photos:[image,image]', 'photos:[]') + """
+      const register=Capacitor.registerPlugin;
+      window.attempts=[0,0];
+      Capacitor.registerPlugin=n=>n==='SlateInbox'?{
+        addListener:async()=>{}, theme:async()=>{}, take:async()=>({files:[]}), tap:async()=>{},
+        pickDivePhotos:async()=>({batch:'test',count:2}),
+        readDivePhoto:async({index})=>{
+          attempts[index]++;
+          if(index===1&&attempts[index]===1){
+            await new Promise(resolve=>window.resumePhoto=resolve);
+            throw Error('Download failed')
+          }
+          const c=document.createElement('canvas');c.width=360;c.height=650;
+          const ctx=c.getContext('2d'),g=ctx.createLinearGradient(0,0,0,650);
+          g.addColorStop(0,'#32c9cb');g.addColorStop(1,'#0b253d');
+          ctx.fillStyle=g;ctx.fillRect(0,0,360,650);
+          return {photo:c.toDataURL('image/jpeg')}
+        },
+        endDivePhotos:async()=>{window.finished=true}
+      }:register(n);
+    """)
+    errors=[]
+    page.on('pageerror', lambda e: (errors.append(str(e)), print(e)))
+    def shot(label):
+        if 'SLATE_SHOTS' in os.environ:
+            page.screenshot(path=str(Path(os.environ['SLATE_SHOTS']) / f'{label}-{theme}.png'))
+    page.goto('https://slate.test/#dives')
+    page.locator('#splash').wait_for(state='hidden')
+    page.evaluate("S.dives[0].start=new Date(Date.now()-"+('2' if theme=='light' else '30')+"*3600000).toISOString().slice(0,16);render()")
+    page.tap('[data-act=fly]')
+    page.wait_for_selector('.fly-time')
+    page.wait_for_timeout(300)
+    shot('fly')
+    page.tap('#modalRoot [data-act=modal-cancel]')
+    page.tap('.dive[data-id=demo]')
+    page.tap('[data-act=dive-menu]')
+    page.tap('#pop [data-act=edit-dive]')
+    page.wait_for_selector('[data-act=bud-pick][data-u=maya]')
+    page.locator('#buddy-choices').evaluate("e=>e.scrollIntoView({block:'center'})")
+    shot('buddy-choices')
+    page.tap('[data-act=bud-pick][data-u=maya]')
+    assert page.evaluate("SH.draft.slateBuddies[0].id==='maya' && SH.draft.buddy.includes('Private')")
+    page.locator('details').filter(has_text='Add photos').locator('summary').first.tap()
+    page.tap('[data-act=add-photo]')
+    page.wait_for_function("window.resumePhoto!==undefined")
+    shot('photos-loading')
+    page.evaluate("resumePhoto()")
+    page.wait_for_selector('.photo-progress .primary')
+    shot('photos-retry')
+    page.tap('.photo-progress .primary')
+    page.wait_for_function('window.finished')
+    assert page.evaluate("attempts.join()==='1,2' && SH.draft.photos.length===2")
+    page.locator('.photo-open').first.tap()
+    assert page.locator('.sf-view').bounding_box()==dict(x=0,y=0,width=390,height=844)
+    shot('viewer')
+    page.tap('.sf-view .exit')
+    page.tap('[data-act=save-dive]')
+    page.wait_for_function("S.dives[0].photos.length===2 && S.dives[0].slateBuddies[0].id==='maya'")
+    assert not errors,errors
+    page.close()
+    print('editor',theme,'passed')
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
         for scenario in ('existing','new','offline','web'):
             onboarding(browser, scenario)
         for theme in ('light','dark'):
+            editor(browser, theme)
             fingerprint(browser, theme)
             check(browser, theme)
         browser.close()

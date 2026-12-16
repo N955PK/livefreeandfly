@@ -1,5 +1,7 @@
 import UIKit
 import PhotosUI
+import ImageIO
+import UniformTypeIdentifiers
 import Capacitor
 
 /// Files shared into Slate from Files, iCloud Drive, Mail, or any share sheet ("Open in Slate"). The file is copied
@@ -9,6 +11,9 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
     public let identifier = "SlateInboxPlugin"
     public let jsName = "SlateInbox"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "pickDivePhotos", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readDivePhoto", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "endDivePhotos", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickProfilePhoto", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
@@ -23,30 +28,52 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
         SlateInboxPlugin.current = self
     }
 
-    private var profileCall: CAPPluginCall?
+    private var photoCall: CAPPluginCall?
+    private var selectingDive = false
+    private var batchID = ""
+    private var providers: [NSItemProvider] = []
+    private var transfer: Progress?
+
+    @objc func pickDivePhotos(_ call: CAPPluginCall) {
+        presentPhotos(call, dive: true)
+    }
 
     /// The single-selection Photos picker returns the selected image directly to the profile editor.
     @objc func pickProfilePhoto(_ call: CAPPluginCall) {
+        presentPhotos(call, dive: false)
+    }
+
+    private func presentPhotos(_ call: CAPPluginCall, dive: Bool) {
         DispatchQueue.main.async {
-            guard self.profileCall == nil, let vc = self.bridge?.viewController,
+            guard self.photoCall == nil, let vc = self.bridge?.viewController,
                   vc.presentedViewController == nil else {
                 call.reject("Could not open Photos")
                 return
             }
             var config = PHPickerConfiguration()
             config.filter = .images
-            config.selectionLimit = 1
+            config.selectionLimit = dive ? min(6, max(1, call.getInt("limit") ?? 6)) : 1
+            if dive { config.selection = .ordered }
+            self.selectingDive = dive
             let picker = PHPickerViewController(configuration: config)
             picker.delegate = self
-            self.profileCall = call
+            self.photoCall = call
             vc.present(picker, animated: true)
         }
     }
 
     public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
-        guard let call = profileCall else { return }
-        profileCall = nil
+        guard let call = photoCall else { return }
+        photoCall = nil
+        if selectingDive {
+            selectingDive = false
+            transfer?.cancel()
+            providers = results.map { $0.itemProvider }
+            batchID = UUID().uuidString
+            call.resolve(["batch": batchID, "count": providers.count])
+            return
+        }
         guard let provider = results.first?.itemProvider else { call.resolve(); return }
         provider.loadObject(ofClass: UIImage.self) { object, _ in
             guard let image = object as? UIImage else { call.reject("Could not open photo"); return }
@@ -63,6 +90,49 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
                 return
             }
             call.resolve(["photo": "data:image/jpeg;base64," + data.base64EncodedString()])
+        }
+    }
+
+    // Photos can fetch an iCloud asset asynchronously. Keep each provider until
+    // the user finishes or cancels, so a failed selection can be retried in place.
+    @objc func readDivePhoto(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard call.getString("batch") == self.batchID, let index = call.getInt("index"),
+                  self.providers.indices.contains(index) else {
+                call.reject("Select the photos again")
+                return
+            }
+            let provider = self.providers[index]
+            self.transfer = provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, _ in
+                // The provider's temporary URL expires when this callback returns.
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 720,
+                    kCGImageSourceShouldCacheImmediately: true
+                ]
+                guard let url = url,
+                      let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+                      let data = UIImage(cgImage: image).jpegData(compressionQuality: 0.62) else {
+                    call.reject("Could not load photo")
+                    return
+                }
+                call.resolve(["photo": "data:image/jpeg;base64," + data.base64EncodedString()])
+            }
+        }
+    }
+
+    @objc func endDivePhotos(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if call.getString("batch") == self.batchID {
+                self.transfer?.cancel()
+                self.transfer = nil
+                self.providers = []
+                self.batchID = ""
+            }
+            call.resolve()
         }
     }
 
