@@ -10,7 +10,7 @@ What to paste into App Store Connect, and what is already handled in the project
 
 ## Already in the project
 
-- `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; three data types collected for buddies and group dives (name, user ID, and other user content, all for app functionality); and the one system feature that must be declared (saved settings).
+- `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; four data types collected for buddies and group dives (name, user ID, photos, and other user content, all for app functionality); and the one system feature that must be declared (saved settings).
 - `Info.plist`: the Bluetooth permission text, and the answer that the app uses no encryption that needs an export filing.
 - A one-time notice at first launch, repeated on the More tab under About, that Slate is a logbook and not a dive computer or planner.
 - "Try it with sample dives" on the empty logbook, so the app can be reviewed without a dive computer or a file.
@@ -50,7 +50,8 @@ scuba,dive log,logbook,diving,dive computer,Shearwater,deco,gradient factor,free
 - Do you or your third-party partners collect data from this app? **Yes.**
 - **Contact Info, Name:** App Functionality. Linked: **Yes.** Tracking: **No.** (The name on a buddy profile.)
 - **Identifiers, User ID:** App Functionality. Linked: **Yes.** Tracking: **No.** (The username, and the app-scoped iCloud user id.)
-- **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Depth profiles the person shares, and who their buddies are.)
+- **User Content, Photos or Videos:** App Functionality. Linked: **Yes.** Tracking: **No.** (Optional buddy profile photos.)
+- **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, and optional hometown text.)
 
 All of it is only what the person chooses to share, saved in Slate's public CloudKit database. There is still no analytics, and iCloud sync keeps the logbook in the person's own iCloud, which only they can read, so that is not data collected by the developer.
 
@@ -68,7 +69,7 @@ Paste into App Review Information, Notes:
 >
 > Buddy dives: open a dive with a recorded depth profile, choose Add a buddy, and send a request. The request stores the usernames and start time in public CloudKit. Slate automatically matches the recipient’s dive within 15 minutes when there is a unique match. The recipient sees the request on the matching dive or under Dive requests in Buddies. After acceptance, each app shares its depth profile when it next checks dive requests. Both profiles appear on the existing depth chart. Declining does not share either depth profile.
 >
-> Buddies: More, Buddies. The person's iCloud account is their account; they choose a name and a username, and add buddies by username, who accept from their own Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a username" on that page reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
+> Buddies: More, Buddies. The person's iCloud account is their account; they choose a name and username, can add a public photo and hometown, and add buddies by username, who accept from their own Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a username" on that page reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
 >
 > The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.
 
@@ -79,7 +80,7 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 1. **Xcode:** App target, Signing & Capabilities, iCloud: tick **CloudKit** next to iCloud Documents, with the container `iCloud.org.livefreeandfly.slate` still ticked. (The entitlements file already lists CloudKit; this makes the provisioning profile match.)
 2. **CloudKit Console** (icloud.developer.apple.com), container `iCloud.org.livefreeandfly.slate`, **Development**, Schema, Record Types. Set up these types, leaving their security roles as they are (anyone reads, signed-in users create, only the creator changes or deletes):
    - **Dive:** `data` (String), `v` (Int64), `owner` (String), `start` (Int64).
-   - **Diver:** `name` (String), `username` (String), `user` (String).
+   - **Diver:** `name`, `username`, `user`, `photo`, and `hometown` (String). Existing containers need the two new fields, `photo` and `hometown`. Neither needs an index.
    - **Link:** `from` (String), `to` (String).
    - **BuddyDive:** `kind`, `from`, `to`, `state`, and `data` (String), and `start` (Int64).
 
