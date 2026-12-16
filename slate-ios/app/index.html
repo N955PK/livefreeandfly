@@ -991,7 +991,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddy-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:color-mix(in srgb,var(--accent) 13%,var(--wash));color:var(--accent);font-size:.8rem;font-weight:700}
 .buddy-avatar img{display:block;min-width:0;min-height:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
 #bd-crop canvas{display:block;width:min(100%,260px);height:auto;aspect-ratio:1;margin:auto;border-radius:50%;touch-action:none;cursor:grab}
-#bd-crop input{accent-color:var(--accent);height:44px;margin:10px 0}
+#bd-crop .linkbtns{margin-top:20px}
 .buddy-avatar{overflow:hidden;aspect-ratio:1;grid-template:100% / 100%}
 .buddy-photo-edit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
 .buddy-photo-edit .buddy-avatar{width:52px;height:52px}
@@ -6499,27 +6499,47 @@ async function loadBuddyPhoto(input){
 function cropBuddyPhoto(edit,img){
   const crop=edit.querySelector('#bd-crop'),fields=edit.querySelector('#bd-fields');
   fields.hidden=true;crop.hidden=false;
-  crop.innerHTML=`<canvas width="384" height="384" aria-label="Drag to position photo" tabindex="0"></canvas>
-    <input type="range" min="1" max="5" step="0.01" value="1" aria-label="Zoom">
+  crop.innerHTML=`<canvas width="384" height="384" aria-label="Drag to position the photo. Pinch or use plus and minus to zoom." tabindex="0"></canvas>
     <div class="linkbtns"><button class="btn">Cancel</button><button class="btn primary">Use photo</button></div>`;
-  const canvas=crop.querySelector('canvas'),ctx=canvas.getContext('2d'),zoom=crop.querySelector('input');
+  const canvas=crop.querySelector('canvas'),ctx=canvas.getContext('2d');
   const w=img.naturalWidth,h=img.naturalHeight,size=canvas.width;
-  let x=w/2,y=h/2,side,drag=null;
+  const full=Math.min(w,h),points=new Map();
+  let x=w/2,y=h/2,side=full,gesture;
   function draw(){
-    side=Math.min(w,h)/Number(zoom.value);
     x=Math.max(side/2,Math.min(w-side/2,x));y=Math.max(side/2,Math.min(h-side/2,y));
     ctx.clearRect(0,0,size,size);
     ctx.drawImage(img,x-side/2,y-side/2,side,side,0,0,size,size);
   }
-  zoom.oninput=draw;
-  canvas.onpointerdown=e=>{if(!drag){canvas.setPointerCapture(e.pointerId);drag=e}};
-  canvas.onpointermove=e=>{
-    if(drag?.pointerId!==e.pointerId)return;
-    const unit=side/canvas.getBoundingClientRect().width;
-    x+=(drag.clientX-e.clientX)*unit;y+=(drag.clientY-e.clientY)*unit;drag=e;draw();
+  function fingers(){
+    const [a,b=a]=points.values(),r=canvas.getBoundingClientRect();
+    return {u:((a.clientX+b.clientX)/2-r.left)/r.width-.5,
+      v:((a.clientY+b.clientY)/2-r.top)/r.height-.5,
+      distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
+  }
+  function anchor(){
+    if(!points.size){gesture=null;return}
+    const {u,v,distance}=fingers();
+    gesture={x:x+u*side,y:y+v*side,side,distance};
+  }
+  canvas.onpointerdown=e=>{
+    if(points.size>=2||e.button!==0)return;
+    canvas.setPointerCapture(e.pointerId);points.set(e.pointerId,e);anchor();
   };
-  canvas.onlostpointercapture=()=>{drag=null};
+  canvas.onpointermove=e=>{
+    if(!points.has(e.pointerId))return;
+    points.set(e.pointerId,e);
+    const {u,v,distance}=fingers();
+    // Keep the original image point under the moving midpoint of the fingers.
+    side=clamp(gesture.side*gesture.distance/distance,full/5,full);
+    x=gesture.x-u*side;y=gesture.y-v*side;draw();
+  };
+  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+    if(points.delete(e.pointerId))anchor();
+  };
   canvas.onkeydown=e=>{
+    if(['+','=','-'].includes(e.key)){
+      e.preventDefault();side=clamp(side*(e.key==='-'?1.2:1/1.2),full/5,full);draw();return
+    }
     const step={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
     if(step){e.preventDefault();x+=step[0]*side/30;y+=step[1]*side/30;draw()}
   };
