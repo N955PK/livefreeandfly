@@ -1,13 +1,15 @@
 import UIKit
+import PhotosUI
 import Capacitor
 
 /// Files shared into Slate from Files, iCloud Drive, Mail, or any share sheet ("Open in Slate"). The file is copied
 /// into the app's temporary folder and handed to the web app, which imports it the same way as the Import button.
 @objc(SlateInboxPlugin)
-public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
+public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControllerDelegate {
     public let identifier = "SlateInboxPlugin"
     public let jsName = "SlateInbox"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "pickProfilePhoto", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
@@ -19,6 +21,49 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin {
 
     override public func load() {
         SlateInboxPlugin.current = self
+    }
+
+    private var profileCall: CAPPluginCall?
+
+    /// The single-selection Photos picker returns the selected image directly to the profile editor.
+    @objc func pickProfilePhoto(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.profileCall == nil, let vc = self.bridge?.viewController,
+                  vc.presentedViewController == nil else {
+                call.reject("Could not open Photos")
+                return
+            }
+            var config = PHPickerConfiguration()
+            config.filter = .images
+            config.selectionLimit = 1
+            let picker = PHPickerViewController(configuration: config)
+            picker.delegate = self
+            self.profileCall = call
+            vc.present(picker, animated: true)
+        }
+    }
+
+    public func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+        picker.dismiss(animated: true)
+        guard let call = profileCall else { return }
+        profileCall = nil
+        guard let provider = results.first?.itemProvider else { call.resolve(); return }
+        provider.loadObject(ofClass: UIImage.self) { object, _ in
+            guard let image = object as? UIImage else { call.reject("Could not open photo"); return }
+            // Bound the size sent across the bridge and discard metadata before cropping.
+            let scale = min(1, 1600 / max(image.size.width, image.size.height))
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            let frame = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+            guard let data = frame.jpegData(compressionQuality: 0.92) else {
+                call.reject("Could not open photo")
+                return
+            }
+            call.resolve(["photo": "data:image/jpeg;base64," + data.base64EncodedString()])
+        }
     }
 
     /// Hands the web app the files waiting for it, and forgets them.
