@@ -51,7 +51,7 @@ scuba,dive log,logbook,diving,dive computer,Shearwater,deco,gradient factor,free
 - **Contact Info, Name:** App Functionality. Linked: **Yes.** Tracking: **No.** (The name on a buddy profile.)
 - **Identifiers, User ID:** App Functionality. Linked: **Yes.** Tracking: **No.** (The username, and the app-scoped iCloud user id.)
 - **User Content, Photos or Videos:** App Functionality. Linked: **Yes.** Tracking: **No.** (Optional buddy profile photos.)
-- **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, optional hometown text, and optional public dive totals.)
+- **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, optional hometown text, and public dive totals.)
 
 All of it is only what the person chooses to share, saved in Slate's public CloudKit database. There is still no analytics, and iCloud sync keeps the logbook in the person's own iCloud, which only they can read, so that is not data collected by the developer.
 
@@ -69,7 +69,7 @@ Paste into App Review Information, Notes:
 >
 > Buddy dives: open a dive with a recorded depth profile, choose Add a buddy, and send a request. The request stores the usernames and start time in public CloudKit. Slate automatically matches the recipient’s dive within 15 minutes when there is a unique match. The recipient sees the request on the matching dive or under Dive requests in Buddies. After acceptance, each app shares its depth profile when it next checks dive requests. Both profiles appear on the existing depth chart. Declining does not share either depth profile.
 >
-> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name and username, can add a public photo, hometown, and dive total in Edit (off by default, updated on profile save, removed by unchecking and saving), and add buddies by username, who accept from their own Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a username" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
+> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name and username, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and add buddies by username, who accept from their own Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a username" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
 >
 > The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.
 
@@ -80,7 +80,7 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 1. **Xcode:** App target, Signing & Capabilities, iCloud: tick **CloudKit** next to iCloud Documents, with the container `iCloud.org.livefreeandfly.slate` still ticked. (The entitlements file already lists CloudKit; this makes the provisioning profile match.)
 2. **CloudKit Console** (icloud.developer.apple.com), container `iCloud.org.livefreeandfly.slate`, **Development**, Schema, Record Types. Set up these types, leaving their security roles as they are (anyone reads, signed-in users create, only the creator changes or deletes):
    - **Dive:** `data` (String), `v` (Int64), `owner` (String), `start` (Int64).
-   - **Diver:** `name`, `username`, `user`, `photo`, and `hometown` (String). Add `diveCount` (Int64) for the optional public logbook total. No index is needed for `photo`, `hometown`, or `diveCount`.
+   - **Diver:** `name`, `username`, `user`, `photo`, and `hometown` (String). Add `diveCount` (Int64) for the public logbook total on every profile. No index is needed for `photo`, `hometown`, or `diveCount`.
    - **Link:** `from` (String), `to` (String).
    - **BuddyDive:** `kind`, `from`, `to`, `state`, and `data` (String), and `start` (Int64).
 

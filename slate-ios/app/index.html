@@ -963,7 +963,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddies .card:not(.bdform){padding-top:3px;padding-bottom:3px}
 #bd-res:empty{display:none}
 .buddy-summary{margin-bottom:22px;position:relative;isolation:isolate;overflow:hidden;border-radius:24px;padding:19px 17px 16px;background:linear-gradient(118deg,#064b50,#087a75);color:white}
-.buddy-summary:before{content:"";position:absolute;inset:-40% -30% -60% 24%;z-index:-1;background:repeating-radial-gradient(ellipse at 72% 18%,transparent 0 10px,rgba(142,248,227,.16) 11px,transparent 12px 17px);transform:rotate(-23deg) scaleY(1.6);pointer-events:none}
+.buddy-summary canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;opacity:.22;mask-image:linear-gradient(110deg,#000,#0007 40%,#000 70%);pointer-events:none}
 .buddy-id{display:flex;align-items:center;gap:12px;margin:0 0 18px}
 .buddy-id>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .buddy-id b,.buddy-id small{display:block}
@@ -989,9 +989,10 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 
 .buddy-row .ot{overflow-wrap:anywhere}
 .buddy-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:color-mix(in srgb,var(--accent) 13%,var(--wash));color:var(--accent);font-size:.8rem;font-weight:700}
-.buddy-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
-#bd-edit .chk{display:flex;min-height:44px}
-#bd-edit .chk input{width:20px;margin:0}
+.buddy-avatar img{display:block;min-width:0;min-height:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+#bd-crop canvas{display:block;width:min(100%,260px);height:auto;aspect-ratio:1;margin:auto;border-radius:50%;touch-action:none;cursor:grab}
+#bd-crop input{accent-color:var(--accent);height:44px;margin:10px 0}
+.buddy-avatar{overflow:hidden;aspect-ratio:1;grid-template:100% / 100%}
 .buddy-photo-edit{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
 .buddy-photo-edit .buddy-avatar{width:52px;height:52px}
 #bd-edit [hidden]{display:none}
@@ -1685,7 +1686,7 @@ function celebrate(big,line,sub){
   el.addEventListener('click',async e=>{if(e.target.closest('.cs')){e.stopPropagation();if(hold)return;hold=true;close();cardsShow(async()=>[[await mileCard(big,line,sub),'milestone']],'Slate','Share your milestone',big+' '+line);return}close()});
   document.body.appendChild(el);buzz('success');setTimeout(()=>{if(!hold)close()},6500);
 }
-function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok)queueCloud();return ok}
+function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok){queueCloud();queueDiveTotal()}return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
@@ -1748,7 +1749,7 @@ async function cloudSync(){
     const mine={dives:S.dives,gear:S.gear,sites:S.sites,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(sig!==cloudSig(mine)){
       S.dives=m.dives;S.gear=m.gear;S.sites=m.sites;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
-      persist();MST=mileStats();if(stampTanks())setTimeout(save,0);
+      persist();queueDiveTotal();MST=mileStats();if(stampTanks())setTimeout(save,0);
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
     if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';
@@ -3500,7 +3501,7 @@ function render(){
   if(r.name==='map')initMap();
   if(r.name==='home'){homeFit();homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
   if(r.name==='dive'){diveSiteFill();preDive();buddyDivesEnter()}
-  if(r.name==='buddies'){budEnter();buddyDivesEnter()}
+  if(r.name==='buddies'){drawBuddyTraces();budEnter();buddyDivesEnter()}
   thumbs();
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
   if(r.name!=='dive')UI.drawnDive=null;
@@ -5175,7 +5176,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 </div></section>
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
-<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Buddy profiles, including optional photos, hometowns, and dive totals, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
 ${pubP()?`<a class="hlink" href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20Slate%20username" target="_blank" rel="noopener"><b>Report a username</b></a>`:''}
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section></div>`;
@@ -5909,8 +5910,8 @@ const ACT={
   'card-share':()=>diveCardShare(),
   'bud-create':el=>budAct(el,async()=>{const name=($('#bd-name').value||'').trim().slice(0,40),u=($('#bd-user').value||'').trim().toLowerCase().replace(/^@/,'');
     if(!name)throw new Error('Add your name');if(!UNAME.test(u))throw new Error('A username is 3 to 20 letters, numbers, or _');
-    const P=pubP(),{user}=await P.me();try{await P.save({type:'Diver',name:'u.'+u,create:true,fields:{name,username:u,user}})}catch(e){if(e&&e.code==='taken')throw new Error('@'+u+' is taken');throw e}
-    S.settings.me={user,username:u,name};BUD.divers.set(u,{username:u,name,user});save()}),
+    const P=pubP(),{user}=await P.me(),fields={name,username:u,user,diveCount:S.dives.length};try{await P.save({type:'Diver',name:'u.'+u,create:true,fields})}catch(e){if(e&&e.code==='taken')throw new Error('@'+u+' is taken');throw e}
+    S.settings.me=fields;BUD.divers.set(u,fields);save()}),
   'buddy-tab':el=>{BUD.tab=el.dataset.tab;render()},
   'bud-clear':()=>{const q=$('#top #bd-q');if(q){q.value='';budSearch('');q.focus()}},
   'bud-retry':()=>{BUD.links=null;BUD.err='';BUD.loaded=0;budEnter();render()},
@@ -6423,13 +6424,29 @@ async function budLoad(){
   const fromOk=ins.filter(x=>{const d=BUD.divers.get(x.fields.from);return d&&d.user===x.creator&&x.name==='b.'+x.fields.from+'.'+me.username}).map(x=>x.fields.from);
   const I=new Set(fromOk),O=new Set(outs),no=S.settings.budNo||[];
   BUD.links={buddies:[...I].filter(n=>O.has(n)).sort((a,b)=>budName(a).localeCompare(budName(b))),asks:[...I].filter(n=>!O.has(n)&&!no.includes(n)),sent:[...O].filter(n=>!I.has(n))};
-  BUD.loaded=Date.now();
+  BUD.loaded=Date.now();queueDiveTotal();
   const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;if(JSON.stringify(budNames())!==was)save()}
 async function budLink(them,on){const me=ME(),name='b.'+me.username+'.'+them;
   if(on)await pubP().save({type:'Link',name,fields:{from:me.username,to:them}});else await pubP().remove({names:[name]})}
 function budDrop(){   // Delete all data: the profile and the asks it made go too
   const me=ME(),P=pubP();if(!me||!P)return;const mine=[...budNames(),...(BUD.links?BUD.links.sent:[])].map(n=>'b.'+me.username+'.'+n);
-  P.remove({names:['u.'+me.username,...mine]}).catch(()=>{});delete S.settings.me;delete S.settings.buddies;delete S.settings.budNo;BUD.links=null;budSearch('')}
+  P.remove({names:['u.'+me.username,...mine]}).catch(()=>{});delete S.settings.me;delete S.settings.buddies;delete S.settings.budNo;BUD.art=null;BUD.links=null;budSearch('')}
+// Coalesce imports and edits. Never create a profile from a cached username.
+function queueDiveTotal(){
+  clearTimeout(BUD.totalTimer);
+  const me=ME();
+  if(!me||me.diveCount===S.dives.length||BUD.updatingTotal)return;
+  BUD.totalTimer=setTimeout(async()=>{
+    const count=S.dives.length,P=pubP();
+    if(!P||ME()!==me||count===me.diveCount)return;
+    BUD.updatingTotal=true;
+    try{
+      await P.updateDiveCount({username:me.username,user:me.user,count});
+      if(ME()===me){me.diveCount=count;persist()}
+    }catch{ /* Retry on the next save, profile refresh, or launch. */ }
+    finally{BUD.updatingTotal=false;if(count!==S.dives.length||ME()!==me)queueDiveTotal()}
+  },800);
+}
 function budEnter(){
   if(!pubP()||BUD.busy||Date.now()-BUD.loaded<30000)return;   // drawing the page again does not ask again
   BUD.busy=true;BUD.loaded=Date.now();BUD.err='';(async()=>{try{if(await budFindMe())await budLoad()}catch(e){BUD.err=(e&&e.message)||'Could not reach iCloud'}
@@ -6441,25 +6458,26 @@ function buddyAvatar(name,photo){
   const image=buddyPhoto(photo);
   return `<span class="buddy-avatar" aria-hidden="true">${image?`<img src="${esc(image)}" alt="">`:esc(initials)}</span>`;
 }
-const buddyInfo=p=>[p.hometown,hasDiveTotal(p.diveCount)?diveTotalText(p.diveCount):''].filter(Boolean).join(' · ');
-const buddyDetail=p=>['@'+p.username,buddyInfo(p)].filter(Boolean).join(' · ');
-function buddyPageRow(name,detail,actions,photo){
-  return `<div class="opt buddy-row">${buddyAvatar(name,photo)}<div class="ot"><b>${esc(name)}</b><small>${esc(detail)}</small></div><span class="oa">${actions}</span></div>`;
+function buddyLines(p){
+  return ['@'+p.username,p.hometown,hasDiveTotal(p.diveCount)?diveTotalText(p.diveCount):'']
+    .filter(Boolean).map(line=>`<small>${esc(line)}</small>`).join('');
+}
+function buddyPageRow(name,lines,actions,photo){
+  return `<div class="opt buddy-row">${buddyAvatar(name,photo)}<div class="ot"><b>${esc(name)}</b>${lines}</div><span class="oa">${actions}</span></div>`;
 }
 const buddyPersonRow=(username,actions)=>{
   const p=BUD.divers.get(username)||{username,name:budName(username)};
-  return buddyPageRow(p.name,buddyDetail(p),actions,p.photo);
+  return buddyPageRow(p.name,buddyLines(p),actions,p.photo);
 };
 function buddyProfileEditor(me){
-  const total=S.dives.length;
   return `<div class="stpop bdform" id="bd-edit" data-photo="${esc(buddyPhoto(me.photo))}">
+<div id="bd-crop" hidden></div><div id="bd-fields">
 <div class="buddy-photo-edit"><span id="bd-photo-preview">${buddyAvatar(me.name,me.photo)}</span><button class="btn sm" data-act="bud-photo-pick">Choose photo</button><button class="btn sm" data-act="bud-photo-remove"${buddyPhoto(me.photo)?'':' hidden'}>Remove photo</button></div>
 <input id="bd-photo-file" type="file" accept="image/*" hidden>
 <label>Name<input type="text" id="bd-name2" maxlength="40" autocomplete="name" value="${esc(me.name)}"></label>
 <label>Hometown <span class="muted">(optional)</span><input type="text" id="bd-town" maxlength="60" value="${esc(me.hometown||'')}"></label>
-<label class="chk"><input type="checkbox" id="bd-total" value="${total}"${hasDiveTotal(me.diveCount)?' checked':''}><span>Show ${diveTotalText(total)} on my public profile</span></label>
-<p class="muted small">Your photo and hometown are public. The count updates when you save.</p>
-<div class="linkbtns"><button class="btn primary" data-act="bud-rename">Save</button><button class="btn danger" data-act="bud-delete">Delete profile</button></div></div>`;
+<p class="muted small">Your dive count, photo, and hometown are public.</p>
+<div class="linkbtns"><button class="btn primary" data-act="bud-rename">Save</button><button class="btn danger" data-act="bud-delete">Delete profile</button></div></div></div>`;
 }
 function paintBuddyPhoto(edit){
   edit.querySelector('#bd-photo-preview').innerHTML=buddyAvatar(ME()?.name||'',edit.dataset.photo);
@@ -6471,23 +6489,59 @@ async function loadBuddyPhoto(input){
   input.value='';
   const button=edit.querySelector('[data-act=bud-rename]'),pick=edit.querySelector('[data-act=bud-photo-pick]');
   button.disabled=true;pick.disabled=true;
-  try{const photo=buddyPhoto(await shrinkImage(file,192));if(!photo)throw new Error();
-    if(edit.isConnected){edit.dataset.photo=photo;paintBuddyPhoto(edit)}
+  const url=URL.createObjectURL(file),img=new Image();
+  try{
+    img.src=url;await img.decode();
+    if(edit.isConnected)cropBuddyPhoto(edit,img);
   }catch(e){if(edit.isConnected)toast('Could not open photo')}
-  finally{button.disabled=false;pick.disabled=false}
+  finally{URL.revokeObjectURL(url);button.disabled=false;pick.disabled=false}
+}
+function cropBuddyPhoto(edit,img){
+  const crop=edit.querySelector('#bd-crop'),fields=edit.querySelector('#bd-fields');
+  fields.hidden=true;crop.hidden=false;
+  crop.innerHTML=`<canvas width="384" height="384" aria-label="Drag to position photo" tabindex="0"></canvas>
+    <input type="range" min="1" max="5" step="0.01" value="1" aria-label="Zoom">
+    <div class="linkbtns"><button class="btn">Cancel</button><button class="btn primary">Use photo</button></div>`;
+  const canvas=crop.querySelector('canvas'),ctx=canvas.getContext('2d'),zoom=crop.querySelector('input');
+  const w=img.naturalWidth,h=img.naturalHeight,size=canvas.width;
+  let x=w/2,y=h/2,side,drag=null;
+  function draw(){
+    side=Math.min(w,h)/Number(zoom.value);
+    x=Math.max(side/2,Math.min(w-side/2,x));y=Math.max(side/2,Math.min(h-side/2,y));
+    ctx.clearRect(0,0,size,size);
+    ctx.drawImage(img,x-side/2,y-side/2,side,side,0,0,size,size);
+  }
+  zoom.oninput=draw;
+  canvas.onpointerdown=e=>{if(!drag){canvas.setPointerCapture(e.pointerId);drag=e}};
+  canvas.onpointermove=e=>{
+    if(drag?.pointerId!==e.pointerId)return;
+    const unit=side/canvas.getBoundingClientRect().width;
+    x+=(drag.clientX-e.clientX)*unit;y+=(drag.clientY-e.clientY)*unit;drag=e;draw();
+  };
+  canvas.onlostpointercapture=()=>{drag=null};
+  canvas.onkeydown=e=>{
+    const step={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
+    if(step){e.preventDefault();x+=step[0]*side/30;y+=step[1]*side/30;draw()}
+  };
+  function done(){crop.replaceChildren();crop.hidden=true;fields.hidden=false}
+  crop.querySelector('button').onclick=done;
+  crop.querySelector('.primary').onclick=()=>{
+    const out=document.createElement('canvas');out.width=out.height=192;
+    const c=out.getContext('2d');
+    c.beginPath();c.arc(96,96,96,0,2*Math.PI);c.clip();c.drawImage(canvas,0,0,192,192);
+    edit.dataset.photo=out.toDataURL('image/jpeg',.85);paintBuddyPhoto(edit);done();
+  };
+  draw();
 }
 async function saveBuddyProfile(el){
   const me=ME(),edit=el.closest('#bd-edit'),name=edit?.querySelector('#bd-name2')?.value.trim();
   if(!me||!edit||el.disabled)return;
   if(!name){toast('Add your name');return}
   const hometown=edit.querySelector('#bd-town').value.trim().slice(0,60),photo=buddyPhoto(edit.dataset.photo);
-  const total=edit.querySelector('#bd-total');
-  const profile={...me,name:name.slice(0,40),hometown,photo,diveCount:total.checked?Number(total.value):null};
-  const fields={name:profile.name,username:me.username,user:me.user};
+  const profile={...me,name:name.slice(0,40),hometown,photo,diveCount:S.dives.length};
+  const fields={name:profile.name,username:me.username,user:me.user,diveCount:profile.diveCount};
   if(hometown||me.hometown)fields.hometown=hometown;
   if(photo||me.photo)fields.photo=photo;
-  // SlatePublish replaces all keys, so omitting the total removes it.
-  if(hasDiveTotal(profile.diveCount))fields.diveCount=profile.diveCount;
   el.disabled=true;
   try{
     await pubP().save({type:'Diver',name:'u.'+me.username,fields});
@@ -6507,12 +6561,48 @@ function sharedBuddyDives(){
     seen.add(key);return true;
   }).sort((a,b)=>b.d.start.localeCompare(a.d.start));
 }
+// Only the profile owner sees these traces. Keep the raster local and reuse it across tab changes.
+function drawBuddyTraces(){
+  const canvas=$('#app .buddy-summary canvas');
+  if(!canvas||!S.dives.length){BUD.art=null;return}
+  const key=ME().username;
+  if(BUD.art?.version===saveV&&BUD.art.dives===S.dives&&BUD.art.key===key&&BUD.art.count===S.dives.length){
+    canvas.getContext('2d').drawImage(BUD.art.canvas,0,0);return;
+  }
+  const art=canvas.cloneNode(false),ctx=art.getContext('2d');
+  const max=S.dives.reduce((m,d)=>Math.max(m,d.maxDepth||0),1);
+  ctx.strokeStyle='#a2fff2';ctx.lineWidth=2;ctx.lineJoin=ctx.lineCap='round';
+  ctx.globalAlpha=clamp(4/Math.sqrt(S.dives.length),.025,.92);
+  for(const d of S.dives){
+    let seed=2166136261;
+    for(const c of key+':'+d.id)seed=Math.imul(seed^c.charCodeAt(0),16777619);
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const left=random()*260-100,top=random()*156-44,width=540+random()*220;
+    const p=d.profile;
+    ctx.beginPath();
+    if(p?.length>1){
+      const start=p[0][0],span=p.at(-1)[0]-start||1,n=Math.min(100,p.length-1);
+      for(let i=0;i<=n;i++){
+        const [t,z]=p[Math.round(i*(p.length-1)/n)];
+        const x=left+width*(t-start)/span,y=top+260*(z||0)/max;
+        if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);
+      }
+    }else{
+      const x=left+width*.5,y=top+260*(d.maxDepth||0)/max;
+      ctx.moveTo(x,y);ctx.lineTo(x+6+Math.min(70,(d.duration||0)/60),y);
+    }
+    ctx.stroke();
+  }
+  canvas.getContext('2d').drawImage(art,0,0);
+  BUD.art={canvas:art,version:saveV,dives:S.dives,key,count:S.dives.length};
+}
 function buddySummary(me,shared){
   const count=new Set(shared.map(x=>x.d.id)).size;
   const sites=new Set(shared.map(x=>x.d.site?.trim().toLowerCase()).filter(s=>s&&s!=='untitled dive')).size;
   const stats=[[budNames().length,budNames().length===1?'Buddy':'Buddies'],[count,count===1?'Shared dive':'Shared dives'],[sites,sites===1?'Shared site':'Shared sites']];
   return `<section class="buddy-summary" aria-label="Your profile">
-    <div class="buddy-id">${buddyAvatar(me.name,me.photo)}<div><b>${esc(me.name)}</b><small>${esc(buddyDetail(me))}</small></div><button class="btn sm" data-act="bud-me">Edit</button></div>
+    <canvas width="720" height="400" aria-hidden="true"></canvas>
+    <div class="buddy-id">${buddyAvatar(me.name,me.photo)}<div><b>${esc(me.name)}</b>${buddyLines({...me,diveCount:S.dives.length})}</div><button class="btn sm" data-act="bud-me">Edit</button></div>
     <div class="buddy-stats">${stats.map(([n,label])=>`<div><b>${n}</b><span>${label}</span></div>`).join('')}</div>
   </section>`;
 }
@@ -6521,7 +6611,7 @@ function buddyDetailOpen(n){
   if(!budNames().includes(n))return;
   const dives=sharedBuddyDives().filter(x=>x.buddy===n);
   const rows=dives.map(({d})=>`<button class="lrow" data-act="buddy-open-dive" data-id="${esc(d.id)}"><span><b>${esc(d.site||'Dive')}</b><small>${esc(fDate(d.start))} · ${esc(fTime(d.start))}</small></span><em>${esc(fMin(d.duration))}</em></button>`).join('');
-  tericDlg(p.name,`<div class="buddy-id">${buddyAvatar(p.name,p.photo)}<div><b>@${esc(n)}</b><small>${esc(buddyInfo(p))}</small></div></div>
+  tericDlg(p.name,`<div class="buddy-id">${buddyAvatar(p.name,p.photo)}<div>${buddyLines(p)}</div></div>
     ${rows?`<h3 class="eyebrow">Dives together</h3>${rows}`:'<p class="muted small">No shared dives yet</p>'}
     <button class="btn danger" data-act="bud-off" data-u="${esc(n)}">Remove buddy</button>`);
 }
@@ -6538,7 +6628,7 @@ function viewBuddies(){
     return `<div class="stack"><section class="gsec"><h2 class="gh eyebrow">Your profile</h2><div class="card bdform">
 <label>Name<input type="text" id="bd-name" maxlength="40" autocomplete="name" value="${esc(BUD.fn||'')}"></label>
 <label>Username<input type="text" id="bd-user" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" value="${esc(BUD.fu||'')}"></label>
-<p class="muted small">Buddies find you by your username.</p>${BUD.err?`<p class="small dngt">${esc(BUD.err)}</p><button class="btn sm" data-act="bud-retry">Try again</button>`:''}
+<p class="muted small">Your name, username, and dive count are public.</p>${BUD.err?`<p class="small dngt">${esc(BUD.err)}</p><button class="btn sm" data-act="bud-retry">Try again</button>`:''}
 <button class="btn primary wide" data-act="bud-create">Make my profile</button></div></section></div>`}
   PGB={pills:`<div class="logbar buddy-searchbox"><label class="qbox">${ICON.find}<input type="text" id="bd-q" inputmode="search" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Find a buddy by username" aria-label="Find a buddy by username" value="${esc(BUD.q)}"></label><button class="lnk buddy-clear" data-act="bud-clear" aria-label="Clear search"${BUD.q?'':' hidden'}>${XICON}</button></div>`};
   const requests=L?.asks.map(n=>buddyPersonRow(n,buddyResponse(n))).join('');
@@ -6706,7 +6796,7 @@ function buddyDiveCard(d){
 }
 function buddyDiveInbox(){
   return BDIVE.items.filter(x=>x.incoming&&!x.answer&&BDIVE.items.filter(y=>y.incoming&&!y.answer&&y.d===x.d&&y.buddy===x.buddy).length===1)
-    .map(x=>buddyPageRow(budName(x.buddy),(x.d.site||'Dive')+' · '+fDate(x.d.start),`<button class="btn sm" data-act="open" data-id="${esc(x.d.id)}">Review dive</button>`,BUD.divers.get(x.buddy)?.photo));
+    .map(x=>buddyPageRow(budName(x.buddy),`<small>${esc((x.d.site||'Dive')+' · '+fDate(x.d.start))}</small>`,`<button class="btn sm" data-act="open" data-id="${esc(x.d.id)}">Review dive</button>`,BUD.divers.get(x.buddy)?.photo));
 }
 async function buddyDivesEnter(force=false){
   if(!buddyDiveAvailable())return;
@@ -6862,7 +6952,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;cons
 /* ============ boot ============ */
 load();
 
-bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();applyTheme();lastRoute=location.hash;render();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();applyTheme();lastRoute=location.hash;render();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>{landFetch();catalogLoad()})},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen

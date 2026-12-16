@@ -12,6 +12,7 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "me", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "updateDiveCount", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lookup", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "query", returnType: CAPPluginReturnPromise),
@@ -60,6 +61,29 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         db.add(op)
+    }
+
+    /// Update only an existing profile. Saving the fetched revision protects concurrent edits and deletion.
+    @objc func updateDiveCount(_ call: CAPPluginCall) {
+        guard let username = call.getString("username"), let user = call.getString("user"),
+              let count = call.getInt("count"), count >= 0 else {
+            call.reject("Invalid dive count")
+            return
+        }
+        db.fetch(withRecordID: CKRecord.ID(recordName: "u." + username)) { record, error in
+            if let error = error { call.reject(Self.message(error)); return }
+            guard let record = record, record.recordType == "Diver",
+                  record["user"] as? String == user, record["username"] as? String == username else {
+                call.reject("Profile unavailable")
+                return
+            }
+            if (record["diveCount"] as? NSNumber)?.intValue == count { call.resolve(); return }
+            record["diveCount"] = NSNumber(value: count)
+            self.db.save(record) { _, error in
+                if let error = error { call.reject(Self.message(error)) }
+                else { call.resolve() }
+            }
+        }
     }
 
     /// Removes the records in `names` (or the one in `id`). A record already gone counts as removed.
