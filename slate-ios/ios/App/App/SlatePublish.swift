@@ -1,10 +1,9 @@
 import CloudKit
+import CryptoKit
 import Capacitor
 
-/// Slate's public CloudKit database: web links to single dives, the diver profiles buddies find each other by, and the
-/// links between buddies. Anyone can read a record; only the iCloud account that made one can change or remove it.
-/// The person's iCloud account is their Slate account: there is no sign-up and no password. The web app decides what
-/// goes in each record; this side only moves fields, and says which account made each record it reads.
+/// Public buddy records and encrypted feed assets. Private feed keys stay in
+/// the user's private CloudKit database and never cross the web bridge.
 @objc(SlatePublishPlugin)
 public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "SlatePublishPlugin"
@@ -16,20 +15,22 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "lookup", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "query", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "feedKey", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "feedIndex", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "feedWrite", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "feedRead", returnType: CAPPluginReturnPromise),
         // the first version's names, kept so an older web app still works
         CAPPluginMethod(name: "publish", returnType: CAPPluginReturnPromise)
     ]
 
     private lazy var container = CKContainer(identifier: "iCloud.org.livefreeandfly.slate")
     private var db: CKDatabase { container.publicCloudDatabase }
-    /// This iCloud account's id in Slate's container, once known. CloudKit names the account that made a record by a
+    /// This iCloud account's id in Slate's container. CloudKit names the account that made a record by a
     /// placeholder when it is the person's own, so reads swap that for this.
-    private var myId: String?
 
     private func withMe(_ call: CAPPluginCall, _ next: @escaping (String) -> Void) {
-        if let id = myId { next(id); return }
         container.fetchUserRecordID { rid, err in
-            if let rid = rid { self.myId = rid.recordName; next(rid.recordName) }
+            if let rid = rid { next(rid.recordName) }
             else { call.reject(Self.message(err ?? CKError(.notAuthenticated)), "account") }
         }
     }
@@ -187,6 +188,180 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         db.add(op)
+    }
+
+    // A single Curve25519 private key per iCloud account. It never goes over the
+    // Capacitor bridge. Publish only the public half. Re-fetch the account before
+    // each feed operation, including after an account switch in a running app.
+    private typealias FeedKey = Curve25519.KeyAgreement.PrivateKey
+    private var cachedKey: (String, FeedKey)?
+    private struct Envelope: Codable {
+        let ephemeral: Data
+        let keys: [String: Data]
+        let body: Data
+        let archive: Data?
+    }
+    private enum FeedError: LocalizedError {
+        case account, invalid, stale
+        var errorDescription: String? {
+            switch self {
+            case .account: return "Check your iCloud account"
+            case .invalid: return "Could not open this Slate"
+            case .stale: return "The feed changed. Refresh and try again"
+            }
+        }
+    }
+    private func feedIdentity(_ call: CAPPluginCall) async throws -> (String, FeedKey) {
+        let account = try await container.userRecordID().recordName
+        guard account == call.getString("user") else { throw FeedError.account }
+        if let cached = cachedKey, cached.0 == account { return cached }
+        let store = container.privateCloudDatabase
+        let id = CKRecord.ID(recordName: "slate-feed-v1")
+        let record: CKRecord
+        do { record = try await store.record(for: id) }
+        catch let e as CKError where e.code == .unknownItem {
+            let fresh = CKRecord(recordType: "FeedSecret", recordID: id)
+            fresh["secret"] = FeedKey().rawRepresentation as NSData
+            do { record = try await store.save(fresh) }
+            catch let conflict as CKError where conflict.code == .serverRecordChanged {
+                record = try await store.record(for: id)
+            }
+        }
+        guard let bytes = record["secret"] as? Data else { throw FeedError.invalid }
+        let result = (account, try FeedKey(rawRepresentation: bytes))
+        cachedKey = result
+        return result
+    }
+    private func feedCall(_ call: CAPPluginCall, work: @escaping (String, FeedKey) async throws -> [String: Any]) {
+        Task { @MainActor in
+            do {
+                let (account, key) = try await self.feedIdentity(call)
+                let result = try await work(account, key)
+                call.resolve(result)
+            } catch { call.reject(Self.message(error)) }
+        }
+    }
+    @objc func feedKey(_ call: CAPPluginCall) {
+        feedCall(call) { _, key in ["key": key.publicKey.rawRepresentation.base64EncodedString()] }
+    }
+
+    // Paginate metadata only. Never fetch every photo in a buddy's logbook to
+    // find their newest Slates. Only the creator can change a FeedItem.
+    @objc func feedIndex(_ call: CAPPluginCall) {
+        feedCall(call) { account, _ in
+            guard let owner = call.getString("owner") else { throw FeedError.invalid }
+            let field = call.getBool("byActor") == true ? "actor" : "owner"
+            let query = CKQuery(recordType: "FeedItem", predicate: NSPredicate(format: "%K == %@", field, owner))
+            let keys = ["owner", "actor", "kind", "thread"]
+            var page = try await self.db.records(matching: query, desiredKeys: keys)
+            var rows = [[String: Any]]()
+            while true {
+                for (_, result) in page.matchResults {
+                    let record = try result.get()
+                    var row = Self.json(record, account)
+                    row["created"] = (record.creationDate ?? Date()).timeIntervalSince1970 * 1000
+                    row["revision"] = record.recordChangeTag ?? ""
+                    rows.append(row)
+                }
+                guard let cursor = page.queryCursor else { break }
+                page = try await self.db.records(continuingMatchFrom: cursor, desiredKeys: keys)
+            }
+            return ["records": rows]
+        }
+    }
+    private static func wrapKey(_ key: FeedKey, _ peer: Data, _ context: Data) throws -> SymmetricKey {
+        let other = try Curve25519.KeyAgreement.PublicKey(rawRepresentation: peer)
+        let secret = try key.sharedSecretFromKeyAgreement(with: other)
+        return secret.hkdfDerivedSymmetricKey(using: SHA256.self, salt: context,
+            sharedInfo: Data("slate-feed-key-v1".utf8), outputByteCount: 32)
+    }
+    private static func context(_ record: CKRecord) throws -> Data {
+        var parts = ["slate-feed-v1", record.recordID.recordName]
+        for field in ["owner", "actor", "kind", "thread"] {
+            guard let value = record[field] as? String else { throw FeedError.invalid }
+            parts.append(value)
+        }
+        return try JSONEncoder().encode(parts)
+    }
+    private static func backupKey(_ key: FeedKey, _ context: Data) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: key.rawRepresentation),
+            salt: context, info: Data("slate-feed-owner-v1".utf8), outputByteCount: 32)
+    }
+    @objc func feedWrite(_ call: CAPPluginCall) {
+        feedCall(call) { account, key in
+            guard let name = call.getString("name"), name.hasPrefix("sf."),
+                  let body = call.getString("body"), let peers = call.getArray("keys") as? [String],
+                  let thread = call.getString("thread") else { throw FeedError.invalid }
+            let id = CKRecord.ID(recordName: name)
+            let record: CKRecord
+            if let revision = call.getString("revision") {
+                record = try await self.db.record(for: id)
+                guard record.recordType == "FeedItem", record.recordChangeTag == revision,
+                      Self.json(record, account)["creator"] as? String == account else { throw FeedError.stale }
+            } else { record = CKRecord(recordType: "FeedItem", recordID: id) }
+            for field in ["owner", "actor", "kind", "thread"] {
+                guard let value = call.getString(field) else { throw FeedError.invalid }
+                record[field] = value as NSString
+            }
+            if thread != name {
+                record["post"] = CKRecord.Reference(recordID: CKRecord.ID(recordName: thread), action: .deleteSelf)
+            }
+            let aad = try Self.context(record)
+            let session = SymmetricKey(size: .bits256)
+            let raw = session.withUnsafeBytes { Data($0) }
+            let ephemeral = FeedKey()
+            var wrapped = [String: Data]()
+            for peer in Set(peers + [key.publicKey.rawRepresentation.base64EncodedString()]) {
+                guard let bytes = Data(base64Encoded: peer) else { throw FeedError.invalid }
+                let kek = try Self.wrapKey(ephemeral, bytes, aad)
+                wrapped[peer] = try AES.GCM.seal(raw, using: kek, authenticating: aad).combined
+            }
+            let sealed = try AES.GCM.seal(Data(body.utf8), using: session, authenticating: aad)
+            guard let cipher = sealed.combined else { throw FeedError.invalid }
+            var archive: Data?
+            if let original = call.getString("archive") {
+                archive = try AES.GCM.seal(Data(original.utf8), using: Self.backupKey(key, aad), authenticating: aad).combined
+            }
+            let envelope = Envelope(ephemeral: ephemeral.publicKey.rawRepresentation, keys: wrapped,
+                                    body: cipher, archive: archive)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: url) }
+            let encoder = PropertyListEncoder()
+            encoder.outputFormat = .binary
+            try encoder.encode(envelope).write(to: url, options: .atomic)
+            record["payload"] = CKAsset(fileURL: url)
+            let saved = try await self.db.save(record)
+            return ["revision": saved.recordChangeTag ?? "", "created": (saved.creationDate ?? Date()).timeIntervalSince1970 * 1000]
+        }
+    }
+    @objc func feedRead(_ call: CAPPluginCall) {
+        feedCall(call) { account, key in
+            guard let name = call.getString("name") else { throw FeedError.invalid }
+            let record = try await self.db.record(for: CKRecord.ID(recordName: name))
+            guard record.recordType == "FeedItem",
+                  let url = (record["payload"] as? CKAsset)?.fileURL else { throw FeedError.invalid }
+            let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+            guard let size = attrs[.size] as? NSNumber, size.intValue <= 24000000 else { throw FeedError.invalid }
+            let box = try PropertyListDecoder().decode(Envelope.self, from: Data(contentsOf: url))
+            let mine = key.publicKey.rawRepresentation.base64EncodedString()
+            guard let wrapped = box.keys[mine] else { return ["locked": true] }
+            let aad = try Self.context(record)
+            let kek = try Self.wrapKey(key, box.ephemeral, aad)
+            let raw = try AES.GCM.open(AES.GCM.SealedBox(combined: wrapped), using: kek, authenticating: aad)
+            let content = try AES.GCM.open(AES.GCM.SealedBox(combined: box.body),
+                                           using: SymmetricKey(data: raw), authenticating: aad)
+            var row = Self.json(record, account)
+            row["revision"] = record.recordChangeTag ?? ""
+            row["created"] = (record.creationDate ?? Date()).timeIntervalSince1970 * 1000
+            row["body"] = String(decoding: content, as: UTF8.self)
+            if row["creator"] as? String == account { row["keys"] = Array(box.keys.keys) }
+            if row["creator"] as? String == account, let original = box.archive {
+                let clear = try AES.GCM.open(AES.GCM.SealedBox(combined: original),
+                                              using: Self.backupKey(key, aad), authenticating: aad)
+                row["archive"] = String(decoding: clear, as: UTF8.self)
+            }
+            return row
+        }
     }
 
     // MARK: - fields both ways

@@ -10,7 +10,7 @@ What to paste into App Store Connect, and what is already handled in the project
 
 ## Already in the project
 
-- `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; four data types collected for buddies and group dives (name, user ID, photos, and other user content, all for app functionality); and the one system feature that must be declared (saved settings).
+- `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; seven data types for buddy and feed features; and the one system feature that must be declared (saved settings).
 - `Info.plist`: the Bluetooth permission text, and the answer that the app uses no encryption that needs an export filing.
 - A one-time notice at first launch, repeated on the More tab under About, that Slate is a logbook and not a dive computer or planner.
 - "Try it with sample dives" on the empty logbook, so the app can be reviewed without a dive computer or a file.
@@ -50,10 +50,13 @@ scuba,dive log,logbook,diving,dive computer,Shearwater,deco,gradient factor,free
 - Do you or your third-party partners collect data from this app? **Yes.**
 - **Contact Info, Name:** App Functionality. Linked: **Yes.** Tracking: **No.** (The name on a buddy profile.)
 - **Identifiers, User ID:** App Functionality. Linked: **Yes.** Tracking: **No.** (The stable profile ID and the app-scoped iCloud user ID.)
-- **User Content, Photos or Videos:** App Functionality. Linked: **Yes.** Tracking: **No.** (Optional buddy profile photos.)
-- **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, optional hometown text, and public dive totals.)
+- **User Content, Photos or Videos:** App Functionality. Linked: **Yes.** Tracking: **No.** (Optional profile and feed photos.)
+- **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, optional hometown text, public dive totals, notes, and comments.)
 
-All of it is only what the person chooses to share, saved in Slate's public CloudKit database. There is still no analytics, and iCloud sync keeps the logbook in the person's own iCloud, which only they can read, so that is not data collected by the developer.
+- **Location** includes Precise Location and Coarse Location for the optional feed map. Both are linked to the user for App Functionality without tracking.
+- **Usage Data** includes Product Interaction for reactions and thread activity. It is linked to the user for App Functionality without tracking.
+
+Review these answers in App Store Connect before submission. CloudKit stores public profile and relationship data, feed metadata, and encrypted feed content. There is still no analytics, and iCloud sync keeps the logbook in the person's own iCloud, which only they can read, so that is not data collected by the developer.
 
 ## Notes for the reviewer
 
@@ -69,7 +72,7 @@ Paste into App Review Information, Notes:
 >
 > Buddy dives: open a dive with a recorded depth profile, choose Add a buddy, and send a request. The request stores the profile IDs and start time in public CloudKit. Slate automatically matches the recipient’s dive within 15 minutes when there is a unique match. The recipient sees the request on the matching dive or under Dive requests in Buddies. After acceptance, each app shares its depth profile when it next checks dive requests. Both profiles appear on the existing depth chart. Declining does not share either depth profile.
 >
-> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name that can be changed without losing connections, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and find buddies by name. People with the same name have separate profiles. Accept requests on the Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a profile" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
+> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name that can be changed without losing connections, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and find buddies by name. People with the same name have separate profiles. Accept requests on the Buddies page. Feed shows posts from the diver and their buddies. Open a dive menu to preview and share it. Tap Comment to view the thread. More → Settings → Feed privacy controls existing and future posts. A request can be dismissed, and a buddy removed. "Report a profile" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
 >
 > The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.
 
@@ -88,6 +91,27 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 
    Then Schema, Indexes, and add **Queryable** for: `recordName` on all four; Dive `owner` and `start` (and **Sortable** on `start`); Diver `username` and `user`; Link `from` and `to`; BuddyDive `kind`, `from`, and `to`, plus **Sortable** on BuddyDive `start`.
 3. **Deploy Schema Changes** to Production. TestFlight and App Store builds use Production; builds run from Xcode use Development.
+
+## Buddy feed setup
+
+1. Finish the buddy setup above. Open [CloudKit Console](https://icloud.developer.apple.com/), select **iCloud.org.livefreeandfly.slate**, and choose **Development**. Under **Schema → Record Types**, add the following types. Match capitalization exactly.
+2. Under **Schema → Indexes**, select each type and add each listed field as **Queryable**. The feed needs no additional Sortable or Searchable indexes.
+
+| Record type | Fields | Queryable fields |
+| --- | --- | --- |
+| FeedItem | owner, actor, thread, kind (String), post (Reference), payload (Asset) | recordName, owner, actor |
+| FeedKey | key (String) | recordName |
+| FeedSecret | secret (Bytes) | recordName |
+| FeedReport | post, profile (String) | recordName, post, profile |
+
+3. Check **Security Roles** for each type before testing. For FeedItem and FeedKey allow public read, signed in create, and creator only write. Remove public database permissions for FeedSecret. The app uses only the private database for this type. For FeedReport allow signed in create and creator read, with no general read or write access. Check that a second account cannot fetch the first account’s reports or modify its posts.
+4. On the Mac run `cd slate-ios && npm run sync`. Build the App target in Xcode. Use two devices on separate iCloud accounts. On both, create profiles and open Buddies → Feed to register keys. Become buddies, then share a fictional dive from its menu. Refresh by tapping Feed again. Verify a third unrelated account cannot decrypt the post even with its record ID.
+5. Add a buddy of the poster who is outside the commenter’s buddy list. Refresh on the poster’s and commenter’s devices, then verify the thread, mentions, reactions, and photos. Test turning off Location in More → Settings, removing a buddy, deleting a post and its dependent activity, signing out, and deleting a profile. Inspect public records for plaintext, including photo metadata. Verify the private FeedSecret record appears only in the private database.
+6. Before TestFlight, select **Deploy Schema Changes** and verify types, indexes, and permissions in **Production**. Repeat the tests there. No web token is needed for the feed.
+
+Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. Review export compliance for this use of system cryptography.
+
+Before release, set up monitoring of FeedReport in the production public database. Reports contain identifiers only. Verify that moderators can act on reports within 24 hours, remove abusive records, and handle repeat offenders. Review filtering, terms, and support requirements under App Review Guideline 1.2. The app does not provide a staffed moderation service.
 
 ## Screenshots
 
