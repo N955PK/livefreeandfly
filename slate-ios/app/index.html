@@ -784,6 +784,7 @@ button.ins{padding:9px 11px;gap:11px}
 .popbody>.lhead{margin:10px 12px 2px;font-size:.85rem;font-weight:600;color:var(--ink2);letter-spacing:.02em}
 .popbody>.lrow{justify-content:space-between}.popbody>.lrow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.popbody>.lrow span{display:flex;flex-direction:column;min-width:0}.popbody>.lrow small{font-weight:400;color:var(--ink2);font-size:.85rem}.popbody>.lrow em{font-style:normal;flex:none;font-variant-numeric:tabular-nums;color:var(--ink2)}
 .modal .popbody{padding:2px 18px 16px}
+.profile-choice{display:grid;gap:8px}
 .modal .popbody p{margin:2px 0 16px}
 /* the Add tab in the bottom bar and the sidebar */
 .nav .addtab{flex:none;width:56px;height:40px;padding:0;margin:0 2px;align-self:center;justify-content:center;flex-direction:row;border-radius:999px;background:var(--accent);color:var(--accent-ink)}
@@ -5313,7 +5314,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 </div></section>
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
-<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings, including site coordinates, notes, and photos. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate checks iCloud for an existing profile on first launch. People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings, including site coordinates, notes, and photos. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
 ${pubP()?`<a class="hlink" href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20Slate%20profile" target="_blank" rel="noopener"><b>Report a profile</b></a>`:''}
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section></div>`;
@@ -5550,8 +5551,38 @@ function safetyNotice(){
   setPopB();
   $('#modalRoot').innerHTML=`<div class="modal" role="alertdialog" aria-modal="true" aria-label="Before you start"><div class="pcard"><div class="grab"><b>Before you start</b></div><div class="popbody"><p class="muted">${SAFETY}</p>
 <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="modal-ok">I understand</button></div></div></div></div>`;
-  confirmBox.ok=()=>{try{localStorage.setItem('slate-ack','1')}catch(e){}confirmBox.close()};confirmBox.back=null;
+  confirmBox.ok=()=>{
+    try{localStorage.setItem('slate-ack','1')}catch(e){}
+    if(!pubP()||ME()||route().name!=='home'){confirmBox.close();return}
+    confirmBox.ok=null;
+    firstProfile()
+  };
+  confirmBox.back=null;
   const c=$('#modalRoot [data-act="modal-ok"]');if(c)c.focus({preventScroll:true});
+}
+async function firstProfile(){
+  // Look up the profile without signing into Buddies or updating the public dive total.
+  tericDlg('Your profile',`<p role="status" class="muted">Checking iCloud…</p>
+    <div class="profile-choice"><button class="btn" data-act="modal-cancel">Skip for now</button></div>`);
+  const modal=$('#modalRoot .modal'),status=$('[role="status"]',modal);
+  modal.setAttribute('role','dialog');modal.setAttribute('aria-label','Your profile');
+  const skip=$('[data-act="modal-cancel"]',modal);
+  skip.focus({preventScroll:true});
+  let profile,failed=false;
+  try{profile=await lookupMyProfile()}catch(e){failed=true}
+  if(!modal.contains(status)||!$('#modalRoot').contains(modal))return;
+  if(profile){
+    status.textContent='You already have a Slate profile as '+profile.name+'.';
+    skip.textContent='Done';skip.classList.add('primary');return
+  }
+  status.textContent=failed?'Couldn’t check your iCloud profile.':'Create a profile to connect with dive buddies.';
+  const action=document.createElement('button');
+  action.className='btn primary';action.textContent=failed?'Try again':'Create profile';
+  action.onclick=()=>{
+    if(failed){firstProfile();return}
+    confirmBox.close();BUD.tab='buddies';budEnter();go('buddies')
+  };
+  skip.before(action)
 }
 function confirmBox(title,msg,okLabel,onOk,plain){   // plain: a choice that harms nothing, so its button is not the red of a deletion
   setPopB();
@@ -6689,9 +6720,13 @@ async function diversOf(names,refresh=false){   // username to profile, for each
   return names.map(n=>BUD.divers.get(n)).filter(Boolean)
 }
 const budName=n=>BUD.divers.get(n)?.name||'Diver';
-async function budFindMe(){   // a profile made on another device, when settings have not followed
-  if(ME())return ME();const P=pubP(),{user}=await P.me(),r=await P.query({type:'Diver',filters:[{f:'user',op:'==',v:user}],limit:5});
-  const profile=(r.records||[]).map(buddyProfile).find(x=>x?.user===user);if(!profile)return null;
+async function lookupMyProfile(){
+  const P=pubP(),{user}=await P.me(),r=await P.query({type:'Diver',filters:[{f:'user',op:'==',v:user}],limit:5});
+  return (r.records||[]).map(buddyProfile).find(x=>x?.user===user)||null
+}
+async function budFindMe(){
+  if(ME())return ME();
+  const profile=await lookupMyProfile();if(!profile)return null;
   S.settings.me=profile;save();return profile}
 async function budLoad(){
   const me=ME();if(!me)return;const P=pubP();
@@ -7589,9 +7624,10 @@ function viewBuddies(){
   const me=ME(),L=BUD.links;
   if(!me){
     if(BUD.busy)return `<div class="stack"><p class="muted small" role="status">Loading…</p></div>`;
+    if(BUD.err)return `<div class="card bdform"><p class="small dngt">${esc(BUD.err)}</p><button class="btn sm" data-act="bud-retry">Try again</button></div>`;
     return `<div class="stack"><section class="gsec"><h2 class="gh eyebrow">Your profile</h2><div class="card bdform">
 <label>Name<input type="text" id="bd-name" maxlength="40" autocomplete="name" value="${esc(BUD.fn||'')}"></label>
-<p class="muted small">Your name and dive count are public.</p>${BUD.err?`<p class="small dngt">${esc(BUD.err)}</p><button class="btn sm" data-act="bud-retry">Try again</button>`:''}
+<p class="muted small">Your name and dive count are public.</p>
 <button class="btn primary wide" data-act="bud-create">Make my profile</button></div></section></div>`}
   const search=`<div class="logbar buddy-searchbox">${searchPill('bd-q','Find a buddy by name','Find a buddy by name',BUD.q)}</div>`;
   const requests=L?.asks.map(n=>buddyPersonRow(n,buddyResponse(n))).join('');

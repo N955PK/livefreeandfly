@@ -72,6 +72,8 @@ Paste into App Review Information, Notes:
 >
 > Buddy dives: open a dive with a recorded depth profile, choose Add a buddy, and send a request. The request stores the profile IDs and start time in public CloudKit. Slate automatically matches the recipient’s dive within 15 minutes when there is a unique match. The recipient sees the request on the matching dive or under Dive requests in Buddies. After acceptance, each app shares its depth profile when it next checks dive requests. Both profiles appear on the existing depth chart. Declining does not share either depth profile.
 >
+> On first launch, acknowledge the safety notice. Slate checks iCloud for your existing profile and shows its name if found. Otherwise choose Create profile or Skip for now. Open Buddies at any time to complete setup or access your profile.
+
 > Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name that can be changed without losing connections, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and find buddies by name. People with the same name have separate profiles. Accept requests on the Buddies page. Feed shows posts from the diver and their buddies. Open a dive menu to preview and share it. Tap Comment to view the thread. More → Settings → Feed privacy controls existing and future posts. A request can be dismissed, and a buddy removed. "Report a profile" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
 >
 > The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.

@@ -50,6 +50,65 @@ window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'
 """
 
 
+def onboarding(browser, scenario):
+    theme = 'dark' if scenario == 'existing' else 'light'
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, color_scheme=theme,
+                            has_touch=True, is_mobile=True, reduced_motion='reduce')
+    page.set_default_timeout(4500)
+    page.route('https://slate.test/**', lambda r: r.fulfill(path=ROOT / (r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    if scenario != 'web':
+        page.add_init_script("window.scenario='" + scenario + "';" + """
+          window.saved=[];
+          window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'?{
+            me:async()=>({user:'owner'}),
+            query:async({type})=>{
+              if(scenario==='offline')throw Error('Offline');
+              return {records:type==='Diver'&&scenario==='existing'?
+                [{type,name:'u.alex',creator:'owner',fields:{username:'alex',name:'Alex Rivera',diveCount:42}}]:[]}
+            },
+            save:async r=>saved.push(r),lookup:async()=>({records:[]})
+          }:null};
+        """)
+    page.goto('https://slate.test/')
+    page.locator('#splash').wait_for(state='hidden')
+    page.tap('#modalRoot [data-act=modal-ok]')
+    prompt = page.locator('#modalRoot .profile-choice')
+    if scenario == 'web':
+        assert not prompt.count()
+        page.close()
+        return
+    if scenario == 'offline':
+        prompt.get_by_text('Try again').wait_for()
+        assert not prompt.get_by_text('Create profile').count()
+        page.evaluate("window.scenario='new'")
+        prompt.get_by_text('Try again').tap()
+    existing = scenario == 'existing'
+    primary = 'Done' if existing else 'Create profile'
+    prompt.get_by_text(primary).wait_for()
+    assert not page.evaluate('saved.length')
+    if existing:
+        assert 'Alex Rivera' in page.locator('#modalRoot').inner_text()
+        assert prompt.locator('button').count() == 1
+    if 'SLATE_SHOTS' in os.environ and scenario in ('existing','new'):
+        page.screenshot(path=str(Path(os.environ['SLATE_SHOTS']) / f'first-{scenario}.png'))
+    if scenario == 'new':
+        prompt.get_by_text(primary).tap()
+        page.locator('.modal.gone').wait_for(state='detached')
+        page.fill('#bd-name','Sam Patel')
+        assert not page.evaluate('saved.length')
+        page.tap('[data-act=bud-create]')
+        page.wait_for_selector('.buddy-summary')
+        assert page.evaluate("saved.filter(r=>r.type==='Diver').length") == 1
+    else:
+        prompt.get_by_text('Done' if existing else 'Skip for now').tap()
+        page.reload()
+        page.locator('#splash').wait_for(state='hidden')
+        assert not page.locator('#modalRoot .modal').count()
+        assert not page.evaluate('saved.length')
+    page.close()
+    print(scenario, 'passed')
+
+
 def check(browser, theme):
     page = browser.new_page(viewport={'width': 390, 'height': 844}, color_scheme=theme,
                             has_touch=True, is_mobile=True, reduced_motion='reduce')
@@ -177,6 +236,8 @@ def check(browser, theme):
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
+        for scenario in ('existing','new','offline','web'):
+            onboarding(browser, scenario)
         for theme in ('light','dark'):
             check(browser, theme)
         browser.close()
