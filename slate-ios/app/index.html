@@ -3090,7 +3090,16 @@ function renderNav(r){
   const due=gearDue(),dot=due.length?`<i class="ndot${due.some(g=>gearStatus(g).level==='over')?'':' soon'}" role="img" aria-label="${due.some(g=>gearStatus(g).level==='over')?'Gear needs service':'Gear is coming due'}"></i>`:'';
   /* On a phone the middle of the bar is the way to the map, and adding is the + at the top left of the page. On a wide screen both are in the rail. */
   $('#nav').innerHTML=`<button class="brandrail" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo} Slate</button>`+items.map(([k,l])=>k==='add'?`<button class="addtab plus" data-act="add-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Add">${ICON.plus}<span>Add</span></button>`:k==='map'?`<button class="findtab${t===k?' on':''}" data-act="nav" data-to="map" aria-label="Explore the map" ${t===k?'aria-current="page"':''}>${ICON.globe}<span>Explore</span></button>`:`<button data-act="nav" data-to="${k}" class="${t===k?'on':''}" ${t===k?'aria-current="page"':''}>${ICON[k]}<span>${l}</span>${k==='gear'?dot:''}</button>`).join('');
+  updateBuddyDot();
   navThumb();
+}
+function updateBuddyDot(){
+  const tab=$('#nav [data-to=buddies]');
+  if(!tab)return;
+  const pending=ME()&&(BUD.links?.asks.length||pendingBuddyDives().length);
+  const dot=tab.querySelector('.ndot');
+  if(!pending)dot?.remove();
+  else if(!dot)tab.insertAdjacentHTML('beforeend','<i class="ndot" role="img" aria-label="Incoming requests"></i>');
 }
 let NAVT=null;
 function navThumb(snap){
@@ -6428,6 +6437,7 @@ async function budLoad(){
   const [inn,out]=await Promise.all([P.query({type:'Link',filters:[{f:'to',op:'==',v:me.username}],limit:100}),P.query({type:'Link',filters:[{f:'from',op:'==',v:me.username}],limit:100})]);
   const outs=(out.records||[]).filter(x=>x.creator===me.user).map(x=>x.fields.to).filter(Boolean),ins=inn.records||[];
   await diversOf([...ins.map(x=>x.fields.from),...outs,me.username],true);
+  if(ME()?.user!==me.user||ME()?.username!==me.username)return;
   const profile=BUD.divers.get(me.username);
   if(ME()===me&&profile?.user===me.user&&JSON.stringify(me)!==JSON.stringify(profile)){S.settings.me=profile;save()}
   const fromOk=ins.filter(x=>{const d=BUD.divers.get(x.fields.from);return d&&d.user===x.creator&&x.name==='b.'+x.fields.from+'.'+me.username}).map(x=>x.fields.from);
@@ -6459,7 +6469,7 @@ function queueDiveTotal(){
 function budEnter(){
   if(!pubP()||BUD.busy||Date.now()-BUD.loaded<30000)return;   // drawing the page again does not ask again
   BUD.busy=true;BUD.loaded=Date.now();BUD.err='';(async()=>{try{if(await budFindMe())await budLoad()}catch(e){BUD.err=(e&&e.message)||'Could not reach iCloud'}
-    BUD.busy=false;if(route().name==='buddies')render()})()}
+    BUD.busy=false;if(route().name==='buddies')render();else updateBuddyDot()})()}
 const budRow=(n,btns)=>`<div class="opt"><div class="ot"><b>${esc(budName(n))}</b><small>@${esc(n)}</small></div><span class="oa">${btns}</span></div>`;
 function buddyAvatar(name,photo){
   const words=name.trim().split(/\s+/);
@@ -6717,7 +6727,7 @@ function budSearch(value){
     finally{if(current()){BUD.searching=false;paint()}}
   },300);
 }
-async function budAct(el,fn){if(el.disabled)return;el.disabled=true;try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(route().name==='buddies')render()}
+async function budAct(el,fn){if(el.disabled)return;el.disabled=true;try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(route().name==='buddies')render();else updateBuddyDot()}
 
 /* A request and its answer contain no samples. Each diver publishes their own
    profile only after Slate verifies the answer and the identity of both creators. */
@@ -6774,9 +6784,9 @@ async function buddyDiveLook(names){
   }
   return new Map(all.map(r=>[r.name,r]));
 }
-async function buddyDiveRefresh(me){
+async function buddyDiveItems(me,directions){
   const P=pubP(),names=budNames();
-  const results=await Promise.all(['from','to'].map(f=>P.query({type:'BuddyDive',filters:[{f,op:'==',v:me.username},{f:'kind',op:'==',v:'request'}],sort:'start',descending:true,limit:100})));
+  const results=await Promise.all(directions.map(f=>P.query({type:'BuddyDive',filters:[{f,op:'==',v:me.username},{f:'kind',op:'==',v:'request'}],sort:'start',descending:true,limit:100})));
   const requests=results.flatMap(r=>r.records||[]).filter(r=>{
     const f=r.fields||{};
     return (f.from===me.username||f.to===me.username)&&names.includes(f.from===me.username?f.to:f.from)&&
@@ -6794,12 +6804,16 @@ async function buddyDiveRefresh(me){
     const d=buddyDivePair(incoming&&answer?answer.fields.start:start,!incoming||!!answer);
     return d?[{request,d,incoming,buddy,answer,declined:answer?.fields.state==='declined'}]:[];
   });
+  return items;
+}
+async function buddyDiveRefresh(me){
+  const items=await buddyDiveItems(me,['from','to']);
   const accepted=items.filter(x=>x.answer&&!x.declined);
   const profileName=(item,isSender)=>`p.${isSender?'s':'r'}.${item.request.name}`;
   const copies=await buddyDiveLook(accepted.flatMap(x=>[profileName(x,true),profileName(x,false)]));
   const profiles=new Map();let uploadFailed=false;
   for(const item of accepted){
-    const {request,incoming,d,buddy}=item,{from,to}=request.fields;
+    const {request,incoming,d,buddy}=item;
     const ownName=profileName(item,!incoming),otherName=profileName(item,incoming);
     const other=copies.get(otherName);
     if(!buddyDiveIs(copies.get(ownName),me.user)){
@@ -6809,7 +6823,7 @@ async function buddyDiveRefresh(me){
       try{await buddyDiveRecord(ownName,{data:buddyDiveSamples(d)})}
       catch(e){if(e?.code!=='taken'){uploadFailed=true;continue}}
     }
-    if(!buddyDiveIs(other,user(incoming?from:to)))continue;
+    if(!buddyDiveIs(other,BUD.divers.get(buddy)?.user))continue;
     try{
       const samples=JSON.parse(other.fields.data);
       if(!Array.isArray(samples))continue;
@@ -6829,8 +6843,13 @@ function buddyDiveCard(d){
     .map(x=>`<div class="opt"><div class="ot"><b>${esc(budName(x.buddy))}</b><small>${x.declined?'Declined':x.answer?'Waiting for profile':'Request sent'}</small></div></div>`).join('');
   return `${requests}${status}<div class="opt"><div class="ot"><b>Buddies</b></div><button class="btn sm" data-act="buddy-dive-pick" data-id="${esc(d.id)}">Add a buddy</button></div>${BDIVE.error?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}`;
 }
+function pendingBuddyDives(){
+  if(!ME()||BDIVE.account!==ME().user)return [];
+  const pending=BDIVE.items.filter(x=>x.incoming&&!x.answer&&budNames().includes(x.buddy)&&S.dives.includes(x.d));
+  return pending.filter(x=>!pending.some(y=>y!==x&&y.d===x.d&&y.buddy===x.buddy));
+}
 function buddyDiveInbox(){
-  return BDIVE.items.filter(x=>x.incoming&&!x.answer&&BDIVE.items.filter(y=>y.incoming&&!y.answer&&y.d===x.d&&y.buddy===x.buddy).length===1)
+  return pendingBuddyDives()
     .map(x=>buddyPageRow(budName(x.buddy),`<small>${esc((x.d.site||'Dive')+' · '+fDate(x.d.start))}</small>`,`<button class="btn sm" data-act="open" data-id="${esc(x.d.id)}">Review dive</button>`,BUD.divers.get(x.buddy)?.photo));
 }
 async function buddyDivesEnter(force=false){
@@ -6849,11 +6868,32 @@ async function buddyDivesEnter(force=false){
   finally{
     BDIVE.busy=false;
     if(ME()?.user===me.user){
-      const r=route();if((r.name==='dive'||r.name==='buddies')&&signature()!==before)render();
+      const r=route();if((r.name==='dive'||r.name==='buddies')&&signature()!==before)render();else updateBuddyDot();
       if(BDIVE.again){BDIVE.again=false;buddyDivesEnter(true)}
     }
   }
 }
+// Away from the inbox, check for incoming requests without exchanging depth profiles.
+async function checkBuddyRequests(){
+  const me=ME();
+  if(document.hidden||!me||!pubP())return;
+  budEnter();
+  if(['dive','buddies'].includes(route().name)){buddyDivesEnter();return}
+  if(!buddyDiveAvailable()||BDIVE.busy||BUD.checking)return;
+  BUD.checking=true;
+  const previous=BDIVE.items;
+  try{
+    const incoming=await buddyDiveItems(me,['to']);
+    if(ME()?.user!==me.user||BDIVE.busy||BDIVE.items!==previous)return;
+    const keep=BDIVE.account===me.user?previous.filter(x=>!x.incoming||x.answer):[];
+    if(BDIVE.account!==me.user){BDIVE.profiles.clear();BDIVE.at=0;BDIVE.account=me.user}
+    BDIVE.items=keep.concat(incoming.filter(x=>!x.answer));
+    updateBuddyDot();
+  }catch{ /* Keep the last known status until the next check. */ }
+  finally{BUD.checking=false}
+}
+document.addEventListener('visibilitychange',checkBuddyRequests);
+setInterval(checkBuddyRequests,120000);
 setInterval(()=>{
   if(!document.hidden&&['dive','buddies'].includes(route().name))buddyDivesEnter();
 },15000);
@@ -6987,7 +7027,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;cons
 /* ============ boot ============ */
 load();
 
-bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();applyTheme();lastRoute=location.hash;render();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();applyTheme();lastRoute=location.hash;render();checkBuddyRequests();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>{landFetch();catalogLoad()})},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
