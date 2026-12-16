@@ -34,7 +34,14 @@ window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'
  query:async({type,filters})=>({records:records.filter(r=>r.type===type&&filters.every(f=>f.op==='text'?r.fields[f.f].toLowerCase().includes(f.v.toLowerCase()):r.fields[f.f]===f.v))}),
  save:async r=>add(r.type,r.name,'alex',r.fields),
  remove:async({names})=>{for(const k of names){const i=records.findIndex(x=>x.name===k);if(i>=0)records.splice(i,1)}},
- feedIndex:async({owner,byActor})=>({records:records.filter(r=>r.type==='FeedItem'&&r.fields[byActor?'actor':'owner']===owner)}),
+ feedIndex:async({owner,byActor})=>{
+  if(window.failIndex){window.failIndex=false;throw Error("Offline")}
+  if(window.pauseIndex){
+   window.reads++;
+   await new Promise(resolve=>window.releaseIndex=()=>{window.pauseIndex=false;resolve()})
+  }
+  return {records:records.filter(r=>r.type==='FeedItem'&&r.fields[byActor?'actor':'owner']===owner)}
+ },
  feedRead:async({name})=>records.find(r=>r.name===name),
  feedWrite:async r=>{
   const {name,actor,owner,thread,kind}=r;
@@ -188,7 +195,39 @@ def check(browser, theme):
         shot(title)
         tap('#modalRoot [data-act=modal-cancel]')
         cdp.detach()
+    def pull(distance, cancel=False):
+        cdp=page.context.new_cdp_session(page)
+        def touch(kind, points):
+            cdp.send('Input.dispatchTouchEvent',dict(type='touch'+kind,touchPoints=points))
+        touch('Start',[dict(x=168,y=280)])
+        for step in range(1,6):
+            touch('Move',[dict(x=168,y=280+distance*step/5)])
+        touch('Cancel' if cancel else 'End',[])
+        cdp.detach()
+    def refresh_feed(empty=False):
+        page.evaluate("window.reads=0;window.pauseIndex=true;window.releaseIndex=null")
+        pull(38)
+        pull(110,True)
+        assert page.evaluate('reads===0')
+        pull(110)
+        page.wait_for_function('!!window.releaseIndex')
+        page.wait_for_selector('.sf-pull.refreshing')
+        assert page.evaluate('reads===1')
+        fish=page.locator('.sf-pull .swimmer')
+        assert fish.evaluate("e=>getComputedStyle(e).animationName")==('swim' if theme=='dark' else 'none')
+        shot('pull-empty' if empty else 'pull-feed')
+        page.evaluate("window.releaseIndex()")
+        page.wait_for_selector('.sf-pull.refreshing',state='detached')
+        assert page.locator('.sf-pull').count()==1
     shot('app-feed')
+    if theme=='dark':
+        page.emulate_media(reduced_motion='no-preference')
+    refresh_feed()
+    page.evaluate('window.failIndex=true')
+    pull(110)
+    page.wait_for_selector('#toast:text-is("Could not refresh feed")')
+    assert page.locator('.sf').count()==1
+    page.wait_for_selector('#toast.on',state='hidden')
     page.wait_for_selector('.sf-map[data-painted]')
     assert page.evaluate("replica(buildPane('buddies')).querySelector('.sf-map').dataset.painted==='1'")
     hold('.chaka','Chakas','Sam Patel')
@@ -292,6 +331,8 @@ def check(browser, theme):
     page.wait_for_selector('#app .empty .bowl')
     page.wait_for_selector('#toast.on',state='hidden')
     shot('app-empty')
+    refresh_feed(empty=True)
+    page.emulate_media(reduced_motion="reduce")
     tap('.empty [data-act=add-buddy]')
     page.wait_for_selector('#bd-q:focus')
     pills = page.locator('[aria-label="Buddy list"]')
