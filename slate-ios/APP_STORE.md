@@ -49,7 +49,7 @@ scuba,dive log,logbook,diving,dive computer,Shearwater,deco,gradient factor,free
 
 - Do you or your third-party partners collect data from this app? **Yes.**
 - **Contact Info, Name:** App Functionality. Linked: **Yes.** Tracking: **No.** (The name on a buddy profile.)
-- **Identifiers, User ID:** App Functionality. Linked: **Yes.** Tracking: **No.** (The username, and the app-scoped iCloud user id.)
+- **Identifiers, User ID:** App Functionality. Linked: **Yes.** Tracking: **No.** (The stable profile ID and the app-scoped iCloud user ID.)
 - **User Content, Photos or Videos:** App Functionality. Linked: **Yes.** Tracking: **No.** (Optional buddy profile photos.)
 - **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, optional hometown text, and public dive totals.)
 
@@ -67,9 +67,9 @@ Paste into App Review Information, Notes:
 >
 > iCloud sync (More, Export) is off until the user turns it on. It keeps the logbook as one file in the app's iCloud container so the user's other devices show the same dives. No server of ours is involved.
 >
-> Buddy dives: open a dive with a recorded depth profile, choose Add a buddy, and send a request. The request stores the usernames and start time in public CloudKit. Slate automatically matches the recipient’s dive within 15 minutes when there is a unique match. The recipient sees the request on the matching dive or under Dive requests in Buddies. After acceptance, each app shares its depth profile when it next checks dive requests. Both profiles appear on the existing depth chart. Declining does not share either depth profile.
+> Buddy dives: open a dive with a recorded depth profile, choose Add a buddy, and send a request. The request stores the profile IDs and start time in public CloudKit. Slate automatically matches the recipient’s dive within 15 minutes when there is a unique match. The recipient sees the request on the matching dive or under Dive requests in Buddies. After acceptance, each app shares its depth profile when it next checks dive requests. Both profiles appear on the existing depth chart. Declining does not share either depth profile.
 >
-> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name and username, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and add buddies by username, who accept from their own Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a username" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
+> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name that can be changed without losing connections, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and find buddies by name. People with the same name have separate profiles. Accept requests on the Buddies page. There is no messaging, feed, or comments. A request can be dismissed, and a buddy removed. "Report a profile" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
 >
 > The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.
 
@@ -83,6 +83,8 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
    - **Diver:** `name`, `username`, `user`, `photo`, and `hometown` (String). Add `diveCount` (Int64) for the public logbook total on every profile. No index is needed for `photo`, `hometown`, or `diveCount`.
    - **Link:** `from` (String), `to` (String).
    - **BuddyDive:** `kind`, `from`, `to`, `state`, and `data` (String), and `start` (Int64).
+
+   In Schema → Indexes → Diver, add a **Searchable** index on `name` for name search. Keep the existing `username` field, records, and indexes. It stores a permanent profile ID. Existing profiles retain their original key and new ones get a random key. No data migration is needed.
 
    Then Schema, Indexes, and add **Queryable** for: `recordName` on all four; Dive `owner` and `start` (and **Sortable** on `start`); Diver `username` and `user`; Link `from` and `to`; BuddyDive `kind`, `from`, and `to`, plus **Sortable** on BuddyDive `start`.
 3. **Deploy Schema Changes** to Production. TestFlight and App Store builds use Production; builds run from Xcode use Development.

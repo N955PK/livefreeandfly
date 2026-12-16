@@ -129,7 +129,7 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Records of `type` matching every one of `filters`, each {f: field, op: "==" | "!=" | ">=" | "<=" | "<" | ">" |
-    /// "in" | "begins" | "contains", v: value}, at most `limit` of them (100 at most), sorted by `sort` when given.
+    /// "in" | "begins" | "contains" | "text", v: value}, at most `limit` of them (100 at most), sorted by `sort` when given.
     @objc func query(_ call: CAPPluginCall) {
         guard let type = call.getString("type") else { call.reject("Nothing to look for."); return }
         var parts: [String] = []
@@ -139,6 +139,11 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
             switch op {
             case "==", "!=", ">=", "<=", "<", ">": parts.append("%K \(op) %@")
             case "in": parts.append("%K IN %@")
+            case "text":
+                // CloudKit token search uses the Searchable index, independent of name capitalization.
+                parts.append("self CONTAINS %@")
+                args.append(v)
+                continue
             case "begins": parts.append("%K BEGINSWITH %@")
             case "contains": parts.append("ANY %K = %@")
             default: continue
