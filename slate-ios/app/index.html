@@ -1390,6 +1390,8 @@ body.picking #mappins{pointer-events:none}
 .mgo .mid>span{font-size:.85rem;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mgo em{font-style:normal;font-weight:600;color:var(--ink)}.pinm.pinu{color:var(--muted)}
 .mrow>.btn{flex:none}
+.cleanup .mgo .mid>span{white-space:normal}
+.cleanup .lnk{flex:none;min-height:44px}
 .spick .lnames{margin-top:6px}
 .spick .srow .spin{flex:none;color:var(--muted);width:16px;height:16px;margin:0 3px}
 .f .floc{margin-top:6px}.floc:not(:has(small)) .dsi{transform:translateY(-2px)}   /* one line: level with its capitals */.floc>.btn{flex:none}
@@ -2245,7 +2247,8 @@ function openSiteCleanup(scroll=0){
     const location=unnamed?'':place;
     const details=[title!==number&&number,fDate(d.start),fTime(d.start)].filter(Boolean);
     if(!groups.has(group))groups.set(group,[]);
-    groups.get(group).push(`<div class="mrow"><button class="mgo" data-act="tidy-site" data-id="${esc(d.id)}"><span class="mid"><b>${esc(title)}</b>${location?`<span>${esc(location)}</span>`: ''}<span>${esc(details.join(' · '))}</span></span>${CHEVR}</button></div>`);
+    groups.get(group).push(`<div class="mrow"><button class="mgo" data-act="tidy-site" data-id="${esc(d.id)}"><span class="mid"><b>${esc(title)}</b>${location?`<span>${esc(location)}</span>`: ''}<span>${esc(details.join(' · '))}</span></span>${CHEVR}</button>
+      <button class="lnk" data-act="tidy-dive" data-id="${esc(d.id)}" aria-label="View dive ${nums.get(d.id)}">View dive</button></div>`);
   }
   SH={view:1};
   openSheet(`<div class="sheet book cleanup" role="dialog" aria-modal="true" aria-label="Tidy up sites">${sheetBar('Tidy up sites','',DONE)}
@@ -3713,6 +3716,11 @@ window.addEventListener('hashchange',()=>{const h=location.hash;
   lastRoute=h;NOENTER=!!(kind||sw||fade);try{render()}finally{NOENTER=false}
   if(back){const to=back;let n=0;/* the page may still be settling its height, so it holds the place for a few frames, unless a finger arrives */const put=()=>{if(PD||n&&!de.classList.contains('cvoff'))return;if(Math.abs(scrollY-to)>1)scrollTo(0,to);if(++n<6)requestAnimationFrame(put);else de.classList.remove('cvoff')};put()}
   if(sw==='back'){backClear();SHOT=null}
+  // Restore the list on toolbar Back, edge swipe, or browser Back.
+  if(a==='dive'&&BOOK.cleanupReturn){
+    const {from,scroll}=BOOK.cleanupReturn;BOOK.cleanupReturn=null;
+    if(h===from||(!from&&h==='#home'))openSiteCleanup(scroll)
+  }
   if(kind)runTrans(kind,shot,a,y0);else if(fade)fadeTrans(fade)});
 
 const BOWL=`<svg class="bowl" viewBox="0 0 96 96" role="img" aria-label="An empty fishbowl" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4">
@@ -6083,6 +6091,9 @@ const ACT={
   'own-remove':()=>{const e=SH&&S.sites.find(x=>x.id===SH.sid);if(!e||ownIds(e).size)return;const before=snapDives([]);S.sites=S.sites.filter(x=>x!==e);save();ACT['book-back']();toast('Site removed',()=>undoTo(before))},
   'toast-undo':()=>{const f=TUNDO;TUNDO=null;clearTimeout(toastH);$('#toast').classList.remove('on');if(f)f()},
   'tidy-sites':()=>openSiteCleanup(),
+  'tidy-dive':el=>{
+    BOOK.cleanupReturn={from:location.hash,scroll:el.closest('.cleanup').scrollTop};
+    closeSheet();go('dive-'+el.dataset.id)},
   'tidy-site':el=>{
     const d=S.dives.find(x=>x.id===el.dataset.id);if(!d||!needsSite(d))return;
     const scroll=el.closest('.sheet').scrollTop;
