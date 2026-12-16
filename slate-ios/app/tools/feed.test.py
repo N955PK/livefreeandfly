@@ -31,7 +31,7 @@ window.writes=[];
 window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'?{
  me:async()=>({user:'alex-id'}),feedKey:async()=>({key:'alex-key'}),
  lookup:async({names})=>({records:records.filter(x=>names.includes(x.name))}),
- query:async({type,filters})=>({records:records.filter(r=>r.type===type&&filters.every(f=>r.fields[f.f]===f.v))}),
+ query:async({type,filters})=>({records:records.filter(r=>r.type===type&&filters.every(f=>f.op==='text'?r.fields[f.f].toLowerCase().includes(f.v.toLowerCase()):r.fields[f.f]===f.v))}),
  save:async r=>add(r.type,r.name,'alex',r.fields),
  remove:async({names})=>{for(const k of names){const i=records.findIndex(x=>x.name===k);if(i>=0)records.splice(i,1)}},
  feedIndex:async({owner,byActor})=>({records:records.filter(r=>r.type==='FeedItem'&&r.fields[byActor?'actor':'owner']===owner)}),
@@ -133,6 +133,38 @@ def check(browser, theme):
     shot('app-empty')
     tap('.empty [data-act=add-buddy]')
     page.wait_for_selector('#bd-q:focus')
+    pills = page.locator('[aria-label="Buddy list"]')
+    top = pills.bounding_box()['y']
+    assert page.locator('.buddy-summary').bounding_box()['y'] < page.locator('#bd-q').bounding_box()['y']
+    for tab in ('requests','feed','buddies'):
+        tap(f'[data-tab={tab}]')
+        assert pills.bounding_box()['y'] == top
+    shot('app-profile')
+    tap('#strip [data-act=search-slate]')
+    query = page.locator('.slate-search input')
+    query.fill('Maya')
+    page.wait_for_selector('.slate-search .lrow:has-text("Maya Chen")')
+    shot('app-search')
+    tap('.slate-search .search-clear')
+    assert query.input_value() == '' and not page.locator('.slate-search .lrow').count()
+    assert not page.locator('.slate-search .search-clear').is_visible()
+    query.fill('Eli')
+    tap('.slate-search .lrow:has-text("Find buddies by name")')
+    page.wait_for_selector('#bd-res [data-act=bud-ask]')
+    tap('.buddy-searchbox .search-clear')
+    assert page.locator('#bd-q:focus').input_value() == ''
+    page.wait_for_selector('.buddy-directory')
+    tap('#strip [data-act=search-slate]')
+    query.fill('gradient factor')
+    page.wait_for_selector('.slate-search .lrow:has-text("Gradient factor (GF)")')
+    query.fill('ray in the sand')
+    tap('.slate-search .lrow:has-text("Eagle Ray Wall")')
+    page.wait_for_url('**/#dive-demo')
+    page.wait_for_selector('#top .pl')
+    assert page.evaluate('''() => {
+      const lines = document.querySelector('#top .pl').getClientRects();
+      return lines[lines.length-1].top === document.querySelector('#top .dt').getBoundingClientRect().top;
+    }''')
     assert not errors, errors
     page.close()
     print(theme, 'passed')
