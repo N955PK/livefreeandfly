@@ -66,8 +66,9 @@ def onboarding(browser, scenario):
     page.route('https://slate.test/**', lambda r: r.fulfill(path=ROOT / (r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
     if scenario != 'web':
         page.add_init_script("window.scenario='" + scenario + "';" + """
-          window.saved=[];
+          window.saved=[];window.alertCalls=[];
           window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'?{
+            alerts:async opts=>{alertCalls.push(opts);return {enabled:!!opts.profile}},
             me:async()=>({user:'owner'}),
             query:async({type})=>{
               if(scenario==='offline')throw Error('Offline');
@@ -85,6 +86,7 @@ def onboarding(browser, scenario):
         assert not prompt.count()
         page.close()
         return
+    assert page.evaluate("alertCalls.filter(c=>c.launch).length===1 && alertCalls[0].launch && !alertCalls[0].profile")
     if scenario == 'offline':
         prompt.get_by_text('Try again').wait_for()
         assert not prompt.get_by_text('Create profile').count()
@@ -95,6 +97,7 @@ def onboarding(browser, scenario):
     prompt.get_by_text(primary).wait_for()
     assert not page.evaluate('saved.length')
     if existing:
+        assert page.evaluate("alertCalls.some(c=>c.profile==='alex' && !c.launch)")
         assert 'Alex Rivera' in page.locator('#modalRoot').inner_text()
         assert prompt.locator('button').count() == 1
     if 'SLATE_SHOTS' in os.environ and scenario in ('existing','new'):
@@ -106,6 +109,7 @@ def onboarding(browser, scenario):
         assert not page.evaluate('saved.length')
         page.tap('[data-act=bud-create]')
         page.wait_for_selector('.buddy-summary')
+        assert page.evaluate("alertCalls.some(c=>c.profile && !c.launch)")
         assert page.evaluate("saved.filter(r=>r.type==='Diver').length") == 1
     else:
         prompt.get_by_text('Done' if existing else 'Skip for now').tap()
@@ -452,7 +456,7 @@ def improvements(browser, theme):
     p.set_default_timeout(5500)
     p.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
     p.add_init_script(INIT.replace('dives:[dive]',"""dives:[dive,{...dive,id:'two',site:'Garden',start:'2026-05-21T10:00',lat:null,lon:null},
-      {...dive,id:'three',site:'Garden',start:'2026-05-22T10:00',lat:null,lon:null}]""").replace(' me:async()=>',""" alerts:async({enabled})=>({enabled:window.alertsOn=enabled??!!window.alertsOn}),
+      {...dive,id:'three',site:'Garden',start:'2026-05-22T10:00',lat:null,lon:null}]""").replace(' me:async()=>',""" alerts:async opts=>{(window.alertCalls??=[]).push(opts);return {enabled:true}},
  me:async()=>"""))
     errors=[]
     p.on('pageerror',lambda e:(print(e),errors.append(str(e))))
@@ -502,12 +506,10 @@ def improvements(browser, theme):
     act('batch-save')
     assert p.evaluate("S.dives.every(d=>!d.slateBuddies && d.buddy==='Private')")
     act('settings')
-    p.tap('#push-alerts')
-    assert p.evaluate('window.alertsOn')
+    assert not p.locator('#push-alerts,[data-feed=push]').count()
+    assert p.evaluate("alertCalls.length===1 && alertCalls[0].launch && alertCalls[0].profile==='alex'")
     p.wait_for_selector('#toast.on',state='hidden',timeout=12000)
-    shot('settings-alerts')
-    p.tap('#push-alerts')
-    assert not p.evaluate('window.alertsOn')
+    shot('settings-no-toggle')
     p.goto('https://slate.test/#buddies')
     p.wait_for_selector('.sf .scene')
     p.locator('.sf .scene').first.dblclick()

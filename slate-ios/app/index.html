@@ -5405,7 +5405,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 </div></section>
 <section class="gsec helph" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
-<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate checks iCloud for an existing profile on first launch. People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings. Logbook edits update shared dives until you remove them from the feed. Buddy selections stay private. Photos you select may download from iCloud. Pending privacy changes and read markers stay on this device. Optional iPhone alerts use Apple services and omit names and post content. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate checks iCloud for an existing profile on first launch. People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings. Logbook edits update shared dives until you remove them from the feed. Buddy selections stay private. Photos you select may download from iCloud. Pending privacy changes and read markers stay on this device. Manage alerts in iPhone Settings. Apple delivers them without names or post content. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
 ${pubP()?`<a class="hlink" href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20Slate%20profile" target="_blank" rel="noopener"><b>Report a profile</b></a>`:''}
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section></div>`;
@@ -5779,6 +5779,7 @@ async function firstProfile(){
   try{profile=await lookupMyProfile()}catch(e){failed=true}
   if(!modal.contains(status)||!$('#modalRoot').contains(modal))return;
   if(profile){
+    FEED.ensureAlerts(profile);
     status.textContent='You already have a Slate profile as '+profile.name+'.';
     skip.textContent='Done';skip.classList.add('primary');return
   }
@@ -6501,7 +6502,7 @@ const ACT={
     const username=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('');
     const fields={name,username,user,diveCount:S.dives.length};
     await P.save({type:'Diver',name:'u.'+username,create:true,fields});
-    S.settings.me=fields;BUD.divers.set(username,fields);BUD.fn='';save()}),
+    S.settings.me=fields;BUD.divers.set(username,fields);BUD.fn='';save();FEED.ensureAlerts()}),
   'buddy-tab':el=>{BUD.tab=el.dataset.tab;budSearch('');render();if(BUD.tab==='feed')FEED.refresh(true)},
   'clear-search':el=>{
     const q=el.previousElementSibling;
@@ -7023,7 +7024,7 @@ async function lookupMyProfile(){
 async function budFindMe(){
   if(ME())return ME();
   const profile=await lookupMyProfile();if(!profile)return null;
-  S.settings.me=profile;save();return profile}
+  S.settings.me=profile;save();FEED.ensureAlerts();return profile}
 function budLoad(){
   const me=ME();
   if(BUD.fetching?.me===me)return BUD.fetching.promise;
@@ -7377,7 +7378,7 @@ const FEED=(()=>{
  const current=()=>ME()&&account===ME().user+'|'+mine();
  function reset(){
   if(!current()){
-   prefsReady=false;changes={};privacyError='';prefs={};pushState=null;seen=new Set();
+   prefsReady=false;changes={};privacyError='';prefs={};seen=new Set();
    if(ME())try{seen=new Set(JSON.parse(localStorage.getItem(localKey('seen'))||'[]'))}catch{}
    if(ME())try{
     const saved=JSON.parse(localStorage.getItem(localKey('privacy'))||'{}');
@@ -7389,7 +7390,7 @@ const FEED=(()=>{
  }
  // Store only opaque event identifiers on this device. Names and text come
  // from the same authenticated, decrypted activity used in the thread.
- let notices=[],archive=[],extra=null,seen=new Set(),pushState=null,pushBusy=false;
+ let notices=[],archive=[],extra=null,seen=new Set();
  const unread=()=>current()?notices.filter(n=>!seen.has(n.key)).length:0;
  const postCount=()=>current()&&ready?archive.length:S.dives.filter(d=>d.feedId).length;
  function recordNotices(p,out){
@@ -7431,30 +7432,19 @@ const FEED=(()=>{
   if($('#sheetRoot .post-archive'))closeSheet();
   go('slate-'+id)
  }
- async function push(enabled){
-  const me=ME(),P=pubP();
-  if(!me||pushBusy||!P?.alerts)return;
-  pushBusy=true;
-  const paint=()=>{
-   const b=$('#push-alerts');
-   if(!b)return;
-   b.disabled=pushBusy;
-   b.setAttribute('aria-checked',!!pushState?.enabled);
-   $('#push-status').textContent=pushState?.partial?'Check notification permissions and reconnect.':pushState?.error||''
-  };
-  paint();
-  try{
-   const state=await P.alerts({profile:me.username,user:me.user,...(enabled===undefined?{}:{enabled})});
-   assertMe(me);pushState=state
-  }catch(e){
-   if(current()){
-    pushState={...pushState,error:e.message||'Could not check notifications'};
-    if(enabled!==undefined)toast('Could not change notifications')
-   }
-  }finally{pushBusy=false;paint()}
- }
- function pushSettings(){
-  return pubP()?.alerts?`<section class="gsec"><h2 class="gh eyebrow">Notifications</h2><div class="card sf-settings"><div class="sr"><span>iPhone alerts</span><button id="push-alerts" data-feed="push" role="switch" aria-label="iPhone alerts" aria-checked="${!!pushState?.enabled}" disabled></button></div><small id="push-status" role="status"></small></div></section>`:''
+ // Only the launch call may prompt. Recheck permission after returning from Settings.
+ let alertJob=null,subscribed='';
+ async function ensureAlerts(profile=ME(),launch=false){
+  const P=pubP();
+  if(!P?.alerts||(!launch&&!profile))return;
+  const key=profile?profile.user+'|'+profile.username:'';
+  while(alertJob)await alertJob;
+  if(!launch&&key===subscribed)return;
+  if(!launch&&ME()&&key!==ME().user+'|'+mine())return;
+  alertJob=P.alerts({launch,user:profile?.user,profile:profile?.username,enabled:true})
+    .then(result=>{if(result?.enabled&&profile)subscribed=key})
+    .catch(()=>{}).finally(()=>{alertJob=null});
+  await alertJob
  }
  const blocked=n=>(S.settings.feedBlocked||[]).includes(n);
  const err=s=>{throw Error(s)};
@@ -7738,7 +7728,7 @@ const FEED=(()=>{
    if(!ready&&route().name==='buddies'&&BUD.tab==='feed')refresh()
   })
  }
- window.addEventListener('online',resume);
+ window.addEventListener('online',()=>resume());
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
  async function prepare(data){
   if(data.photos){
@@ -7779,7 +7769,8 @@ const FEED=(()=>{
    else localStorage.removeItem(localKey('privacy'))
   }catch{toast('Keep Slate open until privacy updates finish')}
  }
- function resume(){
+ function resume(launch=false){
+  ensureAlerts(ME(),launch);
   if(!ME()||!pubP())return;
   if(!current())reset();
   if(pending())syncPrivacy();else schedule()
@@ -8052,7 +8043,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   if(!current())reset();
   const state=desired();
   return '<div class="stack">'+prefsHtml()+
-   (ME()?pushSettings()+'<section class="gsec"><h2 class="gh eyebrow">Feed privacy</h2><div class="card sf-settings">'+
+   (ME()?'<section class="gsec"><h2 class="gh eyebrow">Feed privacy</h2><div class="card sf-settings">'+
     Object.entries(options).map(([k,label])=>'<div class="sr"><span>'+label+'</span><button role="switch" aria-label="'+label+'" data-feed="privacy" data-key="'+k+'" aria-checked="'+(state[k]!==false&&(k!=='site'||state.location!==false))+'" '+(!prefsReady||k==='site'&&state.location===false?'disabled':'')+'></button></div>').join('')+
     '<div id="privacy-status" role="status">'+privacyStatus()+'</div>'+
     (S.settings.feedBlocked||[]).filter(valid).map(n=>buddyPageRow(name(n),'',button('unblock','Unblock',n,'lnk'),fn(n)?.photo)).join('')+'</div></section>':'')+'</div>'
@@ -8131,7 +8122,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  function after(r){
   document.body.classList.toggle('sf-reading',r.name==='slate');
   if(!ME()||!pubP())return;
-  if(r.name==='settings'){loadPrefs();push();return}
+  if(r.name==='settings'){loadPrefs();return}
   if(r.name==='buddies'&&BUD.tab==='requests'){markRead();refresh()}
   if(r.name==='gear'&&BUD.tab==='feed')fineFetch();
   if(r.name==='slate'||r.name==='buddies'&&BUD.tab==='feed'){
@@ -8340,6 +8331,8 @@ document.addEventListener('click',e=>{
   if(syncing)await syncing;
   const me=ME();if(!me||!pubP()?.feedIndex)return;
   if(pubP().alerts){
+   if(alertJob)await alertJob;
+   subscribed='';
    try{await pubP().alerts({profile:me.username,user:me.user,enabled:false})}
    catch(e){if(e.code!=='UNIMPLEMENTED')throw e}
   }
@@ -8359,7 +8352,6 @@ document.addEventListener('click',e=>{
   const {feed:a,key:k}=b.dataset;
   const id=b.closest('[data-post]')?.dataset.post||k;
   const p=id==='preview'?preview:find(id);
-  if(a==='push')return push(!pushState?.enabled);
   if(a==='archive')return run(b,async()=>{
    if(!ready)await refresh(true);
    if(ready)openArchive();else toast('Could not load posts')
@@ -8410,7 +8402,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 function buddyDetailOpen(n){
@@ -8791,7 +8783,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;cons
 /* ============ boot ============ */
 load();
 
-bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();FEED.resume();FEED.listen();applyTheme();lastRoute=location.hash;render();checkBuddyRequests();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();FEED.resume(true);FEED.listen();applyTheme();lastRoute=location.hash;render();checkBuddyRequests();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>{landFetch();catalogLoad()})},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
