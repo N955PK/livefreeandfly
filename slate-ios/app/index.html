@@ -634,6 +634,9 @@ details.fold2[open]>summary{margin-bottom:12px}
 .form fieldset{margin:0 0 10px;padding:10px 12px 12px;background:var(--wash);border:0}
 .form fieldset legend{font-size:.85rem;color:var(--ink2);padding:0 4px}
 .form fieldset .fgrid{margin-top:2px}
+.form .required-mark{color:var(--coral);font-weight:700}
+.tanks details.fold2{background:none;border:0;box-shadow:none;padding:12px 2px 0}
+.tanks details.fold2>summary{font-size:.9rem;color:var(--ink2)}
 details.fsec.fold2{background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;padding:14px 0}
 .form details.fsec+details.fsec{padding-top:14px}
 .badge.dflt{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
@@ -5533,21 +5536,24 @@ function buddyField(d){
 }
 function diveSheet(d){
   const isNew=!d.id;const gl=d.gases||[];
-  const fld=(id,label,val,type,extra)=>`<label class="f">${label}<input type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
+  const required=new Set(['f-start','f-dur']);
+  if(!d.profile?.length)required.add('f-max');
+  const fld=(id,label,val,type,extra)=>`<label class="f">${label}${required.has(id)?' <span class="required-mark" aria-hidden="true">*</span>':''}<input ${required.has(id)?'required':''} type="${type||'number'}" ${type==='text'||type==='datetime-local'?'':'inputmode="decimal"'} id="${id}" value="${esc(val==null?'':val)}" ${extra||''}></label>`;
   const sites=[...new Set(S.dives.map(x=>x.site).filter(x=>x))],su=suitState(d);
   const gp=S.gear.filter(g=>!isSuit(g)),gsel=new Set(d.gearIds||[]);
   const gearPick=gp.length?`<section class="fsec"><h3 class="fh">Gear used</h3><div class="gtogs" id="gearpick">${gp.map(g=>`<button type="button" class="gtog ${gsel.has(g.id)?'on':''}" data-act="gtog" data-id="${esc(g.id)}" aria-pressed="${gsel.has(g.id)}">${esc(g.name)}</button>`).join('')}</div></section>`:'';
   const gs=S.gear.filter(isSuit),suitPick=gs.length?`<label class="f full">From my gear<select id="f-suit-g" data-change="suitgear"><option value="">Describe it below</option>${gs.map(g=>`<option value="${esc(g.id)}" ${d.suitGear===g.id?'selected':''}>${esc(g.name)}${hasRange(g)?' ('+rangeText(g)+')':''}</option>`).join('')}</select></label>`:'';
   const gasHtml=gl.map((g,k)=>{
     const volDisp=g.vol?(imp()?r1(freeL(g.vol,g.rated||PSI3K)/CUFT):g.vol):'';
-    return `<fieldset style="margin-bottom:10px"><legend>${esc(g.name||'T'+(k+1))}</legend><div class="fgrid c4">
-<label class="f full">Tank<select id="g-t-${k}" data-change="tank" data-k="${k}"><option value="">${g.vol&&tankIdx(g)<0?'Custom size':'Choose a tank…'}</option>${TANKS.map((t,i)=>`<option value="${i}" ${tankIdx(g)===i?'selected':''}>${esc(tankLabel(t))}</option>`).join('')}</select></label>
-<label class="f full">Label<input type="text" id="g-n-${k}" value="${esc(g.name||'')}"></label>
+    return `<fieldset>${gl.length>1?`<legend>${esc(g.name||'T'+(k+1))}</legend>`:''}<div class="fgrid">
+<label class="f full">Tank size<select id="g-t-${k}" data-change="tank" data-k="${k}"><option value="">${g.vol?'Custom size':'Choose a tank…'}</option>${TANKS.map((t,i)=>`<option value="${i}" ${tankIdx(g)===i?'selected':''}>${esc(tankLabel(t))}</option>`).join('')}</select></label>
 <label class="f full">Gas<select id="g-g-${k}" data-change="mix" data-k="${k}"><option value="">Custom mix</option>${MIXES.map((m,i)=>`<option value="${i}" ${mixIdx(g.o2,g.he)===i?'selected':''}>${esc(mixLabel(m))}</option>`).join('')}</select></label>
-${fld('g-o-'+k,'O₂ %',g.o2)}${fld('g-h-'+k,'He %',g.he||0)}
-${fld('g-v-'+k,imp()?'Size (ft³)':'Size (L)',volDisp)}${imp()?fld('g-r-'+k,'Rated (psi)',g.rated?snapPsi(pv(g.rated)):3000):''}
 ${fld('g-p0-'+k,'Start ('+pu()+')',g.p0!=null?Math.round(pv(g.p0)):'')}${fld('g-p1-'+k,'End ('+pu()+')',g.p1!=null?Math.round(pv(g.p1)):'')}</div>
-${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm-gas" data-k="${k}">Remove</button>`:''}</fieldset>`;
+<details class="fold2" data-group="tank-${k}"><summary>Advanced</summary><div class="fgrid">
+<label class="f full">Label<input type="text" id="g-n-${k}" value="${esc(g.name||'')}"></label>
+${fld('g-o-'+k,'O₂ %',g.o2)}${fld('g-h-'+k,'He %',g.he||0)}
+${fld('g-v-'+k,imp()?'Size (ft³)':'Size (L)',volDisp)}${imp()?fld('g-r-'+k,'Rated (psi)',g.rated?snapPsi(pv(g.rated)):3000):''}</div>
+${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm-gas" data-k="${k}">Remove</button>`:''}</details></fieldset>`;
   }).join('');
   const c=d.computer||{};
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Log a dive':'Edit dive'}"><div class="bar dive-form-bar"><button class="btn ghost" data-act="close-sheet">Cancel</button><b class="sp" style="text-align:center">${isNew?'Log a dive':'Edit dive'}</b><button class="btn primary" data-act="save-dive">Save</button></div>
@@ -5563,6 +5569,7 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
 ${fld('f-dur','Duration (min)',d.duration!=null?r1(d.duration):'')}${fld('f-tmin','Water temp ('+tu()+')',d.tMin!=null?r1(tv(d.tMin)):'','number','data-change="watertemp"')}</div>
 ${d.profile?`<p class="muted small" style="margin:8px 0 0">Imported profile, ${d.profile.length} samples. Changing depth or time here won’t change the charts.</p>`:''}
 ${d.mode==='ccr'?`<div class="fgrid c3" style="margin-top:8px">${fld('f-sp','Low setpoint (bar)',d.setpoint||1.3,'number','step="0.1"')}${fld('f-sph','High setpoint (bar)',d.spHigh||'','number','step="0.1"')}${fld('f-sps','Switch depth ('+du()+')',d.spSwitch?r1(dv(d.spSwitch)):'')}</div><p class="muted small" style="margin:6px 0 0">Leave the high setpoint blank for a single setpoint all dive.</p>`:''}</section>
+${d.mode==='free'?'':`<section class="fsec tanks"><h3 class="fh">Tanks</h3>${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add tank</button>`:''}</section>`}
 <section class="fsec"><h3 class="fh">Buddies</h3>${buddyField(d)}</section>
 <section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
 <div class="fgrid"><label class="f full">Tags (comma separated)<input type="text" id="f-tags" value="${esc((d.tags||[]).join(', '))}" placeholder="wreck, drift, night"></label>
@@ -5582,9 +5589,8 @@ ${su.type==='dry'?`<label class="f">Material<select id="f-smat"><option value=""
 ${su.type==='other'?`<label class="f full">Description<input type="text" id="f-suit" value="${esc(su.text)}" placeholder="Rash guard and shorts"></label>`:''}
 ${su.type==='wet'?fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):''):fld('f-wt','Weight ('+wu()+')',d.weight!=null?r1(wv(d.weight)):'').replace('<label class="f">','<label class="f full">')}</div></section>
 </details>
-<details class="fsec fold2" data-group="gas"><summary>${d.mode==='free'?'Freediving':'Tanks and gas'}</summary>${d.mode==='free'?`<section class="fsec"><div class="fgrid"><label class="f full">Discipline<select id="f-fdd"><option value="">—</option>${FDISC.map(x=>`<option ${d.fdDisc===x?'selected':''}>${x}</option>`).join('')}</select></label>
-${fld('f-fdn','Dives in session',d.fdCount||'')}<label class="f">Longest breath-hold<input type="text" id="f-fdh" inputmode="numeric" placeholder="m:ss" value="${esc(holdText(d.fdHold))}"></label></div></section>`:`<section class="fsec">${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add tank</button>`:''}</section>`}
-</details>
+${d.mode==='free'?`<details class="fsec fold2" data-group="gas"><summary>Freediving</summary><section class="fsec"><div class="fgrid"><label class="f full">Discipline<select id="f-fdd"><option value="">—</option>${FDISC.map(x=>`<option ${d.fdDisc===x?'selected':''}>${x}</option>`).join('')}</select></label>
+${fld('f-fdn','Dives in session',d.fdCount||'')}<label class="f">Longest breath-hold<input type="text" id="f-fdh" inputmode="numeric" placeholder="m:ss" value="${esc(holdText(d.fdHold))}"></label></div></section></details>`:''}
 <details class="fsec fold2" data-group="sign" ${d.sig?'open':''}><summary>Buddy sign-off${d.sig?' <span class="signed">Signed</span>':''}</summary>
 ${d.sig?`<img class="sigimg" src="${esc(d.sig)}" alt="Saved signature"><div class="muted small" style="margin:6px 0 10px">${esc(d.sigName||'')}</div>
 <div class="row" style="gap:8px"><button class="btn sm" data-act="sig-redo">Sign again</button><button class="btn sm danger" data-act="sig-remove">Remove</button></div>`
@@ -5600,12 +5606,12 @@ ${fld('f-bat0','Battery start %',c.bat0)}${fld('f-bat1','Battery end %',c.bat1)}
 function collectForm(){
   if(!SH||!$('#frm'))return;
   const d=SH.draft,v=id=>{const e=$('#'+id);return e?e.value:''};
-  d.start=v('f-start')||d.start;d.site=v('f-site').trim();d.place=v('f-place').trim();d.mode=v('f-mode');d.water=v('f-water');
+  d.start=v('f-start');d.site=v('f-site').trim();d.place=v('f-place').trim();d.mode=v('f-mode');d.water=v('f-water');
   const rng=(x,lo,hi)=>x==null||!isFinite(x)?null:clamp(x,lo,hi);
   d.maxDepth=rng(dIn(num(v('f-max'))),0,400);{const t=v('f-avg').trim();if(t!==(d.avgDepth!=null?String(r1(dv(d.avgDepth))):'')){d.avgDepth=rng(dIn(num(t)),0,d.maxDepth||400);if(d.avgDepth!=null)d.avgBy='hand';else delete d.avgBy}}   // typed in, not measured: figures from it stay estimates
   d.duration=rng(num(v('f-dur')),0,2000);d.tMin=rng(tIn(num(v('f-tmin'))),-5,45);
   if($('#f-sp')){d.setpoint=num(v('f-sp'))||1.3;const hi=num(v('f-sph')),sw=dIn(num(v('f-sps')));if(hi>0&&sw>0){d.spHigh=hi;d.spSwitch=sw}else{delete d.spHigh;delete d.spSwitch}}
-  if(d.mode==='free'){d.fdDisc=FDISC.includes(v('f-fdd'))?v('f-fdd'):null;const n=num(v('f-fdn'));d.fdCount=n>0?Math.min(1000,Math.round(n)):null;d.fdHold=holdIn(v('f-fdh'))}
+  if($('#f-fdd')){d.fdDisc=FDISC.includes(v('f-fdd'))?v('f-fdd'):null;const n=num(v('f-fdn'));d.fdCount=n>0?Math.min(1000,Math.round(n)):null;d.fdHold=holdIn(v('f-fdh'))}
   else d.gases=(d.gases||[]).map((g,k)=>{
     const ng={name:v('g-n-'+k).trim()||('T'+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);
     const vol=num(v('g-v-'+k));
@@ -6455,13 +6461,13 @@ const ACT={
     if(!d.site)d.site='Untitled dive';
     if(d.profile&&!d.maxDepth)d.maxDepth=Math.max(...d.profile.map(s=>s[1]));
     const isNew=!d.id;if(isNew)d.id=uid();
-    d.gases=d.gases.filter(g=>g.o2);
+    d.gases=(d.gases||[]).filter(g=>g.o2);
     touch(d);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
     clearAC();CELE=true;
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
     const id=d.id;closeSheet();location.hash='dive-'+id;render();buzz('success');toast(isNew?'Dive saved':'Dive updated');if(isNew&&ME())FEED.preview(d,true);
   },
-  'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:50,he:0,name:'T'+(n+1),vol:11.1,rated:PSI3K});showDiveSheet(true)},
+  'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:n?50:21,he:0,name:'T'+(n+1),vol:11.1,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
   'back-home':()=>goBack(),
   disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
@@ -6643,6 +6649,7 @@ document.addEventListener('input',e=>{
     const sw=t.closest('.swat');if(sw){sw.style.setProperty('--c',t.value);sw.classList.add('on','set');sw.setAttribute('aria-checked','true');document.querySelectorAll('.swats .swat:not(.cust)').forEach(b=>{b.classList.remove('on');b.setAttribute('aria-checked','false')})}
     clearTimeout(t._sv);t._sv=setTimeout(save,400);return}
   if(t.id==='f-tmin'){clearTimeout(WT);WT=setTimeout(()=>followWater(true),250)}
+  if(/^g-[vr]-[0-9]+$/.test(t.id))$('#g-t-'+t.id.slice(4)).value='';
   {const m=/^g-[oh]-(\d+)$/.exec(t.id||'');if(m){const sel=$('#g-g-'+m[1]);if(sel){const i=mixIdx($('#g-o-'+m[1]).value,$('#g-h-'+m[1]).value);sel.value=i<0?'':String(i)}}}   // typed O₂ or He: the Gas menu follows
   if(SH&&t.closest&&t.closest('#sheetRoot')&&t.id!=='mp-q')SH.dirty=true;
   if(t.id==='f-site')siteSug(t.value);
@@ -6661,7 +6668,8 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.id==='bd-photo-file'){const file=t.files?.[0];t.value='';if(file)loadBuddyPhoto(t.closest('#bd-edit'),file);return}
-  if(t.dataset&&t.dataset.change==='tank'&&t.value!==''){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];delete g.auto;showDiveSheet(true)}
+  if(['tank','mix'].includes(t.dataset?.change)&&t.value===''){t.closest('fieldset').querySelector('details').open=true;return}
+  if(t.dataset&&t.dataset.change==='tank'){collectForm();const g=SH.draft.gases[+t.dataset.k],tk=TANKS[+t.value];g.vol=tk[1];g.rated=tk[2];delete g.auto;showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='mix'){if(t.value!==''){const m=MIXES[+t.value],k=t.dataset.k;$('#g-o-'+k).value=m[0];$('#g-h-'+k).value=m[1];if(SH)SH.dirty=true}}
   else if(t.id==='f-mode'||t.dataset&&t.dataset.change==='mode'){collectForm();showDiveSheet(true)}
   else if(t.dataset&&t.dataset.change==='suittype'){collectForm();SH.draft.suitGear=null;showDiveSheet(true)}
