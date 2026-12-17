@@ -123,6 +123,7 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
                     call.resolve(["enabled": enabled, "partial": enabled && (!ids.allSatisfy(existing.contains) || settings.authorizationStatus != .authorized)])
                 }
             } catch {
+                print("SlatePublish alerts failed:", error)
                 call.reject(Self.message(error))
             }
         }
