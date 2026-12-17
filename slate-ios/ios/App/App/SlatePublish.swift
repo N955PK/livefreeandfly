@@ -124,7 +124,6 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 call.resolve(["enabled": enable])
             } catch {
-                print("SlatePublish alerts failed:", error)
                 call.reject(Self.message(error))
             }
         }

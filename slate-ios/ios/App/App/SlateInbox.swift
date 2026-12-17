@@ -58,6 +58,7 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
             let picker = PHPickerViewController(configuration: config)
             picker.delegate = self
             self.photoCall = call
+            vc.view.endEditing(true)
             vc.present(picker, animated: true)
         }
     }
@@ -178,7 +179,12 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
         DispatchQueue.main.async {
             let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             sheet.completionWithItemsHandler = { _, done, _, _ in call.resolve(["done": done]) }
-            self.bridge?.viewController?.present(sheet, animated: true)
+            guard let vc = self.bridge?.viewController else {
+                call.reject("Could not open the share sheet")
+                return
+            }
+            vc.view.endEditing(true)
+            vc.present(sheet, animated: true)
         }
     }
 

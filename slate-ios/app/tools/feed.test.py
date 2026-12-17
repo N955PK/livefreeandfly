@@ -168,6 +168,37 @@ def fingerprint(browser, theme):
     print('fingerprint', theme, 'passed')
 
 
+def bridge_and_keyboard(browser):
+    page = browser.new_page(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True)
+    page.set_default_timeout(5500)
+    page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    page.add_init_script(INIT + """
+      const register=Capacitor.registerPlugin;
+      window.registrations={};
+      Capacitor.Plugins={SlateWhere:{status:async()=>({state:'ask'})}};
+      Capacitor.registerPlugin=name=>{
+        registrations[name]=(registrations[name]||0)+1;
+        return register(name);
+      };
+    """)
+    page.goto('https://slate.test/#dives')
+    page.locator('#splash').wait_for(state='hidden')
+    assert page.evaluate("pubP()===pubP() && registrations.SlatePublish===1")
+    assert page.evaluate("nativePlugin('SlateWhere')===Capacitor.Plugins.SlateWhere && !registrations.SlateWhere")
+    page.tap('#strip [data-act=search-slate]')
+    page.fill('#search-all','Eagle')
+    page.evaluate("""document.querySelector('#search-all').addEventListener('blur',e=>{
+      window.blurredInSheet=!!e.target.closest('#sheetRoot');
+    })""")
+    page.evaluate('closeSheet()')
+    assert page.evaluate('window.blurredInSheet && !document.activeElement.matches("input,textarea")')
+    page.fill('#q','Eagle')
+    page.press('#q','Enter')
+    assert page.input_value('#q')=='Eagle' and not page.locator('#q:focus').count()
+    page.close()
+    print('bridge and keyboard passed')
+
+
 def check(browser, theme):
     page = browser.new_page(viewport={'width': 390, 'height': 844}, color_scheme=theme,
                             has_touch=True, is_mobile=True, reduced_motion='reduce')
@@ -647,6 +678,7 @@ def improvements(browser, theme):
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
+        bridge_and_keyboard(browser)
         for scenario in ('existing','new','offline','web'):
             onboarding(browser, scenario)
         for theme in ('light','dark'):
