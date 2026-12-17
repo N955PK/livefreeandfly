@@ -1586,11 +1586,11 @@ html:has(.sf-view[open]),body:has(.sf-view[open]){overflow:hidden}
 .sf-view[open]{display:block}
 .sf-view::backdrop{background:black}
 .sf-view .exit{position:absolute;top:calc(12px + env(safe-area-inset-top));right:14px;z-index:1;height:44px;width:44px;background:#21272ddd;border-radius:50%}
-.sf-view .gallery{width:100%;height:100%;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
-.sf-view .gallery::-webkit-scrollbar{display:none}
+.sf-view .gallery{width:100%;height:100%;overflow:hidden}
+.sf-view .track{display:flex;height:100%;will-change:transform}
 .sf .scene,.sf .sf-note{touch-action:manipulation}
 .sf-view .gallery{touch-action:none}
-.sf-view .frame{overflow:hidden;position:relative;flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:center;scroll-snap-stop:always}
+.sf-view .frame{overflow:hidden;position:relative;flex:0 0 100%;min-width:0;height:100%}
 .sf-view .pages{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));display:flex;background:#0008;border-radius:24px}
 .sf-view .pages button{width:min(36px,7.5vw);height:36px}
 .sf-view .pages button::before{content:"";width:7px;height:7px;border-radius:50%;background:#ffffff60}
@@ -7970,7 +7970,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   }else lastTap={card,at:now,x:e.clientX,y:e.clientY}
  });
  // Keep horizontal paging at normal size. A zoomed photo pans instead.
- function photoGestures(v,rail,pos,move){
+ function photoGestures(v,rail,pos,move,place){
   let scale=1,x=0,y=0,drag=null,img;
   const center=t=>({x:(t[0].clientX+t[1].clientX)/2-innerWidth/2,y:(t[0].clientY+t[1].clientY)/2-innerHeight/2});
   const span=t=>Math.max(1,Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY));
@@ -7985,10 +7985,10 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    scale=1;x=y=0;drag=null
   }
   function start(t){
-   img=rail.children[pos()]?.querySelector('img');
+   img=rail.querySelectorAll('.frame')[pos()]?.querySelector('img');
    if(!img?.naturalWidth)return;
    if(t.length===2)drag={zoom:true,p:center(t),s:scale,d:span(t),x,y};
-   else if(t.length===1)drag={a:t[0].clientX,b:t[0].clientY,x,y,dx:0,dy:0,pan:scale>1}
+   else if(t.length===1)drag={a:t[0].clientX,b:t[0].clientY,x,y,dx:0,dy:0,pan:scale>1,t:performance.now(),v:0}
   }
   rail.addEventListener('touchstart',e=>start(e.touches),{passive:true});
   rail.addEventListener('touchmove',e=>{
@@ -8001,13 +8001,16 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
     const dx=drag.dx=t[0].clientX-drag.a,dy=drag.dy=t[0].clientY-drag.b;
     if(drag.pan){x=drag.x+dx;y=drag.y+dy;paint();return}
     if(!drag.axis&&Math.hypot(dx,dy)>7)drag.axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
-    if(drag.axis==='x')for(const f of rail.children)f.style.transform='translateX('+dx+'px)';
+    if(drag.axis==='x'){
+     const now=performance.now(),n=rail.querySelectorAll('.frame').length,edge=pos()===0&&dx>0||pos()===n-1&&dx<0;
+     drag.v=(dx-(drag.lx||0))/Math.max(1,now-drag.t);drag.t=now;drag.lx=dx;
+     place(edge?dx/3:dx)   // past the first or last photo the strip gives a little, then springs back
+    }
     else if(drag.axis==='y')img.style.transform='translateY('+Math.max(0,dy)+'px)'
    }
   },{passive:false});
   function finish(e){
-   for(const f of rail.children)f.style.transform='';
-   if(e.type==='touchcancel'){reset();return}
+   if(e.type==='touchcancel'){const g=drag;reset();if(g?.axis==='x')move(pos());return}
    const g=drag;drag=null;
    if(!g)return;
    if(g.pan||g.zoom){
@@ -8017,7 +8020,11 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    }
    reset();
    if(g.axis==='y'&&g.dy>90)v.close();
-   else if(g.axis==='x'&&Math.abs(g.dx)>42)move(clamp(pos()-Math.sign(g.dx),0,rail.children.length-1))
+   else if(g.axis==='x'){
+    // a drag past a fifth of the screen, or a flick, turns the page; anything less settles back
+    const turn=Math.abs(g.dx)>rail.clientWidth/5||Math.abs(g.v)>.35&&Math.sign(g.v)===Math.sign(g.dx);
+    move(turn?pos()-Math.sign(g.dx):pos())
+   }
   }
   rail.addEventListener('touchend',finish);
   rail.addEventListener('touchcancel',finish);
@@ -8026,17 +8033,23 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  function gallery(images,start){
   dismissKeyboard();
   const v=document.createElement('dialog');v.className='sf-view';v.setAttribute('aria-label','Dive photos');
-  v.innerHTML='<button class="exit" aria-label="Close">'+XICON+'</button><div class="gallery">'+images.map((src,i)=>'<div class="frame"><img src="'+esc(src)+'" alt="Photo '+(i+1)+'"></div>').join('')+'</div>'+
+  v.innerHTML='<button class="exit" aria-label="Close">'+XICON+'</button><div class="gallery"><div class="track">'+images.map((src,i)=>'<div class="frame"><img src="'+esc(src)+'" alt="Photo '+(i+1)+'"></div>').join('')+'</div></div>'+
     (images.length>1?'<div class="pages">'+images.map((_,i)=>'<button aria-label="Show photo '+(i+1)+'"></button>').join('')+'</div>':'');
-  document.body.append(v);const rail=$('.gallery',v),dots=$$('.pages button',v);
-  const pos=()=>Math.round(rail.scrollLeft/rail.clientWidth);
-  rail.onscroll=()=>dots.forEach((b,i)=>b.setAttribute('aria-current',i===pos()));
-  const move=i=>{resetPhoto();rail.scrollTo({left:rail.clientWidth*i,behavior:motionOK()?'smooth':'instant'})};
-  const resetPhoto=photoGestures(v,rail,pos,move);
+  document.body.append(v);const rail=$('.gallery',v),track=$('.track',v),dots=$$('.pages button',v);
+  let at=clamp(+start||0,0,images.length-1);
+  // the strip sits at the photo shown, moved by dx while a finger drags it; it eases from wherever it was let go
+  const place=(dx=0,ease=false)=>{
+   track.style.transition=ease&&motionOK()?'transform .3s cubic-bezier(.2,.8,.2,1)':'none';
+   track.style.transform='translateX('+(dx-at*rail.clientWidth)+'px)';
+   dots.forEach((b,i)=>b.setAttribute('aria-current',i===at))
+  };
+  const move=i=>{resetPhoto();at=clamp(i,0,images.length-1);place(0,true)};
+  const resetPhoto=photoGestures(v,rail,()=>at,move,place);
+  const fit=()=>place();addEventListener('resize',fit);
   dots.forEach((b,i)=>b.onclick=()=>move(i));
-  $('.exit',v).onclick=()=>v.close();v.onclose=()=>v.remove();
-  v.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();move(pos()+(e.key==='ArrowRight'?1:-1))}};
-  v.showModal();rail.scrollLeft=start*rail.clientWidth;rail.onscroll()
+  $('.exit',v).onclick=()=>v.close();v.onclose=()=>{removeEventListener('resize',fit);v.remove()};
+  v.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();move(at+(e.key==='ArrowRight'?1:-1))}};
+  v.showModal();place()
  }
  function invite(n){
   if(n===mine()||budNames().includes(n)||blocked(n))return '';
