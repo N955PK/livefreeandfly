@@ -11,7 +11,7 @@ What to paste into App Store Connect, and what is already handled in the project
 ## Already in the project
 
 - `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; seven data types for buddy and feed features; and the one system feature that must be declared (saved settings).
-- `Info.plist`: the Bluetooth and location permission text, and `ITSAppUsesNonExemptEncryption` set to false. The buddy feed now encrypts posts with CryptoKit (AES-GCM, Curve25519). Confirm the export compliance answer before submitting; it may need to be Yes, with Apple's mass-market exemption.
+- `Info.plist`: the Bluetooth and location permission text, and `ITSAppUsesNonExemptEncryption` set to false. The buddy feed encrypts posts with CryptoKit (AES-GCM, Curve25519, HKDF), which is encryption within Apple's operating system, so no export documentation is needed. If Slate ever adds its own cryptography or a third-party crypto library, revisit this.
 - A one-time notice at first launch, repeated under More → About → Safety, that Slate is a logbook and not a dive computer or planner.
 
 ## Listing
@@ -118,7 +118,7 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 6. Log a dive with a Slate buddy. Verify this alone sends no request or post. Select an iCloud photo, interrupt the download, and retry. Share the dive, then edit its notes and photos. Verify the same post updates without losing comments. Hidden fields stay hidden until restored, when their latest values may appear. Verify the feed icon follows the date in the header and the pin in the logbook. Choose Remove from feed from the dive menu and verify the second phone loses the post after refresh while the original logbook keeps the dive.
 7. Before TestFlight, select **Deploy Schema Changes** and verify types, indexes, and permissions in **Production**. Repeat the tests there. No web token is needed for the feed.
 
-Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. Review export compliance for this use of system cryptography.
+Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. All of it uses Apple's CryptoKit, so it needs no export documentation (see Already in the project).
 
 Before release, set up monitoring of FeedReport in the production public database. Reports contain identifiers only. Verify that moderators can act on reports within 24 hours, remove abusive records, and handle repeat offenders. Review filtering, terms, and support requirements under App Review Guideline 1.2. The app does not provide a staffed moderation service.
 
