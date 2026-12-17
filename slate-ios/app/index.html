@@ -1671,6 +1671,69 @@ const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','fr
 let S={dives:[],gear:[],sites:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038}};
 let memOnly=false,corrupt=false;
 const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
+/* Dive photos. In the iPhone app each photo is a file of its own, named by a hash of its bytes, and a dive holds "ph:"
+   and that name. The logbook stays small however many photos it has, so photos can be kept sharp, and with iCloud sync
+   on the files go to iCloud beside it. Without the app (the web build) photos stay inside the dive as before. */
+const isRef=v=>typeof v==='string'&&/^ph:[a-f0-9]{64}$/.test(v);
+const isPhoto=v=>isImg(v)||isRef(v);
+const PHOTO_BLANK='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const PHOTO={url:new Map(),want:new Set(),t:0,tries:0,sent:new Set(),moving:false,
+  get P(){return nativePlugin('SlatePhotos')},
+  // where to show a photo; one not found yet shows blank and fills in when it arrives
+  src(v){if(!isRef(v))return v;const u=PHOTO.url.get(v);if(u)return u;PHOTO.want.add(v);PHOTO.ask();return PHOTO_BLANK},
+  attr:v=>isRef(v)?' data-ph="'+v+'"':'',
+  known(ref,path){
+    const C=window.Capacitor,u=C?.convertFileSrc?C.convertFileSrc(path):path;PHOTO.url.set(ref,u);PHOTO.want.delete(ref);
+    document.querySelectorAll('img[data-ph="'+ref+'"]').forEach(i=>{if(i.src!==u)i.src=u});return u},
+  ask(ms=30){if(PHOTO.P&&!PHOTO.t)PHOTO.t=setTimeout(PHOTO.look,ms)},
+  async look(){
+    PHOTO.t=0;const ids=[...PHOTO.want].map(r=>r.slice(3));if(!ids.length)return;
+    try{
+      const r=await PHOTO.P.paths({ids});Object.entries(r.found||{}).forEach(([id,p])=>PHOTO.known('ph:'+id,p));
+      if((r.waiting||[]).length&&PHOTO.tries++<40)PHOTO.ask(3000)   // still coming from iCloud: look again shortly
+    }catch(e){}},
+  // a photo as a data URL, to share it or to write it into a backup; `max` makes it smaller
+  async data(v,max=0,quality){
+    if(!isRef(v))return v;if(!PHOTO.P)throw Error('No photo store');
+    return (await PHOTO.P.read({id:v.slice(3),max,...(quality?{quality}:{})})).data},
+  refs:()=>[...new Set(S.dives.flatMap(d=>(d.photos||[]).filter(isRef)))],
+  /* Photos still inside dives (from before the store, from a backup, or from a device not yet updated) move out into
+     files. A dive is changed only if its photos were left alone meanwhile. */
+  async move(){
+    const inside=v=>typeof v==='string'&&v.startsWith('data:image/');
+    if(!PHOTO.P||PHOTO.moving)return;
+    const list=S.dives.filter(d=>(d.photos||[]).some(inside));if(!list.length)return;
+    PHOTO.moving=true;let n=0;
+    try{
+      for(const d of list){
+        const was=d.photos.slice(),out=[];
+        for(const v of was){
+          if(!inside(v)){out.push(v);continue}
+          try{const r=await PHOTO.P.save({data:v});PHOTO.known(r.ref,r.path);out.push(r.ref)}catch(e){out.push(v)}
+        }
+        const live=S.dives.find(x=>x.id===d.id);
+        if(live&&JSON.stringify(live.photos)===JSON.stringify(was)&&out.some((v,i)=>v!==was[i])){live.photos=out;touch(live);n++;if(n%10===0)save()}
+      }
+    }finally{PHOTO.moving=false;if(n%10)save()}
+  },
+  // with iCloud sync on: send iCloud the photos it lacks, and fetch any still missing here
+  async sync(){
+    if(!PHOTO.P||!S.settings.cloud||!CL.avail)return;
+    const ids=PHOTO.refs().map(r=>r.slice(3)).filter(id=>!PHOTO.sent.has(id));
+    if(ids.length)try{await PHOTO.P.upload({ids});ids.forEach(id=>PHOTO.sent.add(id))}catch(e){}
+    if(PHOTO.want.size){PHOTO.tries=0;PHOTO.ask()}
+    PHOTO.prune(true)
+  },
+  /* Once a day, photos no dive has used for a month are cleared away. iCloud's copies only right after a sync, when this
+     logbook holds every device's dives. */
+  prune(cloud=false){
+    if(!PHOTO.P||corrupt||!SEEN.ready)return;
+    const keep=PHOTO.refs().map(r=>r.slice(3));if(!keep.length)return;
+    const key='slate-photo-prune'+(cloud?'-cloud':''),day=new Date().toISOString().slice(0,10);
+    try{if(localStorage.getItem(key)===day)return;localStorage.setItem(key,day)}catch(e){return}
+    PHOTO.P.prune({keep,days:30,cloud}).catch(()=>{})
+  }
+};
 const safeId=v=>{v=String(v==null?'':v);return /^[A-Za-z0-9_.:-]{1,80}$/.test(v)?v:''};
 const nOr=(v,lo,hi)=>{v=typeof v==='string'&&v.trim()!==''?+v:v;return typeof v==='number'&&isFinite(v)&&v>=lo&&v<=hi?v:null};
 const sOr=(v,max)=>v==null?'':String(v).slice(0,max||500);
@@ -1698,7 +1761,7 @@ function cleanDive(d){
     .forEach(([k,lo,hi])=>{if(o[k]!=null){const v=nOr(o[k],lo,hi);if(v==null)delete o[k];else o[k]=v}});
   if(o.rating!=null)o.rating=Math.round(o.rating);
   o.tags=Array.isArray(o.tags)?o.tags.map(t=>sOr(t,40)).filter(t=>t).slice(0,30):[];
-  o.photos=Array.isArray(o.photos)?o.photos.filter(isImg).slice(0,12):[];
+  o.photos=Array.isArray(o.photos)?o.photos.filter(isPhoto).slice(0,12):[];
   if(!isImg(o.sig))delete o.sig;
   o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60).replace(/^Back gas$/,'T1').replace(/^Gas (\d+)$/,'T$1')};   /* tanks are T1, T2, …; older logbooks called them Back gas and Gas 2 */
     ['vol','p0','p1','rated'].forEach(k=>{const v=nOr(g[k],0,k==='vol'?100:500);if(v==null)delete q[k];else q[k]=v});if(q.auto&&q.vol>0)q.auto=1;else delete q.auto;return q}).slice(0,12);
@@ -1849,7 +1912,7 @@ function celebrate(big,line,sub){
   el.addEventListener('click',async e=>{if(e.target.closest('.cs')){e.stopPropagation();if(hold)return;hold=true;close();cardsShow(async()=>[[await mileCard(big,line,sub),'milestone']],'Slate','Share your milestone',big+' '+line);return}close()});
   document.body.appendChild(el);buzz('success');setTimeout(()=>{if(!hold)close()},6500);
 }
-function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok){queueCloud();queueDiveTotal();FEED.schedule()}return ok}
+function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok){queueCloud();queueDiveTotal();FEED.schedule();if(PHOTO.P&&!PHOTO.moving)setTimeout(()=>PHOTO.move(),0)}return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
@@ -1917,10 +1980,10 @@ async function cloudSync(){
     const mine={dives:S.dives,gear:S.gear,sites:S.sites,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(sig!==cloudSig(mine)){
       S.dives=m.dives;S.gear=m.gear;S.sites=m.sites;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
-      persist();queueDiveTotal();FEED.schedule();MST=mileStats();if(stampTanks())setTimeout(save,0);
+      persist();queueDiveTotal();FEED.schedule();MST=mileStats();if(stampTanks())setTimeout(save,0);PHOTO.move();
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
     if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,tomb:m.tomb})});
-    CL.at=Date.now();CL.err='';
+    CL.at=Date.now();CL.err='';PHOTO.sync();
   }catch(e){CL.err=(e&&e.message)||'Could not reach iCloud.'}
   finally{CL.busy=false;paintCloud();if(CL.again)queueCloud(800)}
 }
@@ -2827,7 +2890,19 @@ function setSender(name){name=String(name||'').trim().slice(0,60);const ids=SEND
     if(BUDNOTES.has(d.id)&&d.notes){d.notes=d.notes.trimEnd()+' - '+name;c=true}   // the notes they wrote, signed
     if(c){touch(d);n++}}});BUDNOTES=new Set();
   if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy`)}
-const backupJson=()=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives:S.dives,gear:S.gear,sites:S.sites,settings:S.settings},null,1);
+const backupJson=(dives=S.dives)=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives,gear:S.gear,sites:S.sites,settings:S.settings},null,1);
+/* A backup holds the photos themselves, at a size a phone shows sharply, so it restores on any device. */
+async function backupWithPhotos(){
+  if(!S.dives.some(d=>(d.photos||[]).some(isRef)))return backupJson();
+  const dives=[];
+  for(const d of S.dives){
+    if(!(d.photos||[]).some(isRef)){dives.push(d);continue}
+    const photos=[];
+    for(const v of d.photos)try{photos.push(await PHOTO.data(v,1600,.85))}catch(e){}
+    dives.push({...d,photos})
+  }
+  return backupJson(dives)
+}
 async function saveFile(name,data){
   const ext=(name.match(/\.(\w+)$/)||[])[1]||'txt',mime=ext==='json'||ext==='slatedive'?'application/json':ext==='csv'?'text/csv':'application/xml';
   const C=window.Capacitor;
@@ -4440,7 +4515,7 @@ function viewDive(d){
     profile=`<div class="nprof"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${[6,28,50,72,94].map(y=>`<line x1="0" x2="100" y1="${y}" y2="${y}" vector-effect="non-scaling-stroke"/>`).join('')}<polygon points="0,6 ${P} 100,6"/><polyline points="${P}" vector-effect="non-scaling-stroke"/></svg><div class="nprof-t"><b>No depth profile</b>Dives imported from a dive computer show their depth profile here.</div></div>`;
   }
   const notes=d.notes?`<div class="card"><h3>Notes</h3><p style="margin-top:6px;white-space:pre-wrap">${esc(d.notes)}</p></div>`:'';
-  const photos=d.photos&&d.photos.length?`<div class="card"><h3>Photos</h3><div class="photos" style="margin-top:10px">${d.photos.map((p,i)=>`<img src="${esc(p)}" alt="Dive photo ${i+1}" data-act="photo" data-i="${i}" loading="lazy">`).join('')}</div></div>`:'';
+  const photos=d.photos&&d.photos.length?`<div class="card"><h3>Photos</h3><div class="photos" style="margin-top:10px">${d.photos.map((p,i)=>`<img src="${esc(PHOTO.src(p))}"${PHOTO.attr(p)} alt="Dive photo ${i+1}" data-act="photo" data-i="${i}" loading="lazy">`).join('')}</div></div>`:'';
 
   /* ---- gas: cylinders as bars, then the curves ---- */
   /* on a rebreather the first tank is the diluent; a tank breathed on open circuit, or any other, is bailout */
@@ -5572,7 +5647,7 @@ ${d.mode==='free'?'':`<section class="fsec tanks"><h3 class="fh">Tanks</h3>${gas
 <section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
 <div class="fgrid"><label class="f full">Tags (comma separated)<input type="text" id="f-tags" value="${esc((d.tags||[]).join(', '))}" placeholder="wreck, drift, night"></label>
 <label class="f full">Notes<textarea id="f-notes">${esc(d.notes||'')}</textarea></label></div></section>
-<details class="fsec fold2" data-group="photos" ${(d.photos||[]).length?'open':''}><summary>Photos${(d.photos||[]).length?' ('+d.photos.length+')':''}</summary><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><button type="button" class="photo-open" data-act="draft-photo" data-i="${i}"><img src="${esc(p)}" alt="Dive photo ${i+1}"></button>${i?`<button type="button" class="photo-first" data-act="photo-first" data-i="${i}" aria-label="Make photo ${i+1} first">↑</button>`:''}<button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
+<details class="fsec fold2" data-group="photos" ${(d.photos||[]).length?'open':''}><summary>Photos${(d.photos||[]).length?' ('+d.photos.length+')':''}</summary><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><button type="button" class="photo-open" data-act="draft-photo" data-i="${i}"><img src="${esc(PHOTO.src(p))}"${PHOTO.attr(p)} alt="Dive photo ${i+1}"></button>${i?`<button type="button" class="photo-first" data-act="photo-first" data-i="${i}" aria-label="Make photo ${i+1} first">↑</button>`:''}<button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
 <button class="btn sm" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.plus} Add photos</button></details>
 <details class="fsec fold2" data-group="conditions"><summary>Conditions</summary><div class="fgrid">${fld('f-vis','Visibility ('+du()+')',d.vis!=null?r1(dv(d.vis)):'')}
 <label class="f">Current<select id="f-cur">${[['','—'],['none','None'],['light','Light'],['medium','Medium'],['strong','Strong']].map(([v,l])=>`<option value="${v}" ${(d.current||'')===v?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -5715,7 +5790,11 @@ async function pickDivePhotos(limit,accept){
     const {batch,count}=await picker.pickDivePhotos({limit});
     if(!count)return;
     try{
-      await addPhotos(Math.min(limit,count),async index=>(await picker.readDivePhoto({batch,index})).photo,accept)
+      await addPhotos(Math.min(limit,count),async index=>{
+        const r=await picker.readDivePhoto({batch,index,store:!!PHOTO.P});
+        if(r.ref&&r.path){PHOTO.known(r.ref,r.path);return r.ref}
+        return r.photo
+      },accept)
     }finally{await picker.endDivePhotos({batch})}
   }catch(e){
     if(e.code==='UNIMPLEMENTED')browser();
@@ -5744,8 +5823,8 @@ async function addPhotos(count,read,accept){
         await frame();
         const task=async()=>{
           const src=await read(i);
-          if(!isImg(src))throw Error('Invalid photo');
-          const im=new Image();im.src=src;await im.decode();
+          if(!isPhoto(src))throw Error('Invalid photo');
+          const im=new Image();im.src=PHOTO.src(src);await im.decode();
           return src
         };
         const src=await Promise.race([stopped,task().catch(()=>false)]);
@@ -6587,7 +6666,7 @@ const ACT={
   'cloud-on':()=>{if(S.settings.cloud)return;if(!CL.avail){toast('iCloud Drive is off for Slate on this device');return}S.settings.cloud=true;CL.at=0;CL.err='';save();render();cloudSync()},
   'cloud-off':()=>{if(!S.settings.cloud)return;S.settings.cloud=false;clearTimeout(CL.t);CL.t=0;save();render()},
   'export':()=>tericDlg('Export',`<div class="exl"><button class="btn${backupAge()===0?'':' primary'}" data-act="export-json"><b>Slate backup</b><i>.json</i></button><button class="btn" data-act="export-uddf"><b>UDDF</b><i>.uddf</i></button><button class="btn" data-act="export-csv"><b>Spreadsheet</b><i>.csv</i></button></div>`),
-  'export-json':()=>{exDone();saveFile('slate-backup-'+fileStamp()+'.json',backupJson());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
+  'export-json':async()=>{exDone();saveFile('slate-backup-'+fileStamp()+'.json',await backupWithPhotos());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
   'export-uddf':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF())},
   'export-csv':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.csv',toCSV())},
   storage:el=>{const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
@@ -7342,7 +7421,7 @@ const FEED=(()=>{
   if(allow('note')&&txt(p.note,20000))o.note=txt(p.note,20000);
   if(allow('samples')&&Array.isArray(p.samples)&&p.samples.length>2&&p.samples.length<=150&&p.samples.every(x=>Number.isInteger(x)&&x>=0&&x<=54))o.samples=p.samples;
   if(allow('photos')&&Array.isArray(p.photos)){
-   const images=p.photos.slice(0,12).filter(v=>isImg(v)&&(local||v.length<=800000));
+   const images=p.photos.slice(0,12).filter(v=>local?isPhoto(v):isImg(v)&&v.length<=800000);
    if(images.length)o.photos=images
   }
   return o
@@ -7372,8 +7451,9 @@ const FEED=(()=>{
   return out
  }
  async function photoCopy(src){
+  if(isRef(src))src=await PHOTO.data(src,1600,.85);
   const im=new Image();im.src=src;await im.decode();
-  const c=document.createElement('canvas'),scale=Math.min(1,860/Math.max(im.naturalWidth,im.naturalHeight));
+  const c=document.createElement('canvas'),scale=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight));
   c.width=Math.max(1,Math.round(im.naturalWidth*scale));c.height=Math.max(1,Math.round(im.naturalHeight*scale));
   c.getContext('2d').drawImage(im,0,0,c.width,c.height);
   for(const quality of [.72,.56,.4,.28]){
@@ -7953,7 +8033,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    '<button class="commentLink" data-feed="comments" data-key="" aria-label="'+(n?n+(n===1?' comment':' comments'):'Comment')+'">'+chat+(n?'<span>'+n+'</span>':'')+'</button></div>'+
    (last?'<button class="sf-last" data-feed="comments" data-key=""><span><b>'+esc(name(last.who))+'</b>'+esc(last.text)+'</span></button>':'')
  }
- function photoStrip(images=[]){return (images.length?'<div class="sf-photos">'+images.slice(0,2).map((src,i)=>button('photo','<img alt="Dive photo '+(i+1)+'" src="'+src+'">'+(i&&images.length>2?'<span>+'+(images.length-2)+'</span>':''),i)).join('')+'</div>':'')}
+ function photoStrip(images=[]){return (images.length?'<div class="sf-photos">'+images.slice(0,2).map((src,i)=>button('photo','<img alt="Dive photo '+(i+1)+'" src="'+esc(PHOTO.src(src))+'"'+PHOTO.attr(src)+'>'+(i&&images.length>2?'<span>+'+(images.length-2)+'</span>':''),i)).join('')+'</div>':'')}
  function card(p,isPreview=false){
   const d=p.data;
   const top=place(d),graph=d.samples?trace(d):'';
@@ -8041,7 +8121,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  function gallery(images,start){
   dismissKeyboard();
   const v=document.createElement('dialog');v.className='sf-view';v.setAttribute('aria-label','Dive photos');
-  v.innerHTML='<button class="exit" aria-label="Close">'+XICON+'</button><div class="gallery"><div class="track">'+images.map((src,i)=>'<div class="frame"><img src="'+esc(src)+'" alt="Photo '+(i+1)+'"></div>').join('')+'</div></div>'+
+  v.innerHTML='<button class="exit" aria-label="Close">'+XICON+'</button><div class="gallery"><div class="track">'+images.map((src,i)=>'<div class="frame"><img src="'+esc(PHOTO.src(src))+'"'+PHOTO.attr(src)+' alt="Photo '+(i+1)+'"></div>').join('')+'</div></div>'+
     (images.length>1?'<div class="pages">'+images.map((_,i)=>'<button aria-label="Show photo '+(i+1)+'"></button>').join('')+'</div>':'');
   document.body.append(v);const rail=$('.gallery',v),track=$('.track',v),dots=$$('.pages button',v);
   let at=clamp(+start||0,0,images.length-1);
@@ -8832,7 +8912,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest)return;cons
 /* ============ boot ============ */
 load();
 
-bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();queueDiveTotal();FEED.resume(true);FEED.listen();applyTheme();lastRoute=location.hash;render();checkBuddyRequests();safetyNotice()});
+bootStore().catch(()=>{}).then(()=>{noteSeen();MST=mileStats();if(stampTanks())save();cloudBoot();PHOTO.move().then(()=>PHOTO.prune());queueDiveTotal();FEED.resume(true);FEED.listen();applyTheme();lastRoute=location.hash;render();checkBuddyRequests();safetyNotice()});
 // fetch the coastlines in the background once the app is up, so the map opens with them already there
 if(S.dives.length)setTimeout(()=>{(window.requestIdleCallback||setTimeout)(()=>{landFetch();catalogLoad()})},1200);
 (()=>{ // the opening screen lifts once the first screen is drawn, after at least a moment so it is seen
