@@ -1601,7 +1601,8 @@ body.picking #mappins{pointer-events:none}
 .sf .place strong{font-size:19px;letter-spacing:-.6px;line-height:1.1}
 .sf .place .label{padding:12px 0 12px 17px;z-index:1}
 .sf .place .region{display:flex;align-items:center;gap:6px;margin-top:7px;font-size:12.5px;font-weight:550;letter-spacing:-.2px}
-.sf .place,.sf .ocean{color:white}
+.sf .place,.sf .ocean,.sf .bare .sf-note{color:white}
+.sf .scene+.sf-note{padding-top:2px}
 .sf .sf-facts svg{color:hsl(var(--h) 95% 85%)}
 .sf .bare{position:relative;isolation:isolate;overflow:hidden}.sf .bare{background:radial-gradient(ellipse at 86% 17%,hsl(var(--h) 66% 32%),transparent 78%),linear-gradient(145deg,hsl(var(--h) 76% 21%),hsl(var(--h) 75% 14%))}
 .sf .bare .place strong{font-size:22px}
@@ -5715,25 +5716,39 @@ async function shrinkImage(file,maxSide=720){
     return c.toDataURL('image/jpeg',.62)
   }finally{URL.revokeObjectURL(url)}
 }
-async function pickDivePhotos(){
-  const draft=SH?.draft,picker=nativePlugin('SlateInbox');
+function pickDraftPhotos(){
+  const draft=SH?.draft;
   if(!draft)return;
-  if(!picker?.pickDivePhotos){$('#phin').click();return}
+  return pickDivePhotos(6-(draft.photos?.length||0),async valid=>{
+    if(SH?.draft!==draft)return;
+    collectForm();(draft.photos||=[]).push(...valid);SH.dirty=true;showDiveSheet(true);
+    await Promise.allSettled($$('#sheetRoot .photos img').map(img=>img.decode()))
+  })
+}
+async function pickDivePhotos(limit,accept){
+  if(limit<=0)return;
+  const picker=nativePlugin('SlateInbox');
+  const browser=()=>{
+    const input=$('#phin');
+    input.onchange=()=>{
+      const files=[...input.files];input.value='';input.onchange=null;
+      if(files.length)addPhotos(Math.min(limit,files.length),i=>shrinkImage(files[i]),accept)
+    };
+    input.click()
+  };
+  if(!picker?.pickDivePhotos){browser();return}
   try{
-    const {batch,count}=await picker.pickDivePhotos({limit:6-(draft.photos?.length||0)});
+    const {batch,count}=await picker.pickDivePhotos({limit});
     if(!count)return;
     try{
-      if(SH?.draft===draft)await addPhotos(draft,count,async index=>(await picker.readDivePhoto({batch,index})).photo)
+      await addPhotos(Math.min(limit,count),async index=>(await picker.readDivePhoto({batch,index})).photo,accept)
     }finally{await picker.endDivePhotos({batch})}
   }catch(e){
-    if(e.code==='UNIMPLEMENTED')$('#phin').click();
+    if(e.code==='UNIMPLEMENTED')browser();
     else toast('Could not open Photos')
   }
 }
-async function addPhotos(draft,count,read){
-  const photos=draft.photos||(draft.photos=[]);
-  count=Math.min(count,6-photos.length);
-  if(count<=0)return;
+async function addPhotos(count,read,accept){
   const dialog=document.createElement('dialog');
   dialog.className='photo-progress';dialog.setAttribute('aria-labelledby','photo-title');
   dialog.innerHTML='<b id="photo-title">Adding photos</b><p role="status"></p><progress aria-label="Photos processed"></progress><div><button class="btn primary" hidden>Try again</button><button class="btn">Cancel</button></div>';
@@ -5753,7 +5768,6 @@ async function addPhotos(draft,count,read){
       for(const i of remaining){
         status.textContent='Photo '+(i+1)+' of '+count;
         await frame();
-        if(SH?.draft!==draft)return;
         const task=async()=>{
           const src=await read(i);
           if(!isImg(src))throw Error('Invalid photo');
@@ -5773,10 +5787,9 @@ async function addPhotos(draft,count,read){
       if(!await Promise.race([stopped,new Promise(resolve=>retry.onclick=()=>resolve(true))]))break
     }
     const valid=results.filter(Boolean);
-    if(valid.length&&SH?.draft===draft){
+    if(valid.length){
       retry.hidden=true;stop.hidden=true;title.textContent='Adding photos';status.textContent='';
-      collectForm();photos.push(...valid);SH.dirty=true;showDiveSheet(true);
-      await Promise.allSettled($$('#sheetRoot .photos img').map(img=>img.decode()));
+      await accept(valid);
       await frame()
     }
   }finally{dialog.close();dialog.remove()}
@@ -6582,7 +6595,7 @@ const ACT={
   dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();buddyDivesEnter()},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'draft-photo':el=>FEED.gallery(SH.draft.photos,+el.dataset.i),
-  'add-photo':()=>pickDivePhotos(),
+  'add-photo':()=>pickDraftPhotos(),
   'photo-first':el=>{
     collectForm();const photos=SH.draft.photos;
     photos.unshift(...photos.splice(+el.dataset.i,1));SH.dirty=true;showDiveSheet(true)
@@ -6708,10 +6721,6 @@ document.addEventListener('change',e=>{
     SH.gear=g2;openSheet(gearSheet(SH.gear));$('#sheetRoot .sheet').scrollTop=sc}
 });
 $('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)doImport(fs)});
-$('#phin').addEventListener('change',async e=>{
-  const files=[...e.target.files];e.target.value='';
-  if(files.length&&SH?.draft)await addPhotos(SH.draft,files.length,i=>shrinkImage(files[i]))
-});
 /* the accent: one of the named ones, or one the user picked. From a picked colour come the three the page uses: the colour itself (lifted
    a little in the dark, where a deep one would not show), the ink on it, white or near black by whichever reads better, and a soft wash of it. */
 const accKey=()=>{const a=S.settings.accent||'teal';return a==='custom'&&S.settings.accentCustom?'custom':ACCENTS[a]?a:a==='pink'?'red':a==='orange'?'red':'teal'};
@@ -7748,7 +7757,16 @@ const FEED=(()=>{
   if(!live)return;
   delete live.feedPending;touch(live);save();
   for(const mark of $$('.feed-mark'))if(mark.dataset.shared===id)mark.outerHTML=feedMark(live);
-  if(route().name==='buddies'&&BUD.tab==='feed'&&!$('#modalRoot .modal'))render()
+  if(route().name==='buddies'&&BUD.tab==='feed'&&!$('#modalRoot .modal'))render();
+  if(route().name==='slate'&&route().id===id){
+   // Update the gallery without replacing the comment being typed.
+   const card=$('#app .sf-detail .sf');
+   if(card){
+    $('.sf-photos',card)?.remove();
+    const note=$('.sf-note',card);
+    (note||$('.bare',card)).insertAdjacentHTML(note?'beforebegin':'beforeend',photoStrip(data.photos))
+   }
+  }
  }
  function flushEdits(){
   if(syncing||pending()||!ME())return;
@@ -7902,6 +7920,8 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
     const lat=+c.dataset.lat,lon=+c.dataset.lon,x=(lon+180)*1000,y=(84-lat)*1000,cos=Math.max(.15,Math.cos(lat*Math.PI/180));
     const ctx=c.getContext('2d'),path=new Path2D();
     ctx.scale(3,3);
+    // Keep the entire outer stroke inside the canvas, including under the swells.
+    const rings=[38,29,20,11],padding=rings[0]/2+2;
     let best=null;
     for(let i=Math.floor((x-1300)/5000);i<=Math.floor((x+1300)/5000);i++)
     for(let j=Math.floor((y-1200)/5000);j<=Math.floor((y+1200)/5000);j++){
@@ -7918,7 +7938,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
       const w=(right-left)*cos,h=bottom-top;
       if(w<10||h<10||w>1800||h>1800||dist>120||best&&best.dist<=dist)continue;
       if(left<=i*5000-99||right>=(i+1)*5000+99||top<=j*5000-99||bottom>=(j+1)*5000+99)continue;
-      best={x:(right+left)/2,y:(top+bottom)/2,dist,scale:Math.min(110/w,68/h,2),path:new Path2D(piece+'z')}
+      best={x:(right+left)/2,y:(top+bottom)/2,dist,scale:Math.min(110/w,(110-2*padding)/h,2),path:new Path2D(piece+'z')}
      }
     }
     const s=best?.scale||.32,cx=best?.x??x,cy=best?.y??y;
@@ -7926,11 +7946,11 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
     outline.addPath(best?.path||path,new DOMMatrix([s*cos,0,0,s,80-cx*s*cos,55-cy*s]));
     const hue=+c.dataset.hue;
     ctx.lineJoin='round';ctx.strokeStyle='hsla('+hue+',85%,78%,.105)';
-    for(const width of [58,44,30,16]){ctx.lineWidth=width;ctx.stroke(outline)}
+    for(const width of rings){ctx.lineWidth=width;ctx.stroke(outline)}
     ctx.fillStyle='hsl('+hue+',46%,91%)';ctx.fill(outline);ctx.lineWidth=1;ctx.strokeStyle='white';ctx.stroke(outline);
     if(!best){
      ctx.globalCompositeOperation='destination-in';
-     const fade=ctx.createRadialGradient(80,55,18,80,55,60);
+     const fade=ctx.createRadialGradient(80,55,18,80,55,53);
      fade.addColorStop(0,'white');fade.addColorStop(1,'transparent');ctx.fillStyle=fade;ctx.fillRect(0,0,160,110);
      ctx.globalCompositeOperation='source-over'
     }
@@ -7968,16 +7988,16 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    (likes.length?button('likes','<span class="sf-faces">'+likes.slice(0,3).map(avatar).join('')+'</span>'+likes.length,'','likers'):'')+
    button('comments',chat+(n?n+(n===1?' comment':' comments'):'Comment'),'','commentLink')+'</div>'
  }
+ function photoStrip(images=[]){return (images.length?'<div class="sf-photos">'+images.slice(0,2).map((src,i)=>button('photo','<img alt="Dive photo '+(i+1)+'" src="'+src+'">'+(i&&images.length>2?'<span>+'+(images.length-2)+'</span>':''),i)).join('')+'</div>':'')}
  function card(p,isPreview=false){
   const d=p.data,h=hue(d.water==null?null:d.water*1.8+32);
   const top=place(d,h),graph=d.samples?trace(d):'';
   const facts=(d.mins?'<span>'+time+esc(fMin(d.mins))+'</span>':'')+(d.water!=null?'<span>'+temp+esc(fT(d.water))+'</span>':'');
-  const images=d.photos||[];
   return '<article class="sf" data-post="'+esc(p.id)+'" style="--h:'+h+'"><div class="identity">'+avatar(p.owner)+'<div><b>'+esc(name(p.owner))+'</b><small>'+(isPreview?'Only your buddies':age(p.row.created))+'</small></div>'+
    (isPreview?'':button('menu','<span aria-hidden="true">•••</span><span class="sf-only">Slate options</span>','','dots'))+'</div>'+
-   (top||graph||facts?'<div class="scene bare">'+swells+top+(graph||facts?'<div class="ocean">'+graph+'<div class="sf-facts">'+facts+'</div></div>':'')+'</div>':'')+
-   (images.length?'<div class="sf-photos">'+images.slice(0,2).map((src,i)=>button('photo','<img alt="Dive photo '+(i+1)+'" src="'+src+'">'+(i&&images.length>2?'<span>+'+(images.length-2)+'</span>':''),i)).join('')+'</div>':'')+
-   (d.note?'<p class="sf-note">'+esc(d.note)+'</p>':'')+(isPreview?'':social(p))+'</article>'
+   '<div class="bare">'+(top||graph||facts?'<div class="scene">'+swells+top+(graph||facts?'<div class="ocean">'+graph+'<div class="sf-facts">'+facts+'</div></div>':'')+'</div>':'')+
+   photoStrip(d.photos)+
+   (d.note?'<p class="sf-note">'+esc(d.note)+'</p>':'')+'</div>'+(isPreview?'':social(p))+'</article>'
  }
  // A double tap gives a Chaka once. Leave the photo viewer and controls alone.
  let lastTap=null;
@@ -8072,8 +8092,26 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  function person(n,id){
   tericDlg(name(n),'<div class="exl">'+invite(n)+report(n,id)+button('block','Block from feed',n,'btn danger')+'</div>')
  }
+ function photoSource(p){
+  if(!current()||p?.owner!==mine()||pending()||syncing||desired().photos===false||p.row.private?.allowed?.photos===false)return;
+  return S.dives.find(d=>d.id===p.row.private?.dive&&d.feedId===p.id&&(d.photos?.length||0)<6)
+ }
+ function addPostPhotos(p){
+  const d=photoSource(p),user=account;
+  confirmBox.close();
+  if(!d)return toast('Reopen the post');
+  return pickDivePhotos(6-(d.photos?.length||0),photos=>{
+   const live=photoSource(find(p.id));
+   if(user!==account||!live||live.id!==d.id||photos.length+(live.photos?.length||0)>6)return toast('Dive changed. Reopen the post');
+   const before={...live};
+   live.photos=[...(live.photos||[]),...photos];live.feedPending=true;touch(live);
+   if(!save()){S.dives[S.dives.indexOf(live)]=before;noteSeen();return}
+   toast('Photos saved to dive')
+  })
+ }
  function menu(p){
-  tericDlg('Slate','<div class="exl">'+(p.owner===mine()?button('remove','Remove from feed',p.id,'btn danger'):
+  const add=photoSource(p)?button('add-photos','Add photos',p.id,'btn primary'):'';
+  tericDlg('Slate','<div class="exl">'+(p.owner===mine()?add+button('remove','Remove from feed',p.id,'btn danger'):
     button('hide','Hide slate',p.id,'btn')+report(p.owner,p.id)+button('block','Block from feed',p.owner,'btn danger'))+'</div>')
  }
  function settings(){
@@ -8404,6 +8442,7 @@ document.addEventListener('click',e=>{
    return
   }
   if(a==='menu'&&p)return menu(p);
+  if(a==='add-photos'&&p)return addPostPhotos(p);
   if(a==='likes'&&p)return peopleList('Chakas',reactions(p));
   if(a==='person'&&valid(k))return person(k,p?.id||route().id);
   if(a==='hide'&&p){S.settings.feedHidden=[...(S.settings.feedHidden||[]),p.id];posts=posts.filter(x=>x!==p);save();leave();return}

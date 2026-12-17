@@ -271,6 +271,12 @@ def check(browser, theme):
     tap('[data-feed=publish]')
     page.wait_for_function("location.hash==='#buddies' && document.querySelector('#app .sf-list .sf')?.dataset.post===S.dives[0].feedId && scrollY===0")
     page.wait_for_selector('[data-tab=feed].on')
+    page.wait_for_selector('#app .sf-list .sf:first-child .sf-map[data-painted]')
+    assert page.eval_on_selector_all('#app .sf-list .sf-map', """maps=>maps.length>=2 && maps.every(c=>{
+      const w=c.width,h=c.height,ctx=c.getContext('2d');
+      return w===480 && h===330 && [[0,0,w,1],[0,h-1,w,1],[0,0,1,h],[w-1,0,1,h]].every(edge=>
+        !ctx.getImageData(...edge).data.some((value,i)=>i%4===3 && value))
+    })""")
     shot('published')
     page.wait_for_function("writes.some(r=>r.kind==='post')")
     post = page.evaluate("writes.find(r=>r.kind==='post')")
@@ -448,6 +454,32 @@ def editor(browser, theme):
     page.tap('.sf-view .exit')
     page.tap('[data-act=save-dive]')
     page.wait_for_function("S.dives[0].photos.length===2 && S.dives[0].slateBuddies[0].id==='maya'")
+    page.tap('[data-act=dive-menu]')
+    page.tap('#pop [data-act=feed-review]')
+    page.tap('[data-feed=publish]')
+    page.wait_for_selector('#app .sf-list .sf')
+    post=page.evaluate('S.dives[0].feedId')
+    mine=page.locator(f'#app .sf[data-post="{post}"]')
+    page.locator('#app .sf-list .sf').last.locator('.dots').tap()
+    assert not page.locator('[data-feed=add-photos]').count()
+    page.tap('#modalRoot [data-act=modal-cancel]')
+    mine.locator('.dots').tap()
+    page.wait_for_selector('[data-feed=add-photos]')
+    page.wait_for_timeout(350)
+    shot('post-photos')
+    page.tap('[data-feed=add-photos]')
+    page.wait_for_function("S.dives[0].photos.length===4 && !S.dives[0].feedPending")
+    assert mine.locator('.sf-photos span').inner_text()=='+2'
+    mine.locator('.commentLink').tap()
+    page.fill('.sf-thread input','Unsent comment')
+    mine.locator('.dots').tap()
+    page.tap('[data-feed=add-photos]')
+    page.wait_for_function("S.dives[0].photos.length===6 && !S.dives[0].feedPending")
+    assert mine.locator('.sf-photos span').inner_text()=='+4'
+    assert page.input_value('.sf-thread input')=='Unsent comment'
+    assert page.evaluate("JSON.parse(records.find(r=>r.name===S.dives[0].feedId).body).photos.length===6")
+    mine.locator('.dots').tap()
+    assert not page.locator('[data-feed=add-photos]').count()
     assert not errors,errors
     page.close()
     print('editor',theme,'passed')
