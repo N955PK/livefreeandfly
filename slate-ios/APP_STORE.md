@@ -116,7 +116,7 @@ Each post and each participant’s activity uses a separate encrypted asset. Cry
 
 Before release, set up monitoring of FeedReport in the production public database. Reports contain identifiers only. Verify that moderators can act on reports within 24 hours, remove abusive records, and handle repeat offenders. Review filtering, terms, and support requirements under App Review Guideline 1.2. The app does not provide a staffed moderation service.
 
-## Optional iPhone alerts
+## Optional push notifications
 
 1. In Apple Developer, open Certificates, Identifiers & Profiles → Identifiers. Select the App ID matching the App target in Xcode, enable Push Notifications, and save.
 2. In Xcode, open the App target → Signing & Capabilities. Check Push Notifications is present for all configurations. If missing, use + Capability to add it. Refresh provisioning profiles if signing is manual. Check the signed build has the APS entitlement for its development or distribution environment.
