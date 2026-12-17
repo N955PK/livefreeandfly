@@ -21,13 +21,13 @@
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
-    --header-disc:#c0c6cc;--bg:#0d1014;--thumb:#2d353e;--surface:#161a1f;--surface2:#1e2329;--wash:rgba(255,255,255,.05);--ink:#f0f2f4;--ink2:#c0c6cc;--muted:#8a929b;--line:rgba(255,255,255,.10);
+    --header-icon:#fff;--bg:#0d1014;--thumb:#2d353e;--surface:#161a1f;--surface2:#1e2329;--wash:rgba(255,255,255,.05);--ink:#f0f2f4;--ink2:#c0c6cc;--muted:#8a929b;--line:rgba(255,255,255,.10);
     --accent:#35D6C4;--accent-ink:#04201D;--accent-soft:#143633;--amber:#FFB547;--coral:#FF6E5E;--good:#4BD58C;--m-tmp:#4aa3ff;--m-po:#b18cff;--m-dens:#3cc7a0;--m-pres:#2fb8e8;--m-sac:#8f9bff;--m-cns:#e58cc4;--m-avgd:#8aa1b4;--m-time:#7a8cff;
     --oc1:#121c25;--oc2:#0e161d;--land:#222d36;--coast:#3a4a56;color-scheme:dark;
   }
 }
 :root[data-theme="dark"]{
-  --header-disc:#c0c6cc;--bg:#0d1014;--thumb:#2d353e;--surface:#161a1f;--surface2:#1e2329;--wash:rgba(255,255,255,.05);--ink:#f0f2f4;--ink2:#c0c6cc;--muted:#8a929b;--line:rgba(255,255,255,.10);
+  --header-icon:#fff;--bg:#0d1014;--thumb:#2d353e;--surface:#161a1f;--surface2:#1e2329;--wash:rgba(255,255,255,.05);--ink:#f0f2f4;--ink2:#c0c6cc;--muted:#8a929b;--line:rgba(255,255,255,.10);
   --accent:#35D6C4;--accent-ink:#04201D;--accent-soft:#143633;--amber:#FFB547;--coral:#FF6E5E;--good:#4BD58C;--m-tmp:#4aa3ff;--m-po:#b18cff;--m-dens:#3cc7a0;--m-pres:#2fb8e8;--m-sac:#8f9bff;--m-cns:#e58cc4;--m-avgd:#8aa1b4;--m-time:#7a8cff;
   --oc1:#121c25;--oc2:#0e161d;--land:#222d36;--coast:#3a4a56;color-scheme:dark;
 }
@@ -510,8 +510,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 #strip .sy{margin:0;padding:4px;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;background:none;border:0;color:var(--muted);cursor:pointer;position:relative}
 #strip .sy svg{fill:none;stroke:currentColor;stroke-width:2.25;stroke-linecap:round;stroke-linejoin:round}
 #strip :is(.mk.add,.sy),:is(#top,.pgtop) .top .icon-btn{
-  width:44px;height:44px;flex:none;padding:0;color:#000;
-  background:radial-gradient(circle,var(--header-disc,transparent) 16px,transparent 17px);
+  width:44px;height:44px;flex:none;padding:0;color:var(--header-icon,#000);background:none;
 }
 #strip :is(.mk.add,.sy) svg,:is(#top,.pgtop) .top .icon-btn svg{width:24px;height:24px}
 #strip .sy i{position:absolute;right:5px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--coral);border:2px solid var(--bg);box-sizing:content-box}
@@ -7645,7 +7644,10 @@ const FEED=(()=>{
    else if(p.id===target||p.id===route().id)selected=p
   }
   assertMe(me);indexStamp=nextStamp;archive=mineRows;extra=selected;notices=events.sort((a,b)=>b.at-a.at);
-  posts=result;more=result.length>=limit&&sources.length>limit;
+  // A successful CloudKit write can reach the phone before the post appears in a query.
+  const recent=posts.filter(p=>p.owner===me.username&&Date.now()-p.publishedAt<45000&&!mineRows.some(r=>r.id===p.id));
+  for(const p of recent)archive.push({id:p.id,site:p.data.site,at:p.row.created});
+  posts=recent.concat(result);more=result.length>=limit&&sources.length>limit;
   loaded=Date.now();ready=true
  }
  let more=false;
@@ -7658,7 +7660,7 @@ const FEED=(()=>{
   failure='';
   loading=load(target).catch(e=>{
    loaded=Date.now();
-   if(pulling&&ready){toast('Could not refresh feed');return}
+   if(ready&&(pulling||posts.some(p=>Date.now()-p.publishedAt<45000))){toast('Could not refresh feed');return}
    posts=[];ready=false;failure=e.message||'Cannot load feed'
   }).finally(()=>{
    loading=null;pulling=false;
@@ -7789,8 +7791,9 @@ const FEED=(()=>{
   const d=S.dives.find(x=>x.id===draft.dive);
   if(d){d.feedId=id;touch(d);save()}
   archive.unshift({id,site:data.site,at:row.created});
-  posts.unshift({row,id,owner:me.username,data,people,actions:new Map()});
-  preview=null;confirmBox.close();toast('Shared with buddies');loaded=0;render()
+  posts.unshift({row,id,owner:me.username,data,people,actions:new Map(),publishedAt:Date.now()});
+  ready=true;failure='';loaded=0;preview=null;confirmBox.close();
+  BUD.tab='feed';SCROLLAT.buddies=0;go('buddies')
  }
  // Keep the switches independent of fetching every buddy's feed.
  let prefsReady=false,prefsRead=null,syncing=null,changes={},privacyError='';

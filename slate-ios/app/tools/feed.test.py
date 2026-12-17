@@ -267,7 +267,11 @@ def check(browser, theme):
     tap('[aria-label="Show photo 2"]')
     page.wait_for_selector('.pages button:nth-child(2)[aria-current=true]')
     tap('.sf-view .exit')
+    page.evaluate("BUD.tab='buddies';SCROLLAT.buddies=500")
     tap('[data-feed=publish]')
+    page.wait_for_function("location.hash==='#buddies' && document.querySelector('#app .sf-list .sf')?.dataset.post===S.dives[0].feedId && scrollY===0")
+    page.wait_for_selector('[data-tab=feed].on')
+    shot('published')
     page.wait_for_function("writes.some(r=>r.kind==='post')")
     post = page.evaluate("writes.find(r=>r.kind==='post')")
     assert post['keys'] == ['alex-key','maya-key']
@@ -566,14 +570,14 @@ def improvements(browser, theme):
     act('dive-menu')
     p.tap('#pop [data-act=feed-review]')
     p.tap('[data-feed=publish]')
-    p.wait_for_function('S.dives[0].feedId')
+    p.wait_for_function("S.dives[0].feedId && document.querySelector('#app .sf-list .sf')?.dataset.post===S.dives[0].feedId")
     assert p.evaluate("JSON.parse(writes.find(x=>x.kind==='post').body).photos.length===2")
     p.evaluate("""()=>{
       const id=S.dives[0].feedId;
       records.push({name:id+'.maya',type:'FeedItem',fields:{owner:'alex',actor:'maya',kind:'activity',thread:id},
         creator:'maya-id',revision:'1',created:Date.now(),body:JSON.stringify({like:true,comments:[{id:'d'.repeat(32),text:'Wonderful',at:Date.now()}]})})
     }""")
-    p.goto('https://slate.test/#buddies')
+    p.evaluate("FEED.refresh(true)")
     p.wait_for_selector('[data-tab=requests]:has-text("2")')
     p.tap('[data-tab=requests]')
     p.wait_for_selector('[data-feed=open-post]')
