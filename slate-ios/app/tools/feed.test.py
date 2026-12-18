@@ -569,9 +569,21 @@ def improvements(browser, theme):
     p.locator('#splash').wait_for(state='hidden')
     act('tidy-sites')
     assert 'Missing pin' in p.locator('.cleanup').text_content()
-    act('batch-start')
+    assert p.locator('.cleanup input[type=checkbox]').count()==2
+    assert not p.locator('.cleanup input:checked').count()
+    assert p.locator('[data-act=batch-next]').is_disabled()
+    p.tap('.cleanup input[value=two]')
+    assert p.locator('#batch-count').inner_text()=='1 selected'
+    p.tap('.batch-filter button:last-child')
+    assert p.locator('.cleanup input[type=checkbox]').count()==3
+    assert p.locator('.cleanup input[value=two]').is_checked()
     p.tap('button[data-day="2026-05-21"]')
     assert p.locator('#batch-count').inner_text()=='2 selected'
+    act('batch-next')
+    assert p.eval_on_selector_all('.batch .btn, #batch-place', '''els=>els.every(e=>
+        e.offsetHeight===44 && (e.tagName==='INPUT'||getComputedStyle(e).justifyContent==='center'))''')
+    act('batch-back')
+    assert p.locator('.cleanup input:checked').count()==2
     act('batch-next')
     p.fill('#batch-place','Bonai')
     p.tap('[data-act=batch-suggest][data-place="Bonaire"]')
@@ -581,7 +593,6 @@ def improvements(browser, theme):
     act('toast-undo')
     assert p.evaluate("S.dives.every(d=>d.place==='Cozumel, Mexico')")
     act('tidy-sites')
-    act('batch-start')
     p.fill('#batch-q','Garden')
     act('batch-all')
     assert p.locator('#batch-count').inner_text()=='2 selected'
@@ -598,7 +609,6 @@ def improvements(browser, theme):
     p.tap('#modalRoot [data-act=modal-cancel]')
     p.goto('https://slate.test/#more')
     act('tidy-sites')
-    act('batch-start')
     p.fill('#batch-q','Garden')
     act('batch-all')
     act('batch-next')
