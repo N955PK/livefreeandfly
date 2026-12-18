@@ -5848,14 +5848,14 @@ function pickDraftPhotos(){
     await Promise.allSettled($$('#sheetRoot .photos img').map(img=>img.decode()))
   })
 }
-async function pickDivePhotos(limit,accept){
+async function pickDivePhotos(limit,accept,quiet){
   if(limit<=0)return;
   const picker=nativePlugin('SlateInbox');
   const browser=()=>{
     const input=$('#phin');
     input.onchange=()=>{
       const files=[...input.files];input.value='';input.onchange=null;
-      if(files.length)addPhotos(Math.min(limit,files.length),i=>shrinkImage(files[i]),accept)
+      if(files.length)addPhotos(Math.min(limit,files.length),i=>shrinkImage(files[i]),accept,quiet)
     };
     input.click()
   };
@@ -5868,14 +5868,15 @@ async function pickDivePhotos(limit,accept){
         const r=await picker.readDivePhoto({batch,index,store:!!PHOTO.P});
         if(r.ref&&r.path){PHOTO.known(r.ref,r.path);return r.ref}
         return r.photo
-      },accept)
+      },accept,quiet)
     }finally{await picker.endDivePhotos({batch})}
   }catch(e){
     if(e.code==='UNIMPLEMENTED')browser();
     else toast('Could not open Photos')
   }
 }
-async function addPhotos(count,read,accept){
+async function addPhotos(count,read,accept,quiet){
+  if(quiet)return addQuietly(count,read,accept);
   const dialog=document.createElement('dialog');
   dialog.className='photo-progress';dialog.setAttribute('aria-labelledby','photo-title');
   dialog.innerHTML='<b id="photo-title">Adding photos</b><p role="status"></p><progress aria-label="Photos processed"></progress><div><button class="btn primary" hidden>Try again</button><button class="btn">Cancel</button></div>';
@@ -5920,6 +5921,21 @@ async function addPhotos(count,read,accept){
       await frame()
     }
   }finally{dialog.close();dialog.remove()}
+}
+async function addQuietly(count,read,accept){
+  toast(count===1?'Uploading photo in the background':'Uploading photos in the background');
+  const valid=[];
+  for(let i=0;i<count;i++){
+    try{
+      const src=await read(i);
+      if(!isPhoto(src))throw Error('Invalid photo');
+      const im=new Image();im.src=PHOTO.src(src);await im.decode();
+      valid.push(src)
+    }catch{}
+  }
+  if(valid.length)await accept(valid);
+  const lost=count-valid.length;
+  if(lost)toast(lost===count?'Could not add photos':lost===1?'Could not add one photo':'Could not add '+lost+' photos')
 }
 let TAPPED=null,TAPPEDAT=0;
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button,[data-act]');if(b){TAPPED=b;TAPPEDAT=Date.now()}},true);
@@ -7983,22 +7999,34 @@ const FEED=(()=>{
   if(JSON.stringify(data).length>9000000)err('Too many photos to share');
   return data
  }
- async function publish(){
+ let sharing=false;
+ function share(){
+  const draft=preview;
+  if(sharing){toast('Still sharing your last dive');return}
+  if(!draft)return;
+  sharing=true;confirmBox.close();toast('Sharing in the background');
+  publish(draft).catch(e=>toast(e.message||'Could not share dive')).finally(()=>{sharing=false})
+ }
+ async function publish(draft){
   if(pending())err('Finish updating feed privacy in Settings');
-  const me=await identity(),draft=preview;
-  if(!draft||draft.user!==me.user||!S.dives.some(d=>d.id===draft.dive))err('Open the dive again');
+  const user=account,me=await identity();
+  if(draft.user!==me.user||!S.dives.some(d=>d.id===draft.dive))err('Open the dive again');
   const people=await audience(me.username,me);
   if(!people)err('Cannot verify buddies');
   const config=await preferences(me,people);
   if(JSON.stringify(config?.data||{})!==JSON.stringify(draft.prefs))err('Review your new feed settings');
   const id='sf.d.'+rnd(),data=await prepare({...draft.data});
   const row=await write(me,{name:id,fields:{actor:me.username,owner:me.username,thread:id,kind:'post'}},people,data,{dive:draft.dive,source:data,allowed:draft.prefs});
+  if(user!==account)return;
   const d=S.dives.find(x=>x.id===draft.dive);
   if(d){d.feedId=id;touch(d);save()}
   archive.unshift({id,site:data.site,at:row.created});
   posts.unshift({row,id,owner:me.username,data,people,actions:new Map(),publishedAt:Date.now()});
-  ready=true;failure='';loaded=0;preview=null;confirmBox.close();
-  BUD.tab='feed';SCROLLAT.buddies=0;go('buddies')
+  ready=true;failure='';loaded=0;if(preview===draft)preview=null;
+  toast('Shared with buddies');
+  // Show the new post and the shared mark unless something is open on top.
+  const r=route(),busy=$('#modalRoot .modal')||$('#sheetRoot .sheet')||document.activeElement?.matches?.('input,textarea');
+  if(!busy&&(r.name==='dives'||r.name==='dive'&&r.id===draft.dive||r.name==='buddies'&&BUD.tab==='feed'))render()
  }
  // Keep the switches independent of fetching every buddy's feed.
  let prefsReady=false,prefsRead=null,syncing=null,changes={},privacyError='';
@@ -8321,9 +8349,8 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    if(user!==account||!live||live.id!==d.id||photos.length+(live.photos?.length||0)>6)return toast('Dive changed. Reopen the post');
    const before={...live};
    live.photos=[...(live.photos||[]),...photos];live.feedPending=true;touch(live);
-   if(!save()){S.dives[S.dives.indexOf(live)]=before;noteSeen();return}
-   toast('Photos saved to dive')
-  })
+   if(!save()){S.dives[S.dives.indexOf(live)]=before;noteSeen()}
+  },true)
  }
  function menu(p){
   const add=photoSource(p)?button('add-photos','Add photos',p.id,'btn primary'):'';
@@ -8656,7 +8683,7 @@ document.addEventListener('click',e=>{
   if(a==='likes'&&p)return peopleList('Chakas',reactions(p));
   if(a==='person'&&valid(k))return person(k,p?.id||route().id);
   if(a==='hide'&&p){S.settings.feedHidden=[...(S.settings.feedHidden||[]),p.id];posts=posts.filter(x=>x!==p);save();leave();return}
-  if(a==='publish')return run(b,publish);
+  if(a==='publish')return share();
   if(a==='remove')return run(b,async()=>{await remove(k,route().name==='dive'?route().id:undefined);leave();toast('Removed from feed')});
   if(a==='chaka'&&p&&p.owner!==mine())return react(p,'');
   if(a==='retry-privacy'){privacyError='';if(pending())syncPrivacy();else loadPrefs();return}
