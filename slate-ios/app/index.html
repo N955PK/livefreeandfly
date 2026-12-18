@@ -7216,7 +7216,7 @@ function dcPick(items,verb){
 async function dcGo(id,hit){
   const drv=hit.driver,dev=BT.devs[id]||{};let model=hit.model;
   const step=(t,sub)=>{if(BT.open&&!BT.ask)tericDlg('Dive computer',trBody(t,sub||''))};
-  const got=[],fps=[];let failed=0,sn='';BT.model=dcName(drv,model);BT.own='';
+  const got=[],fps=[];let failed=0,sn='';BT.model=dcName(drv,model);BT.own='';BT.gear='';BT.serial='';
   try{
     BT.ble.stopScan().catch(()=>{});
     step('Connecting…');
@@ -7236,7 +7236,7 @@ async function dcGo(id,hit){
       dive:n=>{if(n&&n.serial&&!sn)sn=String(n.serial);let d=null;try{d=dcDive(n,drv,model)}catch(e){trLog('dive: '+e.message)}if(d){got.push(d);fps.push(key(n.fp))}else failed++},
       progress:t=>step(t),log:t=>trLog(String(t)),cancelled:()=>!BT.open,
       setModel:m=>{if(m){model=String(m).slice(0,40);BT.model=dcName(drv,model)}},ask:t=>dcAsk(t),get:k=>dcStore(drv.id+':'+(dev.name||'')+':'+k),set:(k,v)=>{dcStore(drv.id+':'+(dev.name||'')+':'+k,v)}});
-    BT.own=await dcNameFor(id,sn?'sn:'+drv.id+':'+sn:'');if(BT.own==null){trTidy();return}
+    BT.own=await dcNameFor(id,sn?'sn:'+drv.id+':'+sn:'',sn);if(BT.own==null){trTidy();return}
     if(got.length){
       const pick=await dcPick(got.map((d,i)=>({start:d.start,depth:d.maxDepth,mins:d.duration,i})),'Download');
       if(!pick){trTidy();return}
@@ -7250,7 +7250,7 @@ async function dcGo(id,hit){
     if(BT.open)tericFail(e);trTidy();
   }
 }
-function dcKeep(got,fps){const r=mergeDives(cleanList(got,cleanDive));const s2=dcSeen();fps.forEach(t=>s2.add(t));try{localStorage.setItem('slate-dc-seen',JSON.stringify([...s2].slice(-4000)))}catch(e){}render();return r}
+function dcKeep(got,fps){dcTag(got);const r=mergeDives(cleanList(got,cleanDive));const s2=dcSeen();fps.forEach(t=>s2.add(t));try{localStorage.setItem('slate-dc-seen',JSON.stringify([...s2].slice(-4000)))}catch(e){}render();return r}
 async function dcDone(got,fps,failed){
   let add=0,skip=0;if(got.length){const r=dcKeep(got,fps);add=r.add;skip=r.skip}
   const open=BT.open;trTidy();if(!open)return;
@@ -9195,7 +9195,14 @@ const dcNames=()=>{try{return JSON.parse(localStorage.getItem('slate-dc-names')|
 function dcNameSet(id,name){const n=dcNames();n[id]=name;try{localStorage.setItem('slate-dc-names',JSON.stringify(n))}catch(e){}}
 const dcDefault=x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null;return h?dcName(h.driver,h.model):x.name||'Dive computer'};
 /* the name for this computer: the one it already has, by its serial or by this phone's id for it, or else asked for once */
-async function dcNameFor(id,sn){
+/* a serial as written on a gear item and as a computer reports it: letters and digits only, any case, no leading zeros */
+const snNorm=v=>String(v==null?'':v).replace(/[^0-9a-z]/gi,'').toUpperCase().replace(/^0+(?=.)/,'');
+/* the gear item whose serial number is this computer's: its name is the computer's name, and new dives list it */
+const dcGear=raw=>{const k=snNorm(raw);return k?S.gear.find(g=>g.serial&&snNorm(g.serial)===k):null};
+const dcTag=list=>{if(!BT.gear)return;for(const d of list){if(!(d.gearIds||[]).includes(BT.gear))d.gearIds=[...(d.gearIds||[]),BT.gear];if(BT.serial&&d.computer&&!d.computer.serial)d.computer.serial=BT.serial}};
+async function dcNameFor(id,sn,raw){
+  const g=dcGear(raw);BT.gear=g?g.id:'';BT.serial=raw?String(raw):'';
+  if(g&&g.name){dcNameSet(id,g.name);if(sn)dcNameSet(sn,g.name);return g.name}
   const N=dcNames(),own=N[id]||sn&&N[sn];
   if(own){if(!N[id])dcNameSet(id,own);if(sn&&!N[sn])dcNameSet(sn,own);return own}
   const def=dcDefault(BT.devs[id]||{});
@@ -9252,7 +9259,7 @@ function tericDive(p,info){
   return d;
 }
 async function tericGo(id){
-  if(BT.busy)return;BT.busy=true;BT.log=[];BT.own='';
+  if(BT.busy)return;BT.busy=true;BT.log=[];BT.own='';BT.gear='';BT.serial='';
   {const dev=BT.devs[id]||{},hit=!isShearwater(dev)&&window.SlateDC?SlateDC.pick(dev):null;if(hit)return dcGo(id,hit)}
   const step=(t,sub)=>{if(BT.open)tericDlg('Dive computer',trBody(t,sub||''))};
   const got=[];let info=null,seenNow=[],failed=0,total=0;BT.old=0;
@@ -9269,7 +9276,7 @@ async function tericGo(id){
     {const adv=((BT.devs[id]||{}).name||'').match(/teric|perdix ?2|perdix ?ai|perdix|petrel ?3|petrel ?2|petrel|peregrine ?tx|peregrine|tern ?tx|tern|nerd ?2|nerd/i);   // the name it goes by on the air is the surest
       if(adv)info.modelName=adv[0].replace(/\s+/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase()).replace(/\b(Ai|Tx|Nerd)\b/g,x=>x.toUpperCase())}
     BT.model=info.modelName&&info.modelName!=='Shearwater'?info.modelName:'dive computer';trLog('device '+JSON.stringify(info));
-    BT.own=await dcNameFor(id,info.serial?'sn:shearwater:'+info.serial:'');if(BT.own==null){trTidy();return}
+    BT.own=await dcNameFor(id,info.serial?'sn:shearwater:'+info.serial:'',info.serial);if(BT.own==null){trTidy();return}
     step('Reading the logbook…');
     const man=await link.manifest();trLog('manifest '+man.length);
     const seen=trSeen(),todo=man.filter(m=>!seen.has(m.ticks)&&!S.dives.some(x=>x.id==='swb'+m.ticks));
@@ -9288,7 +9295,7 @@ async function tericGo(id){
     }
     await tericDone(link,got.length,failed,got,seenNow);
   }catch(e){
-    if(got.length){mergeDives(cleanList(got,cleanDive));const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render();
+    if(got.length){dcTag(got);mergeDives(cleanList(got,cleanDive));const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render();
       BT.busy=false;tericDlg('Dive computer',trBody(`The connection dropped after ${got.length} dive${got.length===1?'':'s'}. Those are saved. Try again for the rest.`,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="teric-again">Try again</button></div>`));trTidy();return}
     if(BT.open)tericFail(e);trTidy();
   }
@@ -9297,7 +9304,7 @@ function trTidy(){BT.link=null;BT.busy=false;BT.subs.forEach(h=>{try{h.remove()}
 async function tericDone(link,n,failed,got,seenNow){
   await link.close();
   let add=0,skip=0;
-  if(got&&got.length){const r=mergeDives(cleanList(got,cleanDive));add=r.add;skip=r.skip;
+  if(got&&got.length){dcTag(got);const r=mergeDives(cleanList(got,cleanDive));add=r.add;skip=r.skip;
     const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render()}
   const open=BT.open;trTidy();
   if(!open)return;
