@@ -13,7 +13,7 @@ localStorage.setItem('slate-ack','1');
 const names={alex:'Alex Rivera',maya:'Maya Chen',sam:'Sam Patel',eli:'Eli Torres',bad:'Unverified'};
 const profiles=Object.fromEntries(Object.keys(names).map(n=>[n,{username:n,name:names[n],user:n+'-id',hometown:n==='maya'?'Seattle, WA':'',diveCount:1}]));
 const image=document.createElement('canvas').toDataURL();
-const dive={photos:[image,image],id:'demo',site:'Eagle Ray Wall',place:'Cozumel, Mexico',lat:20.5366,lon:-86.9396,start:'2026-05-20T10:00',duration:47,tMin:27,notes:'A ray in the sand',profile:[[0,0,27],[300,15,27],[1800,18,27],[2820,0,27]],maxDepth:18,buddy:'Private',gearIds:['private']};
+const dive={photos:[image,image],id:'demo',site:'Eagle Ray Wall',place:'Cozumel, Mexico',lat:20.53661,lon:-86.9396,start:'2026-05-20T10:00',duration:47,tMin:27,notes:'A ray in the sand',profile:[[0,0,27],[300,15,27],[1800,18,27],[2820,0,27]],maxDepth:18,buddy:'Private',gearIds:['private']};
 localStorage.setItem('tidemark-v1',JSON.stringify({dives:[dive],gear:[],sites:[],settings:{me:profiles.alex,buddies:['maya']}}));
 const records=window.records=[],add=(type,name,creator,fields)=>records.push({type,name,creator:creator+'-id',fields});
 for(const [n,p] of Object.entries(profiles)){
@@ -317,6 +317,16 @@ def check(browser, theme):
       const w=c.width,h=c.height,ctx=c.getContext('2d');
       return w===480 && h===330 && [[0,0,w,1],[0,h-1,w,1],[0,0,1,h],[w-1,0,1,h]].every(edge=>
         !ctx.getImageData(...edge).data.some((value,i)=>i%4===3 && value))
+    })""")
+    # Whalers Cove uses catalog coordinates. The custom Cozumel pin is near a catalog site.
+    assert page.eval_on_selector_all('#app .sf-list .sf-map', """maps=>maps.every(c=>{
+      const color=getComputedStyle(document.documentElement).getPropertyValue('--amber').trim();
+      const amber=parseInt(color.slice(1),16),ctx=c.getContext('2d');
+      const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+      let count=0;
+      for(let i=0;i<pixels.length;i+=4)
+        if(pixels[i+3]===255 && pixels[i]*65536+pixels[i+1]*256+pixels[i+2]===amber)count++;
+      return (count>100)===(c.dataset.lat==='36.520294')
     })""")
     shot('published')
     page.wait_for_function("writes.some(r=>r.kind==='post')")
