@@ -104,23 +104,28 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
                 return
             }
             let provider = self.providers[index]
+            // With `store`, the photo is kept full size as a file of its own and the dive gets its name. Without it (a web
+            // app from before the photo store), a small copy comes back to be held inside the logbook.
+            let store = call.getBool("store") ?? false
             self.transfer = provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { url, _ in
                 // The provider's temporary URL expires when this callback returns.
-                let options: [CFString: Any] = [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: true,
-                    kCGImageSourceThumbnailMaxPixelSize: 720,
-                    kCGImageSourceShouldCacheImmediately: true
-                ]
                 guard let url = url,
                       let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
-                      CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
-                      let data = UIImage(cgImage: image).jpegData(compressionQuality: 0.62) else {
+                      let data = store ? PhotoStore.jpeg(source, side: PhotoStore.longSide, quality: PhotoStore.quality)
+                                       : PhotoStore.jpeg(source, side: 720, quality: 0.62) else {
                     call.reject("Could not load photo")
                     return
                 }
-                call.resolve(["photo": "data:image/jpeg;base64," + data.base64EncodedString()])
+                guard store else {
+                    call.resolve(["photo": "data:image/jpeg;base64," + data.base64EncodedString()])
+                    return
+                }
+                do {
+                    let id = try PhotoStore.save(data)
+                    call.resolve(["ref": "ph:" + id, "path": PhotoStore.file(id).path])
+                } catch {
+                    call.reject("Could not save photo")
+                }
             }
         }
     }
@@ -234,7 +239,7 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
     }
 }
 
-/// The web view, with the sharing, Bluetooth, iCloud, and location plugins added.
+/// The web view, with the sharing, Bluetooth, iCloud, location, buddy, and photo plugins added.
 class SlateViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(SlateInboxPlugin())
@@ -242,6 +247,7 @@ class SlateViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(SlateCloudPlugin())
         bridge?.registerPluginInstance(SlateWherePlugin())
         bridge?.registerPluginInstance(SlatePublishPlugin())
+        bridge?.registerPluginInstance(SlatePhotosPlugin())
         // the page coasts after a flick the way lists in other iPhone apps do
         webView?.scrollView.decelerationRate = .normal
         // the cover comes off once the page has loaded, with a moment for it to be drawn

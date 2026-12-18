@@ -21,9 +21,7 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "feedKey", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "feedIndex", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "feedWrite", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "feedRead", returnType: CAPPluginReturnPromise),
-        // the first version's names, kept so an older web app still works
-        CAPPluginMethod(name: "publish", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "feedRead", returnType: CAPPluginReturnPromise)
     ]
 
     private lazy var container = CKContainer(identifier: "iCloud.org.livefreeandfly.slate")
@@ -260,23 +258,6 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             self.db.add(op)
         }
-    }
-
-    /// The first version's publish: one dive's text under `id`.
-    @objc func publish(_ call: CAPPluginCall) {
-        guard let id = call.getString("id"), let data = call.getString("data") else { call.reject("Nothing to publish."); return }
-        let record = CKRecord(recordType: "Dive", recordID: CKRecord.ID(recordName: id))
-        record["data"] = data as NSString
-        record["v"] = NSNumber(value: 1)
-        let op = CKModifyRecordsOperation(recordsToSave: [record], recordIDsToDelete: nil)
-        op.savePolicy = .allKeys
-        op.modifyRecordsResultBlock = { result in
-            switch result {
-            case .success: call.resolve(["id": id])
-            case .failure(let e): call.reject(Self.message(e))
-            }
-        }
-        db.add(op)
     }
 
     // A single Curve25519 private key per iCloud account. It never goes over the

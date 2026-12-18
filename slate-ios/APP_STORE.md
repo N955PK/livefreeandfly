@@ -11,9 +11,8 @@ What to paste into App Store Connect, and what is already handled in the project
 ## Already in the project
 
 - `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; seven data types for buddy and feed features; and the one system feature that must be declared (saved settings).
-- `Info.plist`: the Bluetooth permission text, and the answer that the app uses no encryption that needs an export filing.
-- A one-time notice at first launch, repeated on the More tab under About, that Slate is a logbook and not a dive computer or planner.
-- "Try it with sample dives" on the empty logbook, so the app can be reviewed without a dive computer or a file.
+- `Info.plist`: the Bluetooth and location permission text, and `ITSAppUsesNonExemptEncryption` set to false. The buddy feed encrypts posts with CryptoKit (AES-GCM, Curve25519, HKDF), which is encryption within Apple's operating system, so no export documentation is needed. If Slate ever adds its own cryptography or a third-party crypto library, revisit this.
+- A one-time notice at first launch, repeated under More → About → Safety, that Slate is a logbook and not a dive computer or planner.
 
 ## Listing
 
@@ -37,7 +36,8 @@ Download dives from your dive computer over Bluetooth, or import files from Shea
 - A map of everywhere you have dived
 - Gear list with service reminders
 - iCloud sync, so your iPhone and iPad show the same logbook
-- No account, no ads, no tracking: your logbook stays on your devices and in your own iCloud
+- Optional buddies and a private feed, using your iCloud account
+- No ads, no tracking: your logbook stays on your devices and in your own iCloud
 
 Slate is a logbook, not a dive computer or a dive planner. The decompression figures it shows are estimates rebuilt after a dive for review and learning. Never use Slate to plan a dive, to decide when to ascend, or in place of your dive computer, your tables, or your training.
 
@@ -62,21 +62,27 @@ Review these answers in App Store Connect before submission. CloudKit stores pub
 
 Paste into App Review Information, Notes:
 
-> Slate is a dive logbook. All data stays on the device; there is no account or sign-in.
+> Slate is a dive logbook. There is no separate sign-in. The logbook stays on the device, and the optional buddy features use the person's iCloud account through CloudKit.
 >
-> To see the app with content: on the first screen, tap "Try it with sample dives". This loads six sample dives so every screen (dive detail, Deco, Gas, and Rates tabs, Trends, and Map) can be reviewed.
+> To add content: tap + at the top left and choose Log a dive, or import a UDDF file under ··· (More) → Import → From file.
 >
-> Bluetooth is used only to download dive logs from a dive computer (More, Import, From computer). It needs a physical dive computer, so it cannot be exercised in review; it is not required for any other feature. Dives can also be imported from a file (More, Import, From file) or logged by hand.
+> Bluetooth is used only to download dives from a dive computer (More → Import → From computer). It needs a physical dive computer, so it cannot be exercised in review, and no other feature needs it.
 >
-> iCloud sync (More, Export) is off until the user turns it on. It keeps the logbook as one file in the app's iCloud container so the user's other devices show the same dives. No server of ours is involved.
+> iCloud sync (More → Export) is off until turned on. It keeps the logbook as one file in the app's iCloud container so the person's other devices show the same dives. No server of ours is involved.
 >
-> Buddy dives: open a dive with a recorded depth profile, choose Add a buddy, and send a request. The request stores the profile IDs and start time in public CloudKit. Slate automatically matches the recipient’s dive within 15 minutes when there is a unique match. The recipient sees the request on the matching dive or under Dive requests in Buddies. After acceptance, each app shares its depth profile when it next checks dive requests. Both profiles appear on the existing depth chart. Declining does not share either depth profile.
+> Profiles: after the safety notice on first launch, Slate checks iCloud for an existing profile. Otherwise choose Create profile or Skip for now. The Buddies tab sets up a profile at any time. A profile has a name that can be changed, an optional photo and hometown, and a public dive count. Edit, then Delete profile, deletes the profile, its posts, and its buddy links.
 >
-> On first launch, acknowledge the safety notice. Slate checks iCloud for your existing profile and shows its name if found. Otherwise choose Create profile or Skip for now. Open Buddies at any time to complete setup or access your profile.
-
-> Buddies: Open the Buddies tab. The person's iCloud account is their account; they choose a name that can be changed without losing connections, have a public dive count that updates automatically, can crop a profile photo and add a hometown in Edit, and find buddies by name. People with the same name have separate profiles. Open Buddies → Activity to review requests, comments, and reactions. Tap Feed posts on your profile to see your own posts. Slate asks for notification permission on first launch. Manage alerts in iPhone Settings → Notifications → Slate. Feed shows posts from the diver and their buddies. Open a dive menu to preview and share it. Tap Comment to view the thread. More → Settings → Feed privacy controls existing and future posts. A request can be dismissed, and a buddy removed. "Report a profile" under More, About, reports a profile. Edit, then Delete profile, deletes the account and its buddy links in the app.
+> Buddies has three tabs. Profile finds buddies by name and shows your own posts under Shared dives. Feed shows posts from you and your buddies. Activity lists buddy requests, comments, and reactions.
 >
-> The decompression figures are reconstructed after the dive for review only. The app states at first launch and on the More tab that it is not a dive computer or planning tool.
+> Sharing: open a dive, tap ···, and choose Share to feed. Posts are encrypted to each buddy. More → Settings (the gear on More) → Feed privacy controls which details posts include.
+>
+> Buddy dives: on a dive's Details tab, choose Add a buddy and send a request. Slate matches the buddy's dive that starts within 15 minutes. After the buddy accepts, each depth profile appears on the other's chart. Declining shares nothing.
+>
+> Push notifications are off until turned on under More → Settings → Notifications. iOS then asks for permission. Alerts say only that there is new activity.
+>
+> User content: the ··· menu on a post offers Report, Hide slate, and Block from feed. A profile offers Report and Block from feed. Reports are stored for the developer to review. More → About → Report a profile is a second way to report.
+>
+> The decompression figures are reconstructed after the dive for review only. The app says at first launch and under More → About → Safety that it is not a dive computer or planning tool.
 
 ## Group dives: CloudKit setup
 
@@ -112,7 +118,7 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 6. Log a dive with a Slate buddy. Verify this alone sends no request or post. Select an iCloud photo, interrupt the download, and retry. Share the dive, then edit its notes and photos. Verify the same post updates without losing comments. Hidden fields stay hidden until restored, when their latest values may appear. Verify the feed icon follows the date in the header and the pin in the logbook. Choose Remove from feed from the dive menu and verify the second phone loses the post after refresh while the original logbook keeps the dive.
 7. Before TestFlight, select **Deploy Schema Changes** and verify types, indexes, and permissions in **Production**. Repeat the tests there. No web token is needed for the feed.
 
-Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. Review export compliance for this use of system cryptography.
+Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. All of it uses Apple's CryptoKit, so it needs no export documentation (see Already in the project).
 
 Before release, set up monitoring of FeedReport in the production public database. Reports contain identifiers only. Verify that moderators can act on reports within 24 hours, remove abusive records, and handle repeat offenders. Review filtering, terms, and support requirements under App Review Guideline 1.2. The app does not provide a staffed moderation service.
 
@@ -120,10 +126,11 @@ Before release, set up monitoring of FeedReport in the production public databas
 
 1. In Apple Developer, open Certificates, Identifiers & Profiles → Identifiers. Select the App ID matching the App target in Xcode, enable Push Notifications, and save.
 2. In Xcode, open the App target → Signing & Capabilities. Check Push Notifications is present for all configurations. If missing, use + Capability to add it. Refresh provisioning profiles if signing is manual. Check the signed build has the APS entitlement for its development or distribution environment.
-3. In CloudKit Console, select Slate’s container and public database. Under Schema → Indexes, confirm Link `to` and FeedItem `owner`, `kind`, and `actor` are Queryable. Deploy the indexes to Production before TestFlight. Slate creates the subscriptions for the signed-in account when alerts are enabled.
-4. Run `cd slate-ios && npm run sync` on the Mac and rebuild. On the receiving iPhone, allow notifications at first launch. If permission was already decided, use iPhone Settings → Notifications → Slate. On a second iPhone with a different iCloud account, send a buddy request. With the first phone locked, check for a generic alert. Accept the request and share a dive. Have the other account comment and react. Check the lock screen for generic activity, then open Buddies → Activity to verify the names and events. Updates to the same activity record can include removals or key changes. Apple may combine alerts.
-5. Test denying the first prompt, reopening without a second prompt, enabling notifications in iPhone Settings, foreground activity, and opening a notification. The subscriptions apply across the iCloud account. iOS permissions apply per device. Slate does not run its own token server. Review the privacy questionnaire before release. Read markers and unsent privacy edits stay on the device.
+3. In CloudKit Console, select Slate’s container and public database. Under Schema → Indexes, confirm Link `to` and FeedItem `owner`, `kind`, and `actor` are Queryable.
+4. Production only accepts subscriptions that were first created in Development. Run Slate from Xcode (which uses Development), and turn on More → Settings → Notifications → Push notifications. Then select **Deploy Schema Changes** in CloudKit Console, even if it shows no changes. Without this, TestFlight builds fail with "attempting to create a subscription in a production container".
+5. Run `cd slate-ios && npm run sync` on the Mac and rebuild. On the receiving iPhone, turn on Push notifications and allow them when iOS asks. If permission was already denied, use iPhone Settings → Notifications → Slate. On a second iPhone with a different iCloud account, send a buddy request. With the first phone locked, check for a generic alert. Accept the request and share a dive. Have the other account comment and react. Check the lock screen for generic activity, then open Buddies → Activity to verify the names and events. Updates to the same activity record can include removals or key changes. Apple may combine alerts.
+6. Test denying the first prompt, reopening without a second prompt, enabling notifications in iPhone Settings, foreground activity, and opening a notification. The subscriptions apply across the iCloud account. iOS permissions apply per device. Slate does not run its own token server. Review the privacy questionnaire before release. Read markers and unsent privacy edits stay on the device.
 
 ## Screenshots
 
-Required sizes: 6.9-inch (1320 × 2868) and 6.5-inch (1284 × 2778) iPhone. Good candidates: Home, a dive's Overview, the Deco tab, Trends, and the Map, taken with the sample dives or your own.
+Required sizes: 6.9-inch (1320 × 2868) and 6.5-inch (1284 × 2778) iPhone. Good candidates: Home, a dive's Overview, the Deco tab, Trends, and the Map, taken with made-up dives.
