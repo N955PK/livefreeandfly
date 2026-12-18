@@ -2805,6 +2805,7 @@ async function swPnf(b1,b3){
   const o0=recs.find(r=>r[0]===0x10),o3=recs.find(r=>r[0]===0x13),o1=recs.find(r=>r[0]===0x11);
   const gf=o0?[o0[4],o0[5]]:[null,null],sal=o3?dv(o3).getUint16(3):null;
   if(o1)meta.startSurfacePressure=dv(o1).getUint16(16);
+  {const fin=recs.find(r=>r[0]===0xFF);if(fin)meta.model=fin[13]}
   const rows=[];
   for(const r of recs){if(r[0]!==0x01)continue;const v=dv(r);
     let depth=v.getUint16(1)/10,temp=v.getInt8(14);const raw=v.getUint16(28),psi=(raw>>12)===0?(raw&0x0FFF)*2:null;
@@ -2826,7 +2827,10 @@ async function swCloud(b1,b2){
   if(rows.length)rows.unshift([0,0,null,rows[0][3],rows[0][4],null,rows[0][6],rows[0][7]]);   // the log starts at the surface at time zero
   return{meta:head,gf:[head.gfMin==null?null:head.gfMin,head.gfMax==null?null:head.gfMax],sal:head.HeaderSalinity==null?null:head.HeaderSalinity,rows};
 }
+/* the model a Shearwater log names, by the number its closing record carries */
+const swModel=n=>{const m=window.Teric&&Teric.MODELS[n];return m?'Shearwater '+m:'Shearwater'};
 async function parseShearwaterDb(buf){
+  try{await tericLoad()}catch(e){}
   const SQL=await loadSql(),db=new SQL.Database(new Uint8Array(buf));
   const all=sql=>{const r=db.exec(sql);if(!r.length)return[];const c=r[0].columns;return r[0].values.map(v=>Object.fromEntries(c.map((k,i)=>[k,v[i]])))};
   try{
@@ -2850,7 +2854,7 @@ async function parseShearwaterDb(buf){
       const dive={id:'sw'+d.DiveId,start:String(d.DiveDate).slice(0,16).replace(' ','T'),site:site||place,place:site?place:'',mode,
         water:sal&&sal<=1005?'fresh':'salt',maxDepth:r1(+d.Depth),avgDepth:avg==null?null:r1(avg),duration:length?r1(length/60):null,tMin:tmin==null?null:r1(tmin),
         gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'T1':'T'+(i+1),...(i===0&&p0!=null?{p0,p1}:{})})),
-        profile:prof,gfLo:m.gf[0],gfHi:m.gf[1],computer:{model:'Shearwater Teric',decoSec:meta.decoSec||0},src:'shearwater'};
+        profile:prof,gfLo:m.gf[0],gfHi:m.gf[1],computer:{model:swModel(meta.model),decoSec:meta.decoSec||0},src:'shearwater'};
       const surf=+meta.startSurfacePressure;if(surf&&surf>=500&&surf<=1100)dive.surfP=Math.round(surf)/1000;
       if(sal&&sal>=990&&sal<=1040)dive.dens=sal;
       if(d.Buddy)dive.buddy=String(d.Buddy).trim();if(d.Notes)dive.notes=String(d.Notes).trim();if(d.Dress)dive.suit=String(d.Dress).trim();

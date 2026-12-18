@@ -70,6 +70,16 @@ def build_profile(rows):
     return prof, gases, p0, p1
 
 
+# The model a log names, by the number its closing record carries (as in teric.js).
+SW_MODELS = {2: 'Predator', 3: 'Petrel', 4: 'NERD', 5: 'Perdix', 6: 'Perdix AI', 7: 'NERD 2', 8: 'Teric', 9: 'Peregrine',
+             10: 'Petrel 3', 11: 'Perdix 2', 12: 'Tern'}
+
+
+def sw_model(n):
+    m = SW_MODELS.get(n)
+    return 'Shearwater ' + m if m else 'Shearwater'
+
+
 def parse_pnf(b1, b3):
     meta = json.loads(b3)
     imperial = meta.get('UnitSystem') == 1
@@ -93,6 +103,9 @@ def parse_pnf(b1, b3):
             temp = (temp - 32) * 5 / 9
         rows.append([len(rows) * 10, depth, temp, r[8], r[9], psi])
     # seconds the computer itself showed a decompression stop (samples are 10 s apart)
+    closing = next((r for r in recs if r[0] == 0xFF), None)
+    if closing is not None:
+        meta['model'] = closing[13]
     meta['decoSec'] = 10 * sum(1 for x in recs if x[0] == 0x01 and struct.unpack('>H', x[3:5])[0] > 0)
     return meta, gf, salinity, rows
 
@@ -173,7 +186,7 @@ def convert(db_path):
                       for i, (o2, he) in enumerate(gases)],
             'profile': profile,
             'gfLo': gf[0], 'gfHi': gf[1],
-            'computer': {'model': 'Shearwater Teric', 'decoSec': meta.get('decoSec', 0)},
+            'computer': {'model': sw_model(meta.get('model')), 'decoSec': meta.get('decoSec', 0)},
             'src': 'shearwater',
         }
         surf = num(meta.get('startSurfacePressure'))

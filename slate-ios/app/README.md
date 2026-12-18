@@ -2,7 +2,7 @@
 
 A dive logbook. One page, no build step. Dives live in the browser, on your device; a backup is a file you save.
 
-## Bringing dives in from a Shearwater Teric
+## Bringing dives in from Shearwater Cloud
 
 Export a database from Shearwater Cloud, then:
 
