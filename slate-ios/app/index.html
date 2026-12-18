@@ -9193,6 +9193,12 @@ async function diveCardShare(){
    the computer reports once connected, which stays the same whatever the phone calls it */
 const dcNames=()=>{try{return JSON.parse(localStorage.getItem('slate-dc-names')||'{}')||{}}catch(e){return {}}};
 function dcNameSet(id,name){const n=dcNames();n[id]=name;try{localStorage.setItem('slate-dc-names',JSON.stringify(n))}catch(e){}}
+/* the name to list a computer under before connecting: its gear item's, found by the serial it last reported, or the one given to it */
+function dcListName(id){
+  const N=dcNames();let raw=N['ser:'+id];
+  if(!raw&&N[id]){const k=Object.keys(N).find(k=>/^sn:/.test(k)&&N[k]===N[id]);if(k)raw=k.split(':').slice(2).join(':')}   // named before Slate kept the serial
+  const g=raw&&dcGear(raw);return g&&g.name||N[id]||'';
+}
 const dcDefault=x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null;return h?dcName(h.driver,h.model):x.name||'Dive computer'};
 /* the name for this computer: the one it already has, by its serial or by this phone's id for it, or else asked for once */
 /* a serial as written on a gear item and as a computer reports it: letters and digits only, any case, no leading zeros */
@@ -9202,6 +9208,7 @@ const dcGear=raw=>{const k=snNorm(raw);return k?S.gear.find(g=>g.serial&&snNorm(
 const dcTag=list=>{if(!BT.gear)return;for(const d of list){if(!(d.gearIds||[]).includes(BT.gear))d.gearIds=[...(d.gearIds||[]),BT.gear];if(BT.serial&&d.computer&&!d.computer.serial)d.computer.serial=BT.serial}};
 async function dcNameFor(id,sn,raw){
   const g=dcGear(raw);BT.gear=g?g.id:'';BT.serial=raw?String(raw):'';
+  if(raw)dcNameSet('ser:'+id,String(raw));   // so the list knows this computer, and its gear item, before connecting
   if(g&&g.name){dcNameSet(id,g.name);if(sn)dcNameSet(sn,g.name);return g.name}
   const N=dcNames(),own=N[id]||sn&&N[sn];
   if(own){if(!N[id])dcNameSet(id,own);if(sn&&!N[sn])dcNameSet(sn,own);return own}
@@ -9225,7 +9232,7 @@ async function tericOpen(){
     BT.subs.push(await BT.ble.addListener('device',d=>{
       if(!BT.open||BT.busy||!(isShearwater(d)||(window.SlateDC&&SlateDC.pick(d))))return;
       BT.devs[d.id]=d;const l=$('#trlist');if(!l)return;
-      l.innerHTML=Object.values(BT.devs).map(x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null,own=dcNames()[x.id],def=dcDefault(x),sub=own?(own!==def?def:''):h&&x.name?x.name:'';return `<div class="opt"><div class="ot"><b>${esc(own||def)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`}).join('')}));
+      l.innerHTML=Object.values(BT.devs).map(x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null,own=dcListName(x.id),def=dcDefault(x),sub=own?(own!==def?def:''):h&&x.name?x.name:'';return `<div class="opt"><div class="ot"><b>${esc(own||def)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`}).join('')}));
     await BT.ble.scan();
   }catch(e){tericFail(e)}
 }
