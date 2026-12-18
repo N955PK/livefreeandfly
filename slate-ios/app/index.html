@@ -163,6 +163,17 @@ label.f .when-in>input{margin-top:0;color:transparent;-webkit-text-fill-color:tr
 .when-in>input::-webkit-datetime-edit,.when-in>input::-webkit-date-and-time-value{opacity:0}
 .when-face{position:absolute;inset:0 12px 0 18px;display:flex;align-items:center;pointer-events:none;color:var(--ink);font-weight:400;font-size:max(16px,1.0625rem);white-space:nowrap;overflow:hidden}
 .form-photos{margin-top:12px}
+.fgrid.pl-set{grid-template-columns:repeat(3,minmax(0,1fr))}
+.pl-last{margin-top:12px}.pl-last small{display:block;color:var(--ink2);font-weight:400;font-size:.8rem}
+.fgrid.pl-si{margin:14px 0 10px}
+.form fieldset{position:relative}.form fieldset+.btn{margin-top:12px}
+.form fieldset .pl-x{position:absolute;top:2px;right:2px}.form fieldset .pl-x+*{clear:both}
+.pl-last{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pl-note{margin:-4px 0 10px;font-size:.85rem;font-weight:600}
+.pl-ok{color:var(--good)}.pl-bad{color:var(--bad-ink)}
+.pl-tbl{font-variant-numeric:tabular-nums}
+.pl-tbl :is(td,th){text-align:center;padding-left:4px;padding-right:4px}.pl-tbl :is(td,th):first-child{text-align:left}
+.pl-tbl td.pl-at{background:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:700}
 @media (max-width:388px){.fgrid.when{grid-template-columns:minmax(0,1fr)}.fgrid.when select{padding-right:36px;background-position:calc(100% - 15px) 50%}}
 fieldset{border:1px solid var(--line);border-radius:14px;margin:0;padding:12px;min-width:0}
 legend{padding:0 6px;font-weight:600;font-size:1rem}
@@ -1544,7 +1555,7 @@ body.picking #mappins{pointer-events:none}
 /* Feed styles stay inside Slate cards. */
 .sf,.sf-view{--paper:var(--surface);--green:var(--accent);--dim:var(--muted);--well:var(--surface2);--on:var(--accent-ink)}
 .sf{display:block;background:var(--surface);border-radius:22px;box-shadow:0 0 0 1px var(--line);overflow:hidden;margin:0 auto 16px;max-width:540px;text-align:left}
-.sf button,.sf-view button,.sf-settings [role=switch]{font:inherit;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;padding:0;color:inherit;border:0;background:none}
+.sf button,.sf-view button,:is(.sf-settings,.pl-last) [role=switch]{font:inherit;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;padding:0;color:inherit;border:0;background:none}
 .sf .identity{display:flex;align-items:center}
 .sf .identity>div{min-width:0;overflow-wrap:anywhere}
 .sf .dots{margin-left:auto;height:44px;width:40px;color:var(--muted);font-weight:700}
@@ -1566,10 +1577,10 @@ body.picking #mappins{pointer-events:none}
 .sf-view .frame img{width:100%;height:100%;object-fit:contain}
 .sf-view .exit svg{width:18px;height:18px;stroke:white;stroke-width:1.5}
 .sf-view{--paper:#101010;z-index:200}
-.sf-settings button[role=switch]{background:var(--surface2);border-radius:18px;width:48px!important;height:30px;justify-content:flex-start;padding:3px;box-shadow:inset 0 0 0 1px var(--line)}
-.sf-settings [role=switch]::after{content:"";width:24px;height:24px;border-radius:50%;background:white;box-shadow:0 1px 4px #0003}
-.sf-settings button[aria-checked=true]{background:var(--accent)}
-.sf-settings button[aria-checked=true]::after{margin-left:auto}
+:is(.sf-settings,.pl-last) button[role=switch]{background:var(--surface2);border-radius:18px;width:48px!important;height:30px;justify-content:flex-start;padding:3px;box-shadow:inset 0 0 0 1px var(--line)}
+:is(.sf-settings,.pl-last) [role=switch]::after{content:"";width:24px;height:24px;border-radius:50%;background:white;box-shadow:0 1px 4px #0003}
+:is(.sf-settings,.pl-last) button[aria-checked=true]{background:var(--accent)}
+:is(.sf-settings,.pl-last) button[aria-checked=true]::after{margin-left:auto}
 .sf-settings button:disabled{opacity:.5}
 .sf-settings .sr{flex-wrap:wrap}
 @media(max-width:389px){.sf-settings .sr{gap:5px!important}.sf-settings .sr>:last-child:not([role=switch]){max-width:100%}}
@@ -3431,6 +3442,151 @@ function flyOpen(){
   tericDlg(f.ok?'Cleared to fly':'Not yet cleared to fly',`<p class="fly-time${f.ok?' cleared':''}">${f.ok?'Since':'Wait until'} ${esc(flyWhen(f.at))}<small>${f.h} hours after your last dive</small></p>
 <dl class="rows" style="margin:0 0 14px"><div><dt>A single dive, no stops</dt><dd>12 hours</dd></div><div><dt>Repeated dives or days of diving</dt><dd>18 hours</dd></div><div><dt>Decompression stops</dt><dd>24 hours</dd></div></dl>
 <p class="muted small" style="margin:0">DAN guidelines reduce risk but cannot eliminate it.</p>`);
+}
+/* ============ Dive planner ============ */
+/* A dive table worked out live from the logbook's own model: the no-stop limit at each depth, how much of it earlier dives use
+   up, and the surface interval a repeat dive needs. Bühlmann ZHL-16C at the diver's gradient factor high. As on tables, bottom
+   time runs from leaving the surface; the ascent is 9 m a minute with a 3-minute safety stop at 5 m. Plans stay on this device. */
+const PLN={desc:18,asc:9,stop:5,stopMin:3,cap:300,gases:[21,32,36,40],
+  rowsM:[9,12,15,18,21,24,27,30,33,36,39,42],rowsFt:[30,40,50,60,70,80,90,100,110,120,130,140]};
+const PLAN_DEF=()=>({gas:21,water:'salt',alt:0,last:true,dives:imp()?[{depth:60/FT,time:30,si:0},{depth:40/FT,time:40,si:60}]:[{depth:18,time:30,si:0},{depth:12,time:40,si:60}]});
+let PLAN=null;
+function planLoad(){
+  if(PLAN)return PLAN;
+  try{const p=JSON.parse(localStorage.getItem('slate-plan'));if(p&&Array.isArray(p.dives)&&p.dives.length)PLAN={...PLAN_DEF(),...p}}catch(e){}
+  return PLAN||(PLAN=PLAN_DEF())
+}
+function planSave(){try{localStorage.setItem('slate-plan',JSON.stringify(PLAN))}catch(e){}}
+const plSf=()=>SURF*Math.exp(-(PLAN.alt||0)/8434);   // surface pressure at altitude
+const plGas=()=>({o2:PLAN.gas,he:0});
+const plRows=()=>imp()?PLN.rowsFt.map(f=>f/FT):PLN.rowsM;
+/* The no-stop limit from these tissues: the most bottom time at this depth before the ceiling leaves the surface. */
+function plNdl(T0,depth,sf){
+  const T=cloneT(T0),g=plGas(),r=rho(PLAN.water),gf=S.settings.gfHi/100,desc=depth/PLN.desc;
+  if(depth<=0)return Infinity;
+  step(T,sf+depth/2*r,g,'oc',0,desc);
+  if(ceilBar(T,gf)>sf)return 0;
+  const pa=sf+depth*r;let t=desc;
+  for(let m=Math.ceil(desc);m<=PLN.cap;m++){step(T,pa,g,'oc',0,m-t);t=m;if(ceilBar(T,gf)>sf)return Math.max(0,m-1)}
+  return Infinity;
+}
+/* Runs one dive on T and adds its gas (bar·min of ambient pressure), oxygen clock, and OTU to acc. */
+function plRun(T,depth,time,sf,acc){
+  const g=plGas(),r=rho(PLAN.water),desc=Math.min(time,depth/PLN.desc);
+  const seg=(d0,d1,dt)=>{if(!(dt>0))return;const pa=sf+(d0+d1)/2*r;step(T,pa,g,'oc',0,dt);acc.gas+=pa*dt;const po=pa*g.o2/100;acc.cns+=cnsRate(po)*dt;acc.otu+=otuRate(po)*dt};
+  seg(0,depth,desc);seg(depth,depth,time-desc);
+  const stop=depth>PLN.stop?PLN.stop:0;
+  seg(depth,stop,(depth-stop)/PLN.asc);
+  if(stop){seg(stop,stop,PLN.stopMin);seg(stop,0,stop/PLN.asc)}
+}
+/* The last logged scuba dive, when it ended within a day: the plan starts with its nitrogen still on board. */
+function plLast(){
+  const L=sorted().filter(d=>disc(d)==='scuba'&&d.profile&&d.profile.length>2).pop(),an=L&&analysisFor(L);
+  if(!an||!an.endT)return null;
+  const gap=(Date.now()-dObj(L.start).getTime())/60000-an.durMin;
+  return gap>=0&&gap<1440?{d:L,an,gap}:null;
+}
+function plSac(){
+  const v=sorted().filter(d=>disc(d)==='scuba').slice(-30).map(d=>breathing(d,analysisFor(d))).filter(Boolean).slice(-10);
+  return v.length>=3?{l:mean(v.map(b=>b.l)),mine:true}:{l:20,mine:false};
+}
+function planCalc(){
+  const P=planLoad(),sf=plSf(),r=rho(P.water),air={o2:21,he:0},last=P.last?plLast():null;
+  let T=newT(sf);const acc={gas:0,cns:0,otu:0};
+  if(last){T=cloneT(last.an.endT);step(T,sf,air,'oc',0,last.gap);acc.cns=(last.an.cns||0)*Math.pow(.5,last.gap/90)}
+  const fresh=newT(sf),mod=Math.max(0,(1.4/(P.gas/100)-sf)/r),sac=plSac(),tank=usualTank();
+  let prevEnd=null;
+  const dives=P.dives.map((dv,i)=>{
+    const depth=dv.depth>0?dv.depth:0,time=dv.time>0?dv.time:0;
+    if(i>0){const si=dv.si>0?dv.si:0;step(T,sf,air,'oc',0,si);acc.cns*=Math.pow(.5,si/90)}
+    const T0=cloneT(T),limit=plNdl(T0,depth,sf),clean=plNdl(fresh,depth,sf);
+    const rnt=(i>0||last)&&isFinite(clean)&&isFinite(limit)?Math.max(0,clean-limit):null;
+    const over=depth>0&&time>limit;
+    // The shortest surface interval before this dive that brings its limit up to the planned time.
+    let minSi=null;
+    if(over&&i>0&&prevEnd&&time<=clean){
+      let lo=0,hi=1440;const at=s=>{const x=cloneT(prevEnd);step(x,sf,air,'oc',0,s);return plNdl(x,depth,sf)};
+      if(at(hi)>=time){while(hi-lo>1){const m=(lo+hi)>>1;if(at(m)>=time)hi=m;else lo=m}minSi=hi}
+    }
+    const a={gas:0,cns:0,otu:0};plRun(T,depth,time,sf,a);acc.cns+=a.cns;acc.otu+=a.otu;
+    prevEnd=cloneT(T);
+    const used=sac.l*a.gas/tank[1];   // bar from the usual tank
+    return{T0,depth,time,limit,rnt,over,minSi,deep:depth>mod,po:(sf+depth*r)*P.gas/100,used,left:tank[2]-used};
+  });
+  const n=dives.length+(last?1:0),deco=dives.some(d=>d.over);
+  return{dives,last,mod,sac,tank,cns:acc.cns,otu:acc.otu,fly:deco?24:n>1?18:12,sf};
+}
+const plMin=m=>m===Infinity?'No limit':fMin(m);
+const plHm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0');
+function planRows(c,i){
+  const x=c.dives[i],row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`;
+  if(!(x.depth>0&&x.time>0))return row('No-stop limit','–');
+  const spare=x.limit===Infinity?null:x.limit-x.time;
+  return row('No-stop limit',plMin(x.limit))+
+    (spare==null?'':row(x.over?'Past the limit':'Time to spare',x.over?'by '+fMin(-spare):fMin(spare),x.over?'pl-bad':'pl-ok'))+
+    (x.rnt?row('Residual nitrogen',fMin(x.rnt)):'')+
+    (x.deep?row('ppO₂ at depth',x.po.toFixed(2)+' bar','pl-bad'):'')+
+    row('Gas used',fP(x.used),x.left<S.settings.reserve?'pl-bad':'');
+}
+function planSiNote(c,i){
+  const x=c.dives[i];
+  if(!x||!x.over)return '';
+  return x.minSi!=null?`<p class="pl-note pl-bad">Wait at least ${plHm(x.minSi)} for this dive</p>`:'';
+}
+function planTable(c){
+  const rows=plRows(),cols=c.dives.map((x,i)=>({i,T0:x.T0,at:rows.find(r=>r>=x.depth-1e-6)}));
+  const head=`<tr><th>${imp()?'Depth (ft)':'Depth (m)'}</th>${cols.map(k=>`<th>Dive ${k.i+1}</th>`).join('')}</tr>`;
+  const body=rows.map(d=>`<tr><td>${imp()?Math.round(d*FT):d}</td>${cols.map(k=>{
+    const mark=k.at===d&&c.dives[k.i].depth>0?' class="pl-at"':'';
+    if(d>c.mod+1e-6)return `<td${mark}><span class="muted" aria-label="Past the gas’s depth limit">—</span></td>`;
+    const v=plNdl(k.T0,d,c.sf);return `<td${mark}>${v===Infinity?'<span aria-label="No limit">∞</span>':v}</td>`}).join('')}</tr>`).join('');
+  return `<table class="t pl-tbl">${head}${body}</table>`;
+}
+function planSummary(c){
+  const row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`;
+  return row('Fly after',c.fly+' hours')+row('Oxygen clock',c.cns>100?'Over 100%':Math.round(c.cns)+'%',c.cns>80?'pl-bad':'')+
+    row(c.sac.mine?'Your breathing':'Typical breathing',fSAC(c.sac.l))+row('Tank',esc(c.tank[0]));
+}
+function plannerSheet(){
+  const P=planLoad(),c=planCalc(),fld=(id,label,val,extra)=>`<label class="f">${label}<input type="number" inputmode="decimal" id="${id}" value="${val==null?'':val}" ${extra||''}></label>`;
+  const show=m=>m==null?'':imp()?Math.round(m*FT):r1(m);
+  const help=`Slate works these out with the Bühlmann ZHL-16C model it uses for your logged dives, at your gradient factor high of ${Math.round(S.settings.gfHi)}. Bottom time counts from leaving the surface, descending at ${imp()?'60 ft':'18 m'} a minute. Each dive ascends at ${imp()?'30 ft':'9 m'} a minute with a 3-minute stop at ${imp()?'15 ft':'5 m'}. Repeat dives start with the nitrogen left from the dives before, which is the residual nitrogen tables add. Gas use is worked out from your breathing rate over your last logged dives and your usual tank. These are estimates for planning; your dive computer or tables have the final say.`;
+  const dives=P.dives.map((x,i)=>`${i?`<div class="fgrid pl-si"><label class="f">Surface interval (min)<input type="number" inputmode="numeric" id="pl-s-${i}" value="${x.si==null?'':x.si}"></label></div><div id="pl-n-${i}">${planSiNote(c,i)}</div>`:''}
+<fieldset><legend>Dive ${i+1}</legend>${P.dives.length>1?`<button class="icon-btn pl-x" data-act="plan-rm" data-i="${i}" aria-label="Remove dive ${i+1}">×</button>`:''}<div class="fgrid">
+${fld('pl-d-'+i,'Depth ('+du()+')',show(x.depth))}${fld('pl-t-'+i,'Bottom time (min)',x.time==null?'':x.time)}</div>
+<dl class="rows" id="pl-r-${i}">${planRows(c,i)}</dl></fieldset>`).join('');
+  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Dive planner">${sheetBar('Dive planner','',DONE)}<div class="body"><div class="stack form">
+<section class="fsec"><div class="fgrid pl-set"><label class="f">Gas<select id="pl-gas">${PLN.gases.map(o=>`<option value="${o}" ${P.gas===o?'selected':''}>${o===21?'Air':'EAN'+o}</option>`).join('')}</select></label>
+<label class="f">Water<select id="pl-water"><option value="salt" ${P.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${P.water==='fresh'?'selected':''}>Fresh</option></select></label>
+${fld('pl-alt','Altitude ('+du()+')',P.alt?Math.round(imp()?P.alt*FT:P.alt):0)}</div>${plLast()?`<div class="sr pl-last"><span>After your dive at ${esc(plLast().d.site||'your last site')}<small>Ended ${plHm(plLast().gap)} ago</small></span><button role="switch" data-act="plan-last" aria-label="Start with the nitrogen from your last dive" aria-checked="${!!P.last}"></button></div>`:''}</section>
+<section class="fsec"><h3 class="fh">Dives</h3>${dives}${P.dives.length<4?`<button class="btn sm" data-act="plan-add">${ICON.plus} Add dive</button>`:''}</section>
+<section class="fsec"><h3 class="fh">No-stop limits (min)${helpQ('No-stop limits',help)}</h3><div id="pl-tbl">${planTable(c)}</div></section>
+<section class="fsec"><h3 class="fh">After the dives</h3><dl class="rows" id="pl-sum">${planSummary(c)}</dl></section>
+</div></div></div>`;
+}
+function planPaint(){
+  if(!$('#pl-tbl'))return;
+  const c=planCalc();
+  c.dives.forEach((_,i)=>{const r=$('#pl-r-'+i);if(r)r.innerHTML=planRows(c,i);const n=$('#pl-n-'+i);if(n)n.innerHTML=planSiNote(c,i)});
+  $('#pl-tbl').innerHTML=planTable(c);$('#pl-sum').innerHTML=planSummary(c);
+}
+function planOpen(keep){
+  planLoad();SH={view:1};
+  const sc=keep&&$('#sheetRoot .sheet')?$('#sheetRoot .sheet').scrollTop:0;
+  openSheet(plannerSheet());
+  if(keep)$('#sheetRoot .sheet').scrollTop=sc;
+}
+function planInput(t){
+  const P=planLoad(),v=t.value.trim()===''?null:num(t.value),m=/^pl-([dts])-(\d+)$/.exec(t.id);
+  if(t.id==='pl-gas')P.gas=+t.value;
+  else if(t.id==='pl-water')P.water=t.value==='fresh'?'fresh':'salt';
+  else if(t.id==='pl-alt')P.alt=v==null?0:clamp(imp()?v/FT:v,0,5000);
+  else if(m){const x=P.dives[+m[2]];if(!x)return;
+    if(m[1]==='d')x.depth=v==null?null:clamp(dIn(v),0,60);
+    else if(m[1]==='t')x.time=v==null?null:clamp(v,0,PLN.cap);
+    else x.si=v==null?null:clamp(v,0,1440)}
+  else return;
+  planSave();planPaint();
 }
 const toolsHtml=()=>`<div class="tools"><button class="sy search" data-act="search-slate" aria-label="Search Slate">${ICON.find}</button><button class="sy more" data-act="nav" data-to="more" aria-label="More">${ICON.more}</button></div>`;
 const brandStrip=n=>`<button class="mk logo" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo}</button><button class="mk add" data-act="add-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Add">${ICON.plus}</button>${flyBtn()}<b class="appn${n==='buddies'?' long':''}">${PAGETITLE[n]||'Slate'}</b>${toolsHtml()}`;
@@ -5529,7 +5685,7 @@ function prefsHtml(){
 function viewMore(){
   const missing=S.dives.filter(needsSite).length;
   const sz=SZ||(SZ=JSON.stringify(S).length),mb=sz/1048576;
-  PGB={icon:`<button class="icon-btn" data-act="settings" aria-label="Settings">${COG}</button>`,pills:jumpPills([['import','Import'],['export','Export'],['logbook','Logbook'],['reference','Reference']],'More sections')};
+  PGB={icon:`<button class="icon-btn" data-act="settings" aria-label="Settings">${COG}</button>`,pills:jumpPills([['import','Import'],['export','Export'],['logbook','Logbook'],['tools','Tools'],['reference','Reference']],'More sections')};
   return `<div class="stack compact grid2">
 <section class="gsec" data-sec="import"><h2 class="gh eyebrow">Import dives</h2><div class="card">
 <div class="opt"><div class="ot"><b>From file <button class="lnk" data-act="file-types" aria-label="Which files can be imported?">?</button></b></div><button class="btn sm eq" data-act="import"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg>Import</button></div>
@@ -5543,6 +5699,8 @@ ${missing||S.dives.length>1?`<div class="opt"><div class="ot"><b>Tidy up</b>${mi
 
 <div class="opt"><div class="ot"><b>Storage</b><small>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</small></div><button class="btn sm" data-act="storage" aria-haspopup="dialog"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/></svg>Manage</button></div>
 ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked here, so dives will vanish when you close the page.</div>':''}${corrupt?'<div class="note warn" style="margin-top:10px">The saved logbook on this device could not be read, so the app started empty. The unreadable copy was kept aside and not erased. Import a backup, or sign in to pull your cloud copy.</div>':''}</div></section>
+<section class="gsec" data-sec="tools"><h2 class="gh eyebrow">Tools</h2><div class="card">
+<div class="opt"><div class="ot"><b>Dive planner</b></div><button class="btn sm" data-act="planner"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>Open</button></div></div></section>
 <section class="gsec helph" data-sec="reference"><h2 class="gh eyebrow">Reference</h2><div class="card hlp">
 <details id="emergency"><summary><span><b class="dng">Emergency</b></span></summary><div class="foldbody">${emergencyHtml()}</div></details>
 <details id="about-tissue"><summary><span><b>Decompression</b></span></summary><div class="foldbody"><p>Slate rebuilds the ceiling, gradient factors, tissue loading, oxygen clock, and OTU from the depth samples in each dive, using the Bühlmann ZHL-16C model. They are estimates for looking back at a dive, and can differ from what your dive computer showed.</p><p>Going down, your body soaks up nitrogen. Coming up, it lets it go. The model tracks sixteen imaginary tissues: fast ones fill and empty within minutes, slow ones take hours. Each is shown as a share of the most it can safely hold.</p><ul class="howto">
@@ -6598,6 +6756,10 @@ const ACT={
     confirmBox('Merge these dives?',`Dive ${nums.get(a.id)} and Dive ${nums.get(b.id)} become one dive of ${fMin(m.duration)}.${gap>0?` The ${gap} minute${gap===1?'':'s'} between them stays in the profile as time at the surface.`:''}${sharing} Back up first if you are not sure, because this cannot be undone.`,'Merge dives',async()=>{
       if(drop.feedId)try{await FEED.remove(drop.feedId,drop.id)}catch{toast('Could not remove the second post');return}
       const before=snapDives([a.id,b.id]);touch(m);S.dives=S.dives.filter(v=>v.id!==drop.id).map(v=>v.id===keep.id?m:v);clearAC();save();confirmBox.close();go('dive-'+keep.id);render();toast('Dives merged',()=>{clearAC();undoTo(before)})})},
+  planner:()=>planOpen(),
+  'plan-add':()=>{const P=planLoad(),l=P.dives[P.dives.length-1];if(P.dives.length>=4)return;P.dives.push({depth:l.depth,time:l.time,si:60});planSave();planOpen(true)},
+  'plan-rm':el=>{const P=planLoad();if(P.dives.length<2)return;P.dives.splice(+el.dataset.i,1);P.dives[0].si=0;planSave();planOpen(true)},
+  'plan-last':()=>{const P=planLoad();P.last=!P.last;planSave();planOpen(true)},
   sites:()=>{EDITMAP=false;BOOK.open={};BOOK.sc=0;BOOK.q='';BOOK.ret=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
   'join-open':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(joinSheet(n))},
@@ -6841,6 +7003,7 @@ function followWater(typing){
 let WT=0;
 document.addEventListener('input',e=>{
   const t=e.target;
+  if(/^pl-/.test(t.id||'')){planInput(t);return}
   if(t.id==='accent-custom'&&/^#[0-9a-f]{6}$/i.test(t.value)){S.settings.accent='custom';S.settings.accentCustom=t.value.toLowerCase();applyTheme();   // live, without redrawing the page under the picker
     const sw=t.closest('.swat');if(sw){sw.style.setProperty('--c',t.value);sw.classList.add('on','set');sw.setAttribute('aria-checked','true');document.querySelectorAll('.swats .swat:not(.cust)').forEach(b=>{b.classList.remove('on');b.setAttribute('aria-checked','false')})}
     clearTimeout(t._sv);t._sv=setTimeout(save,400);return}
