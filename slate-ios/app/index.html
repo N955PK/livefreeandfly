@@ -5842,11 +5842,23 @@ async function shrinkImage(file,maxSide=720){
 function pickDraftPhotos(){
   const draft=SH?.draft;
   if(!draft)return;
-  return pickDivePhotos(6-(draft.photos?.length||0),async valid=>{
-    if(SH?.draft!==draft)return;
-    collectForm();(draft.photos||=[]).push(...valid);SH.dirty=true;showDiveSheet(true);
-    await Promise.allSettled($$('#sheetRoot .photos img').map(img=>img.decode()))
-  })
+  return pickDivePhotos(6-(draft.photos?.length||0),valid=>{
+    // The form may have been saved or closed while the photos loaded.
+    if(SH?.draft===draft&&$('#frm')){
+      const was=document.activeElement,id=was?.id&&$('#sheetRoot').contains(was)?was.id:'',at=[was?.selectionStart,was?.selectionEnd];
+      collectForm();draft.photos=[...(draft.photos||[]),...valid].slice(0,6);SH.dirty=true;showDiveSheet(true);
+      const back=id&&$('#'+id);
+      if(back){back.focus({preventScroll:true});if(at[0]!=null)try{back.setSelectionRange(...at)}catch{}}
+      return
+    }
+    const live=draft.id&&S.dives.find(d=>d.id===draft.id);
+    if(!live){toast('Photos not added');return}
+    const before=live.photos;
+    live.photos=[...(live.photos||[]),...valid].slice(0,6);touch(live);
+    if(!save()){live.photos=before;return}
+    if(route().name==='dive'&&route().id===live.id&&!$('#sheetRoot .sheet'))render();
+    toast(valid.length===1?'Photo added to dive':'Photos added to dive')
+  },true)
 }
 async function pickDivePhotos(limit,accept,quiet){
   if(limit<=0)return;
