@@ -729,9 +729,49 @@ def improvements(browser, theme):
     print(theme,'improvements passed')
 
 
+
+def swipe_tabs(browser):
+    page=browser.new_page(viewport=dict(width=320,height=812),has_touch=True,is_mobile=True)
+    page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    page.add_init_script(INIT)
+    page.goto('https://slate.test/#dive-demo')
+    page.locator('#splash').wait_for(state='hidden')
+    # Force overflow even when the test browser's fonts are narrower than the phone's.
+    page.add_style_tag(content='#top .dtabs .btn{min-width:94px}')
+    page.evaluate('thumbs(true)')
+    for cancel in (True,False,False):
+        result=page.evaluate("""async cancel=>{
+          const bar=document.querySelector('#top .dtabs'),app=document.querySelector('#app');
+          const frame=()=>new Promise(requestAnimationFrame);
+          function touchAt(type,x){
+            const t=new Touch({target:app,identifier:1,clientX:x,clientY:300});
+            app.dispatchEvent(new TouchEvent('touch'+type,{bubbles:true,changedTouches:[t],touches:type==='move'||type==='start'?[t]:[]}))
+          }
+          const start=bar.scrollLeft,first=bar.querySelector('.on');
+          touchAt('start',280);touchAt('move',265);await frame();touchAt('move',70);await frame();await frame();
+          const dragged=bar.scrollLeft,expected=cancel?first:first.nextElementSibling;
+          touchAt(cancel?'cancel':'end',70);
+          const pill=bar.querySelector('.thumb');
+          while(DG)await frame();
+          const x=pill.getBoundingClientRect().left;
+          let drift=0;
+          for(let t=performance.now();performance.now()-t<350;){
+            await frame();
+            drift=Math.max(drift,Math.abs(pill.getBoundingClientRect().left-x))
+          }
+          return {start,dragged,drift,aligned:Math.abs(x-expected.getBoundingClientRect().left)<1.5,
+            selected:expected.getAttribute('aria-selected')==='true'}
+        }""",cancel)
+        assert result['dragged']>result['start'] and result['drift']<1, result
+        assert result['aligned'] and result['selected'],result
+    page.close()
+    print('Swipe alignment passed')
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
+        swipe_tabs(browser)
         bridge_and_keyboard(browser)
         for scenario in ('existing','new','offline','web'):
             onboarding(browser, scenario)
