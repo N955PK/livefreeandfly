@@ -373,6 +373,18 @@ def check(browser, theme):
     page.wait_for_selector('#top .feed-mark')
     page.evaluate('window.offlineOnce=true;S.dives[0].duration=49;save();render()')
     page.wait_for_function('!window.offlineOnce && S.dives[0].feedPending')
+    assert not page.locator('#toast.on').count(), page.locator('#toast').text_content()
+    page.goto('https://slate.test/#buddies')
+    page.wait_for_selector('#app .sf-list')
+    for _ in range(2):
+        page.evaluate("window.offlineOnce=true;scrollTo(0,0)")
+        pull(110)
+        page.wait_for_function('!window.offlineOnce && S.dives[0].feedPending')
+        assert not page.locator('#toast.on').count(), page.locator('#toast').text_content()
+    page.goto('https://slate.test/#dive-demo')
+    page.evaluate('window.offlineOnce=true')
+    tap('#top [data-act=feed-retry]')
+    page.wait_for_selector('#toast.on:text-is("Feed update pending")')
     page.evaluate("window.dispatchEvent(new Event('online'))")
     page.wait_for_function('!S.dives[0].feedPending')
     assert page.evaluate('''() => {

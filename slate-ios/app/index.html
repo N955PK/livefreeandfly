@@ -6649,7 +6649,7 @@ const ACT={
   'fly':()=>flyOpen(),
   'ins-list':el=>{const L=INSL[el.dataset.k]||TRIPL[el.dataset.k];if(!L)return;if(L.items.length===1&&L.items[0].id){location.hash='dive-'+encodeURIComponent(L.items[0].id);return}openPop(L.title,L.items.map(x=>x.head?`<h4 class="lhead">${esc(x.head)}</h4>`:`<button class="lrow" ${x.q?`data-act="ins-site" data-q="${esc(x.q)}"`:`data-act="open" data-id="${esc(x.id)}"`}><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span><em>${esc(x.val)}</em></button>`).join(''),el)},
   'ins-site':el=>{UI.q=el.dataset.q;UI.mode='all';go('dives')},
-  'feed-retry':()=>FEED.retry(),
+  'feed-retry':el=>FEED.retry(el.dataset.shared),
   'feed-review':el=>{closePop();FEED.preview(S.dives.find(d=>d.id===el.dataset.id))},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   ttab:el=>{if(el.dataset.t!==TR.tab)trTab(el.dataset.t)},
@@ -7790,10 +7790,19 @@ const FEED=(()=>{
  }
  // Match edits by both the encrypted logbook ID and the existing post ID.
  let editing=null,editTimer=0;
- function retry(){
+ async function retry(id){
   if(!ME()||!pubP()){toast('Sign in to iCloud');return}
   if(pending()){syncPrivacy();return}
-  clearTimeout(editTimer);toast('Updating feed…');flushEdits()
+  const page=location.hash;
+  toast('Updating feed…',null,page);
+  const progress=toastH;
+  if(!editing){clearTimeout(editTimer);flushEdits()}
+  await editing;
+  const dive=S.dives.find(d=>d.feedId===id);
+  if(dive&&location.hash===page&&toastH===progress){
+   if(dive.feedPending)toast('Feed update pending',null,page);
+   else dismissToast()
+  }
  }
  function schedule(){
   if(!ME()||!S.dives.some(d=>d.feedPending&&d.feedId))return;
@@ -7840,7 +7849,8 @@ const FEED=(()=>{
    if(loading)await loading;
    for(const d of S.dives.filter(d=>d.feedPending&&safeId(d.feedId))){
     if(pending())break;
-    try{await updateShared(d)}catch{toast('Dive saved. Feed update pending')}
+    // Automatic retries leave the pending icon in place. Only a manual retry reports failure.
+    try{await updateShared(d)}catch{}
    }
   })().finally(()=>{
    editing=null;
