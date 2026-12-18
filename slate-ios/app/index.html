@@ -3535,20 +3535,29 @@ function pagerOpen(to){
   const w=innerWidth,sign=TAB_ORDER.indexOf(to)>TAB_ORDER.indexOf(from)?1:-1;
   const pad=padTop();
   const na=document.querySelector(`#nav button:not(.brandrail)[data-to="${from}"]`),nb=document.querySelector(`#nav button:not(.brandrail)[data-to="${to}"]`),th=$('#nav .nthumb');
-  const cap=th&&na&&nb?{th,aw:na.offsetWidth,bw:nb.offsetWidth,al:na.offsetLeft,bl:nb.offsetLeft,at:na.offsetTop}:null;
+  const cap=th&&na&&nb?{th,a:na,b:nb,active:"var(--accent)",aw:na.offsetWidth,bw:nb.offsetWidth,al:na.offsetLeft,bl:nb.offsetLeft,at:na.offsetTop}:null;
   const p=paneFor(to);let inn=p.el;
   if(inn)delete p.el;else inn=replica(p);
   inn.firstChild.style.paddingTop=pad+'px';stripCopy(inn,true);stripHold(true);
   stage().appendChild(inn);if(to==='home')homeFit(inn);   // Home's slates come in at the size they will stand
   PG={from,to,sign,w,inn,out:moving(true),busy:false,cap,dx:0,raf:0};nameFade(PG);paint(PG,0,true);return true}
 function paint(g,dx,still){   // writes only; nothing here reads the layout back
-  const {inn,out,sign,w,cap}=g,tr=still?'none':'transform .24s cubic-bezier(.22,.9,.3,1)';
+  const {inn,out,sign,w,cap}=g,timing='.24s cubic-bezier(.22,.9,.3,1)',tr=still?'none':'transform '+timing;
   for(const el of out){el.style.transition=tr;el.style.transform=`translate3d(${dx}px,0,0)`}
   inn.style.transition=tr;inn.style.transform=`translate3d(${dx+sign*w}px,0,0)`;
   const k=Math.max(0,Math.min(1,-dx*sign/w)),L=(x,y)=>x+(y-x)*k;
   if(g.t1){g.t0.style.transition=g.t1.style.transition=still?'none':'opacity .24s';g.t0.style.opacity=1-k;g.t1.style.opacity=k}
   if(!cap)return;   // the capsule in the bar keeps pace, as far between the two tabs as the pages are between themselves
-  cap.th.style.transition=still?'none':'';cap.th.style.width=L(cap.aw,cap.bw)+'px';cap.th.style.transform=`translate(${L(cap.al,cap.bl)}px,${cap.at}px)`}
+  // Use the page's progress and easing for both the pill and the selected label.
+  cap.a.style.transition=cap.b.style.transition=still?'none':'color '+timing;
+  const tint=f=>'color-mix(in srgb,'+cap.active+' '+(100*f)+'%,var(--ink2))';
+  cap.a.style.color=tint(1-k);cap.b.style.color=tint(k);
+  cap.th.style.transition=still?'none':tr+',width '+timing;cap.th.style.width=L(cap.aw,cap.bw)+'px';cap.th.style.transform=`translate(${L(cap.al,cap.bl)}px,${cap.at}px)`}
+function releaseCap(cap){
+  if(!cap)return;
+  for(const button of [cap.a,cap.b])button.style.color=button.style.transition='';
+  cap.th.style.transition=''
+}
 function pagerMove(dx,still){
   const g=PG;if(!g)return;
   if(!still){if(g.raf){cancelAnimationFrame(g.raf);g.raf=0}paint(g,dx,false);return}
@@ -3556,7 +3565,7 @@ function pagerMove(dx,still){
 }
 let FROM_PRE=null,PRE_USE='',SWIPED=false,NOTRANS=false,NOENTER=false;
 function pagerClose(go){
-  if(!PG)return;const {inn,out,to,cap}=PG;if(PG.raf)cancelAnimationFrame(PG.raf);nameFade(PG,true,go);PG=null;
+  if(!PG)return;const {inn,out,to,cap}=PG;if(PG.raf)cancelAnimationFrame(PG.raf);nameFade(PG,true,go);releaseCap(cap);PG=null;
   if(go){lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to;
     if(cap&&NAVT)NAVT={l:cap.bl,t:cap.at,w:cap.bw,h:NAVT.h}}   // the capsule is already under the new tab: the bar is redrawn with it there, not sent back to slide over again
   for(const el of out){el.style.transition='';el.style.transform=''}
@@ -3673,7 +3682,7 @@ document.addEventListener('touchmove',e=>{
   if(PD.back){backMove(Math.max(0,move));return}
   if(PD.dv!=null||PD.tv!=null){tabDrag(move);return}
   const here=PD.here,want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
-  if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);nameFade(PG,true,false);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}stripHold(false);PG=null}
+  if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);nameFade(PG,true,false);paint(PG,0,true);releaseCap(PG.cap);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}stripHold(false);PG=null}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
   if(!PG&&want)pagerOpen(want);
   if(PG)pagerMove(move,true);
@@ -3684,6 +3693,7 @@ function dragEnd(e){
   const {move=0,give,h,t0,back}=PD;PD=null;const recent=e&&h&&e.timeStamp-h[h.length-1][1]>90?0:PD0(h),avg=Math.abs(move)/Math.max(1,(e?e.timeStamp:h[h.length-1][1])-t0),speed=Math.abs(recent)>avg?recent:Math.sign(move)*avg;
   if(back){if(BK)backSettle(move>BK.w*.35||(speed>.3&&move>20));return}
   if(give&&!PG&&!DG){give.forEach(el=>{el.style.transition='transform .3s cubic-bezier(.22,.9,.3,1)';el.style.transform=''});setTimeout(()=>give.forEach(el=>{el.style.transition=''}),320)}
+  if(e?.type==='touchcancel'){if(DG)dgSettle(false);if(PG)pagerSettle(false);return}
   if(DG){const toward=-DG.sign;dgSettle(move*toward>DG.w*.28||(speed*toward>.22&&move*toward>14));return}
   if(!PG)return;
   // far enough across, or flicked that way, and the new page takes over; otherwise the old one comes back
@@ -3711,7 +3721,7 @@ function preDive(){clearTimeout(preDive.t);preDive.t=setTimeout(()=>{
     const q=route();if(PD||DG||q.name!=='dive'||q.id!==d.id)return;const t=ts[j][0],k=dkey(d,t);if(DPRE[t]&&DPRE[t].k===k)return;
     const f=diveFace(d,t);f.el.remove();f.k=k;DPRE[t]=f},{timeout:1500}),n*120))},400)}
 function tabCap(bar,t){if(bar&&!bar.querySelector(':scope>.thumb'))thumbs(true);const th=bar&&bar.querySelector(':scope>.thumb'),a=bar&&bar.querySelector('.btn.on'),b=bar&&bar.querySelector(`.btn[data-t="${t}"]`);
-  return th&&a&&b?{th,aw:a.offsetWidth,bw:b.offsetWidth,al:a.offsetLeft,bl:b.offsetLeft,at:0}:null}   // the capsule under the tabs keeps pace with the pages
+  return th&&a&&b?{th,a,b,active:"var(--ink)",aw:a.offsetWidth,bw:b.offsetWidth,al:a.offsetLeft,bl:b.offsetLeft,at:0}:null}   // the capsule under the tabs keeps pace with the pages
 function dgOpen(d,t,sign){
   const c=DPRE[t];let f;if(c&&c.k===dkey(d,t)){f=c;delete DPRE[t];stage().appendChild(f.el)}else{f=diveFace(d,t);f.k=dkey(d,t)}
   const g={...f,kind:'dive',d,sign,w:innerWidth,inn:f.el,out:[$('#app')],cap:tabCap($('#top .dtabs'),t),dx:0,raf:0,busy:false};
@@ -3738,7 +3748,7 @@ function dgMove(dx,still){const g=DG;if(!g)return;
   g.dx=dx;if(!g.raf)g.raf=requestAnimationFrame(()=>{g.raf=0;if(DG===g)paint(g,g.dx,true)})}
 function dgSettle(go){const g=DG;if(!g||g.busy)return;g.busy=true;g.go=go;if(go)buzz('select');dgMove(go?-g.sign*g.w:0,false);g.timer=setTimeout(()=>dgClose(go),250)}
 function dgDrop(g){   // a page that rode in and was not taken: put away (a dive's tab is kept, ready for next time)
-  g.out.forEach(e=>{if(e){e.style.transition=e.style.transform=''}});g.el.remove();g.el.style.transition=g.el.style.transform='';
+  releaseCap(g.cap);g.out.forEach(e=>{if(e){e.style.transition=e.style.transform=''}});g.el.remove();g.el.style.transition=g.el.style.transform='';
   if(g.kind==='dive'&&g.k&&!DPRE[g.t])DPRE[g.t]=g;
   if(g.kind==='trend'&&g.k&&!TPRE[g.t])TPRE[g.t]=g}
 function dgClose(go){
@@ -3750,7 +3760,7 @@ function dgClose(go){
   else if(go&&g.kind==='trend'&&route().name==='trends'){const app=$('#app');app.style.transition=app.style.transform='';
     TR.tab=g.t;document.documentElement.scrollTop=0;{const sl=$('.dslate',g.pg);if(sl)sl.classList.remove('go')}app.replaceChildren(...g.pg.childNodes);g.el.remove();trBar();preTrend()}
   else dgDrop(g);
-  thumbs(true)}
+  if(go)releaseCap(g.cap);thumbs(true)}
 function tabDrag(move){
   let ts,here=PD.dv??PD.tv,d=null;
   if(PD.dv!=null){const r=route();d=S.dives.find(x=>x.id===r.id);if(!d)return;ts=dtabsFor(d,analysisFor(d)).map(x=>x[0])}else ts=TR.tabs;
