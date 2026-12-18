@@ -730,6 +730,43 @@ def improvements(browser, theme):
 
 
 
+def incoming_pills(browser,theme):
+    page=browser.new_page(viewport=dict(width=402,height=874),has_touch=True,is_mobile=True,color_scheme=theme)
+    page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    page.add_init_script(INIT.replace('gear:[]',"""gear:['Dive computer','Regulator','BCD','Wetsuit'].map((type,i)=>({type,id:'g'+i,name:type}))"""))
+    page.goto('https://slate.test/#gear')
+    page.locator('#splash').wait_for(state='hidden')
+    page.wait_for_selector('#top .dtabs .thumb')
+    for target in ['buddies','gear']*2:
+        # Inspect the incoming page while the finger is still down, before the route changes.
+        page.evaluate("""to=>{
+          const app=document.querySelector('#app'),left=to==='buddies';
+          window.drag=(type,x)=>{
+            const t=new Touch({identifier:1,target:app,clientX:left?x:innerWidth-x,clientY:340});
+            app.dispatchEvent(new TouchEvent('touch'+type,{touches:type==='end'?[]:[t],changedTouches:[t],bubbles:true}))
+          };
+          drag('start',380);drag('move',370);drag('move',25)
+        }""",target)
+        page.wait_for_selector('#pgin .dtabs .on')
+        assert page.locator('#pgin .dtabs .thumb').count()==1,target
+        if 'SLATE_SHOTS' in os.environ:
+            page.screenshot(path=str(Path(os.environ['SLATE_SHOTS'])/f'incoming-{target}-{theme}.png'))
+        def pill(selector):
+            return page.eval_on_selector(selector,"""bar=>{
+              const on=bar.querySelector('.on').getBoundingClientRect(),th=bar.querySelector('.thumb');
+              const box=th.getBoundingClientRect();
+              return [Math.round(box.left-on.left),Math.round(box.width),Math.round(box.top),getComputedStyle(th).backgroundColor]
+            }""")
+        before=pill('#pgin .dtabs')
+        assert abs(before[0])<=1 and before[1]>0
+        page.evaluate("drag('end',25)")
+        page.wait_for_function("name=>location.hash==='#'+name&&!document.querySelector('#pgin')",arg=target)
+        after=pill('#app .dtabs' if target=='buddies' else '#top .dtabs')
+        assert before==after,(before,after)
+    page.close()
+    print(theme,'incoming pills passed')
+
+
 def swipe_tabs(browser):
     page=browser.new_page(viewport=dict(width=320,height=812),has_touch=True,is_mobile=True)
     page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
@@ -776,6 +813,7 @@ if __name__ == '__main__':
         for scenario in ('existing','new','offline','web'):
             onboarding(browser, scenario)
         for theme in ('light','dark'):
+            incoming_pills(browser, theme)
             improvements(browser, theme)
             editor(browser, theme)
             fingerprint(browser, theme)

@@ -3553,7 +3553,10 @@ function pagerOpen(to){
   const p=paneFor(to);let inn=p.el;
   if(inn)delete p.el;else inn=replica(p);
   inn.firstChild.style.paddingTop=pad+'px';stripCopy(inn,true);stripHold(true);
-  stage().appendChild(inn);if(to==='home')homeFit(inn);   // Home's slates come in at the size they will stand
+  stage().appendChild(inn);
+  // The incoming page has measurable tabs now. Draw their selection before the first swipe frame.
+  thumbs(true,null,inn);
+  if(to==='home')homeFit(inn);   // Home's slates come in at the size they will stand
   PG={from,to,sign,w,inn,out:moving(true),busy:false,cap,dx:0,raf:0};nameFade(PG);paint(PG,0);return true}
 function paint(g,dx){
   const {inn,out,sign,w,cap}=g;
@@ -3670,7 +3673,7 @@ function backUnder(parent){   // what lies beneath the page being dragged away: 
 function backOpen(){
   dismissKeyboard();
   const parent=parentOf(route().name),under=backUnder(parent),bg=document.createElement('div');bg.id='pgbg';
-  stage(true).append(under,bg);
+  stage(true).append(under,bg);if(under.querySelector('.doc'))thumbs(true,null,under);
   BK={parent,under,bg,live:[...LIVE(),bg],w:innerWidth,dim:under.querySelector('.dim'),dx:0,raf:0,busy:false};backPaint(BK,0,true)}
 function backPaint(b,dx,still){
   const k=Math.max(0,Math.min(1,dx/b.w)),tr=still?'none':'transform .3s cubic-bezier(.32,.72,0,1)';
@@ -3877,10 +3880,10 @@ function homeIntro(app){   // once, when the app opens
 
 /* ============ sliding selection thumb for pill groups ============ */
 const THUMB={};
-function thumbs(snap,positioned){
-  const rn=UI.tab||'x';
-  $$('.chips,.sw').forEach((c,i)=>{
-    if(c===DG?.cap?.bar||c.closest('#pgin'))return;
+function thumbs(snap,positioned,root=document){
+  const rn=UI.tab||'x',preview=root!==document;
+  $$('.chips,.sw',root).forEach((c,i)=>{
+    if(c===DG?.cap?.bar||(!preview&&c.closest('#pgin,#pgold')))return;
     const on=c.querySelector(':scope>.on');if(!on)return;
     c.querySelectorAll(':scope>button').forEach(b=>b.setAttribute(b.getAttribute('role')==='tab'?'aria-selected':'aria-pressed',b===on?'true':'false'));
     const key=rn+':'+(c.id||c.getAttribute('aria-label')||i);
@@ -3893,8 +3896,10 @@ function thumbs(snap,positioned){
       void th.offsetWidth;th.style.transition='';
     }else if(fresh||snap){th.style.transition='none';}
     th.style.width=w+'px';th.style.transform='translateX('+l+'px)';
-    if(snap||(fresh&&!prev)){requestAnimationFrame(()=>{if(DG?.cap?.th!==th)th.style.transition=''})}
-    THUMB[key]={l,w};
+    if(!preview){
+      if(snap||(fresh&&!prev))requestAnimationFrame(()=>{if(DG?.cap?.th!==th)th.style.transition=''});
+      THUMB[key]={l,w}
+    }
     if(c!==positioned&&c.scrollWidth>c.clientWidth){const t=l-(c.clientWidth-w)/2;c.scrollTo({left:Math.max(0,t),behavior:snap||fresh&&!prev?'instant':'smooth'})}
   });
 }
