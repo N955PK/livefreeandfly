@@ -1675,10 +1675,12 @@ html:has(.sf-view[open]),body:has(.sf-view[open]){overflow:hidden}
 #app .stack.buddies>.sf-pull{margin:0;height:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;color:var(--accent)}
 #app .stack.buddies>.sf-pull+*{margin-top:18px}
 .sf-pull svg{width:44px;height:44px;margin-top:12px}
-.sf-pull .swimmer{transform-origin:24px 24px}
+.sf-pull .swimmer,.fish-load .swimmer{transform-origin:24px 24px}
+.fish-load{display:grid;place-items:center;padding:36px 0;color:var(--accent)}
+.fish-load svg{width:44px;height:44px}
 @media(prefers-reduced-motion:no-preference){
   .sf-pull .swimmer{transform:rotate(var(--turn,0deg))}
-  .sf-pull.refreshing .swimmer{animation:swim 1.15s linear infinite}
+  .sf-pull.refreshing .swimmer,.fish-load .swimmer{animation:swim 1.15s linear infinite}
 }
 @keyframes swim{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 .sf-list{padding:1px}
@@ -4111,6 +4113,16 @@ window.addEventListener('hashchange',()=>{const h=location.hash;
   if(document.activeElement?.matches('.sf-thread input'))return;
   if(kind)runTrans(kind,shot,a,y0);else if(fade)fadeTrans(fade)});
 
+const SWIMMER=`<svg viewBox="0 0 48 48" aria-hidden="true">
+   <g fill="none" stroke="currentColor" stroke-width="1.8">
+    <circle cx="22" cy="27" r="4"/><circle cx="29" cy="19" r="2.5"/><circle cx="18" cy="17" r="1.3"/>
+   </g>
+   <g class="swimmer" fill="currentColor">
+    <path d="M37 12a17.7 17.7 0 1 1-26 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".26"/>
+    <circle cx="7" cy="20" r="1.2"/><circle cx="10" cy="14" r="1.7"/>
+    <path fill-rule="evenodd" d="M18 7 13 3q-1 4 1 9l4-3q8 7 17-1-7-9-17-1Zm11-1a1.15 1.15 0 1 0 0 2.3A1.15 1.15 0 0 0 29 6Z"/>
+   </g></svg>`;
+const fishLoad=label=>`<div class="fish-load" role="status" aria-label="${label}">${SWIMMER}</div>`;
 const BOWL=`<svg class="bowl" viewBox="0 0 96 96" role="img" aria-label="An empty fishbowl" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4">
 <defs><clipPath id="bowlc"><path d="M48 14A34 34 0 0 1 67.300 76H28.700A34 34 0 0 1 48 14Z"/></clipPath></defs>
 <rect x="10" y="32" width="76" height="46" fill="currentColor" fill-opacity=".14" stroke="none" clip-path="url(#bowlc)"/>
@@ -8508,7 +8520,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
     '<div id="privacy-status" role="status">'+privacyStatus()+'</div>'+
     (S.settings.feedBlocked||[]).filter(valid).map(n=>buddyPageRow(name(n),'',button('unblock','Unblock',n,'lnk'),fn(n)?.photo)).join('')+'</div></section>':'')+'</div>'
  }
- const status=()=>failure?'<div class="card"><p class="small dngt">'+esc(failure)+'</p>'+button('refresh','Try again','','btn sm')+'</div>':'<p class="muted small" role="status">Loading…</p>';
+ const status=()=>failure?'<div class="card"><p class="small dngt">'+esc(failure)+'</p>'+button('refresh','Try again','','btn sm')+'</div>':fishLoad('Loading feed');
  function list(){
   if(!current())reset();
   if(syncing||pending())return privacyStatus();
@@ -8530,15 +8542,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   let start=null,dragging=false,distance=0;
   const slot=document.createElement('div');
   slot.className='sf-pull';
-  slot.innerHTML=`<svg viewBox="0 0 48 48" aria-hidden="true">
-   <g fill="none" stroke="currentColor" stroke-width="1.8">
-    <circle cx="22" cy="27" r="4"/><circle cx="29" cy="19" r="2.5"/><circle cx="18" cy="17" r="1.3"/>
-   </g>
-   <g class="swimmer" fill="currentColor">
-    <path d="M37 12a17.7 17.7 0 1 1-26 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".26"/>
-    <circle cx="7" cy="20" r="1.2"/><circle cx="10" cy="14" r="1.7"/>
-    <path fill-rule="evenodd" d="M18 7 13 3q-1 4 1 9l4-3q8 7 17-1-7-9-17-1Zm11-1a1.15 1.15 0 1 0 0 2.3A1.15 1.15 0 0 0 29 6Z"/>
-   </g></svg>`;
+  slot.innerHTML=SWIMMER;
   tabs.after(slot);
   function busy(){
    slot.classList.add('refreshing');
@@ -8878,7 +8882,7 @@ function viewBuddies(){
   if(!pubP())return `<div class="stack"><div class="card"><p class="muted">Buddies are in the iPhone app.</p></div></div>`;
   const me=ME(),L=BUD.links;
   if(!me){
-    if(BUD.busy)return `<div class="stack"><p class="muted small" role="status">Loading…</p></div>`;
+    if(BUD.busy)return `<div class="stack">${fishLoad('Loading buddies')}</div>`;
     if(BUD.err)return `<div class="card bdform"><p class="small dngt">${esc(BUD.err)}</p><button class="btn sm" data-act="bud-retry">Try again</button></div>`;
     return `<div class="stack"><section class="gsec"><h2 class="gh eyebrow">Your profile</h2><div class="card bdform">
 <label>Name<input type="text" id="bd-name" maxlength="40" autocomplete="name" value="${esc(BUD.fn||'')}"></label>
@@ -8895,7 +8899,7 @@ function viewBuddies(){
   const error=BUD.err?`<div class="card"><div class="opt"><div class="ot"><small class="dngt">${esc(BUD.err)}</small></div><button class="btn sm" data-act="bud-retry">Try again</button></div></div>`:'';
   const dives=buddyDiveInbox(),pending=(L?.asks.length||0)+dives.length+(BUD.tab==='requests'?0:FEED.unread());
   const tabs=[['feed','Feed'],['buddies','Profile'],['requests',pending?'Activity ('+pending+')':'Activity']];
-  const waiting=!L&&!BUD.err?'<p class="muted small buddy-status" role="status">Loading…</p>':'';
+  const waiting=!L&&!BUD.err?fishLoad('Loading'):'';
   const inbox=buddySection('Dive requests',dives.join(''))+buddySection('Buddy requests',requests)+FEED.alertsList()+buddySection('Sent requests',sent);
   return `<div class="stack buddies">
 <div class="sw dtabs" role="group" aria-label="Buddy list">${tabs.map(([key,label])=>`<button class="btn ${BUD.tab===key?'on':''}" data-act="buddy-tab" data-tab="${key}">${label}</button>`).join('')}</div>
