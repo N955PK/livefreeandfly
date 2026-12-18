@@ -7018,7 +7018,7 @@ const ACT={
   'map-fit':()=>mapHome(),
   'map-play':()=>mapPlay(),
   'map-trail':()=>{MAPV.trail=!MAPV.trail;S.settings.mapTrail=MAPV.trail;save();const b=$('#mtrail');b.classList.toggle('on',MAPV.trail);b.setAttribute('aria-pressed',MAPV.trail);mapPaint()},
-  teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),'dc-ask-ok':()=>{const e=$('#dcask');if(BT.ask)BT.ask(e?e.value.trim():'')},
+  teric:()=>tericOpen(),'teric-pick':el=>{const id=el.dataset.id;if(dcNames()[id])tericGo(id);else dcNameAsk(id)},'dc-name-ok':el=>{const id=el.dataset.id,v=($('#dcname')?.value||'').trim().slice(0,40);dcNameSet(id,v||dcDefault(BT.devs[id]||{}));tericGo(id)},'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),'dc-ask-ok':()=>{const e=$('#dcask');if(BT.ask)BT.ask(e?e.value.trim():'')},
   'modal-cancel':()=>{const m=SENDER&&SENDERMSG;SENDER=null;confirmBox.close();if(m)toast(m)},
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
 };
@@ -7249,7 +7249,7 @@ function dcKeep(got,fps){const r=mergeDives(cleanList(got,cleanDive));const s2=d
 async function dcDone(got,fps,failed){
   let add=0,skip=0;if(got.length){const r=dcKeep(got,fps);add=r.add;skip=r.skip}
   const open=BT.open;trTidy();if(!open)return;
-  const msg=!got.length&&!failed?`No new dives on the ${BT.model}.`:`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.`;
+  const msg=!got.length&&!failed?`No new dives on ${BT.own||'the '+BT.model}.`:`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.`;
   tericDlg('Dive computer',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
 function exDone(){if($('#modalRoot .exl'))confirmBox.close()}
@@ -9184,6 +9184,17 @@ async function diveCardShare(){
   try{const f=new File([blob],name,{type:'image/png'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}catch(e){if(e&&e.name==='AbortError')return}
   const a=document.createElement('a');a.href=CARD.url;a.download=name;a.click();toast('Saved '+name);
 }
+/* the names people give their dive computers, by the id this phone knows each one by */
+const dcNames=()=>{try{return JSON.parse(localStorage.getItem('slate-dc-names')||'{}')||{}}catch(e){return {}}};
+function dcNameSet(id,name){const n=dcNames();n[id]=name;try{localStorage.setItem('slate-dc-names',JSON.stringify(n))}catch(e){}}
+const dcDefault=x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null;return h?dcName(h.driver,h.model):x.name||'Dive computer'};
+/* the first time: name it, then download */
+function dcNameAsk(id){
+  const x=BT.devs[id]||{};
+  tericDlg('New dive computer',`<label class="f dc-name">Name<input type="text" id="dcname" maxlength="40" autocomplete="off" value="${esc(dcDefault(x))}"></label>
+<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="dc-name-ok" data-id="${esc(id)}">Download</button></div>`);
+  const e=$('#dcname');if(e){e.focus();e.select();e.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('#modalRoot [data-act=dc-name-ok]')?.click()}})}
+}
 const trBody=(msg,extra='')=>`<p class="muted">${esc(msg)}</p>${extra}`;
 async function tericOpen(){
   if(BT.busy)return;
@@ -9196,7 +9207,7 @@ async function tericOpen(){
     BT.subs.push(await BT.ble.addListener('device',d=>{
       if(!BT.open||BT.busy||!(isShearwater(d)||(window.SlateDC&&SlateDC.pick(d))))return;
       BT.devs[d.id]=d;const l=$('#trlist');if(!l)return;
-      l.innerHTML=Object.values(BT.devs).map(x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null;return `<div class="opt"><div class="ot"><b>${esc(h?dcName(h.driver,h.model):x.name||'Dive computer')}</b>${h&&x.name?`<small>${esc(x.name)}</small>`:''}</div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`}).join('')}));
+      l.innerHTML=Object.values(BT.devs).map(x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null,own=dcNames()[x.id],def=dcDefault(x),sub=own?(own!==def?def:''):h&&x.name?x.name:'';return `<div class="opt"><div class="ot"><b>${esc(own||def)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`}).join('')}));
     await BT.ble.scan();
   }catch(e){tericFail(e)}
 }
@@ -9230,7 +9241,7 @@ function tericDive(p,info){
   return d;
 }
 async function tericGo(id){
-  if(BT.busy)return;BT.busy=true;BT.log=[];
+  if(BT.busy)return;BT.busy=true;BT.log=[];BT.own=dcNames()[id]||'';
   {const dev=BT.devs[id]||{},hit=!isShearwater(dev)&&window.SlateDC?SlateDC.pick(dev):null;if(hit)return dcGo(id,hit)}
   const step=(t,sub)=>{if(BT.open)tericDlg('Dive computer',trBody(t,sub||''))};
   const got=[];let info=null,seenNow=[],failed=0,total=0;BT.old=0;
@@ -9277,7 +9288,7 @@ async function tericDone(link,n,failed,got,seenNow){
     const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render()}
   const open=BT.open;trTidy();
   if(!open)return;
-  const msg=!n&&!failed?`No new dives on the ${BT.model||'dive computer'}.`:`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.${BT.old?' Some logs are in an older format: updating the dive computer\'s firmware lets Slate read the dives made after that.':''}`;
+  const msg=!n&&!failed?`No new dives on ${BT.own||'the '+(BT.model||'dive computer')}.`:`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.${BT.old?' Some logs are in an older format: updating the dive computer\'s firmware lets Slate read the dives made after that.':''}`;
   tericDlg('Dive computer',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
 
