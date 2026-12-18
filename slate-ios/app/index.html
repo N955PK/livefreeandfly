@@ -2927,30 +2927,30 @@ async function saveFile(name,data){
   const native=!!(C&&C.isNativePlatform&&C.isNativePlatform());
   if(native){   // the iPhone app: the share sheet, which offers Files, iCloud Drive, Google Drive, AirDrop, Mail, and whatever else is installed
     let why='';
-    try{const r=await nativePlugin('SlateInbox').share({name,text:data});if(r&&r.done)toast('Saved '+name);return}catch(e){why=(e&&e.message)||String(e)}
-    try{const f=new File([data],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}   // the web view's own share sheet, if the app's is not there
+    try{const r=await nativePlugin('SlateInbox').share({name,text:data});if(r?.done)toast('Saved '+name);return !!r?.done}catch(e){why=(e&&e.message)||String(e)}
+    try{const f=new File([data],name,{type:mime});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f]});return true}}   // the web view's own share sheet, if the app's is not there
     catch(e){if(e&&e.name==='AbortError')return;why=why||e.message}
     toast('Could not save the file'+(why?': '+why:''));return;
   }
   if(dl){
-    try{await dl.save({filename:name,data});toast('Saved '+name);return}
+    try{await dl.save({filename:name,data});toast('Saved '+name);return true}
     catch(e){if(e&&e.code==='declined')return}
   }
   const touch=matchMedia('(pointer:coarse)').matches;
   if(window.showSaveFilePicker&&!touch){   // desktop Chrome and Edge: choose the folder and file name
     try{const h=await showSaveFilePicker({suggestedName:name,types:[{description:ext.toUpperCase()+' file',accept:{[mime]:['.'+ext]}}]});
-      const w=await h.createWritable();await w.write(new Blob([data],{type:mime}));await w.close();toast('Saved '+name);return}
+      const w=await h.createWritable();await w.write(new Blob([data],{type:mime}));await w.close();toast('Saved '+name);return true}
     catch(e){if(e&&e.name==='AbortError')return}
   }
   if(touch&&navigator.canShare&&navigator.share){   // phones and tablets in the browser: the share sheet
-    try{const f=new File([data],name,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return}}
+    try{const f=new File([data],name,{type:mime});if(navigator.canShare({files:[f]})){await navigator.share({files:[f]});return true}}
     catch(e){if(e&&e.name==='AbortError')return}
   }
   try{
     const url=URL.createObjectURL(new Blob([data],{type:mime+';charset=utf-8'}));
     const a=document.createElement('a');a.href=url;a.download=name;a.style.display='none';
     document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Saved '+name);
+    setTimeout(()=>URL.revokeObjectURL(url),30000);toast('Saved '+name);return true
   }catch(e){toast('Could not save the file')}
 }
 const fileStamp=()=>new Date().toISOString().slice(0,10);
@@ -5918,11 +5918,11 @@ async function firstProfile(){
   };
   skip.before(action)
 }
-function confirmBox(title,msg,okLabel,onOk,plain){   // plain: a choice that harms nothing, so its button is not the red of a deletion
+function confirmBox(title,msg,okLabel,onOk,plain,extra=''){   // plain: a choice that harms nothing, so its button is not the red of a deletion
   setPopB();
   const side=popSide(TAPPED&&document.contains(TAPPED)&&Date.now()-TAPPEDAT<1500?TAPPED:document.activeElement);   // iPhone does not focus a button when it is tapped, so remember the tap itself
   const had=$('#modalRoot .modal');
-  $('#modalRoot').innerHTML=`<div class="modal${side==='top'?' fromtop':''}${had?' still':''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="pcard"><div class="grab"><b>${esc(title)}</b><button data-act="modal-cancel" aria-label="Close">${XICON}</button></div><div class="popbody"><p class="muted">${esc(msg)}</p>
+  $('#modalRoot').innerHTML=`<div class="modal${side==='top'?' fromtop':''}${had?' still':''}" role="alertdialog" aria-modal="true" aria-label="${esc(title)}"><div class="pcard"><div class="grab"><b>${esc(title)}</b><button data-act="modal-cancel" aria-label="Close">${XICON}</button></div><div class="popbody"><p class="muted">${esc(msg)}</p>${extra}
 <div class="row" style="justify-content:flex-end;gap:8px"><button class="btn" data-act="modal-cancel">Cancel</button><button class="btn ${plain?'primary':'danger'}" data-act="modal-ok">${esc(okLabel)}</button></div></div></div></div>`;
   confirmBox.ok=onOk;confirmBox.back=TAPPED&&document.contains(TAPPED)?TAPPED:document.activeElement;
   const c=$('#modalRoot [data-act="modal-cancel"]');if(c)c.focus({preventScroll:true});
@@ -6695,13 +6695,14 @@ const ACT={
   'cloud-on':()=>{if(S.settings.cloud)return;if(!CL.avail){toast('iCloud Drive is off for Slate on this device');return}S.settings.cloud=true;CL.at=0;CL.err='';save();render();cloudSync()},
   'cloud-off':()=>{if(!S.settings.cloud)return;S.settings.cloud=false;clearTimeout(CL.t);CL.t=0;save();render()},
   'export':()=>tericDlg('Export',`<div class="exl"><button class="btn${backupAge()===0?'':' primary'}" data-act="export-json"><b>Slate backup</b><i>.json</i></button><button class="btn" data-act="export-uddf"><b>UDDF</b><i>.uddf</i></button><button class="btn" data-act="export-csv"><b>Spreadsheet</b><i>.csv</i></button></div>`),
-  'export-json':async()=>{exDone();saveFile('slate-backup-'+fileStamp()+'.json',await backupWithPhotos());S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
+  'export-json':async()=>{exDone();if(!await saveFile('slate-backup-'+fileStamp()+'.json',await backupWithPhotos()))return;S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
   'export-uddf':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF())},
   'export-csv':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.csv',toCSV())},
   storage:el=>{const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
     openPop('Storage',`<div class="stpop"><div class="opt"><div class="ot"><b>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</b>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Erases every dive, gear item, and site of yours on this device, in iCloud, and on your other devices.':'Erases every dive, gear item, and site of yours on this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div></div>`,el)},
-  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'All dives, gear, and your sites will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives, gear, and your sites on this device will be erased. This cannot be undone.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();S.dives=[];S.gear=[];S.sites=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')})},
+  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'All dives, gear, and your sites will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives, gear, and your sites on this device will be erased. This cannot be undone.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();S.dives=[];S.gear=[];S.sites=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
+    '<div class="exl" style="margin-bottom:12px"><button class="btn primary" style="justify-content:center" data-act="export-json">Back up data</button></div>')},
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
   'edit-gear':el=>{const g=S.gear.find(x=>x.id===el.dataset.id);SH={gear:{...g}};openSheet(gearSheet(SH.gear))},
