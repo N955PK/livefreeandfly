@@ -491,6 +491,10 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .gtog.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .gtog.on::before{content:"✓ "}
 .chk{display:flex;align-items:center;gap:10px;font-size:1rem;font-weight:600}
+.dcpick-h{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.85rem;font-weight:600;padding-bottom:6px}
+.dcpick{max-height:min(50vh,420px);overflow:auto;-webkit-overflow-scrolling:touch;border-bottom:1px solid var(--line)}
+.dcpick .opt{cursor:pointer}
+.dcpick input[type=checkbox]{appearance:auto;width:22px;height:22px;margin:0;accent-color:var(--accent);flex:none}
 .chk input{width:20px;height:20px;accent-color:var(--accent);flex:none}
 /* the app strip: mark at the left, name in the middle, search and More at the right */
 #strip .top{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;height:var(--sh)}
@@ -7186,6 +7190,22 @@ function dcAsk(text){
     tericDlg('Dive computer',trBody(text,`<input type="text" id="dcask" inputmode="numeric" autocomplete="off" aria-label="Code"><div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="dc-ask-ok">Continue</button></div>`));
     const e=$('#dcask');if(e)e.focus()});
 }
+/* the new dives on the computer, all ticked, newest first: the person unticks any to leave behind */
+function dcPick(items,verb){
+  items=items.slice().sort((a,b)=>String(b.start).localeCompare(String(a.start)));
+  return new Promise(ok=>{BT.ask=v=>{BT.ask=null;ok(v)};
+    const rows=items.map((x,i)=>{const d=dObj(x.start),bits=[fTime(x.start),x.depth>0&&fD(x.depth),x.mins>0&&fMin(x.mins)].filter(Boolean);
+      return `<label class="opt"><input type="checkbox" value="${i}" checked><span class="ot"><b>${isNaN(d)?'Unknown date':esc(d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'}))}</b>${bits.length?`<small>${esc(bits.join(' · '))}</small>`:''}</span></label>`}).join('');
+    tericDlg('Dive computer',`<div class="dcpick-h"><span>${items.length} new dive${items.length===1?'':'s'}</span>${items.length>1?'<button class="lnk" id="dcpick-all">Select none</button>':''}</div>
+<div class="dcpick" id="dcpick">${rows}</div><div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" id="dcpick-go"></button></div>`);
+    const box=$('#dcpick'),go=$('#dcpick-go'),all=$('#dcpick-all');
+    const upd=()=>{const n=$$('input:checked',box).length;go.textContent=n?verb+' '+n:verb;go.disabled=!n;if(all)all.textContent=n===items.length?'Select none':'Select all'};
+    box.addEventListener('change',upd);
+    if(all)all.addEventListener('click',()=>{const on=$$('input:checked',box).length!==items.length;$$('input',box).forEach(e=>{e.checked=on});upd()});
+    go.addEventListener('click',()=>{const pick=$$('input:checked',box).map(e=>items[+e.value]);if(pick.length&&BT.ask)BT.ask(pick)});
+    upd();
+  });
+}
 async function dcGo(id,hit){
   const drv=hit.driver,dev=BT.devs[id]||{};let model=hit.model;
   const step=(t,sub)=>{if(BT.open&&!BT.ask)tericDlg('Dive computer',trBody(t,sub||''))};
@@ -7209,6 +7229,12 @@ async function dcGo(id,hit){
       dive:n=>{let d=null;try{d=dcDive(n,drv,model)}catch(e){trLog('dive: '+e.message)}if(d){got.push(d);fps.push(key(n.fp))}else failed++},
       progress:t=>step(t),log:t=>trLog(String(t)),cancelled:()=>!BT.open,
       setModel:m=>{if(m){model=String(m).slice(0,40);BT.model=dcName(drv,model)}},ask:t=>dcAsk(t),get:k=>dcStore(drv.id+':'+(dev.name||'')+':'+k),set:(k,v)=>{dcStore(drv.id+':'+(dev.name||'')+':'+k,v)}});
+    if(got.length){
+      const pick=await dcPick(got.map((d,i)=>({start:d.start,depth:d.maxDepth,mins:d.duration,i})),'Add');
+      if(!pick){trTidy();return}
+      const keep=new Set(pick.map(x=>x.i));
+      for(let i=got.length-1;i>=0;i--)if(!keep.has(i)){got.splice(i,1);fps.splice(i,1)}
+    }
     await dcDone(got,fps,failed);
   }catch(e){
     if(got.length){dcKeep(got,fps);BT.busy=false;
@@ -9212,8 +9238,11 @@ async function tericGo(id){
     BT.model=info.modelName&&info.modelName!=='Shearwater'?info.modelName:'dive computer';trLog('device '+JSON.stringify(info));
     const man=await link.manifest();trLog('manifest '+man.length);
     const seen=trSeen(),todo=man.filter(m=>!seen.has(m.ticks)&&!S.dives.some(x=>x.id==='swb'+m.ticks));
+    if(!todo.length){await tericDone(link,0,0);return}
+    const pick=await dcPick(todo.map(m=>({start:new Date(m.ticks*1000).toISOString().slice(0,16),m})),'Add');   // the watch's own clock
+    if(!pick){trTidy();return}
+    const todo2=pick.map(x=>x.m).reverse();todo.length=0;todo.push(...todo2);
     total=todo.length;
-    if(!total){await tericDone(link,0,0);return}
     for(let i=0;i<todo.length;i++){
       step(`Downloading dive ${i+1} of ${total}…`);
       try{
