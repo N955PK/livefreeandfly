@@ -226,12 +226,6 @@ table.t tr:last-child td{border-bottom:0}
 .photos{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;display:block;background:var(--surface2)}
 .photos .ph{position:relative}
-.photo-progress{width:min(320px,90vw);border:0;padding:24px;border-radius:24px;color:var(--ink);background:var(--surface);text-align:center}
-.photo-progress::backdrop{background:rgba(0,0,0,.55)}
-.photo-progress p{color:var(--ink2);font-size:.9rem;margin:6px 0 14px}
-.photo-progress progress{width:100%;accent-color:var(--accent);margin-bottom:12px}
-.photo-progress div{display:flex;gap:10px;justify-content:center}
-.photo-progress [hidden]{display:none}
 .photo-open{display:block;width:100%;padding:0;background:none;border:0}
 .photos .photo-first{position:absolute;bottom:4px;left:4px;width:32px;height:32px;border-radius:50%;border:0;background:#0009;color:white;font-size:19px}
 .form .photos .x{width:32px;height:32px}
@@ -5858,16 +5852,16 @@ function pickDraftPhotos(){
     if(!save()){live.photos=before;return}
     if(route().name==='dive'&&route().id===live.id&&!$('#sheetRoot .sheet'))render();
     toast(valid.length===1?'Photo added to dive':'Photos added to dive')
-  },true)
+  })
 }
-async function pickDivePhotos(limit,accept,quiet){
+async function pickDivePhotos(limit,accept){
   if(limit<=0)return;
   const picker=nativePlugin('SlateInbox');
   const browser=()=>{
     const input=$('#phin');
     input.onchange=()=>{
       const files=[...input.files];input.value='';input.onchange=null;
-      if(files.length)addPhotos(Math.min(limit,files.length),i=>shrinkImage(files[i]),accept,quiet)
+      if(files.length)addPhotos(Math.min(limit,files.length),i=>shrinkImage(files[i]),accept)
     };
     input.click()
   };
@@ -5880,61 +5874,14 @@ async function pickDivePhotos(limit,accept,quiet){
         const r=await picker.readDivePhoto({batch,index,store:!!PHOTO.P});
         if(r.ref&&r.path){PHOTO.known(r.ref,r.path);return r.ref}
         return r.photo
-      },accept,quiet)
+      },accept)
     }finally{await picker.endDivePhotos({batch})}
   }catch(e){
     if(e.code==='UNIMPLEMENTED')browser();
     else toast('Could not open Photos')
   }
 }
-async function addPhotos(count,read,accept,quiet){
-  if(quiet)return addQuietly(count,read,accept);
-  const dialog=document.createElement('dialog');
-  dialog.className='photo-progress';dialog.setAttribute('aria-labelledby','photo-title');
-  dialog.innerHTML='<b id="photo-title">Adding photos</b><p role="status"></p><progress aria-label="Photos processed"></progress><div><button class="btn primary" hidden>Try again</button><button class="btn">Cancel</button></div>';
-  document.body.append(dialog);
-  const title=$('b',dialog),status=$('p',dialog),bar=$('progress',dialog),[retry,stop]=$$('button',dialog);
-  const results=new Array(count).fill(null),frame=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  let cancel;
-  const stopped=new Promise(resolve=>{cancel=resolve});
-  stop.onclick=()=>cancel(null);
-  dialog.oncancel=e=>{e.preventDefault();cancel(null)};
-  dialog.showModal();
-  try{
-    let remaining=results.map((_,i)=>i);
-    while(remaining.length){
-      retry.hidden=true;stop.textContent='Cancel';bar.hidden=false;bar.max=remaining.length;bar.value=0;
-      title.textContent=remaining.length===1?'Adding photo':'Adding photos';
-      for(const i of remaining){
-        status.textContent='Photo '+(i+1)+' of '+count;
-        await frame();
-        const task=async()=>{
-          const src=await read(i);
-          if(!isPhoto(src))throw Error('Invalid photo');
-          const im=new Image();im.src=PHOTO.src(src);await im.decode();
-          return src
-        };
-        const src=await Promise.race([stopped,task().catch(()=>false)]);
-        if(src===null)return;
-        if(src)results[i]=src;
-        bar.value++
-      }
-      remaining=remaining.filter(i=>!results[i]);
-      if(!remaining.length)break;
-      title.textContent=remaining.length===1?'Couldn’t load one photo':'Couldn’t load '+remaining.length+' photos';
-      status.textContent='Check your connection and try again.';
-      bar.hidden=true;retry.hidden=false;stop.textContent=remaining.length<count?'Keep '+(count-remaining.length):'Cancel';
-      if(!await Promise.race([stopped,new Promise(resolve=>retry.onclick=()=>resolve(true))]))break
-    }
-    const valid=results.filter(Boolean);
-    if(valid.length){
-      retry.hidden=true;stop.hidden=true;title.textContent='Adding photos';status.textContent='';
-      await accept(valid);
-      await frame()
-    }
-  }finally{dialog.close();dialog.remove()}
-}
-async function addQuietly(count,read,accept){
+async function addPhotos(count,read,accept){
   toast(count===1?'Uploading photo in the background':'Uploading photos in the background');
   const valid=[];
   for(let i=0;i<count;i++){
@@ -8362,7 +8309,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    const before={...live};
    live.photos=[...(live.photos||[]),...photos];live.feedPending=true;touch(live);
    if(!save()){S.dives[S.dives.indexOf(live)]=before;noteSeen()}
-  },true)
+  })
  }
  function menu(p){
   const add=photoSource(p)?button('add-photos','Add photos',p.id,'btn primary'):'';
