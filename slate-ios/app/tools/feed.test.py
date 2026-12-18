@@ -555,7 +555,7 @@ def improvements(browser, theme):
     p.set_default_timeout(5500)
     p.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
     p.add_init_script(INIT.replace('dives:[dive]',"""dives:[dive,{...dive,id:'two',site:'Garden',start:'2026-05-21T10:00',lat:null,lon:null},
-      {...dive,id:'three',site:'Garden',start:'2026-05-22T10:00',lat:null,lon:null}]""").replace(' me:async()=>',""" alerts:async opts=>{(window.alertCalls??=[]).push(opts);return {enabled:true}},
+      {...dive,id:'three',site:'Garden',start:'2026-05-21T14:00',lat:null,lon:null}]""").replace(' me:async()=>',""" alerts:async opts=>{(window.alertCalls??=[]).push(opts);return {enabled:true}},
  me:async()=>"""))
     errors=[]
     p.on('pageerror',lambda e:(print(e),errors.append(str(e))))
@@ -569,7 +569,18 @@ def improvements(browser, theme):
     p.locator('#splash').wait_for(state='hidden')
     act('tidy-sites')
     assert 'Missing pin' in p.locator('.cleanup').text_content()
-    act('close-sheet')
+    act('batch-start')
+    p.tap('button[data-day="2026-05-21"]')
+    assert p.locator('#batch-count').inner_text()=='2 selected'
+    act('batch-next')
+    p.fill('#batch-place','Bonai')
+    p.tap('[data-act=batch-suggest][data-place="Bonaire"]')
+    act('batch-apply')
+    assert p.evaluate("S.dives.filter(d=>d.place==='Bonaire' && d.site==='Garden' && d.lat==null).length===2")
+    assert p.evaluate("S.dives[0].place==='Cozumel, Mexico'")
+    act('toast-undo')
+    assert p.evaluate("S.dives.every(d=>d.place==='Cozumel, Mexico')")
+    act('tidy-sites')
     act('batch-start')
     p.fill('#batch-q','Garden')
     act('batch-all')
@@ -586,6 +597,7 @@ def improvements(browser, theme):
     assert 'Maya Chen' in p.locator('#modalRoot').inner_text()
     p.tap('#modalRoot [data-act=modal-cancel]')
     p.goto('https://slate.test/#more')
+    act('tidy-sites')
     act('batch-start')
     p.fill('#batch-q','Garden')
     act('batch-all')
@@ -596,7 +608,7 @@ def improvements(browser, theme):
     p.fill('#sc-name','New Garden')
     act('sc-ok')
     assert p.evaluate("S.dives.filter(d=>d.site==='New Garden'&&d.lat===12.34).length===2")
-    act('batch-start')
+    act('tidy-sites')
     p.fill('#batch-q','Garden')
     act('batch-all')
     act('batch-next')
