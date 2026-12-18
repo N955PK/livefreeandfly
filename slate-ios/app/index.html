@@ -3457,12 +3457,15 @@ function planLoad(){
   return PLAN||(PLAN=PLAN_DEF())
 }
 function planSave(){try{localStorage.setItem('slate-plan',JSON.stringify(PLAN))}catch(e){}}
+/* The gradient factor high the diver's computer used on the latest dive that recorded one; otherwise the one in Settings. */
+let plHi=80;
+function plGf(){const d=sorted().filter(x=>x.gfHi>0&&disc(x)==='scuba').pop();return d?{hi:d.gfHi,from:d.computer&&d.computer.model||'your computer'}:{hi:S.settings.gfHi,from:null}}
 const plSf=()=>SURF*Math.exp(-(PLAN.alt||0)/8434);   // surface pressure at altitude
 const plGas=()=>({o2:PLAN.gas,he:0});
 const plRows=()=>imp()?PLN.rowsFt.map(f=>f/FT):PLN.rowsM;
 /* The no-stop limit from these tissues: the most bottom time at this depth before the ceiling leaves the surface. */
 function plNdl(T0,depth,sf){
-  const T=cloneT(T0),g=plGas(),r=rho(PLAN.water),gf=S.settings.gfHi/100,desc=depth/PLN.desc;
+  const T=cloneT(T0),g=plGas(),r=rho(PLAN.water),gf=plHi/100,desc=depth/PLN.desc;
   if(depth<=0)return Infinity;
   step(T,sf+depth/2*r,g,'oc',0,desc);
   if(ceilBar(T,gf)>sf)return 0;
@@ -3491,7 +3494,7 @@ function plSac(){
   return v.length>=3?{l:mean(v.map(b=>b.l)),mine:true}:{l:20,mine:false};
 }
 function planCalc(){
-  const P=planLoad(),sf=plSf(),r=rho(P.water),air={o2:21,he:0},last=P.last?plLast():null;
+  const P=planLoad(),sf=plSf(),r=rho(P.water),air={o2:21,he:0},last=P.last?plLast():null,gf=plGf();plHi=gf.hi;
   let T=newT(sf);const acc={gas:0,cns:0,otu:0};
   if(last){T=cloneT(last.an.endT);step(T,sf,air,'oc',0,last.gap);acc.cns=(last.an.cns||0)*Math.pow(.5,last.gap/90)}
   const fresh=newT(sf),mod=Math.max(0,(1.4/(P.gas/100)-sf)/r),sac=plSac(),tank=usualTank();
@@ -3514,7 +3517,7 @@ function planCalc(){
     return{T0,depth,time,limit,rnt,over,minSi,deep:depth>mod,po:(sf+depth*r)*P.gas/100,used,left:tank[2]-used};
   });
   const n=dives.length+(last?1:0),deco=dives.some(d=>d.over);
-  return{dives,last,mod,sac,tank,cns:acc.cns,otu:acc.otu,fly:deco?24:n>1?18:12,sf};
+  return{dives,last,mod,sac,tank,gf,cns:acc.cns,otu:acc.otu,fly:deco?24:n>1?18:12,sf};
 }
 const plMin=m=>m===Infinity?'No limit':fMin(m);
 const plHm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0');
@@ -3545,12 +3548,12 @@ function planTable(c){
 function planSummary(c){
   const row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`;
   return row('Fly after',c.fly+' hours')+row('Oxygen clock',c.cns>100?'Over 100%':Math.round(c.cns)+'%',c.cns>80?'pl-bad':'')+
-    row(c.sac.mine?'Your breathing':'Typical breathing',fSAC(c.sac.l))+row('Tank',esc(c.tank[0]));
+    row(c.sac.mine?'Your breathing':'Typical breathing',fSAC(c.sac.l))+row('Tank',esc(c.tank[0]))+row('Gradient factor high',Math.round(c.gf.hi));
 }
 function plannerSheet(){
   const P=planLoad(),c=planCalc(),fld=(id,label,val,extra)=>`<label class="f">${label}<input type="number" inputmode="decimal" id="${id}" value="${val==null?'':val}" ${extra||''}></label>`;
   const show=m=>m==null?'':imp()?Math.round(m*FT):r1(m);
-  const help=`Slate works these out with the Bühlmann ZHL-16C model it uses for your logged dives, at your gradient factor high of ${Math.round(S.settings.gfHi)}. Bottom time counts from leaving the surface, descending at ${imp()?'60 ft':'18 m'} a minute. Each dive ascends at ${imp()?'30 ft':'9 m'} a minute with a 3-minute stop at ${imp()?'15 ft':'5 m'}. Repeat dives start with the nitrogen left from the dives before, which is the residual nitrogen tables add. Gas use is worked out from your breathing rate over your last logged dives and your usual tank. These are estimates for planning; your dive computer or tables have the final say.`;
+  const help=`Slate works these out with the Bühlmann ZHL-16C model it uses for your logged dives, at a gradient factor high of ${Math.round(plGf().hi)}${plGf().from?', the one '+esc(plGf().from)+' used on your last dive':', from Settings'}. Bottom time counts from leaving the surface, descending at ${imp()?'60 ft':'18 m'} a minute. Each dive ascends at ${imp()?'30 ft':'9 m'} a minute with a 3-minute stop at ${imp()?'15 ft':'5 m'}. Repeat dives start with the nitrogen left from the dives before, which is the residual nitrogen tables add. Gas use is worked out from your breathing rate over your last logged dives and your usual tank. These are estimates for planning; your dive computer or tables have the final say.`;
   const dives=P.dives.map((x,i)=>`${i?`<div class="fgrid pl-si"><label class="f">Surface interval (min)<input type="number" inputmode="numeric" id="pl-s-${i}" value="${x.si==null?'':x.si}"></label></div><div id="pl-n-${i}">${planSiNote(c,i)}</div>`:''}
 <fieldset><legend>Dive ${i+1}</legend>${P.dives.length>1?`<button class="icon-btn pl-x" data-act="plan-rm" data-i="${i}" aria-label="Remove dive ${i+1}">×</button>`:''}<div class="fgrid">
 ${fld('pl-d-'+i,'Depth ('+du()+')',show(x.depth))}${fld('pl-t-'+i,'Bottom time (min)',x.time==null?'':x.time)}</div>
