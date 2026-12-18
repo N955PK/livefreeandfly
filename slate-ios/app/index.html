@@ -1711,7 +1711,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
-let S={dives:[],gear:[],sites:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038}};
+let S={dives:[],gear:[],sites:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:40,gfHi:85,startNum:0,reserve:750/14.5038}};
 let memOnly=false,corrupt=false;
 const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
 /* Dive photos. In the iPhone app each photo is a file of its own, named by a hash of its bytes, and a dive holds "ph:"
@@ -1847,7 +1847,8 @@ const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forE
 const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear'||t.kind==='site')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
 const CLOCK0=(()=>{try{return new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hour12===false?'24':'12'}catch(e){return '12'}})();   // what the device itself uses, until the person chooses
 function cleanSettings(o){
-  const d={units:'imperial',theme:'auto',gfLo:50,gfHi:80,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
+  const d={units:'imperial',theme:'auto',gfLo:40,gfHi:85,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
+  if(!x.gfSet&&x.gfLo===50&&x.gfHi===80){x.gfLo=d.gfLo;x.gfHi=d.gfHi}   // the old default, never chosen, follows the new one
   x.units=x.units==='metric'?'metric':'imperial';x.accentCustom=/^#[0-9a-f]{6}$/i.test(x.accentCustom)?x.accentCustom.toLowerCase():undefined;if(x.accentCustom===undefined)delete x.accentCustom;x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
   x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;delete x.autoBackup;x.cloud=x.cloud===true;x.clock=x.clock==='24'||x.clock==='12'?x.clock:CLOCK0;
   return x;
@@ -3458,7 +3459,7 @@ function planLoad(){
 }
 function planSave(){try{localStorage.setItem('slate-plan',JSON.stringify(PLAN))}catch(e){}}
 /* The gradient factor high the diver's computer used on the latest dive that recorded one; otherwise the one in Settings. */
-let plHi=80;
+let plHi=85;
 function plGf(){const d=sorted().filter(x=>x.gfHi>0&&disc(x)==='scuba').pop();return d?{hi:d.gfHi,from:d.computer&&d.computer.model||'your computer'}:{hi:S.settings.gfHi,from:null}}
 const plSf=()=>SURF*Math.exp(-(PLAN.alt||0)/8434);   // surface pressure at altitude
 const plGas=()=>({o2:PLAN.gas,he:0});
@@ -5733,7 +5734,7 @@ const glossHtml=()=>`<dt id="gl-oc-rec" data-kind="Dive types">OC Rec</dt><dd>Re
 <dt id="gl-mode" data-kind="Dive types">CCR</dt><dd>A closed circuit rebreather removes carbon dioxide from exhaled gas and adds oxygen so you can breathe the gas again. Slate uses the recorded loop ppO₂ or, if unavailable, the setpoints you enter.</dd>
 <dt id="gl-gauge" data-kind="Dive types">Gauge</dt><dd>The dive computer tracks depth and time. It does not calculate decompression stops or how long you can stay before you need them.</dd>
 <dt id="gl-free" data-kind="Dive types">Freedive</dt><dd>Freediving means diving on a single breath. A session can include several dives with surface intervals between them.</dd>
-<dt id="gl-gf">Gradient factor (GF)</dt><dd>How close to the model’s limit you let your tissues get, as a percentage: 0% is no extra gas and 100% is the limit itself, the M-value. Lower is more conservative. It is set as two numbers, such as 50/80. <b>GF low</b> applies at your first, deepest stop and <b>GF high</b> when you surface. Slate starts at 50/80, and you can change it in Settings.</dd>
+<dt id="gl-gf">Gradient factor (GF)</dt><dd>How close to the model’s limit you let your tissues get, as a percentage: 0% is no extra gas and 100% is the limit itself, the M-value. Lower is more conservative. It is set as two numbers, such as 40/85. <b>GF low</b> applies at your first, deepest stop and <b>GF high</b> when you surface. Slate starts at 40/85, and you can change it in Settings.</dd>
 <dt id="gl-m">M-value</dt><dd>The most inert gas (nitrogen, and helium on trimix) a tissue can hold at a given depth before the model calls it unsafe. It rises as you get shallower.</dd>
 <dt id="gl-sgf">Surface GF</dt><dd>How loaded your fullest tissue would be if you were at the surface at that moment. Mid-dive it runs well past 100%, which is normal. The value that matters is the one when you surface: under your GF high means you came up inside your limit.</dd>
 <dt id="gl-gf99">GF99</dt><dd>How loaded your fullest tissue is at your current depth, on the same scale. Over 100% means past the model’s limit at that depth.</dd>
@@ -7027,7 +7028,7 @@ document.addEventListener('input',e=>{
   if(t.id==='bd-name2'){const edit=t.closest('#bd-edit');if(!edit.dataset.photo&&!edit.querySelector('canvas'))paintBuddyPhoto(edit);return}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent+' '+(dt.dataset.kind||'')).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}
   if(t.id==='q'){UI.q=t.value;clearTimeout(UI.qt);UI.qt=setTimeout(()=>{const l=$('#dlist');if(l)l.innerHTML=diveRows()},S.dives.length>150?140:0)}
-  if(t.dataset&&t.dataset.set){const k=t.dataset.set;if(k!=='reserve')S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo')S.settings.gfLo=clamp(S.settings.gfLo||50,5,100);if(k==='gfHi')S.settings.gfHi=clamp(S.settings.gfHi||80,20,120);if(k==='startNum')S.settings.startNum=Math.max(0,Math.round(S.settings.startNum));if(k==='reserve'){const v=pIn(num(t.value));S.settings.reserve=v>=10&&v<=150?v:RES()}if(k==='gfLo'||k==='gfHi'){clearAC(true)}if(k==='tank'){TR.key=null;stampTanks(true)}save()}
+  if(t.dataset&&t.dataset.set){const k=t.dataset.set;if(k!=='reserve')S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo')S.settings.gfLo=clamp(S.settings.gfLo||40,5,100);if(k==='gfHi')S.settings.gfHi=clamp(S.settings.gfHi||85,20,120);if(k==='gfLo'||k==='gfHi')S.settings.gfSet=true;if(k==='startNum')S.settings.startNum=Math.max(0,Math.round(S.settings.startNum));if(k==='reserve'){const v=pIn(num(t.value));S.settings.reserve=v>=10&&v<=150?v:RES()}if(k==='gfLo'||k==='gfHi'){clearAC(true)}if(k==='tank'){TR.key=null;stampTanks(true)}save()}
 });
 document.addEventListener('change',e=>{
   if(e.target.id==='f-start'&&e.target.nextElementSibling)e.target.nextElementSibling.textContent=whenFace(e.target.value);
