@@ -158,6 +158,10 @@ label.f>input,label.f>select,label.f>textarea{margin-top:4px;font-weight:400;col
 @media (min-width:640px){.fgrid.c3{grid-template-columns:repeat(3,1fr)}.fgrid.c4{grid-template-columns:repeat(4,1fr)}}
 .fgrid.when{grid-template-columns:minmax(0,1fr) 116px;margin-bottom:8px}
 .fgrid.when select{padding-right:30px;background-position:calc(100% - 12px) 50%}
+.when-in{position:relative;display:block;margin-top:4px}
+label.f .when-in>input{margin-top:0;color:transparent;-webkit-text-fill-color:transparent}
+.when-in>input::-webkit-datetime-edit,.when-in>input::-webkit-date-and-time-value{opacity:0}
+.when-face{position:absolute;inset:0 12px 0 18px;display:flex;align-items:center;pointer-events:none;color:var(--ink);font-weight:400;font-size:max(16px,1.0625rem);white-space:nowrap;overflow:hidden}
 .form-photos{margin-top:12px}
 @media (max-width:388px){.fgrid.when{grid-template-columns:minmax(0,1fr)}.fgrid.when select{padding-right:36px;background-position:calc(100% - 15px) 50%}}
 fieldset{border:1px solid var(--line);border-radius:14px;margin:0;padding:12px;min-width:0}
@@ -2075,6 +2079,7 @@ const fDay=s=>{const d=dObj(s);return isNaN(d)?'–':d.toLocaleDateString(undefi
 const DFMT=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'}),DMEMO=new Map();
 const fRange=(a,b)=>{if(!b||a.slice(0,10)===b.slice(0,10))return fDate(a);try{return DFMT.formatRange(dObj(a),dObj(b))}catch(e){return fDate(a)+' – '+fDate(b)}};
 const fDate=s=>{let v=DMEMO.get(s);if(v===undefined){const d=dObj(s);v=isNaN(d)?'–':DFMT.format(d);if(DMEMO.size>5000)DMEMO.clear();DMEMO.set(s,v)}return v};
+const whenFace=s=>{const d=s?dObj(s):null;return d&&!isNaN(d)?d.toLocaleString(undefined,{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:S.settings.clock!=='24'}):''};
 const fTime=s=>{const d=dObj(s);return isNaN(d)?'':d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit',hour12:S.settings.clock!=='24'})};
 const fMonth=s=>{const d=dObj(s+'-01T00:00');return isNaN(d)?s:d.toLocaleDateString(undefined,{month:'long',year:'numeric'})};
 const gname=g=>{const o=Math.round(g.o2),h=Math.round(g.he||0);return h>0?o+'/'+h:o===21?'Air':o===100?'Oxygen':'EAN'+o};
@@ -5705,7 +5710,7 @@ ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm
   const c=d.computer||{};
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Log a dive':'Edit dive'}"><div class="bar dive-form-bar"><button class="btn ghost" data-act="close-sheet">Cancel</button><b class="sp" style="text-align:center">${isNew?'Log a dive':'Edit dive'}</b><button class="btn primary" data-act="save-dive">Save</button></div>
 <div class="body" id="frm"><div class="stack form">
-<section class="fsec"><div class="fgrid when">${fld('f-start','Date and time',d.start,'datetime-local')}
+<section class="fsec"><div class="fgrid when"><label class="f">Date and time <span class="required-mark" aria-hidden="true">*</span><span class="when-in"><input required type="datetime-local" id="f-start" value="${esc(d.start||'')}"><span class="when-face" aria-hidden="true">${esc(whenFace(d.start))}</span></span></label>
 <label class="f">Mode<select id="f-mode" data-change="mode">${Object.entries(MODES).map(([k,l])=>`<option value="${k}" ${d.mode===k?'selected':''}>${l}</option>`).join('')}</select></label></div><div class="fgrid">
 <label class="f full">Site<input type="text" id="f-site" autocomplete="off" value="${esc(d.site||'')}" placeholder="Palancar Gardens"></label><div class="sug" id="site-sug"></div>
 <label class="f full">Place<input type="text" id="f-place" value="${esc(d.place||'')}" placeholder="Cozumel, Mexico"></label>
@@ -6839,6 +6844,7 @@ document.addEventListener('input',e=>{
   if(t.id==='accent-custom'&&/^#[0-9a-f]{6}$/i.test(t.value)){S.settings.accent='custom';S.settings.accentCustom=t.value.toLowerCase();applyTheme();   // live, without redrawing the page under the picker
     const sw=t.closest('.swat');if(sw){sw.style.setProperty('--c',t.value);sw.classList.add('on','set');sw.setAttribute('aria-checked','true');document.querySelectorAll('.swats .swat:not(.cust)').forEach(b=>{b.classList.remove('on');b.setAttribute('aria-checked','false')})}
     clearTimeout(t._sv);t._sv=setTimeout(save,400);return}
+  if(t.id==='f-start'&&t.nextElementSibling)t.nextElementSibling.textContent=whenFace(t.value);
   if(t.id==='f-tmin'){clearTimeout(WT);WT=setTimeout(()=>followWater(true),250)}
   if(/^g-n-[0-9]+$/.test(t.id))t.closest('fieldset').querySelector('legend').textContent=t.value.trim()||'T'+(+t.id.slice(4)+1);
   if(/^g-[vr]-[0-9]+$/.test(t.id))$('#g-t-'+t.id.slice(4)).value='';
@@ -6858,6 +6864,7 @@ document.addEventListener('input',e=>{
   if(t.dataset&&t.dataset.set){const k=t.dataset.set;if(k!=='reserve')S.settings[k]=t.type==='number'?(num(t.value)||0):t.value;if(k==='gfLo')S.settings.gfLo=clamp(S.settings.gfLo||50,5,100);if(k==='gfHi')S.settings.gfHi=clamp(S.settings.gfHi||80,20,120);if(k==='startNum')S.settings.startNum=Math.max(0,Math.round(S.settings.startNum));if(k==='reserve'){const v=pIn(num(t.value));S.settings.reserve=v>=10&&v<=150?v:RES()}if(k==='gfLo'||k==='gfHi'){clearAC(true)}if(k==='tank'){TR.key=null;stampTanks(true)}save()}
 });
 document.addEventListener('change',e=>{
+  if(e.target.id==='f-start'&&e.target.nextElementSibling)e.target.nextElementSibling.textContent=whenFace(e.target.value);
   const t=e.target;
   if(t.id==='bd-photo-file'){const file=t.files?.[0];t.value='';if(file)loadBuddyPhoto(t.closest('#bd-edit'),file);return}
   if(['tank','mix'].includes(t.dataset?.change)&&t.value===''){t.closest('fieldset').querySelector('details').open=true;return}
