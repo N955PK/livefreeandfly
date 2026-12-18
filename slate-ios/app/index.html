@@ -1003,7 +1003,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .linkbtns{display:flex;flex-direction:column;gap:10px}
 .bdform label{display:block;font-size:.85rem;font-weight:600;margin:0 0 12px}.bdform input{display:block;width:100%;margin-top:6px;box-sizing:border-box}.bdform .muted{margin:0 0 14px}.bdform .wide{width:100%;justify-content:center}
 .dngt{color:var(--coral)}
-:is(#app,#pgin) .stack.buddies>.dtabs+*{margin-top:18px}
+
 .buddies .opt:first-child{border-top:0}
 .buddies .card:not(.bdform){padding-top:3px;padding-bottom:3px}
 #bd-res:empty{display:none}
@@ -1677,11 +1677,13 @@ html:has(.sf-view[open]),body:has(.sf-view[open]){overflow:hidden}
 .sf .sf-thread .actions .lnk{color:var(--accent)}
 .sf .sf-thread .actions{flex-wrap:wrap;row-gap:0}
 #app .stack.buddies>.sf-pull{margin:0;height:0;display:grid;place-items:center;overflow:hidden;pointer-events:none;color:var(--accent)}
-#app .stack.buddies>.sf-pull+*{margin-top:18px}
+#app .stack.buddies>.sf-pull+*{margin-top:0}
 .sf-pull svg{width:44px;height:44px;margin-top:12px}
 .sf-pull .swimmer,.fish-load .swimmer{transform-origin:24px 24px}
 .fish-load{display:grid;place-items:center;padding:36px 0;color:var(--accent)}
 .fish-load svg{width:44px;height:44px}
+:is(#app,#pgin) .card.fish-off{color:var(--accent);padding-top:44px}.fish-off svg{width:52px;height:52px}
+.sf-pull.refreshing~.fish-off svg,.sf-pull.refreshing~* .fish-off svg{display:none}
 @media(prefers-reduced-motion:no-preference){
   .sf-pull .swimmer{transform:rotate(var(--turn,0deg))}
   .sf-pull.refreshing .swimmer,.fish-load .swimmer{animation:swim 1.15s linear infinite}
@@ -4133,6 +4135,7 @@ const SWIMMER=`<svg viewBox="0 0 48 48" aria-hidden="true">
     <circle cx="7" cy="20" r="1.2"/><circle cx="10" cy="14" r="1.7"/>
     <path fill-rule="evenodd" d="M18 7 13 3q-1 4 1 9l4-3q8 7 17-1-7-9-17-1Zm11-1a1.15 1.15 0 1 0 0 2.3A1.15 1.15 0 0 0 29 6Z"/>
    </g></svg>`;
+const fishOff=msg=>`<div class="card empty fish-off">${SWIMMER}<h2>${esc(String(msg||'Could not connect').replace(/\.$/,''))}</h2><p class="muted">Pull down to refresh</p></div>`;
 const fishLoad=label=>`<div class="fish-load" role="status" aria-label="${label}">${SWIMMER}</div>`;
 const BOWL=`<svg class="bowl" viewBox="0 0 96 96" role="img" aria-label="An empty fishbowl" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4">
 <defs><clipPath id="bowlc"><path d="M48 14A34 34 0 0 1 67.300 76H28.700A34 34 0 0 1 48 14Z"/></clipPath></defs>
@@ -7490,7 +7493,7 @@ function queueDiveTotal(){
 }
 function budEnter(){
   if(!pubP()||BUD.busy||Date.now()-BUD.loaded<30000)return;   // drawing the page again does not ask again
-  BUD.busy=true;BUD.loaded=Date.now();BUD.err='';(async()=>{try{if(await budFindMe())await budLoad()}catch(e){BUD.err=(e&&e.message)||'Could not reach iCloud'}
+  BUD.busy=true;BUD.loaded=Date.now();BUD.err='';return (async()=>{try{if(await budFindMe())await budLoad()}catch(e){BUD.err=(e&&e.message)||'Could not reach iCloud'}
     BUD.busy=false;if(route().name==='buddies')render();else updateBuddyDot()})()}
 function buddyAvatar(name,photo){
   const words=name.trim().split(/\s+/);
@@ -8554,7 +8557,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
     '<div id="privacy-status" role="status">'+privacyStatus()+'</div>'+
     (S.settings.feedBlocked||[]).filter(valid).map(n=>buddyPageRow(name(n),'',button('unblock','Unblock',n,'lnk'),fn(n)?.photo)).join('')+'</div></section>':'')+'</div>'
  }
- const status=()=>failure?'<div class="card"><p class="small dngt">'+esc(failure)+'</p>'+button('refresh','Try again','','btn sm')+'</div>':fishLoad('Loading feed');
+ const status=()=>failure?fishOff(failure):fishLoad('Loading feed');
  function list(){
   if(!current())reset();
   if(syncing||pending())return privacyStatus();
@@ -8572,16 +8575,16 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  let pulling=false;
  function bindPull(root){
   if(!root)return;
-  const tabs=$('.dtabs',root),threshold=78;
+  const threshold=78;
   let start=null,dragging=false,distance=0;
   const slot=document.createElement('div');
   slot.className='sf-pull';
   slot.innerHTML=SWIMMER;
-  tabs.after(slot);
+  root.prepend(slot);
   function busy(){
    slot.classList.add('refreshing');
    slot.setAttribute('role','status');
-   slot.setAttribute('aria-label','Refreshing feed');
+   slot.setAttribute('aria-label','Refreshing');
    slot.style.height='56px'
   }
   if(pulling)busy();
@@ -8591,7 +8594,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   }
   root.addEventListener('touchstart',e=>{
    cancel();
-   if(scrollY>0||loading||syncing||editing||e.touches.length!==1||e.target.closest('.dtabs,input,textarea,dialog')||$('#modalRoot .modal,#sheetRoot .sheet,#pop'))return;
+   if(scrollY>0||pulling||loading||syncing||editing||e.touches.length!==1||e.target.closest('.dtabs,input,textarea,dialog')||$('#modalRoot .modal,#sheetRoot .sheet,#pop'))return;
    start=e.touches[0]
   },{passive:true});
   root.addEventListener('touchmove',e=>{
@@ -8614,17 +8617,25 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   root.addEventListener('touchend',()=>{
    if(!dragging||distance<threshold||loading||!root.isConnected)return cancel();
    cancel();
-   if(refresh(true)){pulling=true;busy()}
+   pulling=true;busy();if(!pullAll()){pulling=false;slot.classList.remove('refreshing');slot.removeAttribute('role');slot.style.height='0px'}
   },{passive:true})
+ }
+ // Buddies, dive requests, and the feed, all again; the fish swims until every one has answered.
+ function pullAll(){
+  const jobs=[];BUD.err='';BUD.loaded=0;
+  const b=budEnter();if(b)jobs.push(b);
+  if(ME()){jobs.push(buddyDivesEnter(true));const f=refresh(true);if(f)jobs.push(f)}
+  if(!jobs.length)return null;
+  return Promise.allSettled(jobs).then(()=>{pulling=false;if(route().name==='buddies')render()});
  }
  function after(r){
   document.body.classList.toggle('sf-reading',r.name==='slate');
+  if(r.name==='buddies'&&pubP())bindPull($('#app .buddies'));
   if(!ME()||!pubP())return;
   if(r.name==='settings'){loadPrefs();return}
   if(r.name==='buddies'&&BUD.tab==='requests'){markRead();refresh()}
   if(r.name==='gear'&&BUD.tab==='feed')fineFetch();
   if(r.name==='slate'||r.name==='buddies'&&BUD.tab==='feed'){
-   if(r.name==='buddies')bindPull($('#app .buddies'));
    if(!current()||!ready||r.name!=='slate')refresh();
    paintMaps()
   }
@@ -8895,7 +8906,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {failed:()=>!!failure&&!ready,list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 function buddyDetailOpen(n){
@@ -8917,7 +8928,7 @@ function viewBuddies(){
   const me=ME(),L=BUD.links;
   if(!me){
     if(BUD.busy)return `<div class="stack">${fishLoad('Loading buddies')}</div>`;
-    if(BUD.err)return `<div class="card bdform"><p class="small dngt">${esc(BUD.err)}</p><button class="btn sm" data-act="bud-retry">Try again</button></div>`;
+    if(BUD.err)return `<div class="stack buddies">${fishOff(BUD.err)}</div>`;
     return `<div class="stack"><section class="gsec"><h2 class="gh eyebrow">Your profile</h2><div class="card bdform">
 <label>Name<input type="text" id="bd-name" maxlength="40" autocomplete="name" value="${esc(BUD.fn||'')}"></label>
 <p class="muted small">Your name and dive count are public.</p>
@@ -8930,16 +8941,14 @@ function viewBuddies(){
     return `<button class="buddy-open" data-act="buddy-detail" data-u="${esc(n)}">${buddyPageRow(budName(n),BUD.divers.get(n)?.hometown?'<small>'+esc(BUD.divers.get(n).hometown)+'</small>':'',`<span class="buddy-count">${count?count+' together':''}</span><span class="buddy-arrow" aria-hidden="true">${ICON.back}</span>`,BUD.divers.get(n)?.photo)}</button>`;
   }).join('');
   const sent=L?.sent.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="bud-off" data-u="${esc(n)}" aria-label="Cancel request to ${esc(budName(n))}">Cancel</button>`)).join('');
-  const error=BUD.err?`<div class="card"><div class="opt"><div class="ot"><small class="dngt">${esc(BUD.err)}</small></div><button class="btn sm" data-act="bud-retry">Try again</button></div></div>`:'';
   const dives=buddyDiveInbox(),pending=(L?.asks.length||0)+dives.length+(BUD.tab==='requests'?0:FEED.unread());
   const tabs=[['feed','Feed'],['buddies','Profile'],['requests',pending?'Activity ('+pending+')':'Activity']];
-  const waiting=!L&&!BUD.err?fishLoad('Loading'):'';
+  const waiting=L?'':BUD.err?fishOff(BUD.err):fishLoad('Loading');
   const inbox=buddySection('Dive requests',dives.join(''))+buddySection('Buddy requests',requests)+FEED.alertsList()+buddySection('Sent requests',sent);
+  PGB={pills:`<div class="sw dtabs jmp" role="tablist" aria-label="Buddies sections">${tabs.map(([key,label])=>`<button class="btn ${BUD.tab===key?'on':''}" role="tab" aria-selected="${BUD.tab===key}" data-act="buddy-tab" data-tab="${key}">${label}</button>`).join('')}</div>`};
+  const diveErr=BDIVE.error&&buddyDiveAvailable()?fishOff(BDIVE.error):'';
   return `<div class="stack buddies">
-<div class="sw dtabs" role="group" aria-label="Buddy list">${tabs.map(([key,label])=>`<button class="btn ${BUD.tab===key?'on':''}" data-act="buddy-tab" data-tab="${key}">${label}</button>`).join('')}</div>
-${BDIVE.error&&buddyDiveAvailable()?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}
-${error}
-${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||(L?'<p class="muted small buddy-status">No activity yet</p>':''):
+${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||diveErr||(L?'<p class="muted small buddy-status">No activity yet</p>':''):
   buddySummary(me)+search+`<div id="bd-res" aria-live="polite">${budResHtml()}</div><div class="buddy-directory">${buddies||waiting||(L?'<p class="muted small buddy-status">No buddies yet</p>':'')}</div>`}
 </div>`;
 }
