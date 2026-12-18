@@ -248,12 +248,21 @@ def check(browser, theme):
         page.wait_for_function('!!window.releaseIndex')
         page.wait_for_selector('.sf-pull.refreshing')
         assert page.evaluate('reads===1')
+        assert page.locator('#toast').text_content()==''
         fish=page.locator('.sf-pull .swimmer')
         assert fish.evaluate("e=>getComputedStyle(e).animationName")==('swim' if theme=='dark' else 'none')
         shot('pull-empty' if empty else 'pull-feed')
         page.evaluate("window.releaseIndex()")
         page.wait_for_selector('.sf-pull.refreshing',state='detached')
         assert page.locator('.sf-pull').count()==1
+    page.goto('https://slate.test/#dive-demo')
+    tap('[data-act=dive-menu]')
+    tap('#pop [data-act=edit-dive]')
+    tap('[data-act=save-dive]')
+    page.wait_for_selector('#toast.on:text-is("Dive updated")')
+    page.goto('https://slate.test/#buddies')
+    page.wait_for_selector('#app .sf-list')
+    assert page.locator('#toast').text_content()==''
     shot('app-feed')
     if theme=='dark':
         page.emulate_media(reduced_motion='no-preference')
@@ -263,6 +272,7 @@ def check(browser, theme):
     page.wait_for_selector('#toast:text-is("Could not refresh feed")')
     assert page.locator('.sf').count()==1
     page.wait_for_selector('#toast.on',state='hidden')
+    page.wait_for_function("document.querySelector('#toast').textContent===''")
     page.wait_for_selector('.sf-map[data-painted]')
     assert page.evaluate("replica(buildPane('buddies')).querySelector('.sf-map').dataset.painted==='1'")
     hold('.chaka','Chakas','Sam Patel')

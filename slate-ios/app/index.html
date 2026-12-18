@@ -1980,10 +1980,24 @@ function cloudBoot(){
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudCheck();else if(CL.t)cloudSync()});
 }
 const touch=o=>{o._u=Math.max(Date.now(),(o._u||0)+1);return o};   // always newer than the version it replaces, even if this clock runs behind
-let toastH;
-let TUNDO=null;
-function toast(m,undo){const t=$('#toast');TUNDO=undo||null;m=String(m).replace(/\.$/,'');   // notes end without a period
-  t.innerHTML=esc(m)+(undo?'<button type="button" class="tundo" data-act="toast-undo">Undo</button>':'');t.classList.toggle('act',!!undo);t.classList.toggle('up',!!$('#sheetRoot .sheet'));t.classList.add('on');clearTimeout(toastH);toastH=setTimeout(()=>{t.classList.remove('on');TUNDO=null},undo?6000:3400)}
+let toastH,TUNDO=null,toastPage='';
+function dismissToast(immediate=false){
+  clearTimeout(toastH);
+  TUNDO=null;toastPage='';
+  const t=$('#toast');
+  t.classList.remove('on');
+  const clear=()=>{t.replaceChildren();t.classList.remove('act','up')};
+  if(immediate)clear();
+  else toastH=setTimeout(clear,220)   // let the fade finish before removing the message
+}
+function toast(m,undo,page=''){
+  clearTimeout(toastH);
+  const t=$('#toast');
+  TUNDO=undo||null;toastPage=page;
+  t.innerHTML=esc(String(m).replace(/\.$/,''))+(undo?'<button type="button" class="tundo" data-act="toast-undo">Undo</button>':'');
+  t.classList.toggle('act',!!undo);t.classList.toggle('up',!!$('#sheetRoot .sheet'));t.classList.add('on');
+  toastH=setTimeout(dismissToast,undo?6000:3400)
+}
 const snapDives=ids=>{const m=new Map([...ids].map(id=>S.dives.find(d=>d.id===id)).filter(Boolean).map(d=>[d.id,JSON.parse(JSON.stringify(d))]));m.sites=JSON.parse(JSON.stringify(S.sites));return m};   // the dives as they were, to undo a change to them
 function undoTo(m){const old=S.dives,oldS=S.sites;if(m.sites)S.sites=m.sites.map(e=>{const w=oldS.find(x=>x.id===e.id);return w&&JSON.stringify(w)===JSON.stringify(e)?w:touch(e)});const have=new Set(old.map(d=>d.id));S.dives=old.map(d=>m.has(d.id)?touch(m.get(d.id)):d).concat([...m.values()].filter(d=>!have.has(d.id)).map(touch));   // a dive deleted since comes back
   if(!save()){S.dives=old;S.sites=oldS;noteSeen();toast('Could not undo');return}
@@ -3718,6 +3732,7 @@ function tabDrag(move){
 document.addEventListener('touchend',dragEnd,{passive:true});
 document.addEventListener('touchcancel',dragEnd,{passive:true});
 function render(){
+  if(toastPage&&toastPage!==location.hash)dismissToast(true);
   if(TIS.raf){cancelAnimationFrame(TIS.raf);TIS.raf=0}
   if(DG){const g=DG;DG=null;clearTimeout(g.timer);dgDrop(g)}   // a tab half swiped to is let go when the page is drawn afresh
   if(MAPV.cleanup){MAPV.cleanup();MAPV.cleanup=null}
@@ -6466,7 +6481,7 @@ const ACT={
   'map-own':el=>{const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;EDITMAP=true;openSheet(siteEditSheet(e.name,e.id))},
   'own-edit':el=>{EDITMAP=false;const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(siteEditSheet(e.name,e.id))},
   'own-remove':()=>{const e=SH&&S.sites.find(x=>x.id===SH.sid);if(!e||ownIds(e).size)return;const before=snapDives([]);S.sites=S.sites.filter(x=>x!==e);save();ACT['book-back']();toast('Site removed',()=>undoTo(before))},
-  'toast-undo':()=>{const f=TUNDO;TUNDO=null;clearTimeout(toastH);$('#toast').classList.remove('on');if(f)f()},
+  'toast-undo':()=>{const f=TUNDO;dismissToast(true);if(f)f()},
   'tidy-sites':()=>openSiteCleanup(),
   'tidy-dive':el=>{
     BOOK.cleanupReturn={from:location.hash,scroll:el.closest('.cleanup').scrollTop};
@@ -6517,7 +6532,7 @@ const ACT={
     touch(d);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
     clearAC();CELE=true;
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
-    const id=d.id;closeSheet();location.hash='dive-'+id;render();buzz('success');toast(isNew?'Dive saved':'Dive updated');if(isNew&&ME())FEED.preview(d,true);
+    const id=d.id;closeSheet();location.hash='dive-'+id;render();buzz('success');toast(isNew?'Dive saved':'Dive updated',null,location.hash);if(isNew&&ME())FEED.preview(d,true);
   },
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:n?50:21,he:0,name:'T'+(n+1),vol:11.1,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
