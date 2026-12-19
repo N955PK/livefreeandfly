@@ -709,6 +709,7 @@ button.ins{padding:9px 11px;gap:11px}
 .sw .btn,.compact .sw .btn,.sw.dtabs .btn{min-height:36px}
 .discsw .btn{min-height:34px}
 .lnk{display:inline-flex;align-items:center;min-height:36px;padding:6px 4px}
+.buddy-row small .lnk{display:inline;min-height:0;padding:0;font:inherit;color:var(--accent);text-align:left}
 .sr .lnk,.ot b .lnk,.mc-h .lnk,.card>h3 .lnk,.tsh .lnk,.fh .lnk{min-height:0;position:relative}:is(.sr,.ot b,.mc-h,.card>h3,.tsh,.fh) .lnk::after{content:"";position:absolute;inset:-12px}
 .note a,.note .lnk{padding:10px 4px;margin:-10px 0}
 .swat::after{content:"";position:absolute;inset:-6px}
@@ -8003,8 +8004,8 @@ const FEED=(()=>{
    if(!ME())return;
    BUD.loaded=0;loaded=0;
    if(e.open&&!$('#sheetRoot .sheet,#modalRoot .modal,dialog[open]')){
-    BUD.tab='requests';go('buddies')
-   }else{budEnter();checkActivity()}
+    BDIVE.at=0;BUD.tab='requests';go('buddies')
+   }else checkBuddyRequests(true)
   })?.catch?.(()=>{})
  }
  async function load(target){
@@ -9138,10 +9139,14 @@ function buddyDiveCard(d){
   const items=BDIVE.items.filter(x=>x.d===d);
   const pending=items.filter(x=>!x.answer);
   const incoming=pending.filter(x=>x.incoming&&pending.filter(y=>y.incoming&&y.buddy===x.buddy).length===1);
-  const requests=incoming.map(x=>{const n=esc(budName(x.buddy));return `<div class="opt buddy-row grp-in"><div class="ot"><b>${n}</b><small>Wants to add you to this dive</small></div><span class="oa"><button class="btn sm buddy-response" data-act="buddy-dive-decline" data-n="${esc(x.request.name)}" aria-label="Decline ${n}">${XICON}</button><button class="btn sm primary buddy-response" data-act="buddy-dive-accept" data-n="${esc(x.request.name)}" aria-label="Accept ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button></span></div>`}).join('');
+  const requests=incoming.map(x=>`<div class="opt buddy-row grp-in"><div class="ot"><b>${esc(budName(x.buddy))}</b><small>Wants to add you to this dive</small></div><span class="oa">${buddyDiveAnswer(x)}</span></div>`).join('');
   const status=items.filter(x=>!x.incoming&&(!x.answer||x.declined)||x.answer&&!x.declined&&!BDIVE.profiles.get(d.id)?.some(p=>p.owner===x.buddy))
     .map(x=>esc(budName(x.buddy))+' · '+(x.declined?'declined':x.answer?'waiting for profile':'request sent')).join('<br>');
   return `${requests}<div class="opt"><div class="ot"><b>Buddies</b>${status?`<small>${status}</small>`:''}</div><button class="btn sm" data-act="buddy-dive-pick" data-id="${esc(d.id)}">Add a buddy</button></div>${BDIVE.error?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}`;
+}
+function buddyDiveAnswer(x){
+  const n=esc(budName(x.buddy)),r=esc(x.request.name);
+  return `<button class="btn sm buddy-response" data-act="buddy-dive-decline" data-n="${r}" aria-label="Decline ${n}">${XICON}</button><button class="btn sm primary buddy-response" data-act="buddy-dive-accept" data-n="${r}" aria-label="Accept ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`;
 }
 function pendingBuddyDives(){
   if(!ME()||BDIVE.account!==ME().user)return [];
@@ -9150,7 +9155,7 @@ function pendingBuddyDives(){
 }
 function buddyDiveInbox(){
   return pendingBuddyDives()
-    .map(x=>buddyPageRow(budName(x.buddy),`<small>${esc((x.d.site||'Dive')+' · '+fDate(x.d.start))}</small>`,`<button class="btn sm" data-act="open" data-id="${esc(x.d.id)}">Review dive</button>`,BUD.divers.get(x.buddy)?.photo));
+    .map(x=>buddyPageRow(budName(x.buddy),`<small>Wants to add you to <button class="lnk" data-act="open" data-id="${esc(x.d.id)}">${esc((x.d.site||'a dive')+' · '+fDate(x.d.start))}</button></small>`,buddyDiveAnswer(x),BUD.divers.get(x.buddy)?.photo));
 }
 async function buddyDivesEnter(force=false){
   if(!buddyDiveAvailable())return;
@@ -9174,11 +9179,11 @@ async function buddyDivesEnter(force=false){
   }
 }
 // Away from the inbox, check for incoming requests without exchanging depth profiles.
-async function checkBuddyRequests(){
+async function checkBuddyRequests(force=false){
   const me=ME();
   if(document.hidden||!me||!pubP())return;
   budEnter();FEED.checkActivity();
-  if(['dive','buddies'].includes(route().name)){buddyDivesEnter();return}
+  if(['dive','buddies'].includes(route().name)){buddyDivesEnter(force===true);return}
   if(!buddyDiveAvailable()||BDIVE.busy||BUD.checking)return;
   BUD.checking=true;
   const previous=BDIVE.items;
@@ -9192,8 +9197,8 @@ async function checkBuddyRequests(){
   }catch{ /* Keep the last known status until the next check. */ }
   finally{BUD.checking=false}
 }
-document.addEventListener('visibilitychange',checkBuddyRequests);
-setInterval(checkBuddyRequests,120000);
+document.addEventListener('visibilitychange',()=>checkBuddyRequests());
+setInterval(()=>checkBuddyRequests(),120000);
 setInterval(()=>{
   if(!document.hidden&&['dive','buddies'].includes(route().name))buddyDivesEnter();
 },15000);
