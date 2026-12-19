@@ -1060,6 +1060,10 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddy-response:not(.primary) svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .buddy-status{margin:0;padding:12px 2px}
 .grp-match:empty{display:none}
+.buddy-row.leaving{display:none}
+.btn.busy{opacity:.5;pointer-events:none}
+:is(#app,#pgin) .grp-match .oa:has(.buddy-response){flex-direction:row;align-items:center;gap:8px}
+:is(#app,#pgin) .grp-match .opt .btn.buddy-response{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%}
 .linkbtns .btn{justify-content:center}
 .carddots i{width:7px;height:7px;border-radius:50%;background:var(--ink2);opacity:.3}
 .carddots i.on{opacity:1;background:var(--accent)}
@@ -8992,7 +8996,12 @@ function budSearch(value){
     finally{if(current()){BUD.searching=false;paint()}}
   },300);
 }
-async function budAct(el,fn){if(el.disabled)return;el.disabled=true;try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(route().name==='buddies')render();else updateBuddyDot()}
+function budPending(el){
+  const row=el.closest('.buddy-row');
+  if(row&&/^(bud-yes|bud-no|bud-off|buddy-dive-accept|buddy-dive-decline)$/.test(el.dataset.act||''))row.classList.add('leaving');
+  else el.classList.add('busy');
+}
+async function budAct(el,fn){if(el.disabled)return;el.disabled=true;budPending(el);try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(route().name==='buddies')render();else updateBuddyDot()}
 
 /* A request and its answer contain no samples. Each diver publishes their own
    profile only after Slate verifies the answer and the identity of both creators. */
@@ -9016,18 +9025,18 @@ async function buddyDiveSend(el){
   if(!me||!d||!budNames().includes(to)||el.disabled)return;
   const start=buddyDiveTime(d);if(buddyDivePair(start,true)!==d){toast('This dive can’t be matched by start time');return}
   const name=`r.${me.username}.${to}.${start}`;
-  el.disabled=true;
+  el.disabled=true;exDone();   // the dialog closes at once; the request goes in the background
   try{
     buddyDiveOwn(d,name);
     try{await buddyDiveRecord(name,{kind:'request',from:me.username,to,start})}
     catch(e){if(e?.code!=='taken')throw e}
-    exDone();toast('Request sent');buddyDivesEnter(true);
-  }catch(e){toast(e?.message||'Could not send the request');el.disabled=false}
+    toast('Request sent');buddyDivesEnter(true);
+  }catch(e){toast(e?.message||'Could not send the request')}
 }
 async function buddyDiveRespond(el,accept){
   const item=BDIVE.items.find(x=>x.request.name===el.dataset.n&&x.incoming&&!x.answer);
   if(!item||el.disabled||BDIVE.items.filter(x=>x.d===item.d&&x.buddy===item.buddy&&x.incoming&&!x.answer).length!==1||buddyDivePair(item.request.fields.start)!==item.d||!budNames().includes(item.buddy))return;
-  el.disabled=true;
+  el.disabled=true;budPending(el);
   try{
     const name='a.'+item.request.name;
     buddyDiveOwn(item.d,name);
@@ -9035,7 +9044,7 @@ async function buddyDiveRespond(el,accept){
     catch(e){if(e?.code!=='taken')throw e}
     toast(accept?'Request accepted':'Request declined');
     buddyDivesEnter(true);
-  }catch(e){toast(e?.message||'Could not answer the request');el.disabled=false}
+  }catch(e){toast(e?.message||'Could not answer the request');el.disabled=false;el.classList.remove('busy');el.closest('.buddy-row')?.classList.remove('leaving')}
 }
 function buddyDiveSamples(d){
   const step=Math.max(1,Math.ceil(d.profile.length/400));
@@ -9103,10 +9112,10 @@ function buddyDiveCard(d){
   const items=BDIVE.items.filter(x=>x.d===d);
   const pending=items.filter(x=>!x.answer);
   const incoming=pending.filter(x=>x.incoming&&pending.filter(y=>y.incoming&&y.buddy===x.buddy).length===1);
-  const requests=incoming.map(x=>`<div class="opt"><div class="ot"><b>${esc(budName(x.buddy))} wants to add you to this dive</b><small>Accept to share both depth profiles through public iCloud storage.</small></div><span class="oa"><button class="btn" data-act="buddy-dive-decline" data-n="${esc(x.request.name)}">Decline</button><button class="btn primary" data-act="buddy-dive-accept" data-n="${esc(x.request.name)}">Accept</button></span></div>`).join('');
+  const requests=incoming.map(x=>{const n=esc(budName(x.buddy));return `<div class="opt buddy-row grp-in"><div class="ot"><b>${n}</b><small>Wants to add you to this dive</small></div><span class="oa"><button class="btn sm buddy-response" data-act="buddy-dive-decline" data-n="${esc(x.request.name)}" aria-label="Decline ${n}">${XICON}</button><button class="btn sm primary buddy-response" data-act="buddy-dive-accept" data-n="${esc(x.request.name)}" aria-label="Accept ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button></span></div>`}).join('');
   const status=items.filter(x=>!x.incoming&&(!x.answer||x.declined)||x.answer&&!x.declined&&!BDIVE.profiles.get(d.id)?.some(p=>p.owner===x.buddy))
-    .map(x=>`<div class="opt"><div class="ot"><b>${esc(budName(x.buddy))}</b><small>${x.declined?'Declined':x.answer?'Waiting for profile':'Request sent'}</small></div></div>`).join('');
-  return `${requests}${status}<div class="opt"><div class="ot"><b>Buddies</b></div><button class="btn sm" data-act="buddy-dive-pick" data-id="${esc(d.id)}">Add a buddy</button></div>${BDIVE.error?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}`;
+    .map(x=>esc(budName(x.buddy))+' · '+(x.declined?'declined':x.answer?'waiting for profile':'request sent')).join('<br>');
+  return `${requests}<div class="opt"><div class="ot"><b>Buddies</b>${status?`<small>${status}</small>`:''}</div><button class="btn sm" data-act="buddy-dive-pick" data-id="${esc(d.id)}">Add a buddy</button></div>${BDIVE.error?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}`;
 }
 function pendingBuddyDives(){
   if(!ME()||BDIVE.account!==ME().user)return [];
