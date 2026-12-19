@@ -1978,7 +1978,7 @@ function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}el
 const SEEN={ready:false,dives:new Map(),gear:new Map(),sites:new Map()};
 const strHash=j=>{let h=0;for(let i=0;i<j.length;i++)h=(h*31+j.charCodeAt(i))|0;return j.length+':'+h};
 function feedStamp(d){
-  if(d.feedId)return strHash(JSON.stringify([d.feedId,d.site,d.place,d.loc,d.lat,d.lon,d.siteMatch,d.duration,d.tMin,d.notes,d.profile,d.photos]))
+  if(d.feedId)return strHash(JSON.stringify([d.feedId,d.site,d.place,d.loc,d.lat,d.lon,d.siteMatch,d.duration,d.tMin,d.notes,d.profile,d.photos,d.slateBuddies]))
 }
 function noteSeen(){['dives','gear','sites'].forEach(k=>{const m=new Map();S[k].forEach(o=>m.set(o.id,{u:o._u||0,h:strHash(JSON.stringify(o)),f:feedStamp(o)}));SEEN[k]=m});SEEN.ready=true}
 function trackChanges(){
@@ -3022,7 +3022,7 @@ function toCSV(){
 }
 /* Everything UDDF has no place for travels in one private block per dive, so a Slate export imports back whole.
    Photos and signatures stay in the JSON backup only. */
-const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','feedId','feedPending','vis','rating','weight','site'];
+const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','feedId','feedPending','vis','rating','weight','site'];
 function uddfExtra(d){
   const o={};Object.keys(d).forEach(k=>{if(!UDDF_SKIP.includes(k)&&d[k]!=null&&d[k]!==''&&!(Array.isArray(d[k])&&!d[k].length))o[k]=d[k]});
   o.gearNames=gearOf(d).map(g=>g.name);
@@ -7639,8 +7639,9 @@ function sharedBuddyDives(){
   if(!ME()||BDIVE.account!==ME().user)return [];
   const seen=new Set();
   return BDIVE.items.filter(x=>{
+    if(x.answer?.fields.state!=='accepted'||!x.d||!budNames().includes(x.buddy))return false;
     const key=x.d.id+':'+x.buddy;
-    if(x.answer?.fields.state!=='accepted'||!budNames().includes(x.buddy)||seen.has(key))return false;
+    if(seen.has(key))return false;
     seen.add(key);return true;
   }).sort((a,b)=>b.d.start.localeCompare(a.d.start));
 }
@@ -7755,7 +7756,7 @@ function buddySummary(me){
 /* Buddy feed. No CloudKit row contains a plaintext dive. Only the native
    plugin handles private keys. The wire format has an explicit allowlist. */
 const FEED=(()=>{
- const options={location:'Location',site:'Dive site and pin',samples:'Depth profile',mins:'Dive time',water:'Water temperature',photos:'Photos',note:'Notes'};
+ const options={location:'Location',site:'Dive site and pin',samples:'Depth profile',mins:'Dive time',water:'Water temperature',photos:'Photos',note:'Notes',with:'Dive buddies'};
  const mine=()=>ME()?.username;
  const valid=n=>typeof n==='string'&&PROFILE_KEY.test(n);
  const fn=n=>n===mine()?ME():BUD.divers.get(n);
@@ -7777,6 +7778,10 @@ const FEED=(()=>{
   if(allow('mins')&&Number.isFinite(p.mins)&&p.mins>0&&p.mins<=2000)o.mins=p.mins;
   if(allow('water')&&Number.isFinite(p.water)&&p.water>=-5&&p.water<=45)o.water=p.water;
   if(allow('note')&&txt(p.note,20000))o.note=txt(p.note,20000);
+  if(allow('with')&&Array.isArray(p.with)){
+   const seen=new Set(),w=p.with.filter(x=>x&&valid(x.u)&&txt(x.name,40)&&!seen.has(x.u)&&seen.add(x.u)).slice(0,12).map(x=>({u:x.u,name:txt(x.name,40)}));
+   if(w.length)o.with=w
+  }
   if(allow('samples')&&Array.isArray(p.samples)&&p.samples.length>2&&p.samples.length<=150&&p.samples.every(x=>Number.isInteger(x)&&x>=0&&x<=54))o.samples=p.samples;
   if(allow('photos')&&Array.isArray(p.photos)){
    const images=p.photos.slice(0,12).filter(v=>local?isPhoto(v):isImg(v)&&v.length<=800000);
@@ -7787,7 +7792,8 @@ const FEED=(()=>{
  // Sample at fixed fractions of elapsed time. Depth and elapsed seconds never
  // travel with the trace, even if either number is hidden separately.
  function project(d){
-  const out={site:noName(d.site)?'':d.site,area:d.place||d.loc||'',mins:d.duration,water:d.tMin,note:d.notes,photos:d.photos};
+  const out={site:noName(d.site)?'':d.site,area:d.place||d.loc||'',mins:d.duration,water:d.tMin,note:d.notes,photos:d.photos,
+   with:loggedBuddies(d).filter(b=>b.id&&b.id!==mine()).map(b=>({u:b.id,name:b.name}))};
   const at=siteGeo(d);
   if(at&&!out.area)out.area=at.place||(at.gaz?at.label:'');
   if(coords(at)&&!at.gaz&&!d.loc)out.pin=at;
@@ -8431,11 +8437,13 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    (last?'<button class="sf-last" data-feed="comments" data-key=""><span><b>'+esc(name(last.who))+'</b> · '+esc(last.text)+'</span></button>':'')
  }
  function photoStrip(images=[]){return (images.length?'<div class="sf-photos">'+images.slice(0,2).map((src,i)=>button('photo','<img alt="Dive photo '+(i+1)+'" src="'+esc(PHOTO.src(src))+'"'+PHOTO.attr(src)+'>'+(i&&images.length>2?'<span>+'+(images.length-2)+'</span>':''),i)).join('')+'</div>':'')}
+ const people=new Intl.ListFormat('en-US',{type:'conjunction'});
+ const withLine=d=>d.with?'With '+esc(people.format(d.with.map(x=>x.u===mine()?'you':fn(x.u)?.name||x.name)))+' · ':'';
  function card(p,isPreview=false){
   const d=p.data;
   const top=place(d),graph=d.samples?trace(d):'';
   const facts=(d.mins?'<span>'+time+esc(fMin(d.mins))+'</span>':'')+(d.water!=null?'<span>'+temp+esc(fT(d.water))+'</span>':'');
-  return '<article class="sf" data-post="'+esc(p.id)+'"><div class="identity">'+avatar(p.owner)+'<div><b>'+esc(name(p.owner))+'</b><small>'+(isPreview?'Only your buddies':age(p.row.created))+'</small></div>'+
+  return '<article class="sf" data-post="'+esc(p.id)+'"><div class="identity">'+avatar(p.owner)+'<div><b>'+esc(name(p.owner))+'</b><small>'+withLine(d)+(isPreview?'Only your buddies':age(p.row.created))+'</small></div>'+
    (isPreview?'':button('menu','<span aria-hidden="true">•••</span><span class="sf-only">Slate options</span>','','dots'))+'</div>'+
    '<div class="bare">'+(top||graph||facts?'<div class="scene">'+swells+top+(graph||facts?'<div class="ocean">'+graph+'<div class="sf-facts">'+facts+'</div></div>':'')+'</div>':'')+
    photoStrip(d.photos)+
@@ -9038,8 +9046,9 @@ const buddyDiveTime=d=>startMin(d.start);
 const buddyDiveHasProfile=d=>Array.isArray(d.profile)&&d.profile.length>2;
 function buddyDivePair(start,exact=false){
   if(!Number.isFinite(start))return null;
-  const matches=S.dives.filter(d=>buddyDiveHasProfile(d)&&(exact?buddyDiveTime(d)===start:Math.abs(buddyDiveTime(d)-start)<=15));
-  return matches.length===1?matches[0]:null;
+  const gap=d=>Math.abs(buddyDiveTime(d)-start);
+  const near=S.dives.filter(d=>exact?gap(d)===0:gap(d)<=15).sort((a,b)=>gap(a)-gap(b));
+  return near.length===1||near.length>1&&gap(near[0])<gap(near[1])?near[0]:null;
 }
 function buddyDiveOwn(d,name){
   if(!Array.isArray(d.buddyDiveRecords))d.buddyDiveRecords=[];
@@ -9062,16 +9071,30 @@ async function buddyDiveSend(el){
 }
 async function buddyDiveRespond(el,accept){
   const item=BDIVE.items.find(x=>x.request.name===el.dataset.n&&x.incoming&&!x.answer);
-  if(!item||el.disabled||BDIVE.items.filter(x=>x.d===item.d&&x.buddy===item.buddy&&x.incoming&&!x.answer).length!==1||buddyDivePair(item.request.fields.start)!==item.d||!budNames().includes(item.buddy))return;
+  if(!item||el.disabled||!budNames().includes(item.buddy))return;
+  if(item.d?BDIVE.items.filter(x=>x.d===item.d&&x.buddy===item.buddy&&x.incoming&&!x.answer).length!==1||buddyDivePair(item.request.fields.start)!==item.d:accept)return;
   el.disabled=true;budPending(el);
   try{
     const name='a.'+item.request.name;
-    buddyDiveOwn(item.d,name);
-    try{await buddyDiveRecord(name,{from:item.request.fields.to,to:item.request.fields.from,state:accept?'accepted':'declined',start:buddyDiveTime(item.d)})}
+    if(item.d)buddyDiveOwn(item.d,name);
+    try{await buddyDiveRecord(name,{from:item.request.fields.to,to:item.request.fields.from,state:accept?'accepted':'declined',start:item.d?buddyDiveTime(item.d):item.request.fields.start})}
     catch(e){if(e?.code!=='taken')throw e}
+    if(accept&&buddyDiveTag(item.d,item.buddy,item.request.name)){save();if(route().name==='dive')render()}
     toast(accept?'Request accepted':'Request declined');
     buddyDivesEnter(true);
   }catch(e){toast(e?.message||'Could not answer the request');el.disabled=false;el.classList.remove('busy');el.closest('.buddy-row')?.classList.remove('leaving')}
+}
+function buddyDiveTag(d,buddy,request){
+  if(!d||!S.dives.includes(d)||!budNames().includes(buddy))return false;
+  if(!Array.isArray(d.buddyDiveJoined))d.buddyDiveJoined=[];
+  if(d.buddyDiveJoined.includes(request))return false;
+  d.buddyDiveJoined.push(request);
+  const list=loggedBuddies(d),name=budName(buddy);
+  if(!list.some(b=>b.id===buddy))setLoggedBuddies(d,[...list.filter(b=>b.id||b.name!==name),{id:buddy,name}]);
+  touch(d);return true
+}
+function buddyDiveTagAll(items){
+  if(items.filter(x=>x.answer&&!x.declined).map(x=>buddyDiveTag(x.d,x.buddy,x.request.name)).some(Boolean))save()
 }
 function buddyDiveSamples(d){
   const step=Math.max(1,Math.ceil(d.profile.length/400));
@@ -9103,7 +9126,7 @@ async function buddyDiveItems(me,directions){
     const answer=buddyDiveIs(record,user(to))&&f.from===to&&f.to===from&&['accepted','declined'].includes(f.state)&&
       Number.isFinite(f.start)&&Math.abs(f.start-start)<=15?record:null;
     const d=buddyDivePair(incoming&&answer?answer.fields.start:start,!incoming||!!answer);
-    return d?[{request,d,incoming,buddy,answer,declined:answer?.fields.state==='declined'}]:[];
+    return d||incoming&&!answer?[{request,d,incoming,buddy,answer,declined:answer?.fields.state==='declined'}]:[];
   });
   return items;
 }
@@ -9117,7 +9140,7 @@ async function buddyDiveRefresh(me){
     const {request,incoming,d,buddy}=item;
     const ownName=profileName(item,!incoming),otherName=profileName(item,incoming);
     const other=copies.get(otherName);
-    if(!buddyDiveIs(copies.get(ownName),me.user)){
+    if(!buddyDiveIs(copies.get(ownName),me.user)&&buddyDiveHasProfile(d)){
       // The dive or account may have changed while the request was loading.
       if(ME()?.user!==me.user||!S.dives.includes(d)||!budNames().includes(buddy))continue;
       buddyDiveOwn(d,ownName);
@@ -9146,29 +9169,35 @@ function buddyDiveCard(d){
 }
 function buddyDiveAnswer(x){
   const n=esc(budName(x.buddy)),r=esc(x.request.name);
-  return `<button class="btn sm buddy-response" data-act="buddy-dive-decline" data-n="${r}" aria-label="Decline ${n}">${XICON}</button><button class="btn sm primary buddy-response" data-act="buddy-dive-accept" data-n="${r}" aria-label="Accept ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`;
+  return `<button class="btn sm buddy-response" data-act="buddy-dive-decline" data-n="${r}" aria-label="Decline ${n}">${XICON}</button>${x.d?`<button class="btn sm primary buddy-response" data-act="buddy-dive-accept" data-n="${r}" aria-label="Accept ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`:''}`;
 }
 function pendingBuddyDives(){
   if(!ME()||BDIVE.account!==ME().user)return [];
-  const pending=BDIVE.items.filter(x=>x.incoming&&!x.answer&&budNames().includes(x.buddy)&&S.dives.includes(x.d));
-  return pending.filter(x=>!pending.some(y=>y!==x&&y.d===x.d&&y.buddy===x.buddy));
+  const pending=BDIVE.items.filter(x=>x.incoming&&!x.answer&&budNames().includes(x.buddy)&&(!x.d||S.dives.includes(x.d)));
+  return pending.filter(x=>!x.d||!pending.some(y=>y!==x&&y.d===x.d&&y.buddy===x.buddy));
 }
 function buddyDiveInbox(){
   return pendingBuddyDives()
-    .map(x=>buddyPageRow(budName(x.buddy),`<small>Wants to add you to <button class="lnk" data-act="open" data-id="${esc(x.d.id)}">${esc((x.d.site||'a dive')+' · '+fDate(x.d.start))}</button></small>`,buddyDiveAnswer(x),BUD.divers.get(x.buddy)?.photo));
+    .map(x=>{
+      // Not in the logbook yet: it can be declined now, and accepted once the dive is logged.
+      const at=new Date(x.request.fields.start*60000).toISOString().slice(0,16);
+      const line=x.d?`Wants to add you to <button class="lnk" data-act="open" data-id="${esc(x.d.id)}">${esc((x.d.site||'a dive')+' · '+fDate(x.d.start))}</button>`:
+        `Wants to add you to a dive on ${esc(fDate(at)+' at '+fTime(at))}<br>Not in your log yet`;
+      return buddyPageRow(budName(x.buddy),`<small>${line}</small>`,buddyDiveAnswer(x),BUD.divers.get(x.buddy)?.photo)});
 }
 async function buddyDivesEnter(force=false){
   if(!buddyDiveAvailable())return;
   if(BDIVE.busy){if(force)BDIVE.again=true;return}
   if(!force&&Date.now()-BDIVE.at<15000)return;
   const me=ME();BDIVE.busy=true;BDIVE.at=Date.now();
-  const signature=()=>JSON.stringify([BDIVE.items.map(x=>[x.d.id,x.request.name,x.answer?.fields.state]),[...BDIVE.profiles],BDIVE.error]);
+  const signature=()=>JSON.stringify([BDIVE.items.map(x=>[x.d?.id,x.request.name,x.answer?.fields.state]),[...BDIVE.profiles],BDIVE.error]);
   const before=signature();
   if(BDIVE.account!==me.user){BDIVE.items=[];BDIVE.profiles.clear();BDIVE.account=me.user}
   try{
     const {items,profiles,uploadFailed}=await buddyDiveRefresh(me);
     if(ME()?.user!==me.user)return;
     BDIVE.items=items;BDIVE.profiles=profiles;BDIVE.error=uploadFailed?'Could not share the profile':'';
+    buddyDiveTagAll(items);
   }catch(e){BDIVE.error='Could not check dive requests'}
   finally{
     BDIVE.busy=false;
@@ -9178,7 +9207,7 @@ async function buddyDivesEnter(force=false){
     }
   }
 }
-// Away from the inbox, check for incoming requests without exchanging depth profiles.
+// Away from the inbox, check requests and answers without exchanging depth profiles.
 async function checkBuddyRequests(force=false){
   const me=ME();
   if(document.hidden||!me||!pubP())return;
@@ -9188,8 +9217,9 @@ async function checkBuddyRequests(force=false){
   BUD.checking=true;
   const previous=BDIVE.items;
   try{
-    const incoming=await buddyDiveItems(me,['to']);
+    const all=await buddyDiveItems(me,['from','to']),incoming=all.filter(x=>x.incoming);
     if(ME()?.user!==me.user||BDIVE.busy||BDIVE.items!==previous)return;
+    buddyDiveTagAll(all);
     const keep=BDIVE.account===me.user?previous.filter(x=>!x.incoming||x.answer):[];
     if(BDIVE.account!==me.user){BDIVE.profiles.clear();BDIVE.at=0;BDIVE.account=me.user}
     BDIVE.items=keep.concat(incoming.filter(x=>!x.answer));
