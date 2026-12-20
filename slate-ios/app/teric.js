@@ -126,7 +126,7 @@ class TericLink{
 /* ---- one downloaded log, in the watch's own record format: 32-byte records, 0x10-0x1F opening, 0x01 samples, 0x20-0x2F closing, 0xFF last */
 function parseDive(data){
   if(data.length<64||(data[0]<<8|data[1])===0xFFFF){const e=new Error('This log is in an older format.');e.old=true;throw e}
-  const u16=(r,o)=>r[o]<<8|r[o+1],u32=(r,o)=>(r[o]<<24|r[o+1]<<16|r[o+2]<<8|r[o+3])>>>0,i32=(r,o)=>r[o]<<24|r[o+1]<<16|r[o+2]<<8|r[o+3];
+  const u16=(r,o)=>r[o]<<8|r[o+1],u32=(r,o)=>(r[o]<<24|r[o+1]<<16|r[o+2]<<8|r[o+3])>>>0;
   const open={},samples=[];let fin=null;
   for(let o=0;o+RECORD_SIZE<=data.length;o+=RECORD_SIZE){
     const r=data.subarray(o,o+RECORD_SIZE);let z=true;for(let i=0;i<RECORD_SIZE;i++)if(r[i]){z=false;break}
@@ -137,7 +137,6 @@ function parseDive(data){
   const o0=open[0],o1=open[1],o3=open[3],o4=open[4],o5=open[5];
   if(!o0)throw new Error('This log has no header.');
   const logver=o4?o4[16]:0,imperial=o0[8]===1,ticks=u32(o0,12);
-  let tz=0;if(fin&&fin[13]===8&&logver>=9&&o5)tz=i32(o5,26)*60+o5[30]*3600;
   let interval=10;if(o5&&logver>=9){const ms=u16(o5,23);if(ms>=1000&&ms<=60000)interval=ms/1000}
   const FT=0.3048,rows=[];
   for(const r of samples){
@@ -145,7 +144,7 @@ function parseDive(data){
     if(imperial){depth*=FT;temp=(temp-32)*5/9}
     rows.push([rows.length*interval,depth,temp,r[8],r[9],psi,(r[7]||r[19])/100,(r[12]&0x10)!==0]);   // loop ppO2 in bar, and whether on open circuit
   }
-  const d=new Date((ticks+tz)*1000);
+  const d=new Date(ticks*1000);   // the time on the computer's own clock; the zone it also keeps is only a label (as libdivecomputer reads it)
   return{ticks,start:isNaN(d)?null:d.toISOString().slice(0,16),mode:logver>=8&&o4?o4[1]:1,imperial,
     gf:[o0[4],o0[5]],sal:o3?u16(o3,3):null,surf:o1?u16(o1,16):null,rows,interval,
     decoSec:interval*samples.filter(r=>u16(r,3)>0).length,

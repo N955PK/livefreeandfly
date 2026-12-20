@@ -1842,6 +1842,10 @@ function cleanDive(d){
   else o.profile=null;
   o.computer=o.computer&&typeof o.computer==='object'?{...o.computer,model:sOr(o.computer.model,80),serial:sOr(o.computer.serial,80),fw:sOr(o.computer.fw,80)}:{model:''};
   ['bat0','bat1','decoSec'].forEach(k=>{if(o.computer[k]!=null){const v=nOr(o.computer[k],0,k==='decoSec'?1e5:100);if(v==null)delete o.computer[k];else o.computer[k]=v}});
+  // A dive read from a Shearwater over Bluetooth once had the computer's time zone added to the time on its clock: put it back.
+  const sw=/^swb(\d+)$/.exec(o.id||''),at=sw&&new Date(+sw[1]*1000);
+  if(at&&!isNaN(at)&&o.start){const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(o.start),gap=m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])/60000-Math.floor(+sw[1]/60):0;
+    if(gap&&gap%15===0&&Math.abs(gap)<=840)o.start=at.toISOString().slice(0,16)}
   return o;
 }
 /* wetsuit thickness: "5", or two layers such as "8/7"; returns a number, a string like "8/7", or null */
@@ -9586,11 +9590,9 @@ async function tericGo(id){
     BT.own=await dcNameFor(id,info.serial?'sn:shearwater:'+info.serial:'',info.serial);if(BT.own==null){trTidy();return}
     step('Reading the logbook…');
     const man=await link.manifest();trLog('manifest '+man.length);
-    // The list gives the computer's clock. Dives already downloaded from it show how far that is from the time each was logged at.
-    const offs=new Map();
-    for(const x of S.dives){const m=/^swb(\d+)$/.exec(x.id||'');if(m){const o=Math.round((dObj(x.start)-m[1]*1000)/900000)*900000;offs.set(o,(offs.get(o)||0)+1)}}
-    const off=[...offs].sort((a,b)=>b[1]-a[1])[0]?.[0]||0,at=m=>new Date(m.ticks*1000+off).toISOString().slice(0,16);
-    const todo=man.filter(m=>!S.dives.some(x=>x.id==='swb'+m.ticks)&&!dcInLog(at(m))&&!(off&&dcInLog(new Date(m.ticks*1000).toISOString().slice(0,16))));
+    // The list gives the time on the computer's clock, the time each dive is logged at.
+    const at=m=>new Date(m.ticks*1000).toISOString().slice(0,16);
+    const todo=man.filter(m=>!S.dives.some(x=>x.id==='swb'+m.ticks)&&!dcInLog(at(m)));
     if(!todo.length){await tericDone(link,0,0);return}
     const pick=await dcPick(todo.map(m=>({start:at(m),m})),'Download');
     if(!pick){trTidy();return}
