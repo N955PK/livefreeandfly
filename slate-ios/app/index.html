@@ -1032,7 +1032,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddy-stats b{display:block;font-variant-numeric:tabular-nums;font-size:1.45rem;line-height:1.1}
 .buddy-stats span{display:block;font-size:.77rem;margin-top:4px}
 .buddy-open{display:block;color:inherit;font:inherit;text-align:left;padding:0;width:100%;background:none;border:0;cursor:pointer}
-.buddy-open+.buddy-open{border-top:1px solid var(--line)}
+.buddy-open+.buddy-open,.opt+.buddy-open{border-top:1px solid var(--line)}
 .buddy-arrow{display:flex;transform:rotate(180deg);color:var(--ink2)}
 .buddy-arrow svg{height:16px;width:16px}
 .buddy-count{font-size:.82rem;color:var(--accent);font-weight:600}
@@ -7497,8 +7497,11 @@ async function fetchBuddyLinks(){
   if(ME()===me&&profile?.user===me.user&&JSON.stringify(me)!==JSON.stringify(profile)){S.settings.me=profile;save()}
   const fromOk=ins.filter(x=>{const d=BUD.divers.get(x.fields.from);return d&&d.user===x.creator&&x.name==='b.'+x.fields.from+'.'+me.username}).map(x=>x.fields.from);
   const I=new Set(fromOk),O=new Set(outs),no=S.settings.budNo||[];
+  BUD.askAt=new Map(ins.map(x=>[x.fields.from,x.modified||0]));
   BUD.links={buddies:[...I].filter(n=>O.has(n)).sort((a,b)=>budName(a).localeCompare(budName(b))),asks:[...I].filter(n=>!O.has(n)&&!no.includes(n)),sent:[...O].filter(n=>!I.has(n))};
   BUD.loaded=Date.now();queueDiveTotal();
+  const before=S.settings.buddies;
+  if(Array.isArray(before))for(const n of BUD.links.buddies)if(!before.includes(n))actAdd({who:n,text:'Now buddies'});
   const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;refreshBuddyChoices();if(JSON.stringify(budNames())!==was){FEED.reset();save()}}
 async function budLink(them,on){const me=ME(),name='b.'+me.username+'.'+them;
   if(on)await pubP().save({type:'Link',name,fields:{from:me.username,to:them}});else await pubP().remove({names:[name]})}
@@ -7642,6 +7645,35 @@ async function saveBuddyProfile(el){
     if(edit.isConnected)confirmBox.close();render();toast('Profile saved');
   }catch(e){toast(e?.message||'Could not save profile')}
   finally{el.disabled=false}
+}
+/* What happened with buddies, kept on this phone for each profile, so answered requests stay in Activity. */
+const ACTLOG={k:'',list:[]};
+function actLog(){
+  const me=ME();if(!me)return [];
+  const k='slate-activity-'+me.user+'-'+me.username;
+  if(ACTLOG.k!==k){ACTLOG.k=k;try{ACTLOG.list=JSON.parse(localStorage.getItem(k))||[]}catch{ACTLOG.list=[]}}
+  return ACTLOG.list
+}
+function actAdd(e){
+  const list=actLog();if(!ME()||e.key&&list.some(x=>x.key===e.key))return;
+  list.push({...e,name:budName(e.who),at:e.at||Date.now()});
+  list.sort((a,b)=>b.at-a.at);list.length=Math.min(list.length,200);
+  try{localStorage.setItem(ACTLOG.k,JSON.stringify(list))}catch{}
+}
+const actAge=t=>t?' · '+esc(FEED.age(t)):'';
+function activityRows(){
+  const L=BUD.links,rows=[];
+  for(const n of L?.asks||[]){
+    const at=BUD.askAt?.get(n)||0;
+    rows.push({at,html:buddyPageRow(budName(n),`<small>Wants to be buddies${actAge(at)}</small>`,buddyResponse(n),BUD.divers.get(n)?.photo)})
+  }
+  rows.push(...buddyDiveInbox(),...FEED.alertRows());
+  for(const e of actLog()){
+    const d=e.dive&&S.dives.find(x=>x.id===e.dive);
+    const row=buddyPageRow(BUD.divers.get(e.who)?.name||e.name||'Diver',`<small>${esc(e.text)}${actAge(e.at)}</small>`,'',BUD.divers.get(e.who)?.photo);
+    rows.push({at:e.at,html:d?`<button class="buddy-open" data-act="open" data-id="${esc(d.id)}">${row}</button>`:row})
+  }
+  return rows.sort((a,b)=>b.at-a.at).map(r=>r.html).join('')
 }
 const buddySection=(title,rows)=>rows?`<section class="gsec"><h2 class="gh eyebrow">${title}</h2><div class="card">${rows}</div></section>`:'';
 function sharedBuddyDives(){
@@ -7871,10 +7903,9 @@ const FEED=(()=>{
   try{localStorage.setItem(localKey('seen'),JSON.stringify([...seen]))}catch{}
   updateBuddyDot()
  }
- function alertsList(){
-  if(!current())return '';
-  const rows=notices.map(n=>`<button class="buddy-open" data-feed="open-post" data-key="${n.id}">${buddyPageRow(name(n.who),'<small>'+esc(n.label)+'</small>','<small>'+esc(age(n.at))+'</small>',fn(n.who)?.photo)}</button>`).join('');
-  return buddySection('Feed activity',rows)
+ function alertRows(){
+  if(!current())return [];
+  return notices.map(n=>({at:n.at,html:`<button class="buddy-open" data-feed="open-post" data-key="${n.id}">${buddyPageRow(name(n.who),'<small>'+esc(n.label[0].toUpperCase()+n.label.slice(1))+actAge(n.at)+'</small>','',fn(n.who)?.photo)}</button>`}))
  }
  function openArchive(){
   SH={view:1};
@@ -8484,7 +8515,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
     (p.site&&label?'<div class="region">'+flag+' '+esc(placeShort(label))+'</div>':flag)+
     '</div>'+(at?'<canvas class="sf-map" aria-label="'+(p.pin?'Site map':'Area map')+'" width="480" height="330" data-pin="'+(p.pin?1:0)+'" data-lat="'+at.lat+'" data-lon="'+at.lon+'"></canvas>':'')+'</div>'
  }
- const age=t=>{const m=Math.max(0,Math.floor((Date.now()-t)/60000));return !m?'Just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' hr ago':new Date(t).toLocaleDateString()};
+ const age=t=>{const m=Math.max(0,Math.floor((Date.now()-t)/60000));return !m?'Just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' hr ago':DFMT.format(new Date(t))};
  const button=(action,label,id='',cls='')=>'<button class="'+cls+'" data-feed="'+action+'" data-key="'+esc(id)+'">'+label+'</button>';
  function paintSocial(article,p){$('.sf-last',article)?.remove();$('.social',article).outerHTML=social(p)}
  function social(p){
@@ -9022,7 +9053,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {failed:()=>!!failure&&!ready,syncTimes,list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {failed:()=>!!failure&&!ready,syncTimes,list,detail,after,settings,listen,checkActivity,unread,alertRows,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 function buddyDetailOpen(n){
@@ -9050,7 +9081,6 @@ function viewBuddies(){
 <p class="muted small">Your name and dive count are public.</p>
 <button class="btn primary wide" data-act="bud-create">Make my profile</button></div></section></div>`}
   const search=`<div class="logbar buddy-searchbox">${searchPill('bd-q','Find a buddy by name','Find a buddy by name',BUD.q)}</div>`;
-  const requests=L?.asks.map(n=>buddyPersonRow(n,buddyResponse(n))).join('');
   const shared=sharedBuddyDives();
   const buddies=L?.buddies.map(n=>{
     const count=shared.filter(x=>x.buddy===n).length;
@@ -9060,7 +9090,8 @@ function viewBuddies(){
   const dives=buddyDiveInbox(),pending=(L?.asks.length||0)+dives.length+(BUD.tab==='requests'?0:FEED.unread());
   const tabs=[['feed','Feed'],['buddies','Profile'],['requests',pending?'Activity ('+pending+')':'Activity']];
   const waiting=L?'':BUD.err?fishOff(BUD.err):fishLoad('Loading');
-  const inbox=buddySection('Dive requests',dives.join(''))+buddySection('Buddy requests',requests)+FEED.alertsList()+buddySection('Sent requests',sent);
+  const recent=BUD.tab==='requests'?activityRows():'';
+  const inbox=(recent?`<section class="gsec"><div class="card">${recent}</div></section>`:'')+buddySection('Sent requests',sent);
   PGB={pills:`<div class="sw dtabs jmp" role="tablist" aria-label="Buddies sections">${tabs.map(([key,label])=>`<button class="btn ${BUD.tab===key?'on':''}" role="tab" aria-selected="${BUD.tab===key}" data-act="buddy-tab" data-tab="${key}">${label}</button>`).join('')}</div>`};
   const diveErr=BDIVE.error&&buddyDiveAvailable()?fishOff(BDIVE.error):'';
   return `<div class="stack buddies">
@@ -9154,6 +9185,7 @@ async function buddyDiveRespond(el,accept){
     try{await buddyDiveRecord(name,{from:item.request.fields.to,to:item.request.fields.from,state:accept?'accepted':'declined',start:d?buddyDiveTime(d):item.request.fields.start})}
     catch(e){if(e?.code!=='taken')throw e}
     if(accept&&buddyDiveTag(d,item.buddy,item.request.name)){save();if(route().name==='dive')render()}
+    actAdd({key:'dive.'+item.request.name,who:item.buddy,dive:d?.id||'',text:accept?'Added you to '+(d.site||'a dive'):'Dive request declined'});
     toast(accept?'Request accepted':'Request declined');
     buddyDivesEnter(true);
   }catch(e){toast(e?.message||'Could not answer the request');el.disabled=false;el.classList.remove('busy');el.closest('.buddy-row')?.classList.remove('leaving');row?.classList.remove('leaving')}
@@ -9167,18 +9199,28 @@ function buddyDiveTag(d,buddy,request){
   if(!list.some(b=>b.id===buddy))setLoggedBuddies(d,[...list.filter(b=>b.id||b.name!==name),{id:buddy,name}]);
   touch(d);return true
 }
+function buddyDiveLog(items){
+  for(const x of items){
+    if(!x.answer||!x.d)continue;
+    const site=x.d.site||'a dive';
+    actAdd({key:'dive.'+x.request.name,at:x.answer.modified,who:x.buddy,dive:x.d.id,
+      text:x.incoming?(x.declined?'Dive request declined':'Added you to '+site):(x.declined?'Declined your dive request':'Joined you at '+site)})
+  }
+}
 function buddyDiveTagAll(items){
+  buddyDiveLog(items);
   if(items.filter(x=>x.answer&&!x.declined).map(x=>buddyDiveTag(x.d,x.buddy,x.request.name)).some(Boolean))save()
 }
 // Once per buddy and start, so a buddy removed by hand stays removed. Far-apart places are not the same dive.
 function buddyDiveAuto(found){
-  let changed=false;
+  let changed=false;const per=new Map();
   for(const [n,list] of found)for(const [t,lat,lon] of list){
     const d=buddyDivePair(t);if(!d)continue;
     const here=siteGeo(d);
     if(lat!=null&&here&&Number.isFinite(here.lat)&&Number.isFinite(here.lon)&&kmTo(here,{lat,lon})>150)continue;
-    if(buddyDiveTag(d,n,'t.'+n+'.'+t))changed=true
+    if(buddyDiveTag(d,n,'t.'+n+'.'+t)){changed=true;per.set(n,[...(per.get(n)||[]),d])}
   }
+  for(const [n,ds] of per)actAdd({who:n,dive:ds.length===1?ds[0].id:'',text:ds.length===1?'Dived with you at '+(ds[0].site||'a dive'):'Dived with you on '+ds.length+' dives'});
   if(changed){save();if(['dive','dives'].includes(route().name))render()}
 }
 function buddyDiveSamples(d){
@@ -9268,7 +9310,8 @@ function buddyDiveInbox(){
       const at=new Date(x.request.fields.start*60000).toISOString().slice(0,16);
       const line=x.d?`Wants to add you to <button class="lnk" data-act="open" data-id="${esc(x.d.id)}">${esc((x.d.site||'a dive')+' · '+fDate(x.d.start))}</button>`:
         `Wants to add you to a dive on ${esc(fDate(at)+' at '+fTime(at))}`;
-      return buddyPageRow(budName(x.buddy),`<small>${line}</small>`,buddyDiveAnswer(x),BUD.divers.get(x.buddy)?.photo)});
+      const t=x.request.modified||0;
+      return {at:t,html:buddyPageRow(budName(x.buddy),`<small>${line}${actAge(t)}</small>`,buddyDiveAnswer(x),BUD.divers.get(x.buddy)?.photo)}});
 }
 async function buddyDivesEnter(force=false){
   if(!buddyDiveAvailable())return;
