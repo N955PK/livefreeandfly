@@ -2951,14 +2951,43 @@ const senderOf=o=>{const f=o&&o.from;return f&&typeof f.username==='string'&&PRO
    a dive with no depth, time, or profile of its own. */
 let BUDNOTES=new Set();   // dives whose notes came from the buddy, to be signed with their name once it is known
 let BUDTRACE=new Map();   // dive id to the buddy's own depth profile, drawn on that dive's chart once we know whose it is
+/* Which of your dives each of theirs is. Two computers on one boat can keep different clocks (one still on home time, say), so
+   the difference is found first: the shift, to the minute, that lines up the most of their dives with yours of about the same
+   length and depth, the smallest such shift on a tie. Then each of theirs takes the nearest of yours within ten minutes of it, on that clock,
+   one to one, your own dives before copies of a buddy's. A buddy's copy of the same dive left by an earlier import is cleared. */
+function buddyAlign(list){
+  const min=d=>dObj(d.start).getTime()/60000,dur=d=>+d.duration||0,dep=d=>+d.maxDepth||0;
+  const alike=(a,b)=>{const x=dur(a),y=dur(b),p=dep(a),q=dep(b);
+    return (!x||!y||Math.abs(x-y)<=Math.max(15,.35*Math.max(x,y)))&&(!p||!q||(p/q>=.5&&p/q<=2))};   // buddies' figures differ, but not by this much
+  const own=S.dives.filter(x=>x.src!=='buddy'),pool=own.length?own:S.dives;
+  const tries=new Map([[0,0]]);
+  for(const b of list)for(const m of pool){const c=Math.round(min(m)-min(b));if(Math.abs(c)<=840&&alike(b,m))tries.set(c,0)}
+  for(const c of tries.keys())tries.set(c,list.filter(b=>pool.some(m=>Math.abs(min(m)-min(b)-c)<=10&&alike(b,m))).length);
+  const off=[...tries].sort((a,b)=>b[1]-a[1]||Math.abs(a[0])-Math.abs(b[0]))[0][0];
+  const pair=new Map(),used=new Set(),stray=[];
+  for(const b of list.slice().sort((a,b)=>a.start.localeCompare(b.start))){
+    const at=min(b)+off,gap=m=>Math.abs(min(m)-at);
+    const m=S.dives.filter(m=>!used.has(m)&&gap(m)<=10).sort((x,y)=>(x.src==='buddy')-(y.src==='buddy')||gap(x)-gap(y))[0];
+    if(!m)continue;
+    pair.set(b,m);used.add(m);
+    if(m.src!=='buddy'){   // their dive, taken whole by an earlier import, beside yours
+      const note=(b.notes||'').trim();
+      for(const x of S.dives)if(x!==m&&!used.has(x)&&x.src==='buddy'&&x.buddyProf&&Math.abs(min(x)-min(b))<=1&&alike(b,x)&&!(x.photos||[]).length&&(!x.notes||note&&x.notes.startsWith(note))){stray.push(x);used.add(x)}
+    }
+  }
+  return {off,pair,stray};
+}
 function takeBuddy(list){
   BUDNOTES=new Set();BUDTRACE=new Map();let add=0,fill=0,skip=0;const ids=[],all=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
+  const {off,pair,stray}=buddyAlign(list);
+  stray.forEach(x=>{S.dives=S.dives.filter(y=>y!==x)});   // copies an earlier import made of these same dives, when the clocks did not line up
   list.forEach(b=>{b.src='buddy';
-    const t=dObj(b.start),mine=S.dives.filter(x=>Math.abs(dObj(x.start)-t)<45*60000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
+    const mine=pair.get(b);
+    if(off&&!mine){const t=new Date(dObj(b.start).getTime()+off*60000);b.start=new Date(t.getTime()-t.getTimezoneOffset()*60000).toISOString().slice(0,16)}   // on your clock
     if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();if(b.notes)BUDNOTES.add(b.id);touch(b);S.dives.push(b);ids.push(b.id);all.push(b.id);add++;return}
     let ch=false;
     const has=k=>!blank(mine,k);
-    if(mine.profile&&mine.profile.length>2&&!mine.buddyProf&&b.profile&&b.profile.length>2){const tr={start:startMin(b.start),samples:JSON.parse(buddyDiveSamples(b))};BUDTRACE.set(mine.id,tr);
+    if(mine.profile&&mine.profile.length>2&&!mine.buddyProf&&b.profile&&b.profile.length>2){const tr={start:startMin(b.start)+off,samples:JSON.parse(buddyDiveSamples(b))};BUDTRACE.set(mine.id,tr);
       if(!(Array.isArray(mine.buddyTraces)?mine.buddyTraces:[]).some(x=>x.start===tr.start&&JSON.stringify(x.samples)===JSON.stringify(tr.samples)))ch=true}
     if(!(mine.profile&&mine.profile.length)&&!has('maxDepth')&&!has('duration')&&b.profile&&b.profile.length){
       ['maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null&&!has(k))mine[k]=b[k]});
