@@ -2884,7 +2884,7 @@ async function parseShearwaterDb(buf){
   }finally{db.close()}
 }
 async function doImport(files){
-  let add=0,skip=0,err=[],bad=0,failed=false,fill=0,from=null;const got=[];
+  let add=0,skip=0,err=[],bad=0,failed=false,fill=0,from=null;const got=[],all=[];
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
@@ -2896,7 +2896,7 @@ async function doImport(files){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
-        if(o.shared){from=from||senderOf(o);const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;got.push(...r.ids);if(!r.ok)failed=true;continue}
+        if(o.shared){from=from||senderOf(o);const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;got.push(...r.ids);all.push(...r.all);if(!r.ok)failed=true;continue}
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent,accentCustom:S.settings.accentCustom,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(Array.isArray(o.sites)){const have=new Set(S.sites.map(e=>ownKey(e.name,e.lat,e.lon)));cleanList(o.sites,cleanSite).forEach(e=>{const k=ownKey(e.name,e.lat,e.lon);if(!have.has(k)&&!S.sites.some(x=>x.id===e.id)){have.add(k);touch(e);S.sites.push(e)}})}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
@@ -2909,10 +2909,10 @@ async function doImport(files){
   }
   render();
   const msg=failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add&&!fill?err[0]:fill&&!add&&!skip&&!err.length?(fill===1?'Added your buddy’s details to your dive.':`Added your buddy’s details to ${fill} dives.`):`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${fill?`, added details to ${fill}`:''}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`;
-  if(got.length&&!failed&&!err.length){
-    // from one of your buddies: they go on those dives as that buddy, with no question
-    if(from&&budNames().includes(from.username)){SENDER=got;setSender(BUD.divers.get(from.username)?.name||from.name,from.username);return}
-    askSender(got,msg,from&&from.name);return}
+  if(all.length&&!failed&&!err.length){
+    // from one of your buddies: they go on every one of those dives as that buddy, with no question, even one that needed nothing else
+    if(from&&budNames().includes(from.username)){SENDER=all;setSender(BUD.divers.get(from.username)?.name||from.name,from.username);return}
+    if(got.length){askSender(got,msg,from&&from.name);return}}
   toast(msg);
 }
 let dl=null;
@@ -2951,10 +2951,10 @@ const senderOf=o=>{const f=o&&o.from;return f&&typeof f.username==='string'&&PRO
    a dive with no depth, time, or profile of its own. */
 let BUDNOTES=new Set();   // dives whose notes came from the buddy, to be signed with their name once it is known
 function takeBuddy(list){
-  BUDNOTES=new Set();let add=0,fill=0,skip=0;const ids=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
+  BUDNOTES=new Set();let add=0,fill=0,skip=0;const ids=[],all=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
   list.forEach(b=>{b.src='buddy';
     const t=dObj(b.start),mine=S.dives.filter(x=>Math.abs(dObj(x.start)-t)<45*60000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
-    if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();if(b.notes)BUDNOTES.add(b.id);touch(b);S.dives.push(b);ids.push(b.id);add++;return}
+    if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();if(b.notes)BUDNOTES.add(b.id);touch(b);S.dives.push(b);ids.push(b.id);all.push(b.id);add++;return}
     let ch=false;
     const has=k=>!blank(mine,k);
     if(!(mine.profile&&mine.profile.length)&&!has('maxDepth')&&!has('duration')&&b.profile&&b.profile.length){
@@ -2970,8 +2970,9 @@ function takeBuddy(list){
     const note=(b.notes||'').trim(),mineNote=(mine.notes||'').trim();
     if(note&&!mineNote.includes(note)){mine.notes=mineNote?mineNote+'\n\n'+note:note;BUDNOTES.add(mine.id);ch=true}
     const tg=(b.tags||[]).filter(x=>!(mine.tags||[]).includes(x));if(tg.length){mine.tags=[...(mine.tags||[]),...tg];ch=true}
+    all.push(mine.id);
     if(ch){touch(mine);ids.push(mine.id);fill++}else skip++});
-  clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok,ids};
+  clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok,ids,all};
 }
 /* After a buddy's dives come in: who sent them? The name goes on those dives as a buddy. */
 let SENDER=null,SENDERMSG='';
