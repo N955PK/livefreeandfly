@@ -7253,12 +7253,15 @@ function dcAsk(text){
     const e=$('#dcask');if(e)e.focus()});
 }
 /* the new dives on the computer, all ticked, newest first: the person unticks any to leave behind */
+/* New means not in the logbook now, whatever was downloaded before: a dive deleted by mistake can come back. A dive counts as in
+   the logbook by its id, or by a dive starting within a minute of it, however it got there. */
+const dcInLog=(start,id)=>{const t=dObj(start);return S.dives.some(x=>x.id===id||Math.abs(dObj(x.start)-t)<=60000)};
 function dcPick(items,verb){
   items=items.slice().sort((a,b)=>String(b.start).localeCompare(String(a.start)));
   return new Promise(ok=>{BT.ask=v=>{BT.ask=null;ok(v)};
     const rows=items.map((x,i)=>{const d=dObj(x.start),bits=[fTime(x.start),x.depth>0&&fD(x.depth),x.mins>0&&fMin(x.mins)].filter(Boolean);
-      return `<label class="opt"><input type="checkbox" value="${i}" checked><span class="ot"><b>${isNaN(d)?'Unknown date':esc(d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'}))}</b>${bits.length?`<small>${esc(bits.join(' · '))}</small>`:''}</span></label>`}).join('');
-    tericDlg('Dive computer',`<div class="dcpick-h"><span>${items.length} new dive${items.length===1?'':'s'}</span>${items.length>1?'<button class="lnk" id="dcpick-all">Select none</button>':''}</div>
+      return `<label class="opt"><input type="checkbox" value="${i}"><span class="ot"><b>${isNaN(d)?'Unknown date':esc(d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'}))}</b>${bits.length?`<small>${esc(bits.join(' · '))}</small>`:''}</span></label>`}).join('');
+    tericDlg('Dive computer',`<div class="dcpick-h"><span>${items.length} new dive${items.length===1?'':'s'}</span>${items.length>1?'<button class="lnk" id="dcpick-all">Select all</button>':''}</div>
 <div class="dcpick" id="dcpick">${rows}</div><div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" id="dcpick-go"></button></div>`);
     const box=$('#dcpick'),go=$('#dcpick-go'),all=$('#dcpick-all');
     const upd=()=>{const n=$$('input:checked',box).length;go.textContent=n?verb+' '+n:verb;go.disabled=!n;if(all)all.textContent=n===items.length?'Select none':'Select all'};
@@ -7285,13 +7288,14 @@ async function dcGo(id,hit){
     BT.multi=(ch.notify||[]).length>1;
     const o=await BT.ble.open(ch);port.mtu=Math.max(20,Math.min(512,o.mtu||20));trLog('channel '+JSON.stringify(ch)+' mtu '+port.mtu);
     step('Reading the logbook…');
-    const seen=dcSeen(),key=fp=>drv.id+':'+dcFp(fp);
+    const key=fp=>drv.id+':'+dcFp(fp);
     await drv.download(port,{model,
-      known:fp=>seen.has(key(fp))||S.dives.some(x=>x.id===('dc-'+drv.id+'-'+dcFp(fp)).slice(0,80)),
+      known:fp=>S.dives.some(x=>x.id===('dc-'+drv.id+'-'+dcFp(fp)).slice(0,80)),
       dive:n=>{if(n&&n.serial&&!sn)sn=String(n.serial);let d=null;try{d=dcDive(n,drv,model)}catch(e){trLog('dive: '+e.message)}if(d){got.push(d);fps.push(key(n.fp))}else failed++},
       progress:t=>step(t),log:t=>trLog(String(t)),cancelled:()=>!BT.open,
       setModel:m=>{if(m){model=String(m).slice(0,40);BT.model=dcName(drv,model)}},ask:t=>dcAsk(t),get:k=>dcStore(drv.id+':'+(dev.name||'')+':'+k),set:(k,v)=>{dcStore(drv.id+':'+(dev.name||'')+':'+k,v)}});
     BT.own=await dcNameFor(id,sn?'sn:'+drv.id+':'+sn:'',sn);if(BT.own==null){trTidy();return}
+    for(let i=got.length-1;i>=0;i--)if(dcInLog(got[i].start,got[i].id)){got.splice(i,1);fps.splice(i,1)}
     if(got.length){
       const pick=await dcPick(got.map((d,i)=>({start:d.start,depth:d.maxDepth,mins:d.duration,i})),'Download');
       if(!pick){trTidy();return}
@@ -9533,9 +9537,13 @@ async function tericGo(id){
     BT.own=await dcNameFor(id,info.serial?'sn:shearwater:'+info.serial:'',info.serial);if(BT.own==null){trTidy();return}
     step('Reading the logbook…');
     const man=await link.manifest();trLog('manifest '+man.length);
-    const seen=trSeen(),todo=man.filter(m=>!seen.has(m.ticks)&&!S.dives.some(x=>x.id==='swb'+m.ticks));
+    // The list gives the computer's clock. Dives already downloaded from it show how far that is from the time each was logged at.
+    const offs=new Map();
+    for(const x of S.dives){const m=/^swb(\d+)$/.exec(x.id||'');if(m){const o=Math.round((dObj(x.start)-m[1]*1000)/900000)*900000;offs.set(o,(offs.get(o)||0)+1)}}
+    const off=[...offs].sort((a,b)=>b[1]-a[1])[0]?.[0]||0,at=m=>new Date(m.ticks*1000+off).toISOString().slice(0,16);
+    const todo=man.filter(m=>!S.dives.some(x=>x.id==='swb'+m.ticks)&&!dcInLog(at(m))&&!(off&&dcInLog(new Date(m.ticks*1000).toISOString().slice(0,16))));
     if(!todo.length){await tericDone(link,0,0);return}
-    const pick=await dcPick(todo.map(m=>({start:new Date(m.ticks*1000).toISOString().slice(0,16),m})),'Download');   // the watch's own clock
+    const pick=await dcPick(todo.map(m=>({start:at(m),m})),'Download');
     if(!pick){trTidy();return}
     const todo2=pick.map(x=>x.m).reverse();todo.length=0;todo.push(...todo2);
     total=todo.length;
