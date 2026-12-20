@@ -2946,8 +2946,9 @@ function buddyJson(d){
 const buddyFile=list=>{const me=ME();return JSON.stringify({app:'bottomtime',version:1,shared:1,exported:new Date().toISOString(),...(me?{from:{username:me.username,name:me.name}}:{}),dives:list.map(buddyJson)})};
 /* who a shared file says it is from, when that is a well-formed Slate profile */
 const senderOf=o=>{const f=o&&o.from;return f&&typeof f.username==='string'&&PROFILE_KEY.test(f.username)?{username:f.username,name:String(f.name||f.username).trim().slice(0,40)||f.username}:null};
-/* Taking a buddy's dive in. If this logbook already has that dive without a profile (logged by hand), the profile and its figures are
-   added to it and everything written by hand stays; otherwise it comes in as a new dive. */
+/* Taking a buddy's dive in. A dive not in this logbook comes in whole. One already here keeps everything it has: their site name and
+   place go on only where it has none, their notes are added, and their figures only fill what is empty. Their profile goes on only
+   a dive with no depth, time, or profile of its own. */
 let BUDNOTES=new Set();   // dives whose notes came from the buddy, to be signed with their name once it is known
 function takeBuddy(list){
   BUDNOTES=new Set();let add=0,fill=0,skip=0;const ids=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
@@ -2955,12 +2956,19 @@ function takeBuddy(list){
     const t=dObj(b.start),mine=S.dives.filter(x=>Math.abs(dObj(x.start)-t)<45*60000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
     if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();if(b.notes)BUDNOTES.add(b.id);touch(b);S.dives.push(b);ids.push(b.id);add++;return}
     let ch=false;
-    if(!(mine.profile&&mine.profile.length)&&b.profile&&b.profile.length){['start','maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null)mine[k]=b[k]});
+    const has=k=>!blank(mine,k);
+    if(!(mine.profile&&mine.profile.length)&&!has('maxDepth')&&!has('duration')&&b.profile&&b.profile.length){
+      ['maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null&&!has(k))mine[k]=b[k]});
       if(!(mine.gases||[]).length)mine.gases=b.gases;mine.buddyProf=1;ch=true}
-    ['site','place','vis','entry','current','maxDepth','duration','tMin'].forEach(k=>{if(blank(mine,k)&&!blank(b,k)){mine[k]=b[k];ch=true}});
-    if(!(mine.notes||'').trim()&&b.notes){mine.notes=b.notes;BUDNOTES.add(mine.id);ch=true}   // their notes, only where there are none
-    const lv=x=>x.siteMatch?3:ownSite(x)?2:x.lat!=null?1:0;   // where it was, taken whole: a known site, a spot of its own, or a rough place
-    if(lv(b)>lv(mine)){['siteMatch','lat','lon','llBy','loc'].forEach(k=>{if(b[k]!=null)mine[k]=b[k];else delete mine[k]});ch=true}
+    // Depth, time, and water temperature come from your own profile when there is one.
+    ['vis','entry','current',...(mine.profile&&mine.profile.length?[]:['maxDepth','avgDepth','duration','tMin'])].forEach(k=>{if(blank(mine,k)&&!blank(b,k)){mine[k]=b[k];ch=true}});
+    // Where it was: theirs only if this dive has no place of its own, and no site name that is not theirs.
+    const lv=x=>x.siteMatch?3:ownSite(x)?2:x.lat!=null?1:0,same=!has('site')||String(mine.site).trim().toLowerCase()===String(b.site||'').trim().toLowerCase();
+    if(same&&!lv(mine)&&!has('place')&&(lv(b)||!blank(b,'place'))){['siteMatch','lat','lon','llBy','loc','place'].forEach(k=>{if(b[k]!=null&&b[k]!=='')mine[k]=b[k]});ch=true}
+    if(!has('site')&&!blank(b,'site')){mine.site=b.site;ch=true}
+    // Their notes, added after any of yours, and not twice.
+    const note=(b.notes||'').trim(),mineNote=(mine.notes||'').trim();
+    if(note&&!mineNote.includes(note)){mine.notes=mineNote?mineNote+'\n\n'+note:note;BUDNOTES.add(mine.id);ch=true}
     const tg=(b.tags||[]).filter(x=>!(mine.tags||[]).includes(x));if(tg.length){mine.tags=[...(mine.tags||[]),...tg];ch=true}
     if(ch){touch(mine);ids.push(mine.id);fill++}else skip++});
   clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok,ids};
