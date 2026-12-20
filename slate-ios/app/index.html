@@ -1067,7 +1067,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 :is(#app,#pgin) .grp-match .opt .btn.buddy-response{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%}
 :is(#app,#pgin) .stack>.card.grp-match{margin-top:10px}
 :is(#app,#pgin) .grp-match .opt{border-top:0;padding:4px 0}
-:is(#app,#pgin) .stack>.card.grp-match+*{margin-top:16px}
+:is(#app,#pgin) .stack>.card.grp-match:not(:empty)+*{margin-top:16px}
 .buddy-avatar.has-photo{cursor:zoom-in}
 /* a profile picture, large: just the circle and the name over the dimmed page, as in Cabin */
 #avview{margin:auto;padding:0;border:0;background:transparent;max-width:92vw;max-height:none;overflow:visible;text-align:center;color:#fff}
@@ -1842,6 +1842,8 @@ function cleanDive(d){
   else o.profile=null;
   o.computer=o.computer&&typeof o.computer==='object'?{...o.computer,model:sOr(o.computer.model,80),serial:sOr(o.computer.serial,80),fw:sOr(o.computer.fw,80)}:{model:''};
   ['bat0','bat1','decoSec'].forEach(k=>{if(o.computer[k]!=null){const v=nOr(o.computer[k],0,k==='decoSec'?1e5:100);if(v==null)delete o.computer[k];else o.computer[k]=v}});
+  if(o.profBy&&!(o.buddyProf&&typeof o.profBy==='object'&&typeof o.profBy.name==='string'&&o.profBy.name.trim()))delete o.profBy;
+  else if(o.profBy)o.profBy={...(/^[a-z0-9_]{3,20}$/.test(o.profBy.id||'')?{id:o.profBy.id}:{}),name:o.profBy.name.trim().slice(0,60)};
   // A dive read from a Shearwater over Bluetooth once had the computer's time zone added to the time on its clock: put it back.
   const sw=/^swb(\d+)$/.exec(o.id||''),at=sw&&new Date(+sw[1]*1000);
   if(at&&!isNaN(at)&&o.start){const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(o.start),gap=m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])/60000-Math.floor(+sw[1]/60):0;
@@ -2474,6 +2476,9 @@ function joinSheet(name){   // the other names in the log, to fold this one into
 <div class="mlist">${L.map((x,i)=>`<div class="mrow bkr" data-k="${esc(N(x.name+' '+(x.place||'')))}"><button class="mgo" data-act="join-pick" data-i="${i}">${(()=>{const own=S.dives.some(d=>d.site===x.name&&ownSite(d));return `<span class="pi${x.linked?'':own?' own':' un'}">${x.linked?PINM:own?PINO:SPIN}</span>`})()}<span class="mid"><b>${esc(x.name)}</b><span>${dn(x.n)}${x.place?' · '+esc(placeShort(x.place)):''}</span></span></button></div>`).join('')}</div></div></div>`;
 }
 
+/* Two divers' logs of one dive: the time and the depth each computer gives differ, but not by more than this. */
+const diveAlike=(a,b)=>{const x=+a.duration||0,y=+b.duration||0,p=+a.maxDepth||0,q=+b.maxDepth||0;
+  return (!x||!y||Math.abs(x-y)<=Math.max(10,.25*Math.max(x,y)))&&(!p||!q||(p/q>=2/3&&p/q<=1.5))};
 /* A buddy's copy of a dive: their depth, time, and profile, taken in when this logbook had no dive of its own there. */
 const buddyCopy=x=>x.src==='buddy'&&!!x.buddyProf;
 /* Your own computer's dive takes the place of a buddy's copy of it. The figures and profile become yours; the site, notes,
@@ -2493,7 +2498,7 @@ function mergeDives(list){
   let add=0,skip=0;const took=new Set();
   list.forEach(d=>{
     if(d.src!=='buddy'&&(d.profile&&d.profile.length||d.duration)){
-      const t=dObj(d.start).getTime(),c=S.dives.filter(x=>buddyCopy(x)&&!took.has(x)&&Math.abs(dObj(x.start)-t)<=600000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
+      const t=dObj(d.start).getTime(),c=S.dives.filter(x=>buddyCopy(x)&&!took.has(x)&&Math.abs(dObj(x.start)-t)<=600000&&diveAlike(x,d)).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
       if(c&&!S.dives.some(x=>!buddyCopy(x)&&samePart(x,d))){const m=ownOver(c,d);touch(m);S.dives[S.dives.indexOf(c)]=m;took.add(m);add++;return}
     }
     if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);add++}});
@@ -2908,7 +2913,7 @@ async function parseShearwaterDb(buf){
   }finally{db.close()}
 }
 async function doImport(files){
-  let add=0,skip=0,err=[],bad=0,failed=false,fill=0,from=null;const got=[],all=[];
+  let add=0,skip=0,err=[],bad=0,failed=false;const shared=[];
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
@@ -2920,7 +2925,7 @@ async function doImport(files){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
         if(!Array.isArray(arr))throw new Error('Unrecognised JSON backup.');
         list=cleanList(arr,cleanDive);bad+=arr.length-list.length;
-        if(o.shared){from=from||senderOf(o);const r=takeBuddy(list);add+=r.add;skip+=r.skip;fill+=r.fill;got.push(...r.ids);all.push(...r.all);if(!r.ok)failed=true;continue}
+        if(o.shared){shared.push({list,from:senderOf(o)});continue}
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,accent:S.settings.accent,accentCustom:S.settings.accentCustom,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(Array.isArray(o.sites)){const have=new Set(S.sites.map(e=>ownKey(e.name,e.lat,e.lon)));cleanList(o.sites,cleanSite).forEach(e=>{const k=ownKey(e.name,e.lat,e.lon);if(!have.has(k)&&!S.sites.some(x=>x.id===e.id)){have.add(k);touch(e);S.sites.push(e)}})}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
@@ -2932,12 +2937,38 @@ async function doImport(files){
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
-  const msg=failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add&&!fill?err[0]:fill&&!add&&!skip&&!err.length?(fill===1?'Added your buddy’s details to your dive.':`Added your buddy’s details to ${fill} dives.`):`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${fill?`, added details to ${fill}`:''}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`;
-  if(all.length&&!failed&&!err.length){
-    // from one of your buddies: they go on every one of those dives as that buddy, with no question, even one that needed nothing else
-    if(from&&budNames().includes(from.username)){SENDER=all;setSender(BUD.divers.get(from.username)?.name||from.name,from.username);return}
-    if(got.length){askSender(got,msg,from&&from.name);return}}
-  toast(msg);
+  if(add||skip||err.length||bad||failed||!shared.length)toast(failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add?err[0]:`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
+  for(const x of shared)await receiveShared(x.list,x.from);
+}
+/* Dives a buddy sent, from a file or straight from their Slate: first what to take from them, then take it. The sender goes
+   on every one of those dives as your buddy. */
+let RECV=null,SENDX=null;
+function receiveShared(list,from){
+  if(!list.length){toast('No dives to add');return Promise.resolve()}
+  const {pair}=buddyAlign(list),fresh=list.filter(b=>!pair.has(b)).length,who=from?.name||'Your buddy';
+  const rows=[
+    list.some(b=>b.site||b.place||b.lat!=null)&&['site','Site names and places'],
+    list.some(b=>b.notes)&&['notes','Notes'],
+    list.some(b=>b.profile&&b.profile.length>2)&&['prof','Depth profiles'],
+    fresh&&['add',fresh===1?'The dive you don’t have':`The ${fresh} dives you don’t have`]].filter(Boolean);
+  return new Promise(done=>{
+    RECV={list,from,done};
+    tericDlg(list.length===1?who+' sent a dive':who+' sent '+list.length+' dives',rows.length?`<div class="dcpick" id="recv">${rows.map(([k,t])=>`<label class="opt"><input type="checkbox" value="${k}" checked><span class="ot"><b>${t}</b></span></label>`).join('')}</div>
+<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="recv-save">Save</button></div>`:'<p class="muted">You have all of these, with nothing new to add</p>');
+  });
+}
+function recvSave(){
+  const r0=RECV;if(!r0)return;RECV=null;
+  const on=new Set($$('#recv input:checked').map(e=>e.value));
+  const {list,from,done}=r0,r=takeBuddy(list,{site:on.has('site'),notes:on.has('notes'),prof:on.has('prof'),add:on.has('add')});
+  confirmBox.close();render();
+  const msg=!r.ok?'Saved, but could not store it: storage is full or blocked. Save a backup now.':r.add?`Added ${r.add} dive${r.add===1?'':'s'}${r.fill?`, and details to ${r.fill}`:''}.`:r.fill?(r.fill===1?'Added your buddy’s details to your dive.':`Added your buddy’s details to ${r.fill} dives.`):'Nothing new to add.';
+  if(r.all.length&&r.ok){
+    if(from&&budNames().includes(from.username)){SENDER=r.all;setSender(BUD.divers.get(from.username)?.name||from.name,from.username)}
+    else if(r.ids.length){askSender(r.ids,msg,from&&from.name);done();return}
+    else toast(msg)}
+  else toast(msg);
+  done();
 }
 let dl=null;
 // Reuse the bridge's native exports. Register a proxy once if the runtime needs one.
@@ -2981,8 +3012,7 @@ let BUDTRACE=new Map();   // dive id to the buddy's own depth profile, drawn on 
    one to one, your own dives before copies of a buddy's. A buddy's copy of the same dive left by an earlier import is cleared. */
 function buddyAlign(list){
   const min=d=>dObj(d.start).getTime()/60000,dur=d=>+d.duration||0,dep=d=>+d.maxDepth||0;
-  const alike=(a,b)=>{const x=dur(a),y=dur(b),p=dep(a),q=dep(b);
-    return (!x||!y||Math.abs(x-y)<=Math.max(15,.35*Math.max(x,y)))&&(!p||!q||(p/q>=.5&&p/q<=2))};   // buddies' figures differ, but not by this much
+  const alike=diveAlike;
   const own=S.dives.filter(x=>x.src!=='buddy'),pool=own.length?own:S.dives;
   const tries=new Map([[0,0]]);
   for(const b of list)for(const m of pool){const c=Math.round(min(m)-min(b));if(Math.abs(c)<=840&&alike(b,m))tries.set(c,0)}
@@ -2991,7 +3021,7 @@ function buddyAlign(list){
   const pair=new Map(),used=new Set(),stray=[];
   for(const b of list.slice().sort((a,b)=>a.start.localeCompare(b.start))){
     const at=min(b)+off,gap=m=>Math.abs(min(m)-at);
-    const m=S.dives.filter(m=>!used.has(m)&&gap(m)<=10).sort((x,y)=>(x.src==='buddy')-(y.src==='buddy')||gap(x)-gap(y))[0];
+    const m=S.dives.filter(m=>!used.has(m)&&gap(m)<=10&&alike(b,m)).sort((x,y)=>(x.src==='buddy')-(y.src==='buddy')||gap(x)-gap(y))[0];
     if(!m)continue;
     pair.set(b,m);used.add(m);
     if(m.src!=='buddy'){   // their dive, taken whole by an earlier import, beside yours
@@ -3001,30 +3031,36 @@ function buddyAlign(list){
   }
   return {off,pair,stray};
 }
-function takeBuddy(list){
+function takeBuddy(list,opt={}){
+  const want=k=>opt[k]!==false;
   BUDNOTES=new Set();BUDTRACE=new Map();let add=0,fill=0,skip=0;const ids=[],all=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
   const {off,pair,stray}=buddyAlign(list);
   stray.forEach(x=>{S.dives=S.dives.filter(y=>y!==x)});   // copies an earlier import made of these same dives, when the clocks did not line up
   list.forEach(b=>{b.src='buddy';
     const mine=pair.get(b);
     if(off&&!mine){const t=new Date(dObj(b.start).getTime()+off*60000);b.start=new Date(t.getTime()-t.getTimezoneOffset()*60000).toISOString().slice(0,16)}   // on your clock
+    if(!mine&&!want('add')){skip++;return}
+    if(!mine){   // a dive you do not have comes with only what you chose
+      if(!want('site'))['site','place','siteMatch','lat','lon','llBy','loc'].forEach(k=>delete b[k]);
+      if(!want('notes'))delete b.notes;
+      if(!want('prof'))b.profile=null}
     if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();if(b.notes)BUDNOTES.add(b.id);touch(b);S.dives.push(b);ids.push(b.id);all.push(b.id);add++;return}
     let ch=false;
     const has=k=>!blank(mine,k);
-    if(mine.profile&&mine.profile.length>2&&!mine.buddyProf&&b.profile&&b.profile.length>2){const tr={start:startMin(b.start)+off,samples:JSON.parse(buddyDiveSamples(b))};BUDTRACE.set(mine.id,tr);
+    if(want('prof')&&mine.profile&&mine.profile.length>2&&!mine.buddyProf&&b.profile&&b.profile.length>2){const tr={start:startMin(b.start)+off,samples:JSON.parse(buddyDiveSamples(b))};BUDTRACE.set(mine.id,tr);
       if(!(Array.isArray(mine.buddyTraces)?mine.buddyTraces:[]).some(x=>x.start===tr.start&&JSON.stringify(x.samples)===JSON.stringify(tr.samples)))ch=true}
-    if(!(mine.profile&&mine.profile.length)&&!has('maxDepth')&&!has('duration')&&b.profile&&b.profile.length){
+    if(want('prof')&&!(mine.profile&&mine.profile.length)&&!has('maxDepth')&&!has('duration')&&b.profile&&b.profile.length){
       ['maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null&&!has(k))mine[k]=b[k]});
       if(!(mine.gases||[]).length)mine.gases=b.gases;mine.buddyProf=1;ch=true}
     // Depth, time, and water temperature come from your own profile when there is one.
     ['vis','entry','current',...(mine.profile&&mine.profile.length?[]:['maxDepth','avgDepth','duration','tMin'])].forEach(k=>{if(blank(mine,k)&&!blank(b,k)){mine[k]=b[k];ch=true}});
     // Where it was: theirs only if this dive has no place of its own, and no site name that is not theirs.
     const lv=x=>x.siteMatch?3:ownSite(x)?2:x.lat!=null?1:0,same=!has('site')||String(mine.site).trim().toLowerCase()===String(b.site||'').trim().toLowerCase();
-    if(same&&!lv(mine)&&!has('place')&&(lv(b)||!blank(b,'place'))){['siteMatch','lat','lon','llBy','loc','place'].forEach(k=>{if(b[k]!=null&&b[k]!=='')mine[k]=b[k]});ch=true}
-    if(!has('site')&&!blank(b,'site')){mine.site=b.site;ch=true}
+    if(want('site')&&same&&!lv(mine)&&!has('place')&&(lv(b)||!blank(b,'place'))){['siteMatch','lat','lon','llBy','loc','place'].forEach(k=>{if(b[k]!=null&&b[k]!=='')mine[k]=b[k]});ch=true}
+    if(want('site')&&!has('site')&&!blank(b,'site')){mine.site=b.site;ch=true}
     // Their notes, added after any of yours, and not twice.
     const note=(b.notes||'').trim(),mineNote=(mine.notes||'').trim();
-    if(note&&!mineNote.includes(note)){mine.notes=mineNote?mineNote+'\n\n'+note:note;BUDNOTES.add(mine.id);ch=true}
+    if(want('notes')&&note&&!mineNote.includes(note)){mine.notes=mineNote?mineNote+'\n\n'+note:note;BUDNOTES.add(mine.id);ch=true}
     const tg=(b.tags||[]).filter(x=>!(mine.tags||[]).includes(x));if(tg.length){mine.tags=[...(mine.tags||[]),...tg];ch=true}
     all.push(mine.id);
     if(ch){touch(mine);ids.push(mine.id);fill++}else skip++});
@@ -3040,6 +3076,7 @@ function setSender(name,username){name=String(name||'').trim().slice(0,60);const
     if(username){const l=loggedBuddies(d).filter(b=>b.name!==name||b.id);if(!l.some(b=>b.id===username)){l.push({id:username,name});setLoggedBuddies(d,l);c=true}}
     else{const l=buddyList(d.buddy);if(!l.includes(name)){l.push(name);d.buddy=l.join(', ');c=true}}
     if(BUDNOTES.has(d.id)&&d.notes){d.notes=d.notes.trimEnd()+' - '+name;c=true}   // the notes they wrote, signed
+    if(d.buddyProf&&!d.profBy){d.profBy={...(username?{id:username}:{}),name};c=true}   // the profile on it is theirs
     const tr=BUDTRACE.get(d.id);
     if(tr){const key=username||name;d.buddyTraces=[...(Array.isArray(d.buddyTraces)?d.buddyTraces:[]).filter(x=>(x.id||x.name)!==key),{...(username?{id:username}:{}),name,...tr}];c=true}
     if(c){touch(d);n++}}});BUDNOTES=new Set();BUDTRACE=new Map();
@@ -3103,7 +3140,7 @@ function toCSV(){
 }
 /* Everything UDDF has no place for travels in one private block per dive, so a Slate export imports back whole.
    Photos and signatures stay in the JSON backup only. */
-const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','feedId','feedPending','vis','rating','weight','site'];
+const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','profBy','feedId','feedPending','vis','rating','weight','site'];
 function uddfExtra(d){
   const o={};Object.keys(d).forEach(k=>{if(!UDDF_SKIP.includes(k)&&d[k]!=null&&d[k]!==''&&!(Array.isArray(d[k])&&!d[k].length))o[k]=d[k]});
   o.gearNames=gearOf(d).map(g=>g.name);
@@ -4860,7 +4897,7 @@ function viewDive(d){
     `<button class="lnk" data-act="logged-profile" data-u="${esc(b.id)}">${esc(b.name)}</button>`:esc(b.name));
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
-  const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface interval']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
+  const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
   const meta=[bl.length?'With '+bl.join(', '):'',esc((d.tags||[]).join(', ')),d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''].filter(Boolean).join(' · ');
   const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
   const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${clock}</b><span>Start</span></div></div></div>`;
@@ -4869,7 +4906,7 @@ function viewDive(d){
   if(an){
     const pc=profChart(an,d);
     const buddies=grpProfiles(d);
-    const buddyKey=buddies.length?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:'You',color:'var(--accent)',opacity:1},...buddies].map(x=>`<span><svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}</span>`).join('')}</div>`:'';
+    const buddyKey=buddies.length||d.buddyProf?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:profOwner(d),color:'var(--accent)',opacity:1},...buddies].map(x=>`<span><svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}</span>`).join('')}</div>`:'';
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','Ascent over '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
     profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}</div>${buddyKey}${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
@@ -5939,7 +5976,9 @@ function loggedBuddies(d){
 function setLoggedBuddies(d,list){
   d.slateBuddies=list.filter(b=>b.id);
   if(!d.slateBuddies.length)delete d.slateBuddies;
-  d.buddy=list.map(b=>b.name).join(', ')
+  d.buddy=list.map(b=>b.name).join(', ');
+  // a buddy taken off the dive takes their profile line with them
+  if(Array.isArray(d.buddyTraces)){d.buddyTraces=d.buddyTraces.filter(x=>x.id?list.some(b=>b.id===x.id):list.some(b=>b.name===x.name));if(!d.buddyTraces.length)delete d.buddyTraces}
 }
 function buddyChoices(d){
   const selected=loggedBuddies(d);
@@ -6985,11 +7024,19 @@ const ACT={
   'sender-pick':el=>setSender(el.dataset.n),'sender-add':()=>{const e=$('#sender-in');if(e&&e.value.trim())setSender(e.value);else if(e)e.focus()},
   'dive-send':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();const day=S.dives.filter(x=>x.start.slice(0,10)===d.start.slice(0,10));
     const all=S.dives.slice().sort((a,b)=>a.start<b.start?-1:1),at=all.indexOf(d),gap=(a,b)=>dObj(b.start)-dObj(a.start)<=3*864e5;let lo=at,hi=at;while(lo>0&&gap(all[lo-1],all[lo]))lo--;while(hi<all.length-1&&gap(all[hi],all[hi+1]))hi++;const trip=all.slice(lo,hi+1);
-    const send=(name,list)=>{exDone();saveFile(name,buddyFile(list))},one='Slate dive '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10)+'.slatedive';
+    const send=(name,list)=>{exDone();SENDX={name,list};
+      const names=ME()&&pubP()?.feedWrite?budNames().filter(n=>n!==ME().username):[];
+      if(!names.length){closePop();confirmBox.close();saveFile(name,buddyFile(list));return}
+      tericDlg(list.length===1?'Send this dive':'Send '+list.length+' dives',names.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="dive-send-to" data-u="${esc(n)}">Send</button>`)).join('')+
+        `<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="dive-send-file">Share a file</button></div>`)},one='Slate dive '+((d.site||'dive').replace(/[^\w \-]+/g,'').trim()||'dive')+' '+d.start.slice(0,10)+'.slatedive';
     if(trip.length<2||el.dataset.all==='0'){send(one,[d]);return}
     if(el.dataset.all==='1'){send('Slate dives '+d.start.slice(0,10)+'.slatedive',day);return}
     if(el.dataset.all==='2'){send('Slate trip '+trip[0].start.slice(0,10)+' to '+trip[trip.length-1].start.slice(0,10)+'.slatedive',trip);return}
     tericDlg('Send to a buddy',`<div class="exl"><button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="0"><b>This dive</b></button>${day.length>1?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="1"><b>The day</b><i>${day.length} dives</i></button>`:''}${trip.length>day.length?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="2"><b>The trip</b><i>${esc(fRange(trip[0].start,trip[trip.length-1].start).replace(/, \d{4}/g,''))} · ${trip.length} dives</i></button>`:''}</div>`)},
+  'dive-send-to':async el=>{const x=SENDX,n=el.dataset.u;if(!x||el.disabled)return;el.disabled=true;el.textContent='Sending…';
+    try{await FEED.sendDives(n,JSON.parse(buddyFile(x.list)));SENDX=null;confirmBox.close();toast('Sent to '+budName(n))}
+    catch(e){el.disabled=false;el.textContent='Send';toast('Could not send: '+((e&&e.message)||'try again'))}},
+  'dive-send-file':()=>{const x=SENDX;SENDX=null;confirmBox.close();if(x)saveFile(x.name,buddyFile(x.list))},
   'tr-card':()=>trendCardOpen(),
   'map-card':()=>{const r=mapReg(MAPV.dest);if(r){const nm=r.place?r.name:(CAT.data.regions||{})[r.key]||r.name;
     cardsShow(async()=>[[await destShareCard(r),'']],'Slate '+(nm.replace(/[^\w \-]+/g,'').trim()||'destination'),'Share '+nm,'An image of '+nm+': the sites you have dived there, on a map, and your figures');return}
@@ -7132,7 +7179,8 @@ const ACT={
   'map-trail':()=>{MAPV.trail=!MAPV.trail;S.settings.mapTrail=MAPV.trail;save();const b=$('#mtrail');b.classList.toggle('on',MAPV.trail);b.setAttribute('aria-pressed',MAPV.trail);mapPaint()},
   teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'dc-name-ok':()=>{if(BT.ask)BT.ask(($('#dcname')?.value||'').trim().slice(0,40))},'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),'dc-ask-ok':()=>{const e=$('#dcask');if(BT.ask)BT.ask(e?e.value.trim():'')},
   'modal-cancel':()=>{const m=SENDER&&SENDERMSG;SENDER=null;confirmBox.close();if(m)toast(m)},
-  'modal-ok':()=>{const f=confirmBox.ok;if(f)f()}
+  'modal-ok':()=>{const f=confirmBox.ok;if(f)f()},
+  'recv-save':()=>recvSave()
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(SH&&el.closest('#sheetRoot')&&!/^(draft-photo|add-photo|close-sheet|save-|mp-)/.test(el.dataset.act))SH.dirty=true;if(el.tagName!=='A')e.preventDefault();f(el,e)}});
 /* The suit follows the water temperature as it is typed. Only a suit that has a temperature range of its own is swapped; a suit chosen by hand stays. */
@@ -8149,9 +8197,73 @@ const FEED=(()=>{
     }
    }
    assertMe(me);
-   buddyDiveAuto(found)
+   buddyDiveAuto(found);
+   await diveProfiles(me,people)
   })().catch(()=>{}).finally(()=>{timesJob=null});
   return timesJob
+ }
+ /* The depth profile of a dive made with a buddy, sealed to buddies like the times, so each of you sees the other's line on
+    the chart. Yours goes up for each dive a buddy is on; theirs is fetched for each dive Slate found you made together. */
+ const profName=(n,t)=>'sf.d.'+n+'.'+t;
+ async function diveProfiles(me,people){
+  const sig=keys(people).join(),key=localKey('profiles');let up={};try{up=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
+  const mineNow=S.dives.filter(d=>d.profile&&d.profile.length>2&&!d.buddyProf&&loggedBuddies(d).some(b=>b.id&&people.has(b.id)&&b.id!==me.username));
+  for(const d of mineNow){
+   const t=buddyDiveTime(d),id=profName(me.username,t),samples=buddyDiveSamples(d),h=strHash(samples+'|'+sig);
+   if(!t||up[id]===h)continue;
+   const have=(await pubP().lookup({names:[id]})).records?.[0];
+   if(have&&(have.type!=='FeedItem'||have.creator!==me.user))continue;
+   const old=have?await read(me,have,people).catch(()=>null):null;
+   if(have&&!old)await pubP().remove({names:[id]});
+   await write(me,old||{name:id,fields:{actor:me.username,owner:me.username,thread:id,kind:'profile'}},people,{samples:JSON.parse(samples)});
+   up[id]=h;try{localStorage.setItem(key,JSON.stringify(up))}catch{}
+  }
+  const want=new Map();
+  for(const d of S.dives)for(const m of Array.isArray(d.buddyDiveJoined)?d.buddyDiveJoined:[]){
+   const x=/^t\.(.+)\.(\d+)$/.exec(m);if(!x||!people.has(x[1])||blocked(x[1]))continue;
+   if((Array.isArray(d.buddyTraces)?d.buddyTraces:[]).some(y=>y.id===x[1]))continue;
+   if(!loggedBuddies(d).some(b=>b.id===x[1]))continue;   // taken off this dive by hand
+   want.set(profName(x[1],+x[2]),{d,n:x[1],t:+x[2]})
+  }
+  const names=[...want.keys()];let got=false;
+  for(let i=0;i<names.length;i+=50){
+   for(const r of (await pubP().lookup({names:names.slice(i,i+50)})).records||[]){
+    const w=want.get(r.name),p=w&&BUD.divers.get(w.n),f=r.fields||{};
+    if(!w||r.type!=='FeedItem'||!p||r.creator!==p.user||f.owner!==w.n||f.actor!==w.n||f.thread!==r.name||f.kind!=='profile')continue;
+    const row=await read(me,r,people).catch(()=>null),samples=row?.data?.samples;
+    if(!Array.isArray(samples)||samples.length<2||!S.dives.includes(w.d))continue;
+    const ok=samples.filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])).slice(0,2000);
+    w.d.buddyTraces=[...(Array.isArray(w.d.buddyTraces)?w.d.buddyTraces:[]).filter(y=>y.id!==w.n),{id:w.n,name:budName(w.n),start:w.t,samples:ok}];touch(w.d);got=true
+   }
+  }
+  assertMe(me);
+  if(got){save();if(route().name==='dive')render()}
+ }
+ /* Dives sent straight to one buddy, sealed to the two of you. They open in the buddy's Slate as a shared file does; a send
+    is taken down after a month. */
+ async function sendDives(to,body){
+  const me=await identity(),people=await audience(me.username,me);
+  if(!people||!people.has(to))throw new Error('Could not reach '+budName(to));
+  const two=new Map([[me.username,people.get(me.username)],[to,people.get(to)]]),id='sf.x.'+me.username+'.'+to+'.'+Date.now().toString(36);
+  await write(me,{name:id,fields:{actor:me.username,owner:to,thread:id,kind:'dives'}},two,body);
+ }
+ let sentJob=null;
+ function checkSent(){
+  if(sentJob||!ME()||!pubP()?.feedIndex||!budNames().length||pending())return sentJob;
+  sentJob=(async()=>{
+   const me=await identity(),people=await audience(me.username,me);if(!people)return;
+   const key=localKey('received');let seen=[];try{seen=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+   const rows=(await index(me,me.username)).filter(r=>r.fields?.kind==='dives'&&r.fields.thread===r.name&&r.fields.actor!==me.username&&!seen.includes(r.name)&&authorized(r,me.username,people)&&!blocked(r.fields.actor))
+    .sort((a,b)=>(a.created||0)-(b.created||0));
+   for(const r of rows){
+    const row=await read(me,r,people).catch(()=>null);assertMe(me);
+    if(row&&Array.isArray(row.data?.dives))await receiveShared(cleanList(row.data.dives,cleanDive),{username:r.fields.actor,name:budName(r.fields.actor)});
+    seen.push(r.name);try{localStorage.setItem(key,JSON.stringify(seen.slice(-500)))}catch{}
+   }
+   const old=(await index(me,me.username,true)).filter(r=>r.fields?.kind==='dives'&&r.creator===me.user&&r.fields.owner!==me.username&&safeId(r.name)&&(r.created||Date.now())<Date.now()-30*864e5).map(r=>r.name);
+   for(let i=0;i<old.length;i+=100)await pubP().remove({names:old.slice(i,i+100)});
+  })().catch(()=>{}).finally(()=>{sentJob=null});
+  return sentJob
  }
  async function preferences(me,people){
   const id=prefName(me),r=(await pubP().lookup({names:[id]})).records?.[0];
@@ -8869,7 +8981,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  function pullAll(){
   const jobs=[];BUD.err='';BUD.loaded=0;
   const b=budEnter();if(b)jobs.push(b);
-  if(ME()){jobs.push(buddyDivesEnter(true),syncTimes(true));const f=refresh(true)||loading||syncing||editing;if(f)jobs.push(f)}
+  if(ME()){jobs.push(buddyDivesEnter(true),syncTimes(true),checkSent());const f=refresh(true)||loading||syncing||editing;if(f)jobs.push(f)}
   if(!jobs.length)return null;
   pullJob=true;
   return Promise.allSettled(jobs).then(()=>{
@@ -9155,7 +9267,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {failed:()=>!!failure&&!ready,syncTimes,list,detail,after,settings,listen,checkActivity,unread,alertRows,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {failed:()=>!!failure&&!ready,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 function buddyDetailOpen(n){
@@ -9318,8 +9430,9 @@ function buddyDiveAuto(found){
   let changed=false;const per=new Map();
   for(const [n,list] of found)for(const [t,lat,lon] of list){
     const d=buddyDivePair(t);if(!d)continue;
-    const here=siteGeo(d);
-    if(lat!=null&&here&&Number.isFinite(here.lat)&&Number.isFinite(here.lon)&&kmTo(here,{lat,lon})>150)continue;
+    // the same dive: begun within five minutes, and within 75 km where both say where (theirs is rounded to half a degree); within two minutes where either does not
+    const here=siteGeo(d),both=lat!=null&&here&&Number.isFinite(here.lat)&&Number.isFinite(here.lon),gap=Math.abs(buddyDiveTime(d)-t);
+    if(both?kmTo(here,{lat,lon})>75||gap>5:gap>2)continue;
     if(buddyDiveTag(d,n,'t.'+n+'.'+t)){changed=true;per.set(n,[...(per.get(n)||[]),d])}
   }
   for(const [n,ds] of per)actAdd({who:n,dive:ds.length===1?ds[0].id:'',text:ds.length===1?'Dived with you at '+(ds[0].site||'a dive'):'Dived with you on '+ds.length+' dives'});
@@ -9357,8 +9470,19 @@ async function buddyDiveItems(me,directions){
     const d=buddyDivePair(incoming&&answer?answer.fields.start:start,!incoming||!!answer);
     return d||incoming&&!answer?[{request,d,incoming,buddy,answer,declined:answer?.fields.state==='declined'}]:[];
   });
-  return items;
+  // A request nobody answered goes stale after two weeks, and those from before this check came in are cleared at once. Your own stale ones are taken down.
+  const cut=Math.max(Date.now()-14*864e5,reqCleared());
+  const stale=x=>!x.answer&&Number.isFinite(x.request.modified)&&x.request.modified<cut;
+  const gone=items.filter(x=>stale(x)&&!x.incoming).map(x=>x.request.name);
+  if(gone.length)pubP().remove({names:gone}).catch(()=>{});
+  return items.filter(x=>!stale(x));
 }
+function reqCleared(){
+  let v=+localStorage.getItem('slate-requests-cleared');
+  if(!v){v=Date.now();try{localStorage.setItem('slate-requests-cleared',String(v))}catch{}}
+  return v;
+}
+reqCleared();   // from the first launch with this check
 async function buddyDiveRefresh(me){
   const items=await buddyDiveItems(me,['from','to']);
   const accepted=items.filter(x=>x.answer&&!x.declined);
@@ -9394,8 +9518,7 @@ function buddyDiveCard(d){
   const requests=incoming.map(x=>`<div class="opt buddy-row grp-in"><div class="ot"><b>${esc(budName(x.buddy))}</b><small>Wants to add you to this dive</small></div><span class="oa">${buddyDiveAnswer(x)}</span></div>`).join('');
   const status=items.filter(x=>!x.incoming&&(!x.answer||x.declined)||x.answer&&!x.declined&&!BDIVE.profiles.get(d.id)?.some(p=>p.owner===x.buddy))
     .map(x=>esc(budName(x.buddy))+' · '+(x.declined?'declined':x.answer?'waiting for profile':'request sent')).join('<br>');
-  const latest=S.dives.reduce((a,b)=>!a||b.start>a.start?b:a,null)===d;
-  const head=status||latest?`<div class="opt"><div class="ot"><b>Buddies</b>${status?`<small>${status}</small>`:''}</div>${latest?`<button class="btn sm" data-act="buddy-dive-pick" data-id="${esc(d.id)}">Add a buddy</button>`:''}</div>`:'';
+  const head=status?`<div class="opt"><div class="ot"><b>Buddies</b><small>${status}</small></div></div>`:'';   // adding a buddy is in the dive's menu
   return `${requests}${head}${BDIVE.error?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}`;
 }
 function buddyDiveAnswer(x){
@@ -9443,7 +9566,7 @@ async function buddyDivesEnter(force=false){
 async function checkBuddyRequests(force=false){
   const me=ME();
   if(document.hidden||!me||!pubP())return;
-  budEnter();FEED.checkActivity();FEED.syncTimes(force===true);
+  budEnter();FEED.checkActivity();FEED.syncTimes(force===true);FEED.checkSent();
   if(['dive','buddies'].includes(route().name)){buddyDivesEnter(force===true);return}
   if(!buddyDiveAvailable()||BDIVE.busy||BUD.checking)return;
   BUD.checking=true;
@@ -9467,6 +9590,8 @@ setInterval(()=>{
 /* Color slots follow the joined list, independent of CloudKit's response order. */
 const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac','--m-dens','--m-avgd','--m-pres'];
 const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8" stroke-linecap="round"`;
+/* whose the dive's own profile is: yours, or the buddy's whose dive this came in as */
+const profOwner=d=>d.buddyProf?(d.profBy&&d.profBy.name||loggedBuddies(d)[0]?.name||'Buddy'):'You';
 function grpProfiles(d){
   const start=startMin(d.start),list=[];
   if(ME()&&ME().user===BDIVE.account)for(const x of BDIVE.profiles.get(d.id)||[])if(budNames().includes(x.owner))list.push({key:x.owner,name:budName(x.owner),start:x.start,samples:x.samples});
@@ -9554,7 +9679,7 @@ function tericAbort(){
   if(BT.ble){BT.ble.stopScan().catch(()=>{});BT.ble.disconnect().catch(()=>{})}
   BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
 }
-const trClose=confirmBox.close;confirmBox.close=()=>{if(BT.open)tericAbort();trClose()};
+const trClose=confirmBox.close;confirmBox.close=()=>{if(BT.open)tericAbort();const r=RECV;RECV=null;trClose();if(r)r.done()};   // closing the keep question takes nothing
 const b64e=a=>btoa(String.fromCharCode(...a)),b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 function tericDive(p,info){
   if(!p.start||p.rows.length<3)return null;

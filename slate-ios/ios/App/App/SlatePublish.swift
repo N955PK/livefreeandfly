@@ -86,7 +86,8 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
                 let requests = "slate.buddies.requests"
                 let activity = "slate.buddies.activity"
                 let dives = "slate.buddies.dives"
-                let ids = [requests, activity, dives]
+                let sent = "slate.buddies.sent"
+                let ids = [requests, activity, dives, sent]
                 let existing = Set(try await db.allSubscriptions().map { $0.subscriptionID })
                 if enable {
                     if ids.allSatisfy(existing.contains) { call.resolve(["enabled": true]); return }
@@ -103,13 +104,16 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
                             subscriptionID: activity, options: [.firesOnRecordCreation, .firesOnRecordUpdate]),
                         CKQuerySubscription(recordType: "BuddyDive",
                             predicate: NSPredicate(format: "to == %@ AND kind == %@", profile, "request"),
-                            subscriptionID: dives, options: [.firesOnRecordCreation])
+                            subscriptionID: dives, options: [.firesOnRecordCreation]),
+                        CKQuerySubscription(recordType: "FeedItem",
+                            predicate: NSPredicate(format: "owner == %@ AND kind == %@ AND actor != %@", profile, "dives", profile),
+                            subscriptionID: sent, options: [.firesOnRecordCreation])
                     ]
                     var added: [String] = []
                     do {
                         for rule in rules where !existing.contains(rule.subscriptionID) {
                             let info = CKSubscription.NotificationInfo()
-                            info.alertBody = [requests: "New buddy request in Slate", dives: "A buddy wants to add you to a dive"][rule.subscriptionID] ?? "New activity on your Slate post"
+                            info.alertBody = [requests: "New buddy request in Slate", dives: "A buddy wants to add you to a dive", sent: "A buddy sent you dives in Slate"][rule.subscriptionID] ?? "New activity on your Slate post"
                             info.soundName = "default"
                             rule.notificationInfo = info
                             _ = try await db.save(rule)
