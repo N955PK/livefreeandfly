@@ -2470,9 +2470,29 @@ function joinSheet(name){   // the other names in the log, to fold this one into
 <div class="mlist">${L.map((x,i)=>`<div class="mrow bkr" data-k="${esc(N(x.name+' '+(x.place||'')))}"><button class="mgo" data-act="join-pick" data-i="${i}">${(()=>{const own=S.dives.some(d=>d.site===x.name&&ownSite(d));return `<span class="pi${x.linked?'':own?' own':' un'}">${x.linked?PINM:own?PINO:SPIN}</span>`})()}<span class="mid"><b>${esc(x.name)}</b><span>${dn(x.n)}${x.place?' · '+esc(placeShort(x.place)):''}</span></span></button></div>`).join('')}</div></div></div>`;
 }
 
+/* A buddy's copy of a dive: their depth, time, and profile, taken in when this logbook had no dive of its own there. */
+const buddyCopy=x=>x.src==='buddy'&&!!x.buddyProf;
+/* Your own computer's dive takes the place of a buddy's copy of it. The figures and profile become yours; the site, notes,
+   buddies, photos, and the rest stay, and their profile is drawn beside yours. */
+function ownOver(c,d){
+  const who=loggedBuddies(c)[0]||(buddyList(c.buddy)[0]?{name:buddyList(c.buddy)[0]}:null);
+  const tr=c.profile&&c.profile.length>2&&d.profile&&d.profile.length>2?{start:startMin(c.start),samples:JSON.parse(buddyDiveSamples(c))}:null;
+  const m={...d};
+  if(c.feedId||c.buddyDiveRecords||c.buddyDiveJoined||S.dives.some(x=>x!==c&&x.id===d.id))m.id=c.id;   // the id it is posted or joined under stays
+  ['site','place','lat','lon','llBy','loc','siteMatch','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','photos','tags','rating','vis','entry','current','weight','suit','suitType','suitMm','suitGear','gearIds','feedId','feedPending','sig'].forEach(k=>{
+    if(c[k]!=null&&c[k]!==''&&!(Array.isArray(c[k])&&!c[k].length)&&(m[k]==null||m[k]===''||Array.isArray(m[k])&&!m[k].length))m[k]=c[k]});
+  delete m.buddyProf;
+  if(tr&&who){const key=who.id||who.name;m.buddyTraces=[...(Array.isArray(m.buddyTraces)?m.buddyTraces:[]).filter(x=>(x.id||x.name)!==key),{...(who.id?{id:who.id}:{}),name:who.name,...tr}]}
+  return m;
+}
 function mergeDives(list){
-  let add=0,skip=0;
-  list.forEach(d=>{if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);add++}});
+  let add=0,skip=0;const took=new Set();
+  list.forEach(d=>{
+    if(d.src!=='buddy'&&(d.profile&&d.profile.length||d.duration)){
+      const t=dObj(d.start).getTime(),c=S.dives.filter(x=>buddyCopy(x)&&!took.has(x)&&Math.abs(dObj(x.start)-t)<=600000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
+      if(c&&!S.dives.some(x=>!buddyCopy(x)&&samePart(x,d))){const m=ownOver(c,d);touch(m);S.dives[S.dives.indexOf(c)]=m;took.add(m);add++;return}
+    }
+    if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);add++}});
   clearAC();CELE=add>0;const ok=save();return{add,skip,ok};
 }
 function parseUDDF(text){
@@ -7284,7 +7304,7 @@ function dcAsk(text){
 /* the new dives on the computer, all ticked, newest first: the person unticks any to leave behind */
 /* New means not in the logbook now, whatever was downloaded before: a dive deleted by mistake can come back. A dive counts as in
    the logbook by its id, or by a dive starting within a minute of it, however it got there. */
-const dcInLog=(start,id)=>{const t=dObj(start);return S.dives.some(x=>x.id===id||Math.abs(dObj(x.start)-t)<=60000)};
+const dcInLog=(start,id)=>{const t=dObj(start);return S.dives.some(x=>x.id===id||!buddyCopy(x)&&Math.abs(dObj(x.start)-t)<=60000)};   // a buddy's copy is not your dive
 function dcPick(items,verb){
   items=items.slice().sort((a,b)=>String(b.start).localeCompare(String(a.start)));
   return new Promise(ok=>{BT.ask=v=>{BT.ask=null;ok(v)};
