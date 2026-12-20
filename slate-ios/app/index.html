@@ -1693,7 +1693,7 @@ html:has(#app .stack.buddies){overscroll-behavior-y:none}
 .sf-pull.refreshing~.fish-off svg,.sf-pull.refreshing~* .fish-off svg{display:none}
 @media(prefers-reduced-motion:no-preference){
   .sf-pull .swimmer{transform:rotate(var(--turn,0deg))}
-  .sf-pull.refreshing .swimmer,.fish-load .swimmer{animation:swim 1.15s linear infinite}
+  .sf-pull.refreshing .swimmer,.fish-load .swimmer{animation:swim 1.15s linear infinite;animation-delay:var(--fd,0s)}
 }
 @keyframes swim{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
 .sf-list{padding:1px}
@@ -4153,7 +4153,9 @@ const SWIMMER=`<svg viewBox="0 0 48 48" aria-hidden="true">
     <path fill-rule="evenodd" d="M18 7 13 3q-1 4 1 9l4-3q8 7 17-1-7-9-17-1Zm11-1a1.15 1.15 0 1 0 0 2.3A1.15 1.15 0 0 0 29 6Z"/>
    </g></svg>`;
 const fishOff=msg=>`<div class="card empty fish-off">${SWIMMER}<h2>${esc(String(msg||'Could not connect').replace(/\.$/,''))}</h2><p class="muted">Pull down to refresh</p></div>`;
-const fishLoad=label=>`<div class="fish-load" role="status" aria-label="${label}">${SWIMMER}</div>`;
+let SWIM0=0;
+const swimAt=()=>'-'+Math.round((performance.now()-SWIM0)%1150)+'ms';
+const fishLoad=label=>`<div class="fish-load" role="status" aria-label="${label}" style="--fd:${swimAt()}">${SWIMMER}</div>`;
 const BOWL=`<svg class="bowl" viewBox="0 0 96 96" role="img" aria-label="An empty fishbowl" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4">
 <defs><clipPath id="bowlc"><path d="M48 14A34 34 0 0 1 67.300 76H28.700A34 34 0 0 1 48 14Z"/></clipPath></defs>
 <rect x="10" y="32" width="76" height="46" fill="currentColor" fill-opacity=".14" stroke="none" clip-path="url(#bowlc)"/>
@@ -6953,6 +6955,13 @@ const ACT={
   },
   'buddy-dive-send':el=>buddyDiveSend(el),
   'buddy-dive-accept':el=>buddyDiveRespond(el,true),
+  'buddy-dive-choose':el=>{
+    const item=BDIVE.items.find(x=>x.request.name===el.dataset.n&&x.incoming&&!x.answer);if(!item)return;
+    const s=item.request.fields.start,gap=d=>Math.abs(buddyDiveTime(d)-s);
+    const near=S.dives.filter(d=>gap(d)<=840).sort((a,b)=>gap(a)-gap(b)).slice(0,6);   // within 14 hours, for computers set to another time zone
+    if(!near.length){toast('Log this dive first');return}
+    tericDlg('Which dive?',near.map(d=>`<div class="opt"><div class="ot"><b>${esc(d.site||'Dive')}</b><small>${esc(fDate(d.start)+' · '+fTime(d.start))}</small></div><button class="btn sm" data-act="buddy-dive-accept" data-n="${esc(item.request.name)}" data-d="${esc(d.id)}">Choose</button></div>`).join(''));
+  },
   'buddy-dive-decline':el=>buddyDiveRespond(el,false),
   'buddy-dive-refresh':()=>buddyDivesEnter(true),
   'old-dive-share':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(d?.pub){closePop();tericDlg('Shared profile',`<button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove profile</button>`)}},
@@ -7962,6 +7971,55 @@ const FEED=(()=>{
   assertMe(me);return {...row,...out,data:body,private:archive,keys:keys(people),creator:me.user}
  }
  const prefName=me=>'sf.p.'+me.username;
+ /* Dive start times, sealed to buddies like a post, so a dive made together goes on both logbooks. With a rough place,
+    to the half degree, unless the feed hides location. Read again every ten minutes at most, or on a pull. */
+ let timesAt=0,timesJob=null;const timesSeen=new Map();
+ const timesName=n=>'sf.t.'+n;
+ function myTimes(hide){
+  const out=new Map();
+  for(const d of S.dives){
+   const t=buddyDiveTime(d);if(!t||out.has(t))continue;
+   const at=hide?null:siteGeo(d);
+   out.set(t,coords(at)?[t,Math.round(at.lat*2)/2,Math.round(at.lon*2)/2]:[t])
+  }
+  return [...out.values()].sort((a,b)=>b[0]-a[0]).slice(0,2000)
+ }
+ const timesList=x=>Array.isArray(x)?x.filter(e=>Array.isArray(e)&&Number.isInteger(e[0])&&(e.length===1||e.length===3&&coords({lat:e[1],lon:e[2]}))).slice(0,2000):[];
+ function syncTimes(force=false){
+  if(timesJob||!ME()||!pubP()?.feedWrite||!budNames().length||pending()||!force&&Date.now()-timesAt<600000)return timesJob;
+  timesAt=Date.now();
+  timesJob=(async()=>{
+   const me=await identity(),people=await audience(me.username,me);
+   if(!people)return;
+   const config=await preferences(me,people);
+   const data={starts:myTimes(config?.data?.location===false)},id=timesName(me.username),key=localKey('times');
+   const sig=strHash(JSON.stringify(data)+'|'+keys(people).join());
+   const have=(await pubP().lookup({names:[id]})).records?.[0];
+   if(have&&(have.type!=='FeedItem'||have.creator!==me.user))return;
+   if(!have||localStorage.getItem(key)!==sig){
+    const old=have?await read(me,have,people).catch(()=>null):null;
+    if(have&&!old)await pubP().remove({names:[id]});
+    await write(me,old||{name:id,fields:{actor:me.username,owner:me.username,thread:id,kind:'times'}},people,data);
+    try{localStorage.setItem(key,sig)}catch{}
+   }
+   const names=budNames().filter(n=>valid(n)&&n!==me.username&&people.has(n)&&!blocked(n)),found=new Map();
+   for(let i=0;i<names.length;i+=50){
+    for(const r of (await pubP().lookup({names:names.slice(i,i+50).map(timesName)})).records||[]){
+     const n=r.name.slice(5),p=BUD.divers.get(n),f=r.fields||{};
+     if(r.type!=='FeedItem'||!p||r.creator!==p.user||f.owner!==n||f.actor!==n||f.thread!==r.name||f.kind!=='times')continue;
+     const seen=timesSeen.get(n);
+     if(seen&&seen.m===r.modified){found.set(n,seen.list);continue}
+     const row=await pubP().feedRead({user:me.user,name:r.name}).catch(()=>null);
+     if(!row||row.locked||row.creator!==p.user||row.name!==r.name)continue;
+     let list=[];try{list=timesList(JSON.parse(row.body).starts)}catch{}
+     timesSeen.set(n,{m:r.modified,list});found.set(n,list)
+    }
+   }
+   assertMe(me);
+   buddyDiveAuto(found)
+  })().catch(()=>{}).finally(()=>{timesJob=null});
+  return timesJob
+ }
  async function preferences(me,people){
   const id=prefName(me),r=(await pubP().lookup({names:[id]})).records?.[0];
   if(!r)return null;
@@ -8605,11 +8663,13 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  /* Pull to refresh. The page slides down on the compositor, with a rubber band's give, and the fish rides its top edge out from
     behind the header; a light tap says when letting go will refresh. It settles at rest while it works and glides back after. */
  let pullJob=false,pullTo=null;
+ // Each drawing of the page gets a new slot; one set of listeners on the document serves whichever is showing,
+ // so a pull works wherever the finger lands, not only on the content.
+ let pullAt=null;
  function bindPull(root){
   if(!root)return;
-  const REST=62,threshold=70,ease='cubic-bezier(.2,.8,.2,1)';
+  const REST=62,ease='cubic-bezier(.2,.8,.2,1)';
   const pad=parseFloat(getComputedStyle($('#app')).paddingTop)||0;
-  let start=null,dragging=false,distance=0,armed=false;
   const slot=document.createElement('div');
   slot.className='sf-pull';
   slot.innerHTML=SWIMMER;
@@ -8621,52 +8681,62 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    root.style.transform=h?`translateY(${h}px)`:'';
    slot.style.height=(h?h+pad:0)+'px';
   };
-  pullTo=h=>{if(root.isConnected)set(h,true)};
-  function busy(glide){
+  const busy=glide=>{
+   slot.style.setProperty('--fd',swimAt());
    slot.classList.add('refreshing');
    slot.setAttribute('role','status');
    slot.setAttribute('aria-label','Refreshing');
    slot.style.setProperty('--turn','0deg');
    set(REST,glide)
-  }
+  };
+  const idle=()=>{slot.classList.remove('refreshing');slot.removeAttribute('role');set(0,true)};
+  pullAt={root,slot,set,busy,idle};
+  pullTo=h=>{if(root.isConnected)set(h,true)};
   if(pulling)busy(false);
+ }
+ {
+  const threshold=70;
+  let start=null,dragging=false,distance=0,armed=false;
+  const live=()=>pullAt&&pullAt.root.isConnected&&route().name==='buddies'?pullAt:null;
   function cancel(glide){
-   start=null;dragging=false;distance=0;armed=false;
-   if(!pulling)set(0,glide)
+   const had=dragging;start=null;dragging=false;distance=0;armed=false;
+   if(had&&!pulling)live()?.set(0,glide)
   }
-  root.addEventListener('touchstart',e=>{
+  document.addEventListener('touchstart',e=>{
    start=null;dragging=false;distance=0;armed=false;
-   if(scrollY>0||pulling||loading||syncing||editing||e.touches.length!==1||e.target.closest('.dtabs,input,textarea,dialog')||$('#modalRoot .modal,#sheetRoot .sheet,#pop'))return;
+   if(!live()||scrollY>0||pulling||e.touches.length!==1||e.target.closest('#nav,input,textarea,dialog,.dtabs')||$('#modalRoot .modal,#sheetRoot .sheet,#pop'))return;
    start=e.touches[0]
   },{passive:true});
-  root.addEventListener('touchmove',e=>{
-   if(!start)return;
-   if(e.touches.length!==1||scrollY>0||!e.cancelable||PD?.on)return cancel(true);
+  document.addEventListener('touchmove',e=>{
+   const at=live();
+   if(!start||!at)return;
+   if(e.touches.length!==1||PD?.on)return cancel(true);
    const t=e.touches[0],dy=t.clientY-start.clientY,dx=Math.abs(t.clientX-start.clientX);
    if(!dragging){
     if(Math.max(dx,Math.abs(dy))<6)return;
-    if(dy<dx*1.3||dy<=0)return cancel(true);
+    if(dy<dx*1.3||dy<=0||scrollY>0||!e.cancelable)return cancel(true);
     dragging=true;PD=null;cancelHold()
    }
-   e.preventDefault();
+   if(e.cancelable)e.preventDefault();
    distance=Math.max(0,dy);
-   set(110*(1-Math.exp(-distance/84)),false);   // REST at the threshold, then less and less give
-   slot.style.setProperty('--turn',((Math.min(1,distance/threshold)-1)*270)+'deg');
+   at.set(110*(1-Math.exp(-distance/84)),false);   // REST at the threshold, then less and less give
+   at.slot.style.setProperty('--turn',((Math.min(1,distance/threshold)-1)*270)+'deg');
    if(!armed&&distance>=threshold){armed=true;buzz('light')}else if(armed&&distance<threshold)armed=false;
   },{passive:false});
-  root.addEventListener('touchcancel',()=>cancel(true),{passive:true});
-  root.addEventListener('touchend',()=>{
-   if(!dragging||distance<threshold||loading||!root.isConnected)return cancel(true);
+  document.addEventListener('touchcancel',()=>cancel(true),{passive:true});
+  document.addEventListener('touchend',()=>{
+   const at=live();
+   if(!dragging||distance<threshold||!at)return cancel(true);
    start=null;dragging=false;distance=0;armed=false;
-   pulling=true;busy(true);
-   if(!pullAll()){pulling=false;slot.classList.remove('refreshing');slot.removeAttribute('role');set(0,true)}
-  },{passive:true})
+   pulling=true;SWIM0=performance.now();at.busy(true);
+   if(!pullAll()){pulling=false;at.idle()}
+  },{passive:true});
  }
  // Buddies, dive requests, and the feed, all again; the fish swims until every one has answered.
  function pullAll(){
   const jobs=[];BUD.err='';BUD.loaded=0;
   const b=budEnter();if(b)jobs.push(b);
-  if(ME()){jobs.push(buddyDivesEnter(true));const f=refresh(true);if(f)jobs.push(f)}
+  if(ME()){jobs.push(buddyDivesEnter(true),syncTimes(true));const f=refresh(true)||loading||syncing||editing;if(f)jobs.push(f)}
   if(!jobs.length)return null;
   pullJob=true;
   return Promise.allSettled(jobs).then(()=>{
@@ -8952,7 +9022,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {failed:()=>!!failure&&!ready,list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {failed:()=>!!failure&&!ready,syncTimes,list,detail,after,settings,listen,checkActivity,unread,alertsList,postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 function buddyDetailOpen(n){
@@ -9072,17 +9142,21 @@ async function buddyDiveSend(el){
 async function buddyDiveRespond(el,accept){
   const item=BDIVE.items.find(x=>x.request.name===el.dataset.n&&x.incoming&&!x.answer);
   if(!item||el.disabled||!budNames().includes(item.buddy))return;
-  if(item.d?BDIVE.items.filter(x=>x.d===item.d&&x.buddy===item.buddy&&x.incoming&&!x.answer).length!==1||buddyDivePair(item.request.fields.start)!==item.d:accept)return;
+  const chosen=el.dataset.d?S.dives.find(x=>x.id===el.dataset.d):null,d=chosen||item.d;
+  if(accept&&!d||el.dataset.d&&!chosen)return;
+  if(!chosen&&item.d&&(BDIVE.items.filter(x=>x.d===item.d&&x.buddy===item.buddy&&x.incoming&&!x.answer).length!==1||buddyDivePair(item.request.fields.start)!==item.d))return;
   el.disabled=true;budPending(el);
+  const row=chosen?$(`[data-act=buddy-dive-choose][data-n="${CSS.escape(item.request.name)}"]`)?.closest('.buddy-row'):null;
+  if(chosen){confirmBox.close();row?.classList.add('leaving')}
   try{
     const name='a.'+item.request.name;
-    if(item.d)buddyDiveOwn(item.d,name);
-    try{await buddyDiveRecord(name,{from:item.request.fields.to,to:item.request.fields.from,state:accept?'accepted':'declined',start:item.d?buddyDiveTime(item.d):item.request.fields.start})}
+    if(d)buddyDiveOwn(d,name);
+    try{await buddyDiveRecord(name,{from:item.request.fields.to,to:item.request.fields.from,state:accept?'accepted':'declined',start:d?buddyDiveTime(d):item.request.fields.start})}
     catch(e){if(e?.code!=='taken')throw e}
-    if(accept&&buddyDiveTag(item.d,item.buddy,item.request.name)){save();if(route().name==='dive')render()}
+    if(accept&&buddyDiveTag(d,item.buddy,item.request.name)){save();if(route().name==='dive')render()}
     toast(accept?'Request accepted':'Request declined');
     buddyDivesEnter(true);
-  }catch(e){toast(e?.message||'Could not answer the request');el.disabled=false;el.classList.remove('busy');el.closest('.buddy-row')?.classList.remove('leaving')}
+  }catch(e){toast(e?.message||'Could not answer the request');el.disabled=false;el.classList.remove('busy');el.closest('.buddy-row')?.classList.remove('leaving');row?.classList.remove('leaving')}
 }
 function buddyDiveTag(d,buddy,request){
   if(!d||!S.dives.includes(d)||!budNames().includes(buddy))return false;
@@ -9095,6 +9169,17 @@ function buddyDiveTag(d,buddy,request){
 }
 function buddyDiveTagAll(items){
   if(items.filter(x=>x.answer&&!x.declined).map(x=>buddyDiveTag(x.d,x.buddy,x.request.name)).some(Boolean))save()
+}
+// Once per buddy and start, so a buddy removed by hand stays removed. Far-apart places are not the same dive.
+function buddyDiveAuto(found){
+  let changed=false;
+  for(const [n,list] of found)for(const [t,lat,lon] of list){
+    const d=buddyDivePair(t);if(!d)continue;
+    const here=siteGeo(d);
+    if(lat!=null&&here&&Number.isFinite(here.lat)&&Number.isFinite(here.lon)&&kmTo(here,{lat,lon})>150)continue;
+    if(buddyDiveTag(d,n,'t.'+n+'.'+t))changed=true
+  }
+  if(changed){save();if(['dive','dives'].includes(route().name))render()}
 }
 function buddyDiveSamples(d){
   const step=Math.max(1,Math.ceil(d.profile.length/400));
@@ -9124,7 +9209,7 @@ async function buddyDiveItems(me,directions){
     const {from,to,start}=request.fields,incoming=to===me.username,buddy=incoming?from:to;
     const record=answers.get('a.'+request.name),f=record?.fields;
     const answer=buddyDiveIs(record,user(to))&&f.from===to&&f.to===from&&['accepted','declined'].includes(f.state)&&
-      Number.isFinite(f.start)&&Math.abs(f.start-start)<=15?record:null;
+      Number.isFinite(f.start)&&Math.abs(f.start-start)<=840?record:null;
     const d=buddyDivePair(incoming&&answer?answer.fields.start:start,!incoming||!!answer);
     return d||incoming&&!answer?[{request,d,incoming,buddy,answer,declined:answer?.fields.state==='declined'}]:[];
   });
@@ -9169,7 +9254,7 @@ function buddyDiveCard(d){
 }
 function buddyDiveAnswer(x){
   const n=esc(budName(x.buddy)),r=esc(x.request.name);
-  return `<button class="btn sm buddy-response" data-act="buddy-dive-decline" data-n="${r}" aria-label="Decline ${n}">${XICON}</button>${x.d?`<button class="btn sm primary buddy-response" data-act="buddy-dive-accept" data-n="${r}" aria-label="Accept ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`:''}`;
+  return `<button class="btn sm buddy-response" data-act="buddy-dive-decline" data-n="${r}" aria-label="Decline ${n}">${XICON}</button><button class="btn sm primary buddy-response" data-act="${x.d?'buddy-dive-accept':'buddy-dive-choose'}" data-n="${r}" aria-label="Accept ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`;
 }
 function pendingBuddyDives(){
   if(!ME()||BDIVE.account!==ME().user)return [];
@@ -9179,10 +9264,10 @@ function pendingBuddyDives(){
 function buddyDiveInbox(){
   return pendingBuddyDives()
     .map(x=>{
-      // Not in the logbook yet: it can be declined now, and accepted once the dive is logged.
+      // No dive at that time: accepting asks which one.
       const at=new Date(x.request.fields.start*60000).toISOString().slice(0,16);
       const line=x.d?`Wants to add you to <button class="lnk" data-act="open" data-id="${esc(x.d.id)}">${esc((x.d.site||'a dive')+' · '+fDate(x.d.start))}</button>`:
-        `Wants to add you to a dive on ${esc(fDate(at)+' at '+fTime(at))}<br>Not in your log yet`;
+        `Wants to add you to a dive on ${esc(fDate(at)+' at '+fTime(at))}`;
       return buddyPageRow(budName(x.buddy),`<small>${line}</small>`,buddyDiveAnswer(x),BUD.divers.get(x.buddy)?.photo)});
 }
 async function buddyDivesEnter(force=false){
@@ -9211,7 +9296,7 @@ async function buddyDivesEnter(force=false){
 async function checkBuddyRequests(force=false){
   const me=ME();
   if(document.hidden||!me||!pubP())return;
-  budEnter();FEED.checkActivity();
+  budEnter();FEED.checkActivity();FEED.syncTimes(force===true);
   if(['dive','buddies'].includes(route().name)){buddyDivesEnter(force===true);return}
   if(!buddyDiveAvailable()||BDIVE.busy||BUD.checking)return;
   BUD.checking=true;
