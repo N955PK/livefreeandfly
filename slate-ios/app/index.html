@@ -206,6 +206,8 @@ details[open]>summary{margin-bottom:10px}
 .chartwrap{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .buddy-legend span{overflow-wrap:anywhere}
 .buddy-legend svg{flex:none}
+.buddy-legend button{display:flex;align-items:center;gap:6px;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:opacity .15s}
+.buddy-legend button[aria-pressed=false]{opacity:.4}
 svg.chart{width:100%;height:auto;display:block;overflow:visible}
 .chart .grid line{stroke:var(--line);stroke-width:1}
 .chart .grid line.faint{opacity:.55}
@@ -3217,7 +3219,7 @@ function profChart(an,d){
   for(let i=0;i<n;i++){if(-an.vs[i]>10&&an.depth[i]>=1)fr.push(pt(i,an.depth));else fl()}fl();
   let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]||an.oc[i]!==an.oc[i-1]){const x=X(an.t[i]/60).toFixed(1),w=an.oc[i]?'OC ':an.oc[i-1]?'CC ':'';gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(w+(an.gnames[an.gi[i]]||''))}</text></g>`}
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
-  const overlays=buddies.map(x=>`<polyline class="buddy-depth" fill="none" ${buddyStroke(x)} points="${x.points.map(q=>X(q[0]/60).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"><title>${esc(x.name)}</title></polyline>`).join('');
+  const overlays=buddies.map((x,i)=>`<polyline class="buddy-depth" data-b="${i}"${BHIDE.has(x.name)?' style="display:none"':''} fill="none" ${buddyStroke(x)} points="${x.points.map(q=>X(q[0]/60).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"><title>${esc(x.name)}</title></polyline>`).join('');
   return `<svg class="chart" id="pc" data-top="${topM}" data-first="${first*60}" data-last="${last*60}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${buddies.length?'Depth profile with buddies':'Depth profile'}">
 <defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0).toFixed(1)}" y2="${Y(dv(40)).toFixed(1)}"><stop offset="0" stop-color="var(--accent)" stop-opacity=".07"/><stop offset=".45" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#00131a)" stop-opacity=".8"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
 <g class="grid">${g}</g><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
@@ -4907,7 +4909,8 @@ function viewDive(d){
   if(an){
     const pc=profChart(an,d);
     const buddies=grpProfiles(d);
-    const buddyKey=buddies.length||d.buddyProf?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:profOwner(d),color:'var(--accent)',opacity:1},...buddies].map(x=>`<span><svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}</span>`).join('')}</div>`:'';
+    const buddyKey=buddies.length||d.buddyProf?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:profOwner(d),color:'var(--accent)',opacity:1},...buddies].map((x,i)=>{const key=`<svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}`;
+      return i?`<button type="button" data-act="buddy-line" data-b="${i-1}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}">${key}</button>`:`<span>${key}</span>`}).join('')}</div>`:'';   // a buddy's name shows or hides their line
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','Ascent over '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
     profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}</div>${buddyKey}${leg.length?`<div class="legend">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>`;
@@ -7181,7 +7184,9 @@ const ACT={
   teric:()=>tericOpen(),'teric-pick':el=>tericGo(el.dataset.id),'dc-name-ok':()=>{if(BT.ask)BT.ask(($('#dcname')?.value||'').trim().slice(0,40))},'teric-copy':()=>tericCopy(),'teric-again':()=>tericOpen(),'dc-ask-ok':()=>{const e=$('#dcask');if(BT.ask)BT.ask(e?e.value.trim():'')},
   'modal-cancel':()=>{const m=SENDER&&SENDERMSG;SENDER=null;confirmBox.close();if(m)toast(m)},
   'modal-ok':()=>{const f=confirmBox.ok;if(f)f()},
-  'recv-save':()=>recvSave()
+  'recv-save':()=>recvSave(),
+  'buddy-line':el=>{const n=el.dataset.n,on=BHIDE.has(n);if(on)BHIDE.delete(n);else BHIDE.add(n);el.setAttribute('aria-pressed',String(on));
+    $$(`.buddy-depth[data-b="${el.dataset.b}"]`).forEach(l=>{l.style.display=on?'':'none'})}
 };
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(SH&&el.closest('#sheetRoot')&&!/^(draft-photo|add-photo|close-sheet|save-|mp-)/.test(el.dataset.act))SH.dirty=true;if(el.tagName!=='A')e.preventDefault();f(el,e)}});
 /* The suit follows the water temperature as it is typed. Only a suit that has a temperature range of its own is swapped; a suit chosen by hand stays. */
@@ -9590,6 +9595,7 @@ setInterval(()=>{
 },15000);
 /* Color slots follow the joined list, independent of CloudKit's response order. */
 const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac','--m-dens','--m-avgd','--m-pres'];
+const BHIDE=new Set();   // buddies whose line is hidden, by name, until the app closes
 const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8" stroke-linecap="round"`;
 /* whose the dive's own profile is: yours, or the buddy's whose dive this came in as */
 const profOwner=d=>d.buddyProf?(d.profBy&&d.profBy.name||loggedBuddies(d)[0]?.name||'Buddy'):'You';
