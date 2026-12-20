@@ -2068,7 +2068,7 @@ async function cloudSync(){
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
     if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';PHOTO.sync();
-  }catch(e){CL.err=(e&&e.message)||'Could not reach iCloud.'}
+  }catch(e){CL.err=(e&&e.message)||'Could not reach iCloud'}
   finally{CL.busy=false;paintCloud();if(CL.again)queueCloud(800)}
 }
 const cloudText=()=>!CL.avail?'Turn on iCloud Drive for Slate in the iPhone’s Settings to use this':!S.settings.cloud?'Your logbook on all your devices':CL.err?'<span class="dng">'+esc(CL.err)+'</span>':CL.busy&&!CL.at?'Syncing…':CL.at?'Synced '+new Date(CL.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',hour12:S.settings.clock!=='24'}):'On';
@@ -2970,7 +2970,8 @@ function recvSave(){
   const msg=!r.ok?'Saved, but could not store it: storage is full or blocked. Save a backup now.':r.add?`Added ${r.add} dive${r.add===1?'':'s'}${r.fill?`, and details to ${r.fill}`:''}.`:r.fill?(r.fill===1?'Added your buddy’s details to your dive.':`Added your buddy’s details to ${r.fill} dives.`):'Nothing new to add.';
   if(r.all.length&&r.ok){
     if(from&&budNames().includes(from.username)){SENDER=r.all;setSender(BUD.divers.get(from.username)?.name||from.name,from.username)}
-    else if(r.ids.length){askSender(r.ids,msg,from&&from.name);done();return}
+    else if(from){SENDER=r.all;setSender(from.name)}   // named in the file: no need to ask
+    else if(r.ids.length){askSender(r.ids,msg);done();return}
     else toast(msg)}
   else toast(msg);
   done();
@@ -3752,7 +3753,7 @@ const toolsHtml=()=>`<div class="tools"><button class="sy search" data-act="sear
 const brandStrip=n=>`<button class="mk logo" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo}</button><button class="mk add" data-act="add-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Add">${ICON.plus}</button>${flyBtn()}<b class="appn${n==='buddies'?' long':''}">${PAGETITLE[n]||'Slate'}</b>${toolsHtml()}`;
 function diveBar(d){
     const other=siteOther(d),locationLabel=place=>[other,place].filter(Boolean).join(' · ');
-    return `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><div class="ttl2">${d.siteMatch?`<button class="sitebtn" data-act="site-sheet" data-id="${esc(d.siteMatch.id)}" aria-label="${esc(d.site||'Untitled dive')}, site guide"><b>${PINM}${esc(d.site||'Untitled dive')}</b></button>`:ownSite(d)?`<button class="sitebtn" data-act="own-open" data-id="${esc(d.id)}" aria-label="${esc(d.site||'Untitled dive')}, on the map"><b>${PINO}${esc(d.site||'Untitled dive')}</b></button>`:`<b>${esc(d.site||'Untitled dive')}</b>`}<span class="sub">${other||d.place?`<span class="pl" title="${esc(locationLabel(d.place))}">${esc(locationLabel(placeShort(d.place)))}</span>`:''}<span class="dt">${other||d.place?'<span class="sep">&nbsp;·&nbsp;</span>':''}${fDate(d.start)}${feedMark(d)}</span></span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${ME()&&pubP()?`<button role="menuitem" data-act="feed-review" data-id="${esc(d.id)}">${ICON.buddies}${d.feedId?'Remove from feed':'Share to feed'}</button>`:''}${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" data-act="dive-card" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.500M5 12v6.500A1.500 1.500 0 0 0 6.500 20h11a1.500 1.500 0 0 0 1.500-1.500V12"/></svg>Share as an image</button>${pubP()&&d.pub?`<button role="menuitem" data-act="old-dive-share" data-id="${esc(d.id)}">Shared profile</button>`:''}${pubP()?`<button role="menuitem" data-act="buddy-dive-pick" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg>Add a buddy</button>`:''}${`<button role="menuitem" data-act="dive-send" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20a6.500 6.500 0 0 1 11.500-4"/><path d="M15 18h6.500M18.500 15l3 3-3 3"/></svg>Send to a buddy</button>`}<button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`
+    return `<button class="icon-btn" data-act="back" aria-label="Back">${ICON.back}</button><div class="ttl2">${d.siteMatch?`<button class="sitebtn" data-act="site-sheet" data-id="${esc(d.siteMatch.id)}" aria-label="${esc(d.site||'Untitled dive')}, site guide"><b>${PINM}${esc(d.site||'Untitled dive')}</b></button>`:ownSite(d)?`<button class="sitebtn" data-act="own-open" data-id="${esc(d.id)}" aria-label="${esc(d.site||'Untitled dive')}, on the map"><b>${PINO}${esc(d.site||'Untitled dive')}</b></button>`:`<b>${esc(d.site||'Untitled dive')}</b>`}<span class="sub">${other||d.place?`<span class="pl" title="${esc(locationLabel(d.place))}">${esc(locationLabel(placeShort(d.place)))}</span>`:''}<span class="dt">${other||d.place?'<span class="sep">&nbsp;·&nbsp;</span>':''}${fDate(d.start)}${feedMark(d)}</span></span></div><div class="dmenuwrap"><button class="icon-btn" data-act="dive-menu" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></svg></button><div class="dmenu" role="menu" hidden><button role="menuitem" data-act="edit-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16z"/><path d="M13.500 6.500l4 4"/></svg>Edit dive</button>${ME()&&pubP()?`<button role="menuitem" data-act="feed-review" data-id="${esc(d.id)}">${ICON.buddies}${d.feedId?'Remove from feed':'Share to feed'}</button>`:''}${(()=>{const nb=mergeNb(d),mi='<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3v6a5 5 0 0 0 5 5h2a5 5 0 0 1 5 5v2M18 3v6a5 5 0 0 1-5 5"/></svg>';return (nb.prev?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.prev.id)}">${mi}Merge with previous</button>`:'')+(nb.next?`<button role="menuitem" data-act="merge-dive" data-id="${esc(d.id)}" data-with="${esc(nb.next.id)}">${mi}Merge with next</button>`:'')})()}<button role="menuitem" data-act="dive-card" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8 7.5L12 4l4 3.500M5 12v6.500A1.500 1.500 0 0 0 6.500 20h11a1.500 1.500 0 0 0 1.500-1.500V12"/></svg>Share as an image</button>${pubP()&&d.pub?`<button role="menuitem" data-act="old-dive-share" data-id="${esc(d.id)}">Shared profile</button>`:''}${pubP()?`<button role="menuitem" data-act="buddy-dive-pick" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20a6.500 6.500 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg>Add a buddy</button>`:''}${`<button role="menuitem" data-act="dive-send" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.500 20a6.500 6.500 0 0 1 11.500-4"/><path d="M15 18h6.500M18.500 15l3 3-3 3"/></svg>Send dives</button>`}<button role="menuitem" class="danger" data-act="del-dive" data-id="${esc(d.id)}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.500h6V7M6.500 7l1 13h9l1-13M10 11v6M14 11v6"/></svg>Delete dive</button></div></div>`
 }
 /* a site's pin on the map, at a size: 1 a site not dived yet, 1.7 a dived site or one of the diver's own, 2.3 the one chosen */
 const PINSZ=(sel,dived)=>sel?2.3:dived?1.7:1;
@@ -6280,7 +6281,7 @@ async function firstProfile(){
     status.textContent='You already have a Slate profile as '+profile.name+'.';
     skip.textContent='Done';skip.classList.add('primary');return
   }
-  status.textContent=failed?'Couldn’t check your iCloud profile.':'Create a profile to connect with dive buddies.';
+  status.textContent=failed?'Could not check your iCloud profile.':'Create a profile to connect with dive buddies.';
   const action=document.createElement('button');
   action.className='btn primary';action.textContent=failed?'Try again':'Create profile';
   action.onclick=()=>{
@@ -7039,7 +7040,7 @@ const ACT={
     if(trip.length<2||el.dataset.all==='0'){send(one,[d]);return}
     if(el.dataset.all==='1'){send('Slate dives '+d.start.slice(0,10)+'.slatedive',day);return}
     if(el.dataset.all==='2'){send('Slate trip '+trip[0].start.slice(0,10)+' to '+trip[trip.length-1].start.slice(0,10)+'.slatedive',trip);return}
-    tericDlg('Send to a buddy',`<div class="exl"><button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="0"><b>This dive</b></button>${day.length>1?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="1"><b>The day</b><i>${day.length} dives</i></button>`:''}${trip.length>day.length?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="2"><b>The trip</b><i>${esc(fRange(trip[0].start,trip[trip.length-1].start).replace(/, \d{4}/g,''))} · ${trip.length} dives</i></button>`:''}</div>`)},
+    tericDlg('Send dives',`<div class="exl"><button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="0"><b>This dive</b></button>${day.length>1?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="1"><b>The day</b><i>${day.length} dives</i></button>`:''}${trip.length>day.length?`<button class="btn" data-act="dive-send" data-id="${esc(d.id)}" data-all="2"><b>The trip</b><i>${esc(fRange(trip[0].start,trip[trip.length-1].start).replace(/, \d{4}/g,''))} · ${trip.length} dives</i></button>`:''}</div>`)},
   'dive-send-to':async el=>{const x=SENDX,n=el.dataset.u;if(!x||el.disabled)return;el.disabled=true;el.textContent='Sending…';
     try{await FEED.sendDives(n,JSON.parse(buddyFile(x.list)));SENDX=null;confirmBox.close();toast('Sent to '+budName(n))}
     catch(e){el.disabled=false;el.textContent='Send';const m=(e&&e.message)||'';
@@ -7089,7 +7090,7 @@ const ACT={
     const existing=BDIVE.items.filter(x=>x.d===d).map(x=>x.buddy);
     const logged=new Set(loggedBuddies(d).map(b=>b.id));
     const names=budNames().filter(n=>!existing.includes(n)).sort((a,b)=>Number(logged.has(b))-Number(logged.has(a)));
-    tericDlg('Add a buddy',names.length?`<p>When they accept, both depth profiles are shared through public iCloud storage.</p>${names.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="buddy-dive-send" data-id="${esc(d.id)}" data-u="${esc(n)}">Send request</button>`)).join('')}`:'<p class="muted">No other buddies to add</p>');
+    tericDlg('Add a buddy',names.length?`${names.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="buddy-dive-send" data-id="${esc(d.id)}" data-u="${esc(n)}">Send request</button>`)).join('')}`:'<p class="muted">No other buddies to add</p>');
   },
   'buddy-dive-send':el=>buddyDiveSend(el),
   'buddy-dive-accept':el=>buddyDiveRespond(el,true),
@@ -7101,7 +7102,6 @@ const ACT={
     tericDlg('Which dive?',near.map(d=>`<div class="opt"><div class="ot"><b>${esc(d.site||'Dive')}</b><small>${esc(fDate(d.start)+' · '+fTime(d.start))}</small></div><button class="btn sm" data-act="buddy-dive-accept" data-n="${esc(item.request.name)}" data-d="${esc(d.id)}">Choose</button></div>`).join(''));
   },
   'buddy-dive-decline':el=>buddyDiveRespond(el,false),
-  'buddy-dive-refresh':()=>buddyDivesEnter(true),
   'old-dive-share':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(d?.pub){closePop();tericDlg('Shared profile',`<button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove profile</button>`)}},
   'link-remove':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d?.pub||el.disabled)return;el.disabled=true;
     try{await pubP().remove({id:d.pub.id});delete d.pub;touch(d);save();exDone();render();toast('Profile removed')}catch(e){el.disabled=false;toast((e&&e.message)||'Could not remove the profile')}},
@@ -9365,10 +9365,9 @@ async function budAct(el,fn){if(el.disabled)return;el.disabled=true;budPending(e
 
 /* A request and its answer contain no samples. Each diver publishes their own
    profile only after Slate verifies the answer and the identity of both creators. */
-const BDIVE={items:[],profiles:new Map(),busy:false,at:0,error:'',account:null,again:false};
+const BDIVE={items:[],busy:false,at:0,error:'',account:null,again:false};
 const buddyDiveAvailable=()=>!!(pubP()&&ME()&&budNames().length);
 const buddyDiveTime=d=>startMin(d.start);
-const buddyDiveHasProfile=d=>Array.isArray(d.profile)&&d.profile.length>2;
 function buddyDivePair(start,exact=false){
   if(!Number.isFinite(start))return null;
   const gap=d=>Math.abs(buddyDiveTime(d)-start);
@@ -9433,7 +9432,8 @@ function buddyDiveLog(items){
 }
 function buddyDiveTagAll(items){
   buddyDiveLog(items);
-  if(items.filter(x=>x.answer&&!x.declined).map(x=>buddyDiveTag(x.d,x.buddy,x.request.name)).some(Boolean))save()
+  const done=items.filter(x=>x.answer&&!x.declined);
+  if(done.map(x=>[buddyDiveTag(x.d,x.buddy,x.request.name),buddyDiveTag(x.d,x.buddy,'t.'+x.buddy+'.'+(x.incoming?x.request.fields.start:x.answer.fields.start))].some(Boolean)).some(Boolean)){save();FEED.syncTimes(true)}
 }
 // Once per buddy and start, so a buddy removed by hand stays removed. Far-apart places are not the same dive.
 function buddyDiveAuto(found){
@@ -9495,41 +9495,24 @@ function reqCleared(){
 reqCleared();   // from the first launch with this check
 async function buddyDiveRefresh(me){
   const items=await buddyDiveItems(me,['from','to']);
-  const accepted=items.filter(x=>x.answer&&!x.declined);
-  const profileName=(item,isSender)=>`p.${isSender?'s':'r'}.${item.request.name}`;
-  const copies=await buddyDiveLook(accepted.flatMap(x=>[profileName(x,true),profileName(x,false)]));
-  const profiles=new Map();let uploadFailed=false;
-  for(const item of accepted){
-    const {request,incoming,d,buddy}=item;
-    const ownName=profileName(item,!incoming),otherName=profileName(item,incoming);
-    const other=copies.get(otherName);
-    if(!buddyDiveIs(copies.get(ownName),me.user)&&buddyDiveHasProfile(d)){
-      // The dive or account may have changed while the request was loading.
-      if(ME()?.user!==me.user||!S.dives.includes(d)||!budNames().includes(buddy))continue;
-      buddyDiveOwn(d,ownName);
-      try{await buddyDiveRecord(ownName,{data:buddyDiveSamples(d)})}
-      catch(e){if(e?.code!=='taken'){uploadFailed=true;continue}}
-    }
-    if(!buddyDiveIs(other,BUD.divers.get(buddy)?.user))continue;
-    try{
-      const samples=JSON.parse(other.fields.data);
-      if(!Array.isArray(samples))continue;
-      const list=profiles.get(d.id)||[];
-      if(!list.some(x=>x.owner===buddy))list.push({owner:buddy,start:incoming?request.fields.start:item.answer.fields.start,samples});
-      profiles.set(d.id,list);
-    }catch(e){}
+  // Profiles once went to the public database as p.s./p.r. records: take this logbook's down.
+  const old=S.dives.flatMap(d=>(Array.isArray(d.buddyDiveRecords)?d.buddyDiveRecords:[]).filter(n=>/^p\.[sr]\./.test(n)));
+  if(old.length){
+    for(let i=0;i<old.length;i+=100)await pubP().remove({names:old.slice(i,i+100)});
+    S.dives.forEach(d=>{if(Array.isArray(d.buddyDiveRecords)&&d.buddyDiveRecords.some(n=>old.includes(n))){d.buddyDiveRecords=d.buddyDiveRecords.filter(n=>!old.includes(n));if(!d.buddyDiveRecords.length)delete d.buddyDiveRecords;touch(d)}});
+    save();
   }
-  return {items,profiles,uploadFailed};
+  return items;
 }
 function buddyDiveCard(d){
   const items=BDIVE.items.filter(x=>x.d===d);
   const pending=items.filter(x=>!x.answer);
   const incoming=pending.filter(x=>x.incoming&&pending.filter(y=>y.incoming&&y.buddy===x.buddy).length===1);
   const requests=incoming.map(x=>`<div class="opt buddy-row grp-in"><div class="ot"><b>${esc(budName(x.buddy))}</b><small>Wants to add you to this dive</small></div><span class="oa">${buddyDiveAnswer(x)}</span></div>`).join('');
-  const status=items.filter(x=>!x.incoming&&(!x.answer||x.declined)||x.answer&&!x.declined&&!BDIVE.profiles.get(d.id)?.some(p=>p.owner===x.buddy))
-    .map(x=>esc(budName(x.buddy))+' · '+(x.declined?'declined':x.answer?'waiting for profile':'request sent')).join('<br>');
+  const status=items.filter(x=>!x.incoming&&(!x.answer||x.declined))
+    .map(x=>esc(budName(x.buddy))+' · '+(x.declined?'declined':'request sent')).join('<br>');
   const head=status?`<div class="opt"><div class="ot"><b>Buddies</b><small>${status}</small></div></div>`:'';   // adding a buddy is in the dive's menu
-  return `${requests}${head}${BDIVE.error?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div><button class="btn sm" data-act="buddy-dive-refresh">Try again</button></div>`:''}`;
+  return `${requests}${head}${BDIVE.error?`<div class="opt"><div class="ot"><small>${esc(BDIVE.error)}</small></div></div>`:''}`;
 }
 function buddyDiveAnswer(x){
   const n=esc(budName(x.buddy)),r=esc(x.request.name);
@@ -9555,13 +9538,13 @@ async function buddyDivesEnter(force=false){
   if(BDIVE.busy){if(force)BDIVE.again=true;return}
   if(!force&&Date.now()-BDIVE.at<15000)return;
   const me=ME();BDIVE.busy=true;BDIVE.at=Date.now();
-  const signature=()=>JSON.stringify([BDIVE.items.map(x=>[x.d?.id,x.request.name,x.answer?.fields.state]),[...BDIVE.profiles],BDIVE.error]);
+  const signature=()=>JSON.stringify([BDIVE.items.map(x=>[x.d?.id,x.request.name,x.answer?.fields.state]),BDIVE.error]);
   const before=signature();
-  if(BDIVE.account!==me.user){BDIVE.items=[];BDIVE.profiles.clear();BDIVE.account=me.user}
+  if(BDIVE.account!==me.user){BDIVE.items=[];BDIVE.account=me.user}
   try{
-    const {items,profiles,uploadFailed}=await buddyDiveRefresh(me);
+    const items=await buddyDiveRefresh(me);
     if(ME()?.user!==me.user)return;
-    BDIVE.items=items;BDIVE.profiles=profiles;BDIVE.error=uploadFailed?'Could not share the profile':'';
+    BDIVE.items=items;BDIVE.error='';
     buddyDiveTagAll(items);
   }catch(e){BDIVE.error='Could not check dive requests'}
   finally{
@@ -9586,7 +9569,7 @@ async function checkBuddyRequests(force=false){
     if(ME()?.user!==me.user||BDIVE.busy||BDIVE.items!==previous)return;
     buddyDiveTagAll(all);
     const keep=BDIVE.account===me.user?previous.filter(x=>!x.incoming||x.answer):[];
-    if(BDIVE.account!==me.user){BDIVE.profiles.clear();BDIVE.at=0;BDIVE.account=me.user}
+    if(BDIVE.account!==me.user){BDIVE.at=0;BDIVE.account=me.user}
     BDIVE.items=keep.concat(incoming.filter(x=>!x.answer));
     updateBuddyDot();
   }catch{ /* Keep the last known status until the next check. */ }
@@ -9605,7 +9588,6 @@ const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-w
 const profOwner=d=>d.buddyProf?(d.profBy&&d.profBy.name||loggedBuddies(d)[0]?.name||'Buddy'):'You';
 function grpProfiles(d){
   const start=startMin(d.start),list=[];
-  if(ME()&&ME().user===BDIVE.account)for(const x of BDIVE.profiles.get(d.id)||[])if(budNames().includes(x.owner))list.push({key:x.owner,name:budName(x.owner),start:x.start,samples:x.samples});
   for(const x of Array.isArray(d.buddyTraces)?d.buddyTraces:[])
     if(x&&Array.isArray(x.samples)&&!list.some(y=>y.key===(x.id||x.name)))list.push({key:x.id||x.name,name:(x.id&&BUD.divers.get(x.id)?.name)||x.name||'Buddy',start:x.start,samples:x.samples});
   return list.flatMap((x,i)=>{
