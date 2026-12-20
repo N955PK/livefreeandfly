@@ -2950,13 +2950,16 @@ const senderOf=o=>{const f=o&&o.from;return f&&typeof f.username==='string'&&PRO
    place go on only where it has none, their notes are added, and their figures only fill what is empty. Their profile goes on only
    a dive with no depth, time, or profile of its own. */
 let BUDNOTES=new Set();   // dives whose notes came from the buddy, to be signed with their name once it is known
+let BUDTRACE=new Map();   // dive id to the buddy's own depth profile, drawn on that dive's chart once we know whose it is
 function takeBuddy(list){
-  BUDNOTES=new Set();let add=0,fill=0,skip=0;const ids=[],all=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
+  BUDNOTES=new Set();BUDTRACE=new Map();let add=0,fill=0,skip=0;const ids=[],all=[];const blank=(x,k)=>x[k]==null||x[k]===''||k==='site'&&/^(Imported dive|Untitled dive)$/.test(x[k]);
   list.forEach(b=>{b.src='buddy';
     const t=dObj(b.start),mine=S.dives.filter(x=>Math.abs(dObj(x.start)-t)<45*60000).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
     if(!mine){if(b.profile&&b.profile.length)b.buddyProf=1;else delete b.buddyProf;if(S.dives.some(x=>x.id===b.id))b.id=uid();if(b.notes)BUDNOTES.add(b.id);touch(b);S.dives.push(b);ids.push(b.id);all.push(b.id);add++;return}
     let ch=false;
     const has=k=>!blank(mine,k);
+    if(mine.profile&&mine.profile.length>2&&!mine.buddyProf&&b.profile&&b.profile.length>2){const tr={start:startMin(b.start),samples:JSON.parse(buddyDiveSamples(b))};BUDTRACE.set(mine.id,tr);
+      if(!(Array.isArray(mine.buddyTraces)?mine.buddyTraces:[]).some(x=>x.start===tr.start&&JSON.stringify(x.samples)===JSON.stringify(tr.samples)))ch=true}
     if(!(mine.profile&&mine.profile.length)&&!has('maxDepth')&&!has('duration')&&b.profile&&b.profile.length){
       ['maxDepth','avgDepth','duration','tMin','surfP','dens','gfLo','gfHi','profile','computer','mode','setpoint','spHigh','spSwitch'].forEach(k=>{if(b[k]!=null&&!has(k))mine[k]=b[k]});
       if(!(mine.gases||[]).length)mine.gases=b.gases;mine.buddyProf=1;ch=true}
@@ -2984,7 +2987,9 @@ function setSender(name,username){name=String(name||'').trim().slice(0,60);const
     if(username){const l=loggedBuddies(d).filter(b=>b.name!==name||b.id);if(!l.some(b=>b.id===username)){l.push({id:username,name});setLoggedBuddies(d,l);c=true}}
     else{const l=buddyList(d.buddy);if(!l.includes(name)){l.push(name);d.buddy=l.join(', ');c=true}}
     if(BUDNOTES.has(d.id)&&d.notes){d.notes=d.notes.trimEnd()+' - '+name;c=true}   // the notes they wrote, signed
-    if(c){touch(d);n++}}});BUDNOTES=new Set();
+    const tr=BUDTRACE.get(d.id);
+    if(tr){const key=username||name;d.buddyTraces=[...(Array.isArray(d.buddyTraces)?d.buddyTraces:[]).filter(x=>(x.id||x.name)!==key),{...(username?{id:username}:{}),name,...tr}];c=true}
+    if(c){touch(d);n++}}});BUDNOTES=new Set();BUDTRACE=new Map();
   if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy`)}
 const backupJson=(dives=S.dives)=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives,gear:S.gear,sites:S.sites,settings:S.settings},null,1);
 /* A backup holds the photos themselves, at a size a phone shows sharply, so it restores on any device. */
@@ -3045,7 +3050,7 @@ function toCSV(){
 }
 /* Everything UDDF has no place for travels in one private block per dive, so a Slate export imports back whole.
    Photos and signatures stay in the JSON backup only. */
-const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','feedId','feedPending','vis','rating','weight','site'];
+const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','feedId','feedPending','vis','rating','weight','site'];
 function uddfExtra(d){
   const o={};Object.keys(d).forEach(k=>{if(!UDDF_SKIP.includes(k)&&d[k]!=null&&d[k]!==''&&!(Array.isArray(d[k])&&!d[k].length))o[k]=d[k]});
   o.gearNames=gearOf(d).map(g=>g.name);
@@ -9406,13 +9411,15 @@ setInterval(()=>{
 const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac','--m-dens','--m-avgd','--m-pres'];
 const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8" stroke-linecap="round"`;
 function grpProfiles(d){
-  if(ME()?.user!==BDIVE.account)return [];
-  const start=startMin(d.start);
-  return (BDIVE.profiles.get(d.id)||[]).filter(x=>budNames().includes(x.owner)).flatMap((x,i)=>{
+  const start=startMin(d.start),list=[];
+  if(ME()&&ME().user===BDIVE.account)for(const x of BDIVE.profiles.get(d.id)||[])if(budNames().includes(x.owner))list.push({key:x.owner,name:budName(x.owner),start:x.start,samples:x.samples});
+  for(const x of Array.isArray(d.buddyTraces)?d.buddyTraces:[])
+    if(x&&Array.isArray(x.samples)&&!list.some(y=>y.key===(x.id||x.name)))list.push({key:x.id||x.name,name:(x.id&&BUD.divers.get(x.id)?.name)||x.name||'Buddy',start:x.start,samples:x.samples});
+  return list.flatMap((x,i)=>{
     const color=`var(${BUDDY_COLORS[i%BUDDY_COLORS.length]})`;
     const offset=start&&x.start?(x.start-start)*60:0;
     const points=x.samples.filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=0&&q[1]>=0).map(q=>[q[0]+offset,q[1]]);
-    return points.length>1?[{name:budName(x.owner),points,color,opacity:.65}]:[];
+    return points.length>1?[{name:x.name,points,color,opacity:.65}]:[];
   });
 }
 async function diveCardOpen(id){
