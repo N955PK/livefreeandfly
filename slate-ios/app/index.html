@@ -3229,7 +3229,7 @@ function toCSV(){
 }
 /* Everything UDDF has no place for travels in one private block per dive, so a Slate export imports back whole.
    Photos and signatures stay in the JSON backup only. */
-const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','profBy','feedId','feedPending','vis','rating','weight','site'];
+const UDDF_SKIP=['id','start','profile','photos','sig','gearIds','_u','src','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','buddySites','siteNo','profBy','feedId','feedPending','vis','rating','weight','site'];
 function uddfExtra(d){
   const o={};Object.keys(d).forEach(k=>{if(!UDDF_SKIP.includes(k)&&d[k]!=null&&d[k]!==''&&!(Array.isArray(d[k])&&!d[k].length))o[k]=d[k]});
   o.gearNames=gearOf(d).map(g=>g.name);
@@ -5071,7 +5071,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(sc||ncyl(gases[0])),!!sc)+(noAir?'':plots(['pres','ppo2','cns']))}   // with no air data the slate is the whole page
   else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+plots(['avgd','tmp'])}
   else if(tab==='details')body=detailsCard+sig;
-  else body=diveSiteRow(d)+((c=>c?`<div class="card grp-match" id="grp-match" data-id="${esc(d.id)}">${c}</div>`:'')(an&&buddyDiveAvailable()?buddyDiveCard(d):''))+slate(hero+profile+factsCard,!!an)+tiles+lifeOn(d)+notes+photos;
+  else body=diveSiteRow(d)+((c=>c?`<div class="card grp-match" id="grp-match" data-id="${esc(d.id)}">${c}</div>`:'')(siteSuggestRows(d)+(an&&buddyDiveAvailable()?buddyDiveCard(d):'')))+slate(hero+profile+factsCard,!!an)+tiles+lifeOn(d)+notes+photos;
   return `<div class="stack">${body}</div>`;
 }
 
@@ -6201,6 +6201,7 @@ function setLoggedBuddies(d,list){
   d.buddy=list.map(b=>b.name).join(', ');
   // a buddy taken off the dive takes their profile line with them
   if(Array.isArray(d.buddyTraces)){d.buddyTraces=d.buddyTraces.filter(x=>x.id?list.some(b=>b.id===x.id):list.some(b=>b.name===x.name));if(!d.buddyTraces.length)delete d.buddyTraces}
+  if(Array.isArray(d.buddySites)){d.buddySites=d.buddySites.filter(x=>list.some(b=>b.id===x.id));if(!d.buddySites.length)delete d.buddySites}
 }
 function buddyChoices(d){
   const selected=loggedBuddies(d);
@@ -7326,6 +7327,10 @@ const ACT={
     tericDlg('Which dive?',near.map(d=>`<div class="opt"><div class="ot"><b>${esc(d.site||'Dive')}</b><small>${esc(fDate(d.start)+' · '+fTime(d.start))}</small></div><button class="btn sm" data-act="buddy-dive-accept" data-n="${esc(item.request.name)}" data-d="${esc(d.id)}">Choose</button></div>`).join(''));
   },
   'buddy-dive-decline':el=>buddyDiveRespond(el,false),
+  'site-suggest':el=>{const d=S.dives.find(x=>x.id===el.dataset.id),s=d&&siteSuggestions(d).find(x=>siteSig(x)===el.dataset.s);if(!d||!s)return;
+    const before=snapDives([d.id]);
+    if(el.dataset.use)siteTake(d,s);else d.siteNo=[...(Array.isArray(d.siteNo)?d.siteNo:[]),siteSig(s)].slice(-20);
+    touch(d);clearAC();save();render();if(el.dataset.use)toast('Site updated',()=>{clearAC();undoTo(before)})},
   'old-dive-share':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(d?.pub){closePop();tericDlg('Shared profile',`<button class="btn danger" data-act="link-remove" data-id="${esc(d.id)}">Remove profile</button>`)}},
   'link-remove':async el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d?.pub||el.disabled)return;el.disabled=true;
     try{await pubP().remove({id:d.pub.id});delete d.pub;touch(d);save();exDone();render();toast('Profile removed')}catch(e){el.disabled=false;toast((e&&e.message)||'Could not remove the profile')}},
@@ -8436,30 +8441,32 @@ const FEED=(()=>{
    }
    assertMe(me);
    buddyDiveAuto(found);
-   await diveProfiles(me,people)
+   await diveProfiles(me,people,config)
   })().catch(()=>{}).finally(()=>{timesJob=null;if(timesAgain){timesAgain=false;syncTimes(true)}});
   return timesJob
  }
  /* The depth profile of a dive made with a buddy, sealed to buddies like the times, so each of you sees the other's line on
-    the chart. Yours goes up for each dive a buddy is on; theirs is fetched for each dive Slate found you made together. */
+    the chart. Yours goes up for each dive a buddy is on; theirs is fetched for each dive Slate found you made together.
+    The same record says where the dive was, unless the feed hides the site or location, so a buddy's Slate can suggest it. */
  const profName=(n,t)=>'sf.d.'+n+'.'+t;
- async function diveProfiles(me,people){
-  const sig=keys(people).join(),key=localKey('profiles');let up={};try{up=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{}
-  const mineNow=S.dives.filter(d=>d.profile&&d.profile.length>2&&!d.buddyProf&&loggedBuddies(d).some(b=>b.id&&people.has(b.id)&&b.id!==me.username));
+ async function diveProfiles(me,people,config){
+  const sig=keys(people).join(),key=localKey('profiles'),seenKey=localKey('profiles-read');let up={},seen={};try{up=JSON.parse(localStorage.getItem(key)||'{}')||{};seen=JSON.parse(localStorage.getItem(seenKey)||'{}')||{}}catch{}
+  const where=config?.data?.location!==false&&config?.data?.site!==false;
+  const own=d=>d.profile&&d.profile.length>2&&!d.buddyProf;
+  const mineNow=S.dives.filter(d=>(own(d)||where&&diveSiteOf(d))&&loggedBuddies(d).some(b=>b.id&&people.has(b.id)&&b.id!==me.username));
   for(const d of mineNow){
-   const t=buddyDiveTime(d),id=profName(me.username,t),samples=buddyDiveSamples(d),h=strHash(samples+'|'+sig);
+   const t=buddyDiveTime(d),id=profName(me.username,t),samples=own(d)?buddyDiveSamples(d):'[]',at=where?diveSiteOf(d):null,h=strHash(samples+'|'+JSON.stringify(at)+'|'+sig);
    if(!t||up[id]===h)continue;
    const have=(await pubP().lookup({names:[id]})).records?.[0];
    if(have&&(have.type!=='FeedItem'||have.creator!==me.user))continue;
    const old=have?await read(me,have,people).catch(()=>null):null;
    if(have&&!old)await pubP().remove({names:[id]});
-   await write(me,old||{name:id,fields:{actor:me.username,owner:me.username,thread:id,kind:'profile'}},people,{samples:JSON.parse(samples)});
+   await write(me,old||{name:id,fields:{actor:me.username,owner:me.username,thread:id,kind:'profile'}},people,{samples:JSON.parse(samples),...(at?{at}:{})});
    up[id]=h;try{localStorage.setItem(key,JSON.stringify(up))}catch{}
   }
   const want=new Map();
   for(const d of S.dives)for(const m of Array.isArray(d.buddyDiveJoined)?d.buddyDiveJoined:[]){
    const x=/^t\.(.+)\.(\d+)$/.exec(m);if(!x||!people.has(x[1])||blocked(x[1]))continue;
-   if((Array.isArray(d.buddyTraces)?d.buddyTraces:[]).some(y=>y.id===x[1]))continue;
    if(!loggedBuddies(d).some(b=>b.id===x[1]))continue;   // taken off this dive by hand
    want.set(profName(x[1],+x[2]),{d,n:x[1],t:+x[2]})
   }
@@ -8468,13 +8475,19 @@ const FEED=(()=>{
    for(const r of (await pubP().lookup({names:names.slice(i,i+50)})).records||[]){
     const w=want.get(r.name),p=w&&BUD.divers.get(w.n),f=r.fields||{};
     if(!w||r.type!=='FeedItem'||!p||r.creator!==p.user||f.owner!==w.n||f.actor!==w.n||f.thread!==r.name||f.kind!=='profile')continue;
-    const row=await read(me,r,people).catch(()=>null),samples=row?.data?.samples;
-    if(!Array.isArray(samples)||samples.length<2||!S.dives.includes(w.d))continue;
-    const ok=samples.filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])).slice(0,2000);
-    w.d.buddyTraces=[...(Array.isArray(w.d.buddyTraces)?w.d.buddyTraces:[]).filter(y=>y.id!==w.n),{id:w.n,name:budName(w.n),start:w.t,samples:ok}];touch(w.d);got=true
+    const mark=w.d.id+'|'+(r.modified||r.revision||'');if(seen[r.name]===mark)continue;   // read again only when the buddy changes it
+    const row=await read(me,r,people).catch(()=>null);
+    if(!row||!S.dives.includes(w.d))continue;
+    seen[r.name]=mark;
+    const samples=Array.isArray(row.data?.samples)?row.data.samples.filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])).slice(0,2000):[];
+    if(samples.length>=2){w.d.buddyTraces=[...(Array.isArray(w.d.buddyTraces)?w.d.buddyTraces:[]).filter(y=>y.id!==w.n),{id:w.n,name:budName(w.n),start:w.t,samples}];touch(w.d);got=true}
+    const at=diveSiteFrom(row.data?.at),had=(Array.isArray(w.d.buddySites)?w.d.buddySites:[]).filter(y=>y.id!==w.n);
+    const next=at?[...had,{id:w.n,...at}]:had;
+    if(JSON.stringify(next)!==JSON.stringify(w.d.buddySites||[])){if(next.length)w.d.buddySites=next;else delete w.d.buddySites;touch(w.d);got=true}
    }
   }
   assertMe(me);
+  try{localStorage.setItem(seenKey,JSON.stringify(seen))}catch{}
   if(got){save();if(route().name==='dive')render()}
  }
  /* Dives sent straight to one buddy, sealed to the two of you. They open in the buddy's Slate as a shared file does; a send
@@ -9746,6 +9759,52 @@ async function buddyDiveRefresh(me){
     save();
   }
   return items;
+}
+const llOk=p=>!!p&&p.lat!=null&&p.lon!=null&&p.lat!==''&&p.lon!==''&&isFinite(p.lat)&&isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
+/* Where a dive was, as it goes to a buddy who made it with you: its name, its place, and the known site or the spot pinned. */
+function diveSiteOf(d){
+  const o={},m=d.siteMatch&&SlateSites.cleanMatch(d.siteMatch);
+  if(!noName(d.site))o.site=String(d.site).slice(0,120);
+  if(d.place)o.place=String(d.place).slice(0,120);
+  if(m)o.siteMatch=m;else if(ownSite(d)&&llOk(d))Object.assign(o,{lat:+d.lat,lon:+d.lon});
+  return o.site||o.siteMatch||o.lat!=null?o:null
+}
+function diveSiteFrom(x){   // the same, as a buddy's Slate sent it
+  if(!x||typeof x!=='object')return null;
+  const o={},str=v=>typeof v==='string'&&v.trim()?v.trim().slice(0,120):'',m=x.siteMatch&&SlateSites.cleanMatch(x.siteMatch);
+  if(str(x.site)&&!noName(str(x.site)))o.site=str(x.site);
+  if(str(x.place))o.place=str(x.place);
+  if(m)o.siteMatch=m;else if(llOk(x))Object.assign(o,{lat:+x.lat,lon:+x.lon});
+  return o.site||o.siteMatch||o.lat!=null?o:null
+}
+const siteSig=s=>[siteKey(s.site),s.siteMatch?.id||'',s.lat??'',s.lon??''].join('|');
+const siteLv=d=>d.siteMatch?3:ownSite(d)?2:d.lat!=null?1:0;
+/* A buddy who made this dive with you logged it somewhere else, or named or pinned it where you did not: Slate suggests theirs. */
+function siteSuggestions(d){
+  const out=[],no=Array.isArray(d.siteNo)?d.siteNo:[];
+  for(const s of Array.isArray(d.buddySites)?d.buddySites:[]){
+    if(!loggedBuddies(d).some(b=>b.id===s.id)||(S.settings.feedBlocked||[]).includes(s.id)||no.includes(siteSig(s))||out.some(x=>siteSig(x)===siteSig(s)))continue;
+    const same=s.siteMatch&&d.siteMatch&&s.siteMatch.id===d.siteMatch.id;
+    const named=!!s.site&&!same&&(noName(d.site)||siteKey(s.site)!==siteKey(d.site));
+    const pinned=(s.siteMatch||s.lat!=null)&&siteLv(d)<2;
+    if(named||pinned)out.push(s)
+  }
+  return out
+}
+function siteSuggestRows(d){
+  return siteSuggestions(d).map(s=>{
+    const n=esc(budName(s.id)),k=esc(siteSig(s)),what=s.site?'Logged this dive at '+esc(s.site):s.place?'Logged this dive in '+esc(placeShort(s.place)):'Pinned where this dive was';
+    return `<div class="opt buddy-row grp-in"><div class="ot"><b>${n}</b><small>${what}</small></div><span class="oa"><button class="btn sm buddy-response" data-act="site-suggest" data-id="${esc(d.id)}" data-s="${k}" aria-label="Keep your site">${XICON}</button><button class="btn sm primary buddy-response" data-act="site-suggest" data-id="${esc(d.id)}" data-s="${k}" data-use="1" aria-label="Use ${n}’s site"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button></span></div>`}).join('')
+}
+function siteTake(d,s){
+  const named=!!s.site&&siteKey(s.site)!==siteKey(d.site),theirs=s.siteMatch||s.lat!=null;
+  if(theirs&&(named||noName(d.site)||siteLv(d)<2)){
+    ['siteMatch','lat','lon','llBy','loc'].forEach(k=>delete d[k]);
+    if(s.siteMatch)d.siteMatch={...s.siteMatch};else{d.lat=s.lat;d.lon=s.lon;d.llBy='hand'}
+    if(s.place)d.place=s.place
+  }else if(named&&d.siteMatch)delete d.siteMatch;   // a known site under another name is not this one
+  if(s.site)d.site=s.site;
+  if(!d.place&&s.place)d.place=s.place
 }
 function buddyDiveCard(d){
   const items=BDIVE.items.filter(x=>x.d===d);
