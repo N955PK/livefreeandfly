@@ -1367,6 +1367,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .siteg .sreg button{border:0;background:none;padding:0;font:inherit;color:var(--accent);font-weight:600;cursor:pointer}
 .sfacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;text-align:center;margin:12px 0 4px}
 .sfacts:empty{display:none}
+.buddy-facts{margin:0 0 18px}
 .sfacts>div{background:var(--wash);border-radius:14px;padding:12px 6px;min-width:0}
 .sfacts b{display:block;font-size:1.125rem;font-weight:700;letter-spacing:-.01em}.sfacts span{font-size:.8125rem;color:var(--ink2)}
 .sacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:12px}
@@ -9510,13 +9511,20 @@ document.addEventListener('click',e=>{
  return {failed:()=>!!failure&&!ready,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
+/* The dives in this logbook made with a buddy: tagged with their profile, or with their name typed in. */
+function budDivesWith(n){
+  const nm=SlateSites.norm(budName(n));
+  return S.dives.filter(d=>loggedBuddies(d).some(b=>b.id===n||!b.id&&nm&&SlateSites.norm(b.name)===nm)).length
+}
 function buddyDetailOpen(n){
   const p=BUD.divers.get(n)||{name:budName(n),username:n};
   if(!budNames().includes(n))return;
   const dives=sharedBuddyDives().filter(x=>x.buddy===n);
   const rows=dives.map(({d})=>`<button class="lrow" data-act="buddy-open-dive" data-id="${esc(d.id)}"><span><b>${esc(d.site||'Dive')}</b><small>${esc(fDate(d.start))} · ${esc(fTime(d.start))}</small></span><em>${esc(fMin(d.duration))}</em></button>`).join('');
+  const together=budDivesWith(n);
   tericDlg(p.name,`<div class="buddy-id">${buddyAvatar(p.name,p.photo)}<div>${buddyLines(p)}</div></div>
-    ${rows?`<h3 class="eyebrow">Dives together</h3>${rows}`:'<p class="muted small">No shared dives yet</p>'}
+    <div class="sfacts buddy-facts"><div><b>${together}</b><span>${together===1?'Dive together':'Dives together'}</span></div><div><b>${dives.length}</b><span>${dives.length===1?'Profile shared':'Profiles shared'}</span></div></div>
+    ${rows?`<h3 class="eyebrow">Shared profiles</h3>${rows}`:''}
     <button class="btn danger" data-act="bud-off" data-u="${esc(n)}">Remove buddy</button>`);
 }
 function buddyResponse(n){
@@ -9535,9 +9543,8 @@ function viewBuddies(){
 <p class="muted small">Your name and dive count are public.</p>
 <button class="btn primary wide" data-act="bud-create">Make my profile</button></div></section></div>`}
   const search=`<div class="logbar buddy-searchbox">${searchPill('bd-q','Find a buddy by name','Find a buddy by name',BUD.q)}</div>`;
-  const shared=sharedBuddyDives();
   const buddies=L?.buddies.map(n=>{
-    const count=shared.filter(x=>x.buddy===n).length;
+    const count=budDivesWith(n);
     return `<button class="buddy-open" data-act="buddy-detail" data-u="${esc(n)}">${buddyPageRow(budName(n),BUD.divers.get(n)?.hometown?'<small>'+esc(BUD.divers.get(n).hometown)+'</small>':'',`<span class="buddy-count">${count?count+' together':''}</span><span class="buddy-arrow" aria-hidden="true">${ICON.back}</span>`,BUD.divers.get(n)?.photo)}</button>`;
   }).join('');
   const sent=L?.sent.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="bud-off" data-u="${esc(n)}" aria-label="Cancel request to ${esc(budName(n))}">Cancel</button>`)).join('');
