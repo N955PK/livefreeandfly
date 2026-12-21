@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import CoreBluetooth
 import Capacitor
 
@@ -34,6 +35,27 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
     private var readCalls: [String: [CAPPluginCall]] = [:]
     private var queued: [(data: Data, ch: CBCharacteristic, quick: Bool, call: CAPPluginCall)] = []
     private var awaiting: [CAPPluginCall] = []
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+
+    /// While a computer is connected the screen stays on. A switch to another app leaves the time iOS gives a background
+    /// task, about half a minute, before the download stops; the dives read by then are kept.
+    private func stayAwake(_ on: Bool) {
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = on
+            if on && self.backgroundTask == .invalid {
+                self.backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Dive download") { [weak self] in self?.endBackground() }
+            } else if !on {
+                self.endBackground()
+            }
+        }
+    }
+
+    private func endBackground() {
+        if backgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+    }
 
     /// A UUID the way the web app writes it: all 128 bits, lower case.
     private func full(_ id: CBUUID) -> String {
@@ -119,9 +141,11 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
         openCall?.reject(message)
         openCall = nil
         if let p = peripheral { central?.cancelPeripheralConnection(p) }
+        stayAwake(false)
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        stayAwake(true)
         peripheral.discoverServices(nil)
     }
 
@@ -145,6 +169,7 @@ public class SlateBLEPlugin: CAPPlugin, CAPBridgedPlugin, CBCentralManagerDelega
         chars = [:]
         writeChar = nil
         self.peripheral = nil
+        stayAwake(false)
         if !wasConnecting { notifyListeners("disconnected", data: [:]) }
     }
 
