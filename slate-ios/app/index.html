@@ -2943,13 +2943,16 @@ async function swPnf(b1,b3){
   const gf=o0?[o0[4],o0[5]]:[null,null],sal=o3?dv(o3).getUint16(3):null;
   if(o1)meta.startSurfacePressure=dv(o1).getUint16(16);
   {const fin=recs.find(r=>r[0]===0xFF);if(fin)meta.model=fin[13]}
+  // the logging rate the computer was set to, as the watch download reads it: ten seconds where the log does not say
+  const o4=recs.find(r=>r[0]===0x14),o5=recs.find(r=>r[0]===0x15);let step=10;
+  if(o4&&o5&&o4[16]>=9){const ms=dv(o5).getUint16(23);if(ms>=1000&&ms<=60000)step=ms/1000}
   const rows=[];
   for(const r of recs){if(r[0]!==0x01)continue;const v=dv(r);
     let depth=v.getUint16(1)/10,temp=v.getInt8(14);const raw=v.getUint16(28),psi=(raw>>12)===0?(raw&0x0FFF)*2:null;
     if(imperial){depth*=SW_FT;temp=(temp-32)*5/9}
-    rows.push([rows.length*10,depth,temp,r[8],r[9],psi,(r[7]||r[19])/100,(r[12]&0x10)!==0]);
+    rows.push([rows.length*step,depth,temp,r[8],r[9],psi,(r[7]||r[19])/100,(r[12]&0x10)!==0]);
   }
-  meta.decoSec=10*recs.filter(r=>r[0]===0x01&&dv(r).getUint16(3)>0).length;
+  meta.decoSec=step*recs.filter(r=>r[0]===0x01&&dv(r).getUint16(3)>0).length;
   return{meta,gf,sal,rows};
 }
 async function swCloud(b1,b2){
@@ -2960,7 +2963,7 @@ async function swCloud(b1,b2){
   const rows=samples.map(x=>{let depth=x.currentDepth,temp=x.waterTemp==null?null:x.waterTemp;
     if(imperial){depth*=SW_FT;temp=temp==null?null:(temp-32)*5/9}
     return[x.currentTime/3000,depth,temp,x.fractionO2||21,x.fractionHe||0,x.aiSensor0_PressurePSI||null,+x.averagePPO2||null,cs.size>1?x.currentCircuitSetting===1:false]});
-  head.decoSec=10*samples.filter(x=>(x.firstStopDepth||0)>0).length;
+  head.decoSec=Math.round(samples.reduce((a,x,i)=>(x.firstStopDepth||0)>0?a+(x.currentTime-(i?samples[i-1].currentTime:0))/3000:a,0));   // each sample's own gap, whatever the logging rate
   if(rows.length)rows.unshift([0,0,null,rows[0][3],rows[0][4],null,rows[0][6],rows[0][7]]);   // the log starts at the surface at time zero
   return{meta:head,gf:[head.gfMin==null?null:head.gfMin,head.gfMax==null?null:head.gfMax],sal:head.HeaderSalinity==null?null:head.HeaderSalinity,rows};
 }
