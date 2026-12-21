@@ -2519,8 +2519,17 @@ function ownOver(c,d){
   if(tr&&who){const key=who.id||who.name;m.buddyTraces=[...(Array.isArray(m.buddyTraces)?m.buddyTraces:[]).filter(x=>(x.id||x.name)!==key),{...(who.id?{id:who.id}:{}),name:who.name,...tr}]}
   return m;
 }
-function mergeDives(list){
+/* A dive from a computer gets the gear marked as default, as a new dive does, leaving out anything bought after the dive. */
+function importGear(d){
+  const day=String(d.start||'').slice(0,10),had=g=>!g.purchased||g.purchased<=day,ids=S.gear.filter(g=>g.isDefault&&!isSuit(g)&&had(g)).map(g=>g.id);
+  if(ids.length)d.gearIds=[...new Set([...(d.gearIds||[]),...ids])];
+  if(d.suit||d.suitType||d.suitGear)return;
+  const fit=suitFor(d.tMin),su=fit&&had(fit)?fit:S.gear.find(g=>g.isDefault&&isSuit(g)&&!hasRange(g)&&had(g))||S.gear.find(g=>g.isDefault&&isSuit(g)&&had(g));
+  if(su)Object.assign(d,suitFromGear(su));
+}
+function mergeDives(list,dc){
   let add=0,skip=0;const took=new Set();
+  if(dc)list.forEach(d=>{if(d.src!=='buddy')importGear(d)});
   list.forEach(d=>{
     if(d.src!=='buddy'&&(d.profile&&d.profile.length||d.duration)){
       const t=dObj(d.start).getTime(),c=S.dives.filter(x=>buddyCopy(x)&&!took.has(x)&&Math.abs(dObj(x.start)-t)<=600000&&diveAlike(x,d)).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
@@ -2942,9 +2951,9 @@ async function doImport(files){
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
-      if(isSqlite(buf)){const list=await parseShearwaterDb(buf),r=mergeDives(cleanList(list,cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
+      if(isSqlite(buf)){const list=await parseShearwaterDb(buf),r=mergeDives(cleanList(list,cleanDive),1);add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
         const bad2=SWSKIP.filter(x=>x!=='deleted');if(bad2.length){const why=[...new Set(bad2.map(x=>x.replace(/^unreadable \(.*?\): /,'')))].slice(0,2).join('; ');err.push(file.name+': '+bad2.length+' of '+(list.length+SWSKIP.length)+' dives could not be read ('+why+')')}continue}
-      if(isFit(buf)){const r=mergeDives(cleanList(parseFIT(buf),cleanDive));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
+      if(isFit(buf)){const r=mergeDives(cleanList(parseFIT(buf),cleanDive),1);add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
       const text=new TextDecoder().decode(buf);const t=text.trim();let list;
       if(t[0]==='{'||t[0]==='['){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
@@ -2958,7 +2967,7 @@ async function doImport(files){
       else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
       else list=csvToDives(t);
       if(!(t[0]==='{'||t[0]==='[')){const n=list.length;list=cleanList(list,cleanDive);bad+=n-list.length}
-      const r=mergeDives(list);add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
+      const r=mergeDives(list,!(t[0]==='{'||t[0]==='['));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
@@ -7432,7 +7441,7 @@ async function dcGo(id,hit){
     if(BT.open)tericFail(e);trTidy();
   }
 }
-function dcKeep(got,fps){dcTag(got);const r=mergeDives(cleanList(got,cleanDive));const s2=dcSeen();fps.forEach(t=>s2.add(t));try{localStorage.setItem('slate-dc-seen',JSON.stringify([...s2].slice(-4000)))}catch(e){}render();return r}
+function dcKeep(got,fps){dcTag(got);const r=mergeDives(cleanList(got,cleanDive),1);const s2=dcSeen();fps.forEach(t=>s2.add(t));try{localStorage.setItem('slate-dc-seen',JSON.stringify([...s2].slice(-4000)))}catch(e){}render();return r}
 async function dcDone(got,fps,failed){
   let add=0,skip=0;if(got.length){const r=dcKeep(got,fps);add=r.add;skip=r.skip}
   const open=BT.open;trTidy();if(!open)return;
@@ -9737,7 +9746,7 @@ async function tericGo(id){
     }
     await tericDone(link,got.length,failed,got,seenNow);
   }catch(e){
-    if(got.length){dcTag(got);mergeDives(cleanList(got,cleanDive));const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render();
+    if(got.length){dcTag(got);mergeDives(cleanList(got,cleanDive),1);const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render();
       BT.busy=false;tericDlg('Dive computer',trBody(`The connection dropped after ${got.length} dive${got.length===1?'':'s'}. Those are saved. Try again for the rest.`,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button class="btn primary" data-act="teric-again">Try again</button></div>`));trTidy();return}
     if(BT.open)tericFail(e);trTidy();
   }
@@ -9746,7 +9755,7 @@ function trTidy(){BT.link=null;BT.busy=false;BT.subs.forEach(h=>{try{h.remove()}
 async function tericDone(link,n,failed,got,seenNow){
   await link.close();
   let add=0,skip=0;
-  if(got&&got.length){dcTag(got);const r=mergeDives(cleanList(got,cleanDive));add=r.add;skip=r.skip;
+  if(got&&got.length){dcTag(got);const r=mergeDives(cleanList(got,cleanDive),1);add=r.add;skip=r.skip;
     const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render()}
   const open=BT.open;trTidy();
   if(!open)return;
