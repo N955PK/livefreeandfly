@@ -2599,15 +2599,15 @@ function importGear(d){
   if(su)Object.assign(d,suitFromGear(su));
 }
 function mergeDives(list,dc){
-  let add=0,skip=0;const took=new Set();
+  let add=0,skip=0;const took=new Set(),ids=[];
   if(dc)list.forEach(d=>{if(d.src!=='buddy')importGear(d)});
   list.forEach(d=>{
     if(d.src!=='buddy'&&(d.profile&&d.profile.length||d.duration)){
       const t=dObj(d.start).getTime(),c=S.dives.filter(x=>buddyCopy(x)&&!took.has(x)&&Math.abs(dObj(x.start)-t)<=600000&&diveAlike(x,d)).sort((x,y)=>Math.abs(dObj(x.start)-t)-Math.abs(dObj(y.start)-t))[0];
-      if(c&&!S.dives.some(x=>!buddyCopy(x)&&samePart(x,d))){const m=ownOver(c,d);touch(m);S.dives[S.dives.indexOf(c)]=m;took.add(m);add++;return}
+      if(c&&!S.dives.some(x=>!buddyCopy(x)&&samePart(x,d))){const m=ownOver(c,d);touch(m);S.dives[S.dives.indexOf(c)]=m;took.add(m);ids.push(m.id);add++;return}
     }
-    if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);add++}});
-  clearAC();CELE=add>0;const ok=save();if(add&&ME())setTimeout(()=>FEED.syncTimes(true));return{add,skip,ok};
+    if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);ids.push(d.id);add++}});
+  clearAC();CELE=add>0;const ok=save();if(add&&ME())setTimeout(()=>FEED.syncTimes(true));return{add,skip,ok,ids};
 }
 function parseUDDF(text){
   const doc=new DOMParser().parseFromString(text,'application/xml');
@@ -3021,13 +3021,13 @@ async function parseShearwaterDb(buf){
   }finally{db.close()}
 }
 async function doImport(files){
-  let add=0,skip=0,err=[],bad=0,failed=false;const shared=[];
+  let add=0,skip=0,err=[],bad=0,failed=false;const shared=[],fresh=[];
   for(const file of files){
     try{
       const buf=await file.arrayBuffer();
-      if(isSqlite(buf)){const list=await parseShearwaterDb(buf),r=mergeDives(cleanList(list,cleanDive),1);add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
+      if(isSqlite(buf)){const list=await parseShearwaterDb(buf),r=mergeDives(cleanList(list,cleanDive),1);add+=r.add;skip+=r.skip;fresh.push(...r.ids);if(!r.ok)failed=true;
         const bad2=SWSKIP.filter(x=>x!=='deleted');if(bad2.length){const why=[...new Set(bad2.map(x=>x.replace(/^unreadable \(.*?\): /,'')))].slice(0,2).join('; ');err.push(file.name+': '+bad2.length+' of '+(list.length+SWSKIP.length)+' dives could not be read ('+why+')')}continue}
-      if(isFit(buf)){const r=mergeDives(cleanList(parseFIT(buf),cleanDive),1);add+=r.add;skip+=r.skip;if(!r.ok)failed=true;continue}
+      if(isFit(buf)){const r=mergeDives(cleanList(parseFIT(buf),cleanDive),1);add+=r.add;skip+=r.skip;fresh.push(...r.ids);if(!r.ok)failed=true;continue}
       const text=new TextDecoder().decode(buf);const t=text.trim();let list;
       if(t[0]==='{'||t[0]==='['){
         const o=JSON.parse(t);const arr=Array.isArray(o)?o:o.dives;
@@ -3041,12 +3041,13 @@ async function doImport(files){
       else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
       else list=csvToDives(t);
       if(!(t[0]==='{'||t[0]==='[')){const n=list.length;list=cleanList(list,cleanDive);bad+=n-list.length}
-      const r=mergeDives(list,!(t[0]==='{'||t[0]==='['));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;
+      const r=mergeDives(list,!(t[0]==='{'||t[0]==='['));add+=r.add;skip+=r.skip;if(!r.ok)failed=true;if(!(t[0]==='{'||t[0]==='['))fresh.push(...r.ids);
     }catch(e){err.push(file.name+': '+e.message)}
   }
   render();
   if(add||skip||err.length||bad||failed||!shared.length)toast(failed?'Imported, but could not save: storage is full or blocked. Save a backup now.':err.length&&!add?err[0]:`${err.length?err[0]+' ':''}Imported ${add} dive${add===1?'':'s'}${skip?`, skipped ${skip} duplicate${skip===1?'':'s'}`:''}${bad?`, ${bad} unreadable`:''}.`);
   for(const x of shared)await receiveShared(x.list,x.from);
+  if(!shared.length&&!failed)editQueue(fresh);
 }
 /* Dives a buddy sent, from a file or straight from their Slate: first what to take from them, then take it. The sender goes
    on every one of those dives as your buddy. */
@@ -6391,7 +6392,8 @@ ${fld('g-v-'+k,imp()?'Size (ft³)':'Size (L)',volDisp)}${imp()?fld('g-r-'+k,'Rat
 ${gl.length>1?`<button class="btn sm danger" style="margin-top:8px" data-act="rm-gas" data-k="${k}">Remove</button>`:''}</details></fieldset>`;
   }).join('');
   const c=d.computer||{};
-  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Log a dive':'Edit dive'}"><div class="bar dive-form-bar"><button class="btn ghost" data-act="close-sheet">Cancel</button><b class="sp" style="text-align:center">${isNew?'Log a dive':'Edit dive'}</b><button class="btn primary" data-act="save-dive">Save</button></div>
+  const q=EQ&&EQ.ids.length>1&&EQ.ids[EQ.i]===d.id,title=isNew?'Log a dive':q?`Dive ${EQ.i+1} of ${EQ.ids.length}`:'Edit dive';
+  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${title}"><div class="bar dive-form-bar"><button class="btn ghost" data-act="close-sheet">Cancel</button><b class="sp" style="text-align:center">${title}</b><button class="btn primary" data-act="save-dive">${q&&EQ.i<EQ.ids.length-1?'Next':'Save'}</button></div>
 <div class="body" id="frm"><div class="stack form">
 <section class="fsec"><div class="fgrid when"><label class="f">Date and time <span class="required-mark" aria-hidden="true">*</span><span class="when-in"><input required type="datetime-local" id="f-start" value="${esc(d.start||'')}"><span class="when-face" aria-hidden="true">${esc(whenFace(d.start))}</span></span></label>
 <label class="f">Type<select id="f-mode" data-change="mode">${Object.entries(MODES).map(([k,l])=>`<option value="${k}" ${d.mode===k?'selected':''}>${l}</option>`).join('')}</select></label></div><div class="fgrid">
@@ -6482,7 +6484,7 @@ function closeSheet(){
     const y=el.scrollTop;g.textContent='';el.classList.add('still');el.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));g.appendChild(el);el.scrollTop=y;
     const an=el.animate([{transform:'none'},{transform:'translate3d(0,100%,0)'}],{duration:280,easing:'cubic-bezier(.4,0,.9,.6)',fill:'forwards'}),gone=()=>el.remove();
     an.finished.then(gone,gone)}
-  $('#sheetRoot').innerHTML='';document.body.style.overflow='';SH=null;
+  $('#sheetRoot').innerHTML='';document.body.style.overflow='';SH=null;EQ=null;
   if(BACKTO&&document.contains(BACKTO)&&!BACKTO.matches('input,textarea,[contenteditable=true]'))BACKTO.focus({preventScroll:true});BACKTO=null;
 }
 function askClose(){
@@ -6500,6 +6502,27 @@ document.addEventListener('keydown',e=>{
     else if(e.shiftKey&&(a===first||a===top)){e.preventDefault();last.focus()}
     else if(!e.shiftKey&&a===last){e.preventDefault();first.focus()}}
 });
+/* Up to four dives just imported open one after another, earliest first, to name the site and fill in the rest; each one's
+   Next saves it and brings on the next, the way a page is pushed. */
+let EQ=null,EQNEXT=null;
+function editQueue(ids){
+  const ds=(ids||[]).map(id=>S.dives.find(x=>x.id===id)).filter(Boolean);
+  if(!ds.length||ds.length>4||$('#sheetRoot .sheet'))return;
+  EQ={ids:ds.sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0).map(d=>d.id),i:0};editNext(false);
+}
+function editNext(slide){
+  const d=S.dives.find(x=>x.id===EQ.ids[EQ.i]);if(!d){EQ=null;closeSheet();return}
+  const old=$('#sheetRoot .sheet'),go=slide&&old&&motionOK();let ghost=null;
+  if(go){dismissKeyboard(old);ghost=old.cloneNode(true);ghost.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));ghost.classList.add('still');ghost.setAttribute('aria-hidden','true');
+    ghost.style.zIndex=49;ghost.style.pointerEvents='none';document.body.appendChild(ghost);ghost.scrollTop=old.scrollTop}
+  const eq=EQ;SH={draft:JSON.parse(JSON.stringify(d))};EQ=eq;showDiveSheet();
+  const sh=$('#sheetRoot .sheet');if(!sh)return;sh.scrollTop=0;
+  if(go){const w=innerWidth,opt={duration:420,easing:'cubic-bezier(.32,.72,0,1)'};
+    sh.style.boxShadow='-12px 0 32px rgba(0,0,0,.12)';
+    const a=sh.animate([{transform:`translate3d(${w}px,0,0)`},{transform:'translate3d(0,0,0)'}],opt);
+    ghost.animate([{transform:'translate3d(0,0,0)',filter:'brightness(1)'},{transform:`translate3d(${-w*.3}px,0,0)`,filter:'brightness(.92)'}],{...opt,fill:'forwards'});
+    const end=()=>{ghost.remove();sh.style.boxShadow=''};a.finished.then(end,end)}
+}
 function showDiveSheet(keepScroll){
   const sc=keepScroll&&$('#sheetRoot .sheet')?$('#sheetRoot .sheet').scrollTop:0;
   const expanded=$$('#frm details[data-group][open]').map(el=>el.dataset.group);
@@ -7379,6 +7402,9 @@ const ACT={
     touch(d);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
     clearAC();CELE=true;
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
+    if(EQ&&EQ.ids[EQ.i]===d.id){const q=EQ;q.i++;render();buzz('success');
+      if(q.i<q.ids.length){editNext(true);return}
+      closeSheet();if(q.ids.length>1){location.hash='dives';toast('Dives updated')}else{location.hash='dive-'+d.id;toast('Dive updated',null,location.hash)}return}
     const id=d.id;closeSheet();location.hash='dive-'+id;render();buzz('success');toast(isNew?'Dive saved':'Dive updated',null,location.hash);if(isNew&&ME())FEED.preview(d,true);
   },
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:n?50:21,he:0,name:'T'+(n+1),vol:11.1,rated:PSI3K});showDiveSheet(true)},
@@ -7767,8 +7793,8 @@ async function dcGo(id,hit){
 }
 function dcKeep(got,fps){dcTag(got);const r=mergeDives(cleanList(got,cleanDive),1);const s2=dcSeen();fps.forEach(t=>s2.add(t));try{localStorage.setItem('slate-dc-seen',JSON.stringify([...s2].slice(-4000)))}catch(e){}render();return r}
 async function dcDone(got,fps,failed){
-  let add=0,skip=0;if(got.length){const r=dcKeep(got,fps);add=r.add;skip=r.skip}
-  const open=BT.open;trTidy();if(!open)return;
+  let add=0,skip=0,ids=[];if(got.length){const r=dcKeep(got,fps);add=r.add;skip=r.skip;ids=r.ids}
+  const open=BT.open;trTidy();if(!open){editQueue(ids);return}EQNEXT=ids;
   const msg=!got.length&&!failed?`No new dives on ${BT.own||'the '+BT.model}.`:`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.`;
   tericDlg('Dive computer',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
@@ -10099,7 +10125,7 @@ function tericAbort(){
   if(BT.ble){BT.ble.stopScan().catch(()=>{});BT.ble.disconnect().catch(()=>{})}
   BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
 }
-const trClose=confirmBox.close;confirmBox.close=()=>{if(BT.open)tericAbort();const r=RECV;RECV=null;trClose();if(r)r.done()};   // closing the keep question takes nothing
+const trClose=confirmBox.close;confirmBox.close=()=>{if(BT.open)tericAbort();const r=RECV,q=EQNEXT;RECV=null;EQNEXT=null;trClose();if(r)r.done();if(q)setTimeout(()=>editQueue(q),240)};   // the dives just read open once their result is closed   // closing the keep question takes nothing
 const b64e=a=>btoa(String.fromCharCode(...a)),b64d=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 function tericDive(p,info){
   if(!p.start||p.rows.length<3)return null;
@@ -10162,10 +10188,11 @@ function trTidy(){BT.link=null;BT.busy=false;BT.subs.forEach(h=>{try{h.remove()}
 async function tericDone(link,n,failed,got,seenNow){
   await link.close();
   let add=0,skip=0;
-  if(got&&got.length){dcTag(got);const r=mergeDives(cleanList(got,cleanDive),1);add=r.add;skip=r.skip;
+  let ids=[];
+  if(got&&got.length){dcTag(got);const r=mergeDives(cleanList(got,cleanDive),1);add=r.add;skip=r.skip;ids=r.ids;
     const s2=trSeen();seenNow.forEach(t=>s2.add(t));localStorage.setItem('slate-teric-seen',JSON.stringify([...s2]));render()}
   const open=BT.open;trTidy();
-  if(!open)return;
+  if(!open){editQueue(ids);return}EQNEXT=ids;
   const msg=!n&&!failed?`No new dives on ${BT.own||'the '+(BT.model||'dive computer')}.`:`${add} dive${add===1?'':'s'} added${skip?`, ${skip} already in Slate`:''}${failed?`, ${failed} could not be read`:''}.${BT.old?' Some logs are in an older format: updating the dive computer\'s firmware lets Slate read the dives made after that.':''}`;
   tericDlg('Dive computer',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
