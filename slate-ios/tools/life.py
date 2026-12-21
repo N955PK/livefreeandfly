@@ -11,10 +11,13 @@ The photo: the first freely licensed one (CC0, CC BY or CC BY-SA, or public doma
 iNaturalist, else the most liked research-grade observation photo under those licenses. It is saved 1200 px on its
 longest side, with a 480 px copy for lists and cards, and its author and license go into species.json for the credit.
 
+The map of where each species is seen: iNaturalist's research-grade sightings of it in the wild, gathered into cells,
+into app/life/range.json (see ranges). Run  python3 tools/life.py ranges  to make only that file.
+
 Every answer from iNaturalist and WoRMS is kept in tools/.life-cache, so a second run fetches only what is missing.
 Run from slate-ios:  python3 tools/life.py      (needs Pillow with WebP)
 """
-import hashlib, io, json, os, re, statistics, sys, time, urllib.parse, urllib.request
+import hashlib, io, json, math, os, re, statistics, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, '..', 'app')
@@ -176,7 +179,76 @@ def save_images(tid, p):
     return True
 
 
+def grid(tid, z, x, y):
+    """iNaturalist's research-grade, wild sightings of a species in one map tile, gathered into cells:
+    {(west longitude, south latitude): sightings}."""
+    q = urllib.parse.urlencode({'taxon_id': tid, 'quality_grade': 'research', 'captive': 'false'})
+    j = get(f'https://api.inaturalist.org/v1/grid/{z}/{x}/{y}.grid.json?' + q, f'grid/{tid}/{z}-{x}-{y}.json')
+    return {(d['longitude'], d['latitude']): d['cellCount'] for d in (j.get('data') or {}).values()} if isinstance(j, dict) else {}
+
+
+def where(tid):
+    """Where a species is seen, for the map on its page: (zoom, cells). iNaturalist gathers sightings into cells of
+    360/2^(zoom+5) degrees of longitude, square on a Mercator map. The whole world is asked for first, in 5.6 degree
+    cells; the zoom is then the finest that keeps 40 or more cells across what the map will show (2.8 degrees for a
+    species seen around the world, 0.7 for one seen along a single coast), and only the tiles holding sightings are asked for."""
+    world = grid(tid, 0, 0, 0)
+    if not world:
+        return None
+    lons = sorted({round(lo / 5.625) for lo, _ in world})
+    gaps = [(lons[(i + 1) % len(lons)] - lons[i]) % 64 for i in range(len(lons))]
+    span = (64 - max(gaps) + 1) * 5.625 if len(lons) > 1 else 5.625   # the narrowest stretch of longitude holding them all
+    z = 2 if span >= 112 else 3 if span >= 56 else 4
+    n = 2 ** z
+    def tile(lo, la):
+        la = max(-85, min(85, la))
+        return (int((lo + 180) / 360 * n) % n, min(n - 1, int((1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * n)))
+    want = {tile(lo + dx, la + dy) for lo, la in world for dx in (0.01, 5.6) for dy in (0.01, 5.6)}
+    cells = {}
+    for x, y in sorted(want):
+        cells.update(grid(tid, z, x, y))
+    return z, cells
+
+
+def ranges(species):
+    """app/life/range.json: for each species, the zoom and its cells, each as column * 4096 + row * 4 + shade, in base 36,
+    joined by spaces. Column and row count from the map's top left (longitude -180, the top of the Mercator square) in
+    cells of that zoom; shade 0 to 3 is how often it is seen there, on a log scale from its least to its most seen cell."""
+    out = {}
+    for k, s in enumerate(species):
+        w = where(s['id'])
+        if k % 100 == 0:
+            print(f'  map {k}/{len(species)}', flush=True)
+        if not w or not w[1]:
+            continue
+        z, cells = w
+        N = 2 ** (z + 5)
+        at = {}   # a cell on the edge of two tiles comes back from both
+        for (lo, la), c in cells.items():
+            col = round((lo + 180) / 360 * N) % N
+            row = max(0, round((1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * N) - 1)   # the latitude is the cell's south edge
+            at[col, row] = max(c, at.get((col, row), 0))
+        top = max(at.values())
+        packed = [col * 4096 + row * 4 + (0 if top <= 1 else min(3, int(4 * math.log(c) / math.log(top + 1)))) for (col, row), c in at.items()]
+        out[s['id']] = [z, ' '.join(base36(v) for v in sorted(packed))]
+    with open(os.path.join(OUT, 'range.json'), 'w') as f:
+        json.dump({'version': time.strftime('%Y-%m-%d'), 'source': 'iNaturalist research-grade sightings of wild animals', 'species': out},
+                  f, separators=(',', ':'))
+    print(f'{len(out)} species mapped', flush=True)
+
+
+def base36(v):
+    s = ''
+    while True:
+        v, r = divmod(v, 36)
+        s = '0123456789abcdefghijklmnopqrstuvwxyz'[r] + s
+        if not v:
+            return s
+
+
 def main():
+    if sys.argv[1:] == ['ranges']:   # only the maps, for the species already in the guide
+        return ranges(json.load(open(os.path.join(OUT, 'species.json')))['species'])
     reg = regions()
     print(f'{len(reg)} regions', flush=True)
     seen, big = counts(reg)
@@ -222,6 +294,7 @@ def main():
             if fn.endswith('.webp') and int(fn[:-5]) not in have:
                 os.remove(os.path.join(OUT, d, fn))
     print(f'{len(out)} species, {missing} without a photo', flush=True)
+    ranges(out)
 
 
 if __name__ == '__main__':
