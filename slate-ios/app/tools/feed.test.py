@@ -239,7 +239,7 @@ def check(browser, theme):
             touch('Move',[dict(x=168,y=280+distance*step/5)])
         touch('Cancel' if cancel else 'End',[])
         cdp.detach()
-    def refresh_feed(empty=False):
+    def refresh_feed(empty=False, moving=False):
         page.evaluate("window.reads=0;window.pauseIndex=true;window.releaseIndex=null")
         pull(38)
         pull(110,True)
@@ -250,7 +250,7 @@ def check(browser, theme):
         assert page.evaluate('reads===2')   # the feed, and dives sent to you
         assert page.locator('#toast').text_content()==''
         fish=page.locator('.sf-pull .swimmer')
-        assert fish.evaluate("e=>getComputedStyle(e).animationName")==('swim' if theme=='dark' else 'none')
+        assert fish.evaluate("e=>getComputedStyle(e).animationName")==('swim' if moving else 'none')
         shot('pull-empty' if empty else 'pull-feed')
         page.evaluate("window.releaseIndex()")
         page.wait_for_selector('.sf-pull.refreshing',state='detached')
@@ -264,9 +264,7 @@ def check(browser, theme):
     page.wait_for_selector('#app .sf-list')
     assert page.locator('#toast').text_content()==''
     shot('app-feed')
-    if theme=='dark':
-        page.emulate_media(reduced_motion='no-preference')
-    refresh_feed()
+    refresh_feed()   # with reduced motion the fish holds still
     page.evaluate('window.failIndex=true')
     pull(110)
     page.wait_for_selector('#toast:text-is("Could not refresh feed")')
@@ -410,7 +408,8 @@ def check(browser, theme):
     page.wait_for_selector('#app .empty .bowl')
     page.wait_for_selector('#toast.on',state='hidden')
     shot('app-empty')
-    refresh_feed(empty=True)
+    page.emulate_media(reduced_motion='no-preference')
+    refresh_feed(empty=True, moving=True)   # and otherwise it swims
     page.emulate_media(reduced_motion="reduce")
     tap('.empty [data-act=add-buddy]')
     page.wait_for_selector('#bd-q:focus')
@@ -825,10 +824,11 @@ if __name__ == '__main__':
         bridge_and_keyboard(browser)
         for scenario in ('existing','new','offline','web'):
             onboarding(browser, scenario)
+        # The flows once; dark only for the short checks, where the colours are what is tested.
         for theme in ('light','dark'):
             incoming_pills(browser, theme)
-            improvements(browser, theme)
-            editor(browser, theme)
             fingerprint(browser, theme)
-            check(browser, theme)
+        improvements(browser, 'light')
+        editor(browser, 'light')
+        check(browser, 'light')
         browser.close()
