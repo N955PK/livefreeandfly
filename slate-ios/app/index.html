@@ -8178,7 +8178,7 @@ function buddySummary(me){
   return `<section class="buddy-summary" aria-label="Your profile">
     <canvas width="720" height="400" aria-hidden="true"></canvas>
     <div class="buddy-id">${buddyAvatar(me.name,me.photo)}<div><b>${esc(me.name)}</b>${buddyLines({...me,diveCount:S.dives.length})}</div><button class="buddy-edit" data-act="bud-me" aria-label="Edit profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 21l4.5-1L20 7.5a2.5 2.5 0 0 0-3.5-3.5L4 16.5 3 21Z M14.5 6l3.5 3.5"/></svg></button></div>
-    <div class="buddy-stats">${stats.map(([n,label])=>`<div><b>${n}</b><span>${label}</span></div>`).join('')}<button data-feed="archive" aria-label="My posts"><b>${total}</b><span>${total===1?'Shared dive':'Shared dives'} <span class="post-chevron" aria-hidden="true">›</span></span></button></div>
+    <div class="buddy-stats">${stats.map(([n,label])=>`<div><b>${n}</b><span>${label}</span></div>`).join('')}<button data-feed="archive" aria-label="My posts"><b>${total}</b><span>${total===1?'Post':'Posts'} <span class="post-chevron" aria-hidden="true">›</span></span></button></div>
   </section>`;
 }
 /* Buddy feed. No CloudKit row contains a plaintext dive. Only the native
@@ -8558,6 +8558,7 @@ const FEED=(()=>{
    }else checkBuddyRequests(true)
   })?.catch?.(()=>{})
  }
+ let owners=new Map();
  async function load(target){
   const me=await identity();
   await budLoad();assertMe(me);
@@ -8578,6 +8579,7 @@ const FEED=(()=>{
    const rows=raw.filter(r=>authorized(r,n,people));
    for(const r of rows)if(validPost(r,n))sources.push({r,rows,people,n})
   }
+  owners=new Map();for(const x of sources)owners.set(x.n,(owners.get(x.n)||0)+1);   // every post each one has, not only the page of the feed shown
   const result=[],mineRows=[],events=[];
   let selected=null;
   for(const {r,rows,people,n} of sources.sort((a,b)=>b.r.created-a.r.created)){
@@ -9508,7 +9510,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {failed:()=>!!failure&&!ready,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {failed:()=>!!failure&&!ready,postsBy:n=>ready?owners.get(n)||0:null,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 /* The dives in this logbook made with a buddy: tagged with their profile, or with their name typed in. */
@@ -9521,10 +9523,10 @@ function buddyDetailOpen(n){
   if(!budNames().includes(n))return;
   const dives=sharedBuddyDives().filter(x=>x.buddy===n);
   const rows=dives.map(({d})=>`<button class="lrow" data-act="buddy-open-dive" data-id="${esc(d.id)}"><span><b>${esc(d.site||'Dive')}</b><small>${esc(fDate(d.start))} · ${esc(fTime(d.start))}</small></span><em>${esc(fMin(d.duration))}</em></button>`).join('');
-  const together=budDivesWith(n);
+  const together=budDivesWith(n),posts=FEED.postsBy(n);
   tericDlg(p.name,`<div class="buddy-id">${buddyAvatar(p.name,p.photo)}<div>${buddyLines(p)}</div></div>
-    <div class="sfacts buddy-facts"><div><b>${together}</b><span>${together===1?'Dive together':'Dives together'}</span></div><div><b>${dives.length}</b><span>${dives.length===1?'Profile shared':'Profiles shared'}</span></div></div>
-    ${rows?`<h3 class="eyebrow">Shared profiles</h3>${rows}`:''}
+    <div class="sfacts buddy-facts"><div><b>${together}</b><span>${together===1?'Dive together':'Dives together'}</span></div><div><b>${posts==null?'–':posts}</b><span>${posts===1?'Post':'Posts'}</span></div></div>
+    ${rows?`<h3 class="eyebrow">Dives together</h3>${rows}`:''}
     <button class="btn danger" data-act="bud-off" data-u="${esc(n)}">Remove buddy</button>`);
 }
 function buddyResponse(n){
