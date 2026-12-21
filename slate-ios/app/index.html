@@ -2536,7 +2536,7 @@ function mergeDives(list,dc){
       if(c&&!S.dives.some(x=>!buddyCopy(x)&&samePart(x,d))){const m=ownOver(c,d);touch(m);S.dives[S.dives.indexOf(c)]=m;took.add(m);add++;return}
     }
     if(S.dives.some(x=>samePart(x,d)))skip++;else{if(S.dives.some(x=>x.id===d.id))d.id=uid();touch(d);S.dives.push(d);add++}});
-  clearAC();CELE=add>0;const ok=save();return{add,skip,ok};
+  clearAC();CELE=add>0;const ok=save();if(add&&ME())setTimeout(()=>FEED.syncTimes(true));return{add,skip,ok};
 }
 function parseUDDF(text){
   const doc=new DOMParser().parseFromString(text,'application/xml');
@@ -8184,8 +8184,8 @@ const FEED=(()=>{
  }
  const prefName=me=>'sf.p.'+me.username;
  /* Dive start times, sealed to buddies like a post, so a dive made together goes on both logbooks. With a rough place,
-    to the half degree, unless the feed hides location. Read again every ten minutes at most, or on a pull. */
- let timesAt=0,timesJob=null;const timesSeen=new Map();
+    to the half degree, unless the feed hides location. Read again every minute at most, at once after an import or on a pull. */
+ let timesAt=0,timesJob=null,timesAgain=false;const timesSeen=new Map();
  const timesName=n=>'sf.t.'+n;
  function myTimes(hide){
   const out=new Map();
@@ -8198,7 +8198,8 @@ const FEED=(()=>{
  }
  const timesList=x=>Array.isArray(x)?x.filter(e=>Array.isArray(e)&&Number.isInteger(e[0])&&(e.length===1||e.length===3&&coords({lat:e[1],lon:e[2]}))).slice(0,2000):[];
  function syncTimes(force=false){
-  if(timesJob||!ME()||!pubP()?.feedWrite||!budNames().length||pending()||!force&&Date.now()-timesAt<600000)return timesJob;
+  if(timesJob){if(force)timesAgain=true;return timesJob}
+  if(!ME()||!pubP()?.feedWrite||!budNames().length||pending()||!force&&Date.now()-timesAt<60000)return timesJob;
   timesAt=Date.now();
   timesJob=(async()=>{
    const me=await identity(),people=await audience(me.username,me);
@@ -8230,7 +8231,7 @@ const FEED=(()=>{
    assertMe(me);
    buddyDiveAuto(found);
    await diveProfiles(me,people)
-  })().catch(()=>{}).finally(()=>{timesJob=null});
+  })().catch(()=>{}).finally(()=>{timesJob=null;if(timesAgain){timesAgain=false;syncTimes(true)}});
   return timesJob
  }
  /* The depth profile of a dive made with a buddy, sealed to buddies like the times, so each of you sees the other's line on
