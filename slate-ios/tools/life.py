@@ -265,6 +265,235 @@ def offshore(lon, lat):
     return _OFFSHORE.getpixel((min(1439, int((lon + 180) * 4)), min(567, int((84 - lat) * 4)))) == 0
 
 
+OCEANS = {1: 'Atlantic', 2: 'Indo-West Pacific', 3: 'East Pacific', 4: 'Arctic'}
+_OCEAN = None
+
+
+def ocean_map():
+    """The ocean of every quarter-degree pixel, from the app's own land: a number of OCEANS, land taking the ocean of the
+    nearest sea. The Atlantic (with the Caribbean, the Gulf of Mexico, the Mediterranean, and the Baltic) is cut from the
+    Indian Ocean along 20°E south of Africa and from the Pacific along 68°W south of South America; north of 66° is the
+    Arctic. The Indian Ocean and the Pacific west of 140°W are one, as their reef life largely is; the Pacific east of
+    140°W is the East Pacific. A sea the land shuts off at this scale (the Red Sea, or the Black Sea) takes the ocean it
+    is nearest to."""
+    global _OCEAN
+    if _OCEAN is None:
+        import numpy as np
+        from scipy import ndimage
+        inland(0, 0)
+        sea = np.array(_LAND) == 0
+        H, W = sea.shape
+        col = lambda lon: int((lon + 180) * 4)
+        row = lambda lat: int((84 - lat) * 4)
+        cut = sea.copy()
+        cut[:row(66), :] = False                       # the Arctic, apart
+        cut[row(-34.5):, col(20)] = False              # Cape Agulhas southward
+        cut[row(-55):, col(-68)] = False               # Cape Horn southward
+        comp, n = ndimage.label(cut)
+        same = list(range(n + 1))                      # the map wraps at the date line: a sea at both edges is one
+        top = lambda k: k if same[k] == k else top(same[k])
+        for y in range(H):
+            a, b = comp[y, 0], comp[y, W - 1]
+            if a and b and top(a) != top(b):
+                same[top(a)] = top(b)
+        comp = np.vectorize(top)(comp) * (comp > 0)
+        lab = np.zeros((H, W), np.int8)
+        seeds = {1: (-40, 30), 2: (80, -10)}           # mid-Atlantic, and the Indian Ocean
+        for o, (lo, la) in seeds.items():
+            c = comp[row(la), col(lo)]
+            lab[comp == c] = o
+        pac = comp[row(0), col(-150)]
+        assert pac == comp[row(-10), col(80)], 'the Pacific and the Indian Ocean should meet'
+        assert comp[row(30), col(-40)] != pac, 'Panama or the Drake cut leaks'
+        lab[(lab == 2) & (np.arange(W)[None, :] >= col(-140)) & (np.arange(W)[None, :] < col(-60))] = 3
+        lab[:row(66), :][sea[:row(66), :]] = 4
+        # seas shut off at this scale join the nearest labelled sea, nearest first
+        rest = sea & (lab == 0)
+        rcomp, rn = ndimage.label(rest)
+        todo = list(range(1, rn + 1))
+        while todo:
+            d, idx = ndimage.distance_transform_edt(lab == 0, return_indices=True)
+            best = min(todo, key=lambda k: d[rcomp == k].min())
+            m = rcomp == best
+            k = np.argmin(np.where(m, d, np.inf))
+            y, x = divmod(k, W)
+            lab[m] = lab[idx[0][y, x], idx[1][y, x]]
+            todo.remove(best)
+        d, idx = ndimage.distance_transform_edt(lab == 0, return_indices=True)
+        _OCEAN = lab[idx[0], idx[1]]
+    return _OCEAN
+
+
+def ocean(lon, lat):
+    """The ocean a place lies in (a number of OCEANS); south of 58°S, 0."""
+    if not -58 < lat < 84:
+        return 0
+    return int(ocean_map()[min(567, int((84 - lat) * 4)), min(1439, int(((lon + 180) % 360) * 4))])
+
+
+def aphia(name):
+    """WoRMS's id for a species name, or None."""
+    key = hashlib.sha1(name.encode()).hexdigest()[:16]
+    try:
+        a = get('https://www.marinespecies.org/rest/AphiaIDByName/' + urllib.parse.quote(name) + '?marine_only=false', f'worms/id-{key}.json')
+    except ValueError:
+        return None
+    return a if isinstance(a, int) and a > 0 else None
+
+
+def place_oceans(mrgid):
+    """The oceans a Marine Regions place reaches: its middle's, and any holding a sixth or more of the sea in its box."""
+    try:
+        p = get(f'https://www.marineregions.org/rest/getGazetteerRecordByMRGID.json/{mrgid}/', f'mr/{mrgid}.json')
+    except Exception:
+        return set()
+    if not isinstance(p, dict):
+        return set()
+    out = set()
+    if p.get('latitude') is not None and p.get('longitude') is not None:
+        out.add(ocean(p['longitude'], p['latitude']))
+    if None not in (p.get('minLatitude'), p.get('maxLatitude'), p.get('minLongitude'), p.get('maxLongitude')):
+        import numpy as np
+        o, sea = ocean_map(), np.array(_LAND) == 0
+        r0, r1 = max(0, int((84 - p['maxLatitude']) * 4)), min(567, int((84 - p['minLatitude']) * 4))
+        c0, c1 = int((p['minLongitude'] + 180) * 4) % 1440, int((p['maxLongitude'] + 180) * 4) % 1440
+        cols = list(range(c0, c1 + 1)) if c0 <= c1 else list(range(c0, 1440)) + list(range(0, c1 + 1))
+        if r0 <= r1 and cols:
+            box, s = o[r0:r1 + 1][:, cols], sea[r0:r1 + 1][:, cols]
+            got = box[s]
+            if got.size:
+                for k in OCEANS:
+                    if (got == k).sum() * 6 >= got.size:
+                        out.add(k)
+    out.discard(0)
+    return out
+
+
+def home_oceans(name):
+    """The oceans WoRMS's list of where a species lives reaches, native or brought in; None when it has no list."""
+    a = aphia(name)
+    if not a:
+        return None
+    try:
+        dist = get(f'https://www.marinespecies.org/rest/AphiaDistributionsByAphiaID/{a}', f'worms/dist-{a}.json')
+    except ValueError:
+        return None
+    out = set()
+    for d in dist if isinstance(dist, list) else []:
+        m = re.search(r'mrgid/(\d+)', d.get('locationID') or '')
+        if m and d.get('recordStatus') != 'deleted':
+            out |= place_oceans(int(m.group(1)))
+    return out or None
+
+
+def square(lo, la, r=.4):
+    x0, x1, y0, y1 = max(-180, lo - r), min(180, lo + r), max(-90, la - r), min(90, la + r)
+    return f'POLYGON(({x0:.2f} {y0:.2f},{x1:.2f} {y0:.2f},{x1:.2f} {y1:.2f},{x0:.2f} {y1:.2f},{x0:.2f} {y0:.2f}))'
+
+
+def gbif_facet(params, places):
+    """GBIF's counts of every record, of any license, at the given places (the busiest twenty), faceted as params ask."""
+    top = sorted(places, key=lambda p: -p[2])[:20]
+    q = params + ''.join('&geometry=' + urllib.parse.quote(square(lo, la)) for lo, la, _ in top)
+    url = 'https://api.gbif.org/v1/occurrence/search?limit=0&occurrenceStatus=PRESENT&' + q
+    j = get(url, 'gbif/facet/' + hashlib.sha1(url.encode()).hexdigest()[:20] + '.json')
+    return {c['name']: c['count'] for f in j.get('facets', []) for c in f['counts']}
+
+
+FIXES = None
+
+
+def fixes():
+    """tools/range-fixes.json: by hand, places to leave off a species' map: {id: [{box: [west, south, east, north], why}]}."""
+    global FIXES
+    if FIXES is None:
+        path = os.path.join(HERE, 'range-fixes.json')
+        FIXES = {int(k): v for k, v in json.load(open(path)).items()} if os.path.exists(path) else {}
+    return FIXES
+
+
+REPORT = []
+MINOR = .1        # a group of places with less than this share of a species' records is checked
+SHARE = .15       # an ocean WoRMS does not list stays when it holds this share of the records
+LOOK = 10         # a relative this many times as common at a minor group's places, and rare where the species mostly is
+SOURCES = 4       # an ocean WoRMS does not list also stays when its records come from this many datasets,
+RESCUE = .02      # and hold this share of them
+
+
+def vet(s, key, pts):
+    """The places to keep on a species' map, past four checks, each noted in REPORT:
+    - A place listed in tools/range-fixes.json is left off.
+    - An ocean WoRMS does not list for the species is left off, unless it holds SHARE of the records, or RESCUE of them
+      from SOURCES or more datasets. Without a WoRMS list, every ocean stays.
+    - A minor group (places of one ocean, each within ten degrees of the next, with under MINOR of the records) is left
+      off when a relative in the same genus is LOOK times as common there and rare where the species mostly is: the
+      lookalike or the newly split species named wrongly, such as the Galápagos sea lion among California sea lions."""
+    total = sum(p[2] for p in pts)
+    if not total:
+        return pts
+    name, notes = s.get('c') or s['s'], []
+    drop = set()
+    for f in fixes().get(s['id'], []):
+        w, so, e, n = f['box']
+        hit = {p[:2] for p in pts if so <= p[1] <= n and (w <= p[0] <= e if w <= e else (p[0] >= w or p[0] <= e))}
+        if hit:
+            drop |= hit
+            notes.append(f"fix {f['box']}: {sum(p[2] for p in pts if p[:2] in hit)} records ({f.get('why', '')})")
+    oc = {p[:2]: ocean(p[0], p[1]) for p in pts}
+    by = {}
+    for p in pts:
+        by[oc[p[:2]]] = by.get(oc[p[:2]], 0) + p[2]
+    home = home_oceans(s['s'])
+    if home:
+        for o, n in by.items():
+            if o in (0, 4) or o in home or n >= SHARE * total:
+                continue
+            places = [p for p in pts if oc[p[:2]] == o]
+            ds = len(gbif_facet(f'taxonKey={key}&facet=datasetKey&facetLimit=50', places))
+            if ds >= SOURCES and n >= RESCUE * total:
+                notes.append(f'keep {OCEANS[o]}: not in WoRMS, {n} records ({n / total:.1%}) from {ds} datasets')
+                continue
+            drop |= {p[:2] for p in places}
+            notes.append(f'drop {OCEANS[o]}: not in WoRMS, {n} records ({n / total:.1%}) from {ds} datasets')
+    # groups of places, within an ocean
+    left = [p for p in pts if p[:2] not in drop]
+    seen, groups = set(), []
+    for i, p in enumerate(left):
+        if i in seen:
+            continue
+        g, todo = [], [i]
+        seen.add(i)
+        while todo:
+            j = todo.pop(); g.append(left[j])
+            for k, q in enumerate(left):
+                if k not in seen and oc[q[:2]] == oc[left[j][:2]] and abs(q[1] - left[j][1]) <= 10 and abs((q[0] - left[j][0] + 180) % 360 - 180) <= 10:
+                    seen.add(k); todo.append(k)
+        groups.append(g)
+    big = max(groups, key=lambda g: sum(p[2] for p in g)) if groups else []
+    minor = [g for g in groups if sum(p[2] for p in g) < MINOR * total]
+    genus = None
+    if minor:
+        sp = get(f'https://api.gbif.org/v1/species/{key}', f'gbif/sp/{key}.json')
+        genus = sp.get('genusKey')
+    for g in minor if genus else []:
+        there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=10', g)
+        mine = there.get(str(key), 0)
+        rival = max(((k, n) for k, n in there.items() if k != str(key)), key=lambda kn: kn[1], default=(None, 0))
+        if not rival[0] or rival[1] < 10 or rival[1] < LOOK * max(1, mine):
+            continue
+        home_there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=50', big)
+        if home_there.get(rival[0], 0) * LOOK > home_there.get(str(key), 0):
+            continue   # the relative is common where the species mostly is, too: they live together
+        rn = get(f'https://api.gbif.org/v1/species/{rival[0]}', f'gbif/sp/{rival[0]}.json').get('canonicalName', rival[0])
+        n = sum(p[2] for p in g)
+        lo, la = g[0][:2]
+        drop |= {p[:2] for p in g}
+        notes.append(f'drop group near {la:.0f},{lo:.0f} ({OCEANS.get(oc[g[0][:2]], "?")}): {n} records; {rn} {rival[1]} to {mine} there')
+    if notes:
+        REPORT.append(f"{s['id']} {name} ({s['s']}); WoRMS: {', '.join(OCEANS[o] for o in sorted(home)) if home else 'no list'}\n  " + '\n  '.join(notes))
+    return [p for p in pts if p[:2] not in drop]
+
+
 def mainland(pts):
     """The places that belong to the species' range: those in a group of places, each within 45 degrees of the next,
     that holds at least one in a hundred of its records. A group far from all the rest with fewer is a wrong name or a
@@ -312,6 +541,7 @@ def where(s):
     pts = [p for p in pts if not inland(p[0], p[1])]   # a sea animal far inland is a museum's address or a mistake
     keep = mainland(pts)
     pts = [p for p in pts if p[:2] in keep]
+    pts = vet(s, key, pts)
     if not pts:
         return None
     def grid(size):
@@ -361,7 +591,9 @@ def ranges(species):
     with open(os.path.join(OUT, 'range.json'), 'w') as f:
         json.dump({'version': time.strftime('%Y-%m-%d'), 'source': 'GBIF.org occurrence records under CC0 and CC BY', 'species': out},
                   f, separators=(',', ':'))
-    print(f'{len(out)} of {len(species)} species mapped', flush=True)
+    with open(os.path.join(CACHE, 'range-report.txt'), 'w') as f:   # what the checks left off, to read before pushing
+        f.write('\n'.join(sorted(REPORT, key=lambda r: int(r.split()[0]))) + '\n')
+    print(f'{len(out)} of {len(species)} species mapped; {len(REPORT)} vetted, see tools/.life-cache/range-report.txt', flush=True)
 
 
 def where_safe(s):
