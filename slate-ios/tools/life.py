@@ -5,7 +5,7 @@ Which species: those iNaturalist observers have reported, research grade, at lea
 of the dive regions in sites.json (MIN_BIG for sharks and rays, turtles, and marine mammals, which are seen and photographed
 far less often than reef life), in the groups divers meet (fish, sharks and rays, turtles, marine mammals, molluscs,
 crustaceans, echinoderms, cnidarians, sponges, tunicates, worms, flatworms, comb jellies). WoRMS, the World Register of
-Marine Species, decides what lives in the sea; a species it does not know is kept only from a group that is all marine.
+Marine Species, decides what lives in the sea (the sea, or brackish water but not fresh); a species it does not know is kept only from a group that is all marine.
 
 The photo: the first freely licensed one (CC0, CC BY or CC BY-SA, or public domain) among the species' own photos on
 iNaturalist, else the most liked research-grade observation photo under those licenses. It is saved 1200 px on its
@@ -118,7 +118,7 @@ def marine(names):
                 out[n] = None
                 continue
             h = next((h for h in hits if h.get('status') == 'accepted'), hits[0])
-            out[n] = bool(h.get('isMarine') or h.get('isBrackish'))
+            out[n] = bool(h.get('isMarine') or h.get('isBrackish') and not h.get('isFreshwater'))   # brackish and fresh but never the sea is a lake or river fish
     return out
 
 
