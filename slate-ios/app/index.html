@@ -6157,9 +6157,9 @@ function viewSpecies(id){
 <p class="spc-sci">${x.c?`<i>${esc(x.s)}</i> · `:''}${esc(x.g)}</p>
 ${has||chips?`<section class="gsec"><h2 class="gh eyebrow">Range</h2>${has?`<canvas class="spc-rng" data-id="${x.id}" role="img" aria-label="Range map"></canvas>`:chips}</section>`:''}
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Seen on ${ds.length} dive${ds.length===1?'':'s'}</h2><div class="spc-dives">${diveRowsOf(ds)}</div></section>`:''}
-${x.by?`<p class="muted small sitecred">Photo: ${esc(x.by)}, ${LIC[x.lic]||esc(x.lic)} · iNaturalist</p>`:''}</div>`
+${x.by||has?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${LIC[x.lic]||esc(x.lic)} · iNaturalist`:'',has?'Range: GBIF.org':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
 }
-/* Where a species is seen: iNaturalist's research-grade sightings of it in the wild, gathered into cells (tools/life.py).
+/* Where a species is seen: GBIF's records of it, gathered into cells of a half, one or two degrees (tools/life.py).
    The map closes in on them, shades each cell by how often it is seen there, lays the land over the shading so it keeps to
    the water, and marks the places you saw it. */
 const RANGE={p:null,data:null,bad:false};
@@ -6169,8 +6169,8 @@ function spcMap(){
   const id=+cv.dataset.id;
   if(!RANGE.data||!MAPV.landLoaded){Promise.all([rangeLoad(),landFetch()]).then(([d])=>{if($('#app canvas.spc-rng')===cv){if(d?.species[id]&&MAPV.landLoaded)spcMap();else if(d||RANGE.bad)render()}});spcPaint(cv,null);return}
   const e=RANGE.data.species[id];if(!e){render();return}
-  const [z,packed]=e,N=2**(z+5),st=360/N,lat=r=>Math.atan(Math.sinh(Math.PI*(1-2*r/N)))*180/Math.PI;
-  const cells=packed.split(' ').map(t=>{const v=parseInt(t,36),c=Math.floor(v/4096),r=Math.floor(v/4)%1024;return{w:c*st-180,n:lat(r),s:lat(r+1),k:v%4}});
+  const [st,packed]=e;
+  const cells=packed.split(' ').map(t=>{const v=parseInt(t,36),c=Math.floor(v/4096),r=Math.floor(v/4)%1024;return{w:c*st-180,n:90-r*st,s:90-(r+1)*st,k:v%4}});
   const mine=S.dives.filter(d=>(d.life||[]).includes(id)&&d.lat!=null&&d.lon!=null).map(d=>({w:d.lon-st/2,n:d.lat,s:d.lat,me:1}));
   // the narrowest stretch of longitude holding them all, so a species of the Pacific is not cut in two at the date line
   const all=[...cells,...mine],L=[...new Set(all.map(c=>Math.floor(c.w+180)))].sort((a,b)=>a-b);
@@ -6179,7 +6179,7 @@ function spcMap(){
   const lon=l=>wide?l:l<west?l+360:l;
   let w=wide?-180:Math.min(...all.map(c=>lon(c.w))),E=wide?180:Math.max(...all.map(c=>lon(c.w)+st)),s=Math.min(...all.map(c=>c.s)),n=Math.max(...all.map(c=>c.n));
   if(wide){s=-58;n=78}else{const px=Math.max(24,E-w)*.18,py=Math.max(12,n-s)*.18;w-=px;E+=px;s=Math.max(-58,s-py);n=Math.min(84,n+py)}
-  spcPaint(cv,{cells,mine,w,e:E,s,n,st,lon})
+  spcPaint(cv,{cells,mine,w,e:E,s,n,st,lon,wide})
 }
 function spcPaint(cv,v){
   const W=cv.clientWidth||cv.parentNode.clientWidth;if(!W)return;
@@ -6187,9 +6187,9 @@ function spcPaint(cv,v){
   cv.style.height=H+'px';cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
   const g=cv.getContext('2d'),css=getComputedStyle(cv),col=k=>css.getPropertyValue(k).trim();
   g.scale(dpr,dpr);g.fillStyle=col('--oc1');g.fillRect(0,0,W,H);if(!v)return;
-  const k=Math.min(W/(v.e-v.w),H/(v.n-v.s)),cx=(v.w+v.e)/2,cy=(v.n+v.s)/2,X=l=>W/2+(l-cx)*k,Y=p=>H/2-(p-cy)*k,cp=v.st*k;
-  g.fillStyle=col('--accent');g.filter=`blur(${Math.max(1.5,cp*.5)}px)`;
-  for(const c of v.cells){g.globalAlpha=.5+c.k/6;g.beginPath();g.arc(X(v.lon(c.w)+v.st/2),Y((c.n+c.s)/2),Math.max(2.2,cp*1.15),0,7);g.fill()}
+  const k=Math.min(W/(v.e-v.w),H/(v.n-v.s)),cx=(v.w+v.e)/2,cy=(v.n+v.s)/2,X=l=>W/2+(l-cx)*k,Y=p=>H/2-(p-cy)*k,rad=Math.max(W/(v.wide?64:36),v.st*k*1.15);
+  g.fillStyle=col('--accent');g.filter=`blur(${rad*.45}px)`;   // a glow at least a 64th of a world map across, and a 36th of a closer one, so a few places still read as a range
+  for(const c of v.cells){g.globalAlpha=.5+c.k/6;g.beginPath();g.arc(X(v.lon(c.w)+v.st/2),Y((c.n+c.s)/2),rad,0,7);g.fill()}
   g.filter='none';g.globalAlpha=1;
   const land=new Path2D(MAPV.land);g.fillStyle=col('--land');
   for(const off of [0,360]){g.save();g.translate(X(-180+off),Y(84));g.scale(k/200,k/200);g.fill(land);g.restore()}

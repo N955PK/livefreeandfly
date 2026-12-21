@@ -11,13 +11,13 @@ The photo: the first freely licensed one (CC0, CC BY or CC BY-SA, or public doma
 iNaturalist, else the most liked research-grade observation photo under those licenses. It is saved 1200 px on its
 longest side, with a 480 px copy for lists and cards, and its author and license go into species.json for the credit.
 
-The map of where each species is seen: iNaturalist's research-grade sightings of it in the wild, gathered into cells,
-into app/life/range.json (see ranges). Run  python3 tools/life.py ranges  to make only that file.
+The map of where each species is seen: GBIF's records of it that are free to use in a paid app, gathered into cells,
+into app/life/range.json (see where and ranges). Run  python3 tools/life.py ranges  to make only that file.
 
 Every answer from iNaturalist and WoRMS is kept in tools/.life-cache, so a second run fetches only what is missing.
 Run from slate-ios:  python3 tools/life.py      (needs Pillow with WebP)
 """
-import hashlib, io, json, math, os, re, statistics, sys, time, urllib.parse, urllib.request
+import hashlib, io, json, math, os, re, statistics, struct, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, '..', 'app')
@@ -179,62 +179,149 @@ def save_images(tid, p):
     return True
 
 
-def grid(tid, z, x, y):
-    """iNaturalist's research-grade, wild sightings of a species in one map tile, gathered into cells:
-    {(west longitude, south latitude): sightings}."""
-    q = urllib.parse.urlencode({'taxon_id': tid, 'quality_grade': 'research', 'captive': 'false'})
-    j = get(f'https://api.inaturalist.org/v1/grid/{z}/{x}/{y}.grid.json?' + q, f'grid/{tid}/{z}-{x}-{y}.json')
-    return {(d['longitude'], d['latitude']): d['cellCount'] for d in (j.get('data') or {}).values()} if isinstance(j, dict) else {}
+# The map of where each species is seen. GBIF, the Global Biodiversity Information Facility, gathers the world's records
+# of where animals have been found: scientific surveys, museum collections, and sightings such as iNaturalist's. Only
+# records free to use in a paid app (CC0 or CC BY) are counted, only records of the animal being there (not absences or
+# fossils), and none GBIF has flagged for a doubtful place.
+GBIF_ASK = ('license=CC0_1_0&license=CC_BY_4_0&hasGeospatialIssue=false&occurrenceStatus=PRESENT'
+            '&basisOfRecord=HUMAN_OBSERVATION&basisOfRecord=MACHINE_OBSERVATION&basisOfRecord=PRESERVED_SPECIMEN'
+            '&basisOfRecord=MATERIAL_SAMPLE&basisOfRecord=OCCURRENCE&basisOfRecord=OBSERVATION')
 
 
-def where(tid):
-    """Where a species is seen, for the map on its page: (zoom, cells). iNaturalist gathers sightings into cells of
-    360/2^(zoom+5) degrees of longitude, square on a Mercator map. The whole world is asked for first, in 5.6 degree
-    cells; the zoom is then the finest that keeps 40 or more cells across what the map will show (2.8 degrees for a
-    species seen around the world, 0.7 for one seen along a single coast), and only the tiles holding sightings are asked for."""
-    world = grid(tid, 0, 0, 0)
+def gbif_key(name):
+    j = get('https://api.gbif.org/v1/species/match?kingdom=Animalia&strict=true&name=' + urllib.parse.quote(name),
+            'gbif/match/' + hashlib.sha1(name.encode()).hexdigest()[:16] + '.json')
+    return j.get('usageKey') if j.get('matchType') in ('EXACT', 'FUZZY') and j.get('kingdom') == 'Animalia' else None
+
+
+def gbif_tile(key, z, x, y):
+    """GBIF's map of a species' records in one tile (plate carree, 180/2^z degrees square): [(longitude, latitude, records)].
+    At zoom 1 GBIF gathers the records into places roughly half a degree to a degree apart."""
+    b = get(f'https://api.gbif.org/v2/map/occurrence/adhoc/{z}/{x}/{y}.mvt?srs=EPSG:4326&taxonKey={key}&' + GBIF_ASK,
+            f'gbif/tile/{key}/{z}-{x}-{y}.mvt', binary=True)
+    pts, ext = mvt_points(b) if b else ([], 4096)
+    d = 180 / 2 ** z
+    return [(-180 + x * d + px / ext * d, 90 - y * d - py / ext * d, n) for px, py, n in pts
+            if 0 <= px < ext and 0 <= py < ext]   # a tile also carries a margin of its neighbours' points
+
+
+def where(s):
+    """(cell size in degrees, {(column, row): records}): the whole world in two tiles first, then the quarters of it that
+    hold records, at full detail. The cells are half a degree for a species of one coast, one degree for one of an ocean,
+    two for one seen around the world. A cell far from the rest with almost none of the records is dropped: most such are
+    a mistaken name or place, and one would widen the map to an empty ocean."""
+    key = gbif_key(s['s'])
+    if not key:
+        return None
+    world = [p for x in (0, 1) for p in gbif_tile(key, 0, x, 0)]
     if not world:
         return None
-    lons = sorted({round(lo / 5.625) for lo, _ in world})
-    gaps = [(lons[(i + 1) % len(lons)] - lons[i]) % 64 for i in range(len(lons))]
-    span = (64 - max(gaps) + 1) * 5.625 if len(lons) > 1 else 5.625   # the narrowest stretch of longitude holding them all
-    z = 2 if span >= 112 else 3 if span >= 56 else 4
-    n = 2 ** z
-    def tile(lo, la):
-        la = max(-85, min(85, la))
-        return (int((lo + 180) / 360 * n) % n, min(n - 1, int((1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * n)))
-    want = {tile(lo + dx, la + dy) for lo, la in world for dx in (0.01, 5.6) for dy in (0.01, 5.6)}
-    cells = {}
-    for x, y in sorted(want):
-        cells.update(grid(tid, z, x, y))
-    return z, cells
+    quarters = {(max(0, min(3, int((lo + 180) // 90))), max(0, min(1, int((90 - la) // 90)))) for lo, la, _ in world}
+    pts = [p for x, y in sorted(quarters) for p in gbif_tile(key, 1, x, y)] or world
+    def grid(size):
+        cells = {}
+        for lo, la, n in pts:
+            k = (min(int(360 / size) - 1, int((lo + 180) // size)), min(int(180 / size) - 1, int((90 - la) // size)))
+            cells[k] = cells.get(k, 0) + n
+        return cells
+    fine = grid(.5)
+    total = sum(fine.values())
+    near = lambda c, r: any((c + dc, r + dr) in fine for dc in range(-6, 7) for dr in range(-6, 7) if dc or dr)
+    keep = {k for k, n in fine.items() if n * 1000 >= total or near(*k)}   # within three degrees of another place, or 1 in 1000 of the records
+    pts = [p for p in pts if (min(719, int((p[0] + 180) // .5)), min(359, int((90 - p[1]) // .5))) in keep]
+    lons = sorted({int((lo + 180) // 5) % 72 for lo, _, _ in pts})
+    gap = max(((lons[(i + 1) % len(lons)] - lons[i]) % 72 or 72) for i in range(len(lons)))
+    span = (72 - gap + 1) * 5   # the narrowest stretch of longitude holding them all
+    size = 2 if span >= 112 else 1 if span >= 56 else .5
+    cells = grid(size)
+    return size, cells
 
 
 def ranges(species):
-    """app/life/range.json: for each species, the zoom and its cells, each as column * 4096 + row * 4 + shade, in base 36,
-    joined by spaces. Column and row count from the map's top left (longitude -180, the top of the Mercator square) in
-    cells of that zoom; shade 0 to 3 is how often it is seen there, on a log scale from its least to its most seen cell."""
-    out = {}
-    for k, s in enumerate(species):
-        w = where(s['id'])
-        if k % 100 == 0:
-            print(f'  map {k}/{len(species)}', flush=True)
-        if not w or not w[1]:
-            continue
-        z, cells = w
-        N = 2 ** (z + 5)
-        at = {}   # a cell on the edge of two tiles comes back from both
-        for (lo, la), c in cells.items():
-            col = round((lo + 180) / 360 * N) % N
-            row = max(0, round((1 - math.asinh(math.tan(math.radians(la))) / math.pi) / 2 * N) - 1)   # the latitude is the cell's south edge
-            at[col, row] = max(c, at.get((col, row), 0))
-        top = max(at.values())
-        packed = [col * 4096 + row * 4 + (0 if top <= 1 else min(3, int(4 * math.log(c) / math.log(top + 1)))) for (col, row), c in at.items()]
-        out[s['id']] = [z, ' '.join(base36(v) for v in sorted(packed))]
+    """app/life/range.json: for each species, its cell size in degrees and its cells, each as column * 4096 + row * 4 +
+    shade, in base 36, joined by spaces. Columns count east from longitude -180 and rows south from latitude 90; shade
+    0 to 3 is how many records the cell holds, on a log scale up to the species' busiest cell. Eight downloads at once."""
+    from concurrent.futures import ThreadPoolExecutor
+    out, done = {}, 0
+    with ThreadPoolExecutor(8) as pool:
+        for s, w in zip(species, pool.map(lambda s: where_safe(s), species)):
+            done += 1
+            if done % 100 == 0:
+                print(f'  map {done}/{len(species)}', flush=True)
+            if not w or not w[1]:
+                continue
+            size, cells = w
+            top = max(cells.values())
+            packed = [c * 4096 + r * 4 + (0 if top <= 1 else min(3, int(4 * math.log(n) / math.log(top + 1)))) for (c, r), n in cells.items()]
+            out[s['id']] = [size, ' '.join(base36(v) for v in sorted(packed))]
     with open(os.path.join(OUT, 'range.json'), 'w') as f:
-        json.dump({'version': time.strftime('%Y-%m-%d'), 'source': 'iNaturalist research-grade sightings of wild animals', 'species': out},
+        json.dump({'version': time.strftime('%Y-%m-%d'), 'source': 'GBIF.org occurrence records under CC0 and CC BY', 'species': out},
                   f, separators=(',', ':'))
-    print(f'{len(out)} species mapped', flush=True)
+    print(f'{len(out)} of {len(species)} species mapped', flush=True)
+
+
+def where_safe(s):
+    try:
+        return where(s)
+    except Exception as e:
+        print(f'  map {s["id"]}: {e}', flush=True)
+        return None
+
+
+def mvt_points(b):
+    """The places in a Mapbox vector tile, with their 'total': ([(x, y, total)], extent). Just enough of the format for GBIF's maps."""
+    def varint(b, i):
+        r = s = 0
+        while True:
+            x = b[i]; i += 1; r |= (x & 127) << s; s += 7
+            if x < 128:
+                return r, i
+    def fields(b):
+        i = 0
+        while i < len(b):
+            k, i = varint(b, i); f, t = k >> 3, k & 7
+            if t == 0: v, i = varint(b, i)
+            elif t == 2: n, i = varint(b, i); v = b[i:i + n]; i += n
+            elif t == 1: v = b[i:i + 8]; i += 8
+            elif t == 5: v = b[i:i + 4]; i += 4
+            else: raise ValueError('vector tile')
+            yield f, t, v
+    def packed(v):
+        out, j = [], 0
+        while j < len(v):
+            x, j = varint(v, j); out.append(x)
+        return out
+    res, ext = [], 4096
+    for f, _, layer in fields(b):
+        if f != 3:
+            continue
+        keys, vals, feats = [], [], []
+        for f2, _, v in fields(layer):
+            if f2 == 3: keys.append(v.decode())
+            elif f2 == 5: ext = v
+            elif f2 == 4:
+                for f3, _, v3 in fields(v):
+                    vals.append(v3 if f3 in (4, 5) else (v3 >> 1) ^ -(v3 & 1) if f3 == 6 else struct.unpack('<d' if f3 == 3 else '<f', v3)[0] if f3 in (2, 3) else None)
+            elif f2 == 2:
+                tags, geom, kind = [], [], 0
+                for f3, _, v3 in fields(v):
+                    if f3 == 2: tags = packed(v3)
+                    elif f3 == 3: kind = v3
+                    elif f3 == 4: geom = packed(v3)
+                feats.append((kind, tags, geom))
+        for kind, tags, geom in feats:   # a point, or a small square drawn around one: either way, its middle
+            total = dict((keys[tags[i]], vals[tags[i + 1]]) for i in range(0, len(tags), 2)).get('total', 1)
+            x = y = i = 0
+            xs, ys = [], []
+            while i < len(geom):
+                cmd, n = geom[i] & 7, geom[i] >> 3; i += 1
+                for _ in range(n if cmd != 7 else 0):
+                    dx, dy = geom[i], geom[i + 1]; i += 2
+                    x += (dx >> 1) ^ -(dx & 1); y += (dy >> 1) ^ -(dy & 1)
+                    xs.append(x); ys.append(y)
+            if xs:
+                res.append(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, total))
+    return res, ext
 
 
 def base36(v):
