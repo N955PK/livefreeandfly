@@ -2,7 +2,8 @@
 """Builds Slate's marine life guide: app/life/species.json and a photo of each species (app/life/img, app/life/thumb).
 
 Which species: those iNaturalist observers have reported, research grade, at least MIN_SEEN times within RADIUS km of one
-of the dive regions in sites.json, in the groups divers meet (fish, sharks and rays, turtles, marine mammals, molluscs,
+of the dive regions in sites.json (MIN_BIG for sharks and rays, turtles, and marine mammals, which are seen and photographed
+far less often than reef life), in the groups divers meet (fish, sharks and rays, turtles, marine mammals, molluscs,
 crustaceans, echinoderms, cnidarians, sponges, tunicates, worms, flatworms, comb jellies). WoRMS, the World Register of
 Marine Species, decides what lives in the sea; a species it does not know is kept only from a group that is all marine.
 
@@ -13,20 +14,21 @@ longest side, with a 480 px copy for lists and cards, and its author and license
 Every answer from iNaturalist and WoRMS is kept in tools/.life-cache, so a second run fetches only what is missing.
 Run from slate-ios:  python3 tools/life.py      (needs Pillow with WebP)
 """
-import io, json, os, re, statistics, sys, time, urllib.parse, urllib.request
+import hashlib, io, json, os, re, statistics, sys, time, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, '..', 'app')
 OUT = os.path.join(APP, 'life')
 CACHE = os.path.join(HERE, '.life-cache')
-RADIUS, MIN_SEEN, MIN_REGION = 25, 10, 3
+RADIUS, MIN_SEEN, MIN_BIG, MIN_REGION = 25, 10, 3, 3
+BIG = {47273, 372234, 152871, 41687, 41736, 46306, 41859}   # sharks and rays, sea turtles, and the marine mammals in GROUPS
 FULL, THUMB = 1200, 480
 FREE = {'cc0', 'cc-by', 'cc-by-sa', 'pd'}
 UA = {'User-Agent': 'Slate-life-guide-builder (dive logbook; one-off build)'}
 # iNaturalist taxa asked for, and the group each species is shown under, the first match in its ancestry winning.
 ASK = [47178, 49099, 47273, 372234, 152871, 41687, 41736, 46306, 41859, 47115, 85493, 47549, 47534, 48824, 130868, 47491, 52319, 51508]
 GROUPS = [  # (taxon id, group, whole group lives in the sea)
-    (47273, 'Sharks & rays', True), (372234, 'Turtles', True), (152871, 'Mammals', True), (41687, 'Mammals', True),
+    (551307, 'Sharks', True), (448201, 'Rays', True), (47273, 'Sharks', True), (372234, 'Turtles', True), (152871, 'Mammals', True), (41687, 'Mammals', True),
     (41736, 'Mammals', True), (46306, 'Mammals', True), (41859, 'Mammals', True), (47459, 'Octopus & squid', True),
     (47113, 'Sea slugs', True), (47801, 'Sea slugs', False), (775804, 'Sea slugs', True), (49784, 'Sea slugs', True),
     (775833, 'Sea slugs', True), (47115, 'Shells', False), (85493, 'Crustaceans', False), (47549, 'Sea stars & urchins', True),
@@ -72,7 +74,7 @@ def regions():
 
 def counts(reg):
     """Each species' research-grade observations near each region: {taxon id: {region: count}}."""
-    seen = {}
+    seen, big = {}, set()
     for r, (lat, lon) in sorted(reg.items()):
         page = 1
         while True:
@@ -81,11 +83,13 @@ def counts(reg):
             j = get('https://api.inaturalist.org/v1/observations/species_counts?' + q, f'counts/{r}-{page}.json')
             for x in j['results']:
                 seen.setdefault(x['taxon']['id'], {})[r] = x['count']
+                if BIG & set(x['taxon'].get('ancestor_ids') or []):
+                    big.add(x['taxon']['id'])
             if len(j['results']) < 500:
                 break
             page += 1
         print(f'  {r}: {sum(1 for v in seen.values() if r in v)} species', flush=True)
-    return seen
+    return seen, big
 
 
 def taxa(ids):
@@ -106,7 +110,8 @@ def marine(names):
     for i in range(0, len(names), 50):
         part = names[i:i + 50]
         q = '&'.join('scientificnames[]=' + urllib.parse.quote(n) for n in part) + '&marine_only=false'
-        j = get('https://www.marinespecies.org/rest/AphiaRecordsByMatchNames?' + q, f'worms/{i:05d}.json')
+        key = hashlib.sha1('\n'.join(part).encode()).hexdigest()[:16]   # by the names asked, so a longer list never reuses another batch's answers
+        j = get('https://www.marinespecies.org/rest/AphiaRecordsByMatchNames?' + q, f'worms/{key}.json')
         for n, hits in zip(part, j or [[]] * len(part)):
             hits = [h for h in (hits or []) if h]
             if not hits:
@@ -174,9 +179,9 @@ def save_images(tid, p):
 def main():
     reg = regions()
     print(f'{len(reg)} regions', flush=True)
-    seen = counts(reg)
-    keep = {tid: by for tid, by in seen.items() if max(by.values()) >= MIN_SEEN}
-    print(f'{len(keep)} species seen {MIN_SEEN}+ times near one region', flush=True)
+    seen, big = counts(reg)
+    keep = {tid: by for tid, by in seen.items() if max(by.values()) >= (MIN_BIG if tid in big else MIN_SEEN)}
+    print(f'{len(keep)} species seen {MIN_SEEN}+ times near one region ({MIN_BIG}+ for the big animals)', flush=True)
     tx = taxa(keep)
     sea = marine(t['name'] for t in tx.values())
     rows = []
