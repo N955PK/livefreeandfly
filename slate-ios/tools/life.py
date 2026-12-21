@@ -226,8 +226,9 @@ def gbif_tile(key, z, x, y):
 def where(s):
     """(cell size in degrees, {(column, row): records}): the whole world in two tiles first, then the quarters of it that
     hold records, at full detail. The cells are half a degree for a species of one coast, one degree for one of an ocean,
-    two for one seen around the world. A cell far from the rest with almost none of the records is dropped: most such are
-    a mistaken name or place, and one would widen the map to an empty ocean."""
+    two for one seen around the world. A place far from the rest with almost none of the records is left out when it lies
+    outside the stretch the others cover: most such are a mistaken name or place, and one would widen the map to an
+    empty ocean. Inside that stretch, or on a map of the whole world, it stays."""
     key = gbif_key(s['s'])
     if not key:
         return None
@@ -246,11 +247,17 @@ def where(s):
     total = sum(fine.values())
     near = lambda c, r: any((c + dc, r + dr) in fine for dc in range(-6, 7) for dr in range(-6, 7) if dc or dr)
     keep = {k for k, n in fine.items() if n * 1000 >= total or near(*k)}   # within three degrees of another place, or 1 in 1000 of the records
-    pts = [p for p in pts if (min(719, int((p[0] + 180) // .5)), min(359, int((90 - p[1]) // .5))) in keep]
-    lons = sorted({int((lo + 180) // 5) % 72 for lo, _, _ in pts})
-    gap = max(((lons[(i + 1) % len(lons)] - lons[i]) % 72 or 72) for i in range(len(lons)))
+    cell = lambda p: (min(719, int((p[0] + 180) // .5)), min(359, int((90 - p[1]) // .5)))
+    core = [p for p in pts if cell(p) in keep]
+    lons = sorted({int((lo + 180) // 5) % 72 for lo, _, _ in core})
+    gaps = [((lons[(i + 1) % len(lons)] - lons[i]) % 72 or 72) for i in range(len(lons))]
+    gap = max(gaps)
     span = (72 - gap + 1) * 5   # the narrowest stretch of longitude holding them all
     size = 2 if span >= 112 else 1 if span >= 56 else .5
+    if span < 200:   # the map closes in on the stretch the main places cover; a stray inside it stays
+        west = lons[(gaps.index(gap) + 1) % len(lons)] * 5 - 180
+        lat0, lat1 = min(p[1] for p in core), max(p[1] for p in core)
+        pts = [p for p in pts if cell(p) in keep or ((p[0] - west) % 360 <= span and lat0 <= p[1] <= lat1)]
     cells = grid(size)
     return size, cells
 
