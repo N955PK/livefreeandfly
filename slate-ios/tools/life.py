@@ -265,10 +265,40 @@ def offshore(lon, lat):
     return _OFFSHORE.getpixel((min(1439, int((lon + 180) * 4)), min(567, int((84 - lat) * 4)))) == 0
 
 
+def mainland(pts):
+    """The places that belong to the species' range: those in a group of places, each within 45 degrees of the next,
+    that holds at least one in a hundred of its records. A group far from all the rest with fewer is a wrong name or a
+    wrong place: a green moray, an Atlantic fish, reported once from Indonesia, 100 degrees from the rest. A whale shark
+    off the Azores, 40 degrees from the next, stays."""
+    cell = lambda p: (int((p[0] + 180) // 45) % 8, int((p[1] + 90) // 45))
+    buckets = {}
+    for i, p in enumerate(pts):
+        buckets.setdefault(cell(p), []).append(i)
+    group_of, groups = {}, []
+    for start in range(len(pts)):
+        if start in group_of:
+            continue
+        group, todo = [], [start]
+        group_of[start] = len(groups)
+        while todo:
+            i = todo.pop(); group.append(i)
+            lo, la = pts[i][:2]
+            cx, cy = cell(pts[i])
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for j in buckets.get(((cx + dx) % 8, cy + dy), ()):
+                        if j not in group_of and abs(pts[j][1] - la) <= 45 and abs((pts[j][0] - lo + 180) % 360 - 180) <= 45:
+                            group_of[j] = len(groups); todo.append(j)
+        groups.append(group)
+    total = sum(p[2] for p in pts)
+    return {pts[i][:2] for g in groups if sum(pts[i][2] for i in g) * 100 >= total for i in g}
+
+
 def where(s):
     """(cell size in degrees, {(column, row): records}): the whole world in two tiles first, then the quarters of it that
     hold records, at full detail. The cells are half a degree for a species of one coast, one degree for one of an ocean,
-    two for one seen around the world. A place more than a degree inland is left out. A place far from the rest with almost none of the records is left out when it lies
+    two for one seen around the world. A place more than a degree inland is left out, and so is a group of places far
+    from the rest with almost none of the records (see mainland). A place far from the rest with almost none of the records is left out when it lies
     outside the stretch the others cover: most such are a mistaken name or place, and one would widen the map to an
     empty ocean. Inside that stretch, or on a map of the whole world, it stays."""
     key = gbif_key(s['s'])
@@ -280,6 +310,8 @@ def where(s):
     quarters = {(max(0, min(3, int((lo + 180) // 90))), max(0, min(1, int((90 - la) // 90)))) for lo, la, _ in world}
     pts = [p for x, y in sorted(quarters) for p in gbif_tile(key, 1, x, y)] or world
     pts = [p for p in pts if not inland(p[0], p[1])]   # a sea animal far inland is a museum's address or a mistake
+    keep = mainland(pts)
+    pts = [p for p in pts if p[:2] in keep]
     if not pts:
         return None
     def grid(size):

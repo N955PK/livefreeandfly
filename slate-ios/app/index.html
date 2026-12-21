@@ -6188,15 +6188,17 @@ function spcPaint(cv,v){
   const g=cv.getContext('2d'),css=getComputedStyle(cv),col=k=>css.getPropertyValue(k).trim();
   g.scale(dpr,dpr);g.fillStyle=col('--oc1');g.fillRect(0,0,W,H);if(!v)return;
   const k=Math.min(W/(v.e-v.w),H/(v.n-v.s)),cx=(v.w+v.e)/2,cy=(v.n+v.s)/2,X=l=>W/2+(l-cx)*k,Y=p=>H/2-(p-cy)*k,rad=Math.max(W/(v.wide?64:36),v.st*k*1.15);
-  g.fillStyle=col('--accent');g.filter=`blur(${rad*.45}px)`;   // a glow at least a 64th of a world map across, and a 36th of a closer one, so a few places still read as a range
+  // Soft edges come from shadows, which every browser draws (Safari ignores a canvas blur filter): each shape is drawn
+  // far off to the left, and only its blurred shadow falls on the map. A shadow blur of 2σ matches a CSS blur of σ.
+  const acc=col('--accent'),soft=(b,draw)=>{g.save();g.shadowColor=acc;g.shadowBlur=2*b*dpr;g.shadowOffsetX=1e4*dpr;g.translate(-1e4,0);draw();g.restore()};
   if(v.roam){   // big animals seen out at sea: a wide haze under the places they are seen joins them into the water they roam
     const o=document.createElement('canvas');o.width=cv.width;o.height=cv.height;const h=o.getContext('2d'),r2=W/16;
-    h.scale(dpr,dpr);h.fillStyle=g.fillStyle;   // one even layer, so many places nearby do not build up to a solid sea
+    h.scale(dpr,dpr);h.fillStyle=acc;   // one even layer, so many places nearby do not build up to a solid sea
     for(const c of v.cells){h.beginPath();h.arc(X(v.lon(c.w)+v.st/2),Y((c.n+c.s)/2),r2,0,7);h.fill()}
-    g.save();g.setTransform(1,0,0,1,0,0);g.filter=`blur(${r2*.7*dpr}px)`;g.globalAlpha=.3;g.drawImage(o,0,0);g.restore();
-    g.filter=`blur(${rad*.45}px)`}
-  for(const c of v.cells){g.globalAlpha=.5+c.k/6;g.beginPath();g.arc(X(v.lon(c.w)+v.st/2),Y((c.n+c.s)/2),rad,0,7);g.fill()}
-  g.filter='none';g.globalAlpha=1;
+    g.save();g.setTransform(1,0,0,1,0,0);g.shadowColor=acc;g.shadowBlur=2*r2*.7*dpr;g.shadowOffsetX=1e4;g.globalAlpha=.3;g.drawImage(o,-1e4,0);g.restore()}
+  // a glow at least a 64th of a world map across, and a 36th of a closer one, so a few places still read as a range
+  soft(rad*.45,()=>{for(const c of v.cells){g.globalAlpha=.5+c.k/6;g.beginPath();g.arc(X(v.lon(c.w)+v.st/2),Y((c.n+c.s)/2),rad,0,7);g.fill()}});
+  g.globalAlpha=1;
   const land=new Path2D(MAPV.land);g.fillStyle=col('--land');
   for(const off of [0,360]){g.save();g.translate(X(-180+off),Y(84));g.scale(k/200,k/200);g.fill(land);g.restore()}
   for(const m of v.mine){const x=X(v.lon(m.w)+v.st/2),y=Y(m.n);
