@@ -6153,7 +6153,7 @@ function viewSpecies(id){
   const ds=sorted().reverse().filter(d=>(d.life||[]).includes(x.id)),R=LIFE.data.regions||{};
   const near=Object.entries(x.r||{}).filter(([k])=>R[k]).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k])=>R[k][2]);
   const chips=near.length?`<div class="spc-where">${near.map(w=>`<span>${esc(w)}</span>`).join('')}</div>`:'',has=RANGE.data?RANGE.data.species[x.id]:!RANGE.bad;
-  return `<div class="stack spc">${x.by?`<img class="spc-img" src="life/img/${x.id}.webp" alt="${esc(lifeName(x))}">`:''}
+  return `<div class="stack spc">${x.by?`<img class="spc-img" src="life/img/${x.id}.webp"${SPIMG.has(x.id)?` width="${SPIMG.get(x.id)[0]}" height="${SPIMG.get(x.id)[1]}"`:''} alt="${esc(lifeName(x))}">`:''}
 <p class="spc-sci">${x.c?`<i>${esc(x.s)}</i> · `:''}${esc(x.g)}</p>
 ${has||chips?`<section class="gsec"><h2 class="gh eyebrow">Range</h2>${has?`<canvas class="spc-rng" data-id="${x.id}" role="img" aria-label="Range map"></canvas>`:chips}</section>`:''}
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Seen on ${ds.length} dive${ds.length===1?'':'s'}</h2><div class="spc-dives">${diveRowsOf(ds)}</div></section>`:''}
@@ -6163,6 +6163,13 @@ ${x.by||has?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${LIC
    The map closes in on them, shades each cell by how often it is seen there, lays the land over the shading so it keeps to
    the water, and marks the places you saw it. */
 const RANGE={p:null,data:null,bad:false},ROAMERS=new Set(['Sharks','Rays','Turtles','Mammals']);
+/* A species page opens with its photo and map ready, as every other page does: the tap fetches both first, for a moment at most,
+   so the page slides in whole rather than filling in and jumping as they arrive. SPIMG keeps each photo's size, so its box is held. */
+const SPIMG=new Map();let SPGO=0;
+function spcOpen(id){
+  const x=LIFE.by.get(+id),me=++SPGO,jobs=[rangeLoad(),landFetch()];
+  if(x?.by&&!SPIMG.has(x.id)){const im=new Image();im.src=`life/img/${x.id}.webp`;jobs.push(im.decode().then(()=>SPIMG.set(x.id,[im.naturalWidth,im.naturalHeight]),()=>{}))}
+  Promise.race([Promise.all(jobs),new Promise(r=>setTimeout(r,400))]).then(()=>{if(me===SPGO)go('species-'+id)})}
 const rangeLoad=()=>RANGE.p||(RANGE.p=fetch('life/range.json?v=1').then(r=>r.ok?r.json():Promise.reject()).then(d=>RANGE.data=d).catch(()=>{RANGE.p=null;RANGE.bad=true;return null}));
 function spcMap(){
   const cv=$('#app canvas.spc-rng');if(!cv)return;
@@ -7040,7 +7047,7 @@ function searchSlate(){
     if(!root.isConnected||!LIFE.data)return;
     const seen=lifeSeen();
     for(const x of [...LIFE.data.species].sort((a,b)=>(seen.get(b.id)||0)-(seen.get(a.id)||0)||b.n-a.n))
-      add('Marine life',lifeName(x),x.c?x.s:x.g,()=>go('species-'+x.id),x.s+' '+x.g);
+      add('Marine life',lifeName(x),x.c?x.s:x.g,()=>spcOpen(x.id),x.s+' '+x.g);
     renderResults()
   });
   catalogLoad().then(()=>{
@@ -7274,7 +7281,7 @@ const ACT={
   'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
   back:()=>goBack(),
   open:el=>{location.hash='dive-'+el.dataset.id},
-  'life-card':el=>go('species-'+el.dataset.id),
+  'life-card':el=>spcOpen(el.dataset.id),
   'life-pick':()=>lifePick(),
   'lp-back':()=>{if(!SH?.draft)return;const lp=SH.lp||{sc:0,open:[]};SH.lp=null;showDiveSheet();
     for(const el of $$('#frm details[data-group]'))if(lp.open.includes(el.dataset.group))el.open=true;
