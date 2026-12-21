@@ -6288,12 +6288,23 @@ function safetyNotice(){
 <div class="row" style="justify-content:flex-end"><button class="btn primary" data-act="modal-ok">I understand</button></div></div></div></div>`;
   confirmBox.ok=()=>{
     try{localStorage.setItem('slate-ack','1')}catch(e){}
-    if(!pubP()||ME()||route().name!=='home'){confirmBox.close();return}
     confirmBox.ok=null;
-    firstProfile()
+    const profile=()=>{if(!pubP()||ME()||route().name!=='home'){confirmBox.close();return}firstProfile()};
+    if(CL.P&&!S.settings.cloud)firstCloud(profile);else profile()
   };
   confirmBox.back=null;
   const c=$('#modalRoot [data-act="modal-ok"]');if(c)c.focus({preventScroll:true});
+}
+// A new install offers iCloud sync next: the logbook on all your devices, and back again on a new phone.
+async function firstCloud(next){
+  let on=false;try{on=!!(await CL.P.info())?.available;CL.known=true;CL.avail=on}catch(e){next();return}
+  tericDlg('iCloud sync',`<p class="muted">${on?'Your logbook on all your devices.':'Turn on iCloud Drive for Slate in the iPhone’s Settings to keep your logbook on all your devices.'}</p>
+    <div class="row" style="justify-content:flex-end;gap:8px"></div>`);
+  const modal=$('#modalRoot .modal'),row=$('.popbody .row',modal);
+  modal.setAttribute('role','dialog');modal.setAttribute('aria-label','iCloud sync');
+  const btn=(t,primary,f)=>{const b=document.createElement('button');b.className='btn'+(primary?' primary':'');b.textContent=t;b.onclick=f;row.append(b);return b};
+  if(on){btn('Not now',false,next);btn('Turn on',true,()=>{ACT['cloud-on']();next()}).focus({preventScroll:true})}
+  else btn('Continue',true,next).focus({preventScroll:true});
 }
 async function firstProfile(){
   // Look up the profile without signing into Buddies or updating the public dive total.
