@@ -273,8 +273,9 @@ def ocean_map():
     """The ocean of every quarter-degree pixel, from the app's own land: a number of OCEANS, land taking the ocean of the
     nearest sea. The Atlantic (with the Caribbean, the Gulf of Mexico, the Mediterranean, and the Baltic) is cut from the
     Indian Ocean along 20°E south of Africa and from the Pacific along 68°W south of South America; north of 66° is the
-    Arctic. The Indian Ocean and the Pacific west of 140°W are one, as their reef life largely is; the Pacific east of
-    140°W is the East Pacific. A sea the land shuts off at this scale (the Red Sea, or the Black Sea) takes the ocean it
+    Arctic. The Indian Ocean and the Pacific are one, as their reef life largely is, but for the East Pacific: the Pacific
+    within fifteen degrees of the Americas, from the Aleutians to Chile, with the Galápagos, Revillagigedo, and Clipperton,
+    but not Hawaii, the Marquesas, or Easter Island. A sea the land shuts off at this scale (the Red Sea, or the Black Sea) takes the ocean it
     is nearest to."""
     global _OCEAN
     if _OCEAN is None:
@@ -305,7 +306,10 @@ def ocean_map():
         pac = comp[row(0), col(-150)]
         assert pac == comp[row(-10), col(80)], 'the Pacific and the Indian Ocean should meet'
         assert comp[row(30), col(-40)] != pac, 'Panama or the Drake cut leaks'
-        lab[(lab == 2) & (np.arange(W)[None, :] >= col(-140)) & (np.arange(W)[None, :] < col(-60))] = 3
+        lands, _ = ndimage.label(~sea)
+        americas = np.isin(lands, [lands[row(40), col(-100)], lands[row(-10), col(-60)]])   # the mainland, not its islands
+        near = ndimage.distance_transform_edt(~americas) <= 60   # within fifteen degrees of the Americas
+        lab[(lab == 2) & near & (np.arange(W)[None, :] < col(-60))] = 3
         lab[:row(66), :][sea[:row(66), :]] = 4
         # seas shut off at this scale join the nearest labelled sea, nearest first
         rest = sea & (lab == 0)
@@ -415,7 +419,8 @@ def fixes():
 REPORT = []
 MINOR = .1        # a group of places with less than this share of a species' records is checked
 SHARE = .15       # an ocean WoRMS does not list stays when it holds this share of the records
-LOOK = 10         # a relative this many times as common at a minor group's places, and rare where the species mostly is
+LOOK = 25         # a relative this many times as common at a minor group's places, and rare where the species mostly is;
+LOOK_AWAY = 10    # this many in an ocean WoRMS does not list for the species
 SOURCES = 4       # an ocean WoRMS does not list also stays when its records come from this many datasets,
 RESCUE = .02      # and hold this share of them
 
@@ -426,7 +431,8 @@ def vet(s, key, pts):
     - An ocean WoRMS does not list for the species is left off, unless it holds SHARE of the records, or RESCUE of them
       from SOURCES or more datasets. Without a WoRMS list, every ocean stays.
     - A minor group (places of one ocean, each within ten degrees of the next, with under MINOR of the records) is left
-      off when a relative in the same genus is LOOK times as common there and rare where the species mostly is: the
+      off when a relative in the same genus is LOOK times as common there (LOOK_AWAY in an ocean WoRMS does not list) and
+      rare where the species mostly is: the
       lookalike or the newly split species named wrongly, such as the Galápagos sea lion among California sea lions."""
     total = sum(p[2] for p in pts)
     if not total:
@@ -444,6 +450,7 @@ def vet(s, key, pts):
     for p in pts:
         by[oc[p[:2]]] = by.get(oc[p[:2]], 0) + p[2]
     home = home_oceans(s['s'])
+    away = set()   # oceans WoRMS does not list, kept on their records' strength
     if home:
         for o, n in by.items():
             if o in (0, 4) or o in home or n >= SHARE * total:
@@ -452,6 +459,7 @@ def vet(s, key, pts):
             ds = len(gbif_facet(f'taxonKey={key}&facet=datasetKey&facetLimit=50', places))
             if ds >= SOURCES and n >= RESCUE * total:
                 notes.append(f'keep {OCEANS[o]}: not in WoRMS, {n} records ({n / total:.1%}) from {ds} datasets')
+                away.add(o)
                 continue
             drop |= {p[:2] for p in places}
             notes.append(f'drop {OCEANS[o]}: not in WoRMS, {n} records ({n / total:.1%}) from {ds} datasets')
@@ -476,12 +484,12 @@ def vet(s, key, pts):
         sp = get(f'https://api.gbif.org/v1/species/{key}', f'gbif/sp/{key}.json')
         genus = sp.get('genusKey')
     for g in minor if genus else []:
-        there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=10', g)
+        there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=200', g)
         mine = there.get(str(key), 0)
         rival = max(((k, n) for k, n in there.items() if k != str(key)), key=lambda kn: kn[1], default=(None, 0))
-        if not rival[0] or rival[1] < 10 or rival[1] < LOOK * max(1, mine):
+        if not rival[0] or rival[1] < 10 or rival[1] < (LOOK_AWAY if oc[g[0][:2]] in away else LOOK) * max(1, mine):
             continue
-        home_there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=50', big)
+        home_there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=200', big)
         if home_there.get(rival[0], 0) * LOOK > home_there.get(str(key), 0):
             continue   # the relative is common where the species mostly is, too: they live together
         rn = get(f'https://api.gbif.org/v1/species/{rival[0]}', f'gbif/sp/{rival[0]}.json').get('canonicalName', rival[0])
