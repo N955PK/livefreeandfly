@@ -8,6 +8,13 @@ GBIF records include misidentified animals, such as green moray off Pacific Mexi
 (likely *Gymnothorax castaneus*). They sit too close to the real range for the distance filters
 in `life.py` (`inland`, `mainland`, the lone-sighting rule) to catch.
 
+Known cases:
+- **Green moray:** Pacific Mexico and Pacific Panama.
+- **California sea lion:**
+  - A spot in the Gulf of Mexico, probably escaped captive animals or wrong locations.
+  - A spot at the Galápagos. These are Galápagos sea lions (*Zalophus wollebaeki*), which
+    used to be classed as a type of California sea lion and still carry that name in older records.
+
 ## What WoRMS offers
 
 The World Register of Marine Species (WoRMS) lists where each species lives
@@ -39,18 +46,26 @@ so WoRMS decides which oceans a species belongs in, and GBIF still draws the sha
    - Results are cached in `.life-cache`, so only the first run is slow (about 15 minutes).
 3. **Filter by ocean.** A map cell is kept if its ocean is one of the species' home oceans.
    - A cell in any other ocean is kept only if that ocean holds a real share of the species'
-     records (around 15%, to be set from the report in step 6).
+     records (around 15%, to be set from the report in step 7).
    - The share rule keeps real cases WoRMS misses, such as lionfish in the Caribbean.
    - If WoRMS has no list for a species, its map stays as it is now.
 4. **Check records from other oceans.** For oceans that fail step 3, use GBIF's occurrence
    search to count how many separate datasets the records come from. A single dataset, or
    museum records only, adds to the case for dropping that ocean.
-5. **Hand fixes.** For anything the rules miss, keep a small `life/range-fixes.json` listing the
+5. **Species that were split.** When a species has been split, some records still carry the old
+   name. For each species, ask WoRMS for close relatives in the same genus that were once
+   classed as part of it, using its synonyms and the new species' records of being moved from
+   it. Drop the cells where that relative's own GBIF records are much more common. This removes
+   the Galápagos spot from the California sea lion map. The same check can catch lookalikes,
+   such as *G. castaneus* in the green moray's place.
+6. **Hand fixes.** For anything the rules miss, keep a small `life/range-fixes.json` listing the
    species, the ocean to drop or keep, and a reason. It is committed and used by the build.
-6. **Tests and report.**
+7. **Tests and report.**
    - A test file with about 15 species and the oceans each should be in:
      - Green moray, longsnout seahorse, and Garibaldi: one area each.
      - Sea otter: North Pacific.
+     - California sea lion: East Pacific north of Mexico, with no Gulf of Mexico or Galápagos.
+     - Steller sea lion: North Pacific.
      - Whale shark: every warm ocean.
      - Red lionfish: must keep the Caribbean.
      - Manta, plus a few Red Sea and Hawaiian species.
