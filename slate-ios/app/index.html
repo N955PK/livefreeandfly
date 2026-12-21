@@ -162,7 +162,8 @@ label.f>input,label.f>select,label.f>textarea{margin-top:4px;font-weight:400;col
 label.f .when-in>input{margin-top:0;color:transparent;-webkit-text-fill-color:transparent}
 .when-in>input::-webkit-datetime-edit,.when-in>input::-webkit-date-and-time-value{opacity:0}
 .when-face{position:absolute;inset:0 12px 0 18px;display:flex;align-items:center;pointer-events:none;color:var(--ink);font-weight:400;font-size:max(16px,1.0625rem);white-space:nowrap;overflow:hidden}
-.form-photos{margin-top:12px}
+.form-media{display:flex;flex-direction:column;gap:12px;margin-top:14px}.form-media>:empty{display:none}.form-media .lchips{margin:0}
+.form-adds{display:grid;grid-template-columns:1fr 1fr;gap:10px}.form-adds .btn{justify-content:center;min-height:48px;font-size:.9375rem;white-space:nowrap}
 .fgrid.pl-set{grid-template-columns:repeat(3,minmax(0,1fr))}
 .pl-last{margin-top:12px}:is(.pl-last,.pl-rec) small{display:block;color:var(--ink2);font-weight:400;font-size:.8rem}
 .fgrid.pl-si{margin:14px 0 10px}
@@ -499,7 +500,6 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .gtog.on::before{content:"✓ "}
 /* marine life: the guide's cards, a dive's sightings, the picker's rows, the species card */
 .lfilt{display:flex;gap:8px;margin:0 0 18px}
-.form-life{margin-top:12px}
 #life-grid~.sitecred{margin-top:16px}.lfilt select{flex:1;min-width:0}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .lcard{position:relative;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface);text-align:left;color:var(--ink)}
@@ -6253,15 +6253,15 @@ function lifeChips(d){
   return (d.life||[]).map(id=>{const x=LIFE.by.get(id)||{id,c:'',s:'…',g:''};return `<span class="lchip">${lifePic(x)}<span>${esc(lifeName(x))}</span><button type="button" data-act="life-rm" data-id="${id}" aria-label="Remove ${esc(lifeName(x))}">×</button></span>`}).join('')
 }
 const lifeChipsPaint=()=>{const c=$('#life-chips');if(c&&SH?.draft)c.innerHTML=lifeChips(SH.draft)};
-/* A page of its own over the dive form, as the dive site's is; Back returns to the form where it was. */
+/* A page of its own over the dive form, as the dive site's is; Save returns to the form where it was, and Cancel does too, leaving the critters as they were. */
 function lifePick(){
   const d=SH?.draft;if(!d)return;
   lifeLoad().then(()=>{
     if(!LIFE.data){toast('Could not open the critter guide');return}
     if(SH?.draft!==d)return;
-    collectForm();SH.lp={sc:$('#sheetRoot .sheet')?.scrollTop||0,open:$$('#frm details[data-group][open]').map(el=>el.dataset.group)};
+    collectForm();SH.lp={sc:$('#sheetRoot .sheet')?.scrollTop||0,open:$$('#frm details[data-group][open]').map(el=>el.dataset.group),life:[...(d.life||[])],dirty:!!SH.dirty};
     LP.q='';LP.r=lifeRegion(d);
-    openSheet(`<div class="sheet lpick" role="dialog" aria-modal="true" aria-label="Critters">${sheetBar('Critters','<button class="btn ghost" data-act="lp-back">Back</button>','')}
+    openSheet(`<div class="sheet lpick" role="dialog" aria-modal="true" aria-label="Critters">${sheetBar('Critters','<button class="btn ghost" data-act="lp-cancel">Cancel</button>','<button class="btn primary" data-act="lp-back">Save</button>')}
 <div class="body">${searchPill('lp-q','Search critters')}<div class="lifelist" id="lp-list">${lifeRows()}</div></div></div>`);
   })
 }
@@ -6437,9 +6437,8 @@ ${d.mode==='ccr'?`<div class="fgrid c3" style="margin-top:8px">${fld('f-sp','Low
 <section class="fsec"><h3 class="fh">Notes</h3><div class="row" style="justify-content:space-between;margin-bottom:10px"><span class="muted small" style="font-weight:600">Rating</span><div class="stars" id="f-stars">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div></div>
 <div class="fgrid"><label class="f full">Tags (comma separated)<input type="text" id="f-tags" value="${esc((d.tags||[]).join(', '))}" placeholder="wreck, drift, night"></label>
 <label class="f full">Notes<textarea id="f-notes">${esc(d.notes||'')}</textarea></label></div>
-<div class="form-photos"><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><button type="button" class="photo-open" data-act="draft-photo" data-i="${i}"><img src="${esc(PHOTO.src(p))}"${PHOTO.attr(p)} alt="Dive photo ${i+1}"></button>${i?`<button type="button" class="photo-first" data-act="photo-first" data-i="${i}" aria-label="Make photo ${i+1} first">↑</button>`:''}<button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div>
-<button class="btn sm" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.plus} Add photos</button></div>
-<div class="form-life"><div class="lchips" id="life-chips">${lifeChips(d)}</div><button type="button" class="btn sm" data-act="life-pick">${ICON.plus} Add critters</button></div></section>
+<div class="form-media"><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><button type="button" class="photo-open" data-act="draft-photo" data-i="${i}"><img src="${esc(PHOTO.src(p))}"${PHOTO.attr(p)} alt="Dive photo ${i+1}"></button>${i?`<button type="button" class="photo-first" data-act="photo-first" data-i="${i}" aria-label="Make photo ${i+1} first">↑</button>`:''}<button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}</div><div class="lchips" id="life-chips">${lifeChips(d)}</div>
+<div class="form-adds"><button type="button" class="btn" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.plus} Add photos</button><button type="button" class="btn" data-act="life-pick">${ICON.plus} Add critters</button></div></div></section>
 ${d.mode==='free'?'':`<section class="fsec tanks"><h3 class="fh">Tanks</h3>${gasHtml}${gl.length<6?`<button class="btn sm" data-act="add-gas">${ICON.plus} Add tank</button>`:''}</section>`}
 <section class="fsec"><h3 class="fh">Buddies</h3>${buddyField(d)}</section>
 <details class="fsec fold2" data-group="conditions"><summary>Conditions</summary><div class="fgrid"><label class="f">Water<select id="f-water"><option value="salt" ${d.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${d.water==='fresh'?'selected':''}>Fresh</option></select></label>
@@ -6518,7 +6517,7 @@ function closeSheet(){
 }
 function askClose(){
   if(SP&&SP.draft&&$('#sheetRoot .spick')){ACT['sp-back']();return}
-  if(SH?.draft&&$('#sheetRoot .lpick')){ACT['lp-back']();return}
+  if(SH?.draft&&$('#sheetRoot .lpick')){ACT['lp-cancel']();return}
   if(SH&&SH.dirty&&!SH.view)confirmBox('Discard your changes?','What you changed in this form has not been saved.','Discard',()=>{confirmBox.close();closeSheet()});
   else closeSheet();
 }
@@ -7339,6 +7338,7 @@ const ACT={
   'lp-back':()=>{if(!SH?.draft)return;const lp=SH.lp||{sc:0,open:[]};SH.lp=null;showDiveSheet();
     for(const el of $$('#frm details[data-group]'))if(lp.open.includes(el.dataset.group))el.open=true;
     const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=lp.sc},
+  'lp-cancel':()=>{const d=SH?.draft,lp=SH?.lp;if(!d||!lp)return;d.life=lp.life;SH.dirty=lp.dirty;ACT['lp-back']()},   // the critters as they were before the picker opened
   'life-rm':el=>{const d=SH?.draft;if(!d)return;d.life=(d.life||[]).filter(id=>id!==+el.dataset.id);lifeChipsPaint()},
   'lp-tog':el=>{const d=SH?.draft;if(!d)return;const id=+el.dataset.id,on=!(d.life||[]).includes(id);d.life=on?[...(d.life||[]),id]:(d.life||[]).filter(x=>x!==id);el.setAttribute('aria-pressed',on);SH.dirty=true;lifeChipsPaint()},
   'mode-menu':el=>{if($('#pop')){closePop();return}
