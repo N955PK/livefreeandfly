@@ -6844,7 +6844,7 @@ function searchSlate(){
     groups.get(group).push({title,detail,open,key:norm([title,detail,keywords].join(' '))})
   }
   const page=(title,to,words='')=>add('Pages',title,'',()=>go(to),words);
-  for(const to of ['home','dives','map','tools','gear','trends','more'])page(PAGETITLE[to],to);
+  for(const to of ['home','dives','map','tools','gear','life','trends','more'])page(PAGETITLE[to],to,to==='life'?'marine life guide species fish':'');
   page('Settings','settings','units clock accent theme gradient factors reserve pressure default tank feed privacy');
   page('Glossary','glossary','reference terms');
   add('Pages','Site directory','',ACT.sites);
@@ -6904,7 +6904,7 @@ function searchSlate(){
       b.innerHTML='<span><b>'+esc(title)+'</b>'+(detail?'<small>'+esc(detail)+'</small>':'')+'</span>'+CHEVR;
       b.onclick=()=>{closeSheet();open()};results.append(b)
     }
-    for(const group of ['Buddies','Dives','Sites','Gear','Feed','Pages','Glossary']){
+    for(const group of ['Buddies','Dives','Sites','Marine life','Gear','Feed','Pages','Glossary']){
       const hits=(all.get(group)||[]).filter(r=>terms.length&&terms.every(t=>r.key.includes(t)));
       const findBuddy=group==='Buddies'&&pubP()&&ME();
       if(!hits.length&&!findBuddy)continue;
@@ -6919,6 +6919,14 @@ function searchSlate(){
     if(!results.childElementCount)results.innerHTML='<p class="muted small">No matches in Slate</p>';
   }
   input.oninput=()=>{expanded.clear();root.scrollTop=0;renderResults()};
+  // The marine life guide: what you have seen first, then what is seen most often
+  lifeLoad().then(()=>{
+    if(!root.isConnected||!LIFE.data)return;
+    const seen=lifeSeen();
+    for(const x of [...LIFE.data.species].sort((a,b)=>(seen.get(b.id)||0)-(seen.get(a.id)||0)||b.n-a.n))
+      add('Marine life',lifeName(x),x.c?x.s:x.g,()=>lifeCard(x.id),x.s+' '+x.g);
+    renderResults()
+  });
   catalogLoad().then(()=>{
     if(!root.isConnected)return;
     const aliases=new Map((CAT.data?.sites||[]).map(site=>[site.id,site.aliases]));
