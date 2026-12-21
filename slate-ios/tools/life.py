@@ -188,10 +188,28 @@ GBIF_ASK = ('license=CC0_1_0&license=CC_BY_4_0&hasGeospatialIssue=false&occurren
             '&basisOfRecord=MATERIAL_SAMPLE&basisOfRecord=OCCURRENCE&basisOfRecord=OBSERVATION')
 
 
-def gbif_key(name):
+def gbif_key(name, older=True):
+    """GBIF's key for a species. iNaturalist sometimes uses a name newer than GBIF knows; then the names WoRMS lists as
+    the same species' older ones are tried, the first GBIF knows winning."""
     j = get('https://api.gbif.org/v1/species/match?kingdom=Animalia&strict=true&name=' + urllib.parse.quote(name),
             'gbif/match/' + hashlib.sha1(name.encode()).hexdigest()[:16] + '.json')
-    return j.get('usageKey') if j.get('matchType') in ('EXACT', 'FUZZY') and j.get('kingdom') == 'Animalia' else None
+    if j.get('matchType') in ('EXACT', 'FUZZY') and j.get('kingdom') == 'Animalia':
+        return j.get('acceptedUsageKey') or j.get('usageKey')   # records are filed under the name GBIF accepts
+    if not older:
+        return None
+    key = hashlib.sha1(name.encode()).hexdigest()[:16]
+    try:
+        aphia = get('https://www.marinespecies.org/rest/AphiaIDByName/' + urllib.parse.quote(name) + '?marine_only=false', f'worms/id-{key}.json')
+        if not isinstance(aphia, int) or aphia <= 0:
+            return None
+        syn = get(f'https://www.marinespecies.org/rest/AphiaSynonymsByAphiaID/{aphia}', f'worms/syn-{aphia}.json')
+    except ValueError:   # WoRMS answers some names with a page, not JSON
+        return None
+    for h in syn if isinstance(syn, list) else []:
+        k = h.get('scientificname') and h.get('rank') == 'Species' and gbif_key(h['scientificname'], False)
+        if k:
+            return k
+    return None
 
 
 def gbif_tile(key, z, x, y):
