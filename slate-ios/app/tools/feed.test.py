@@ -35,10 +35,10 @@ window.Capacitor={isNativePlatform:()=>true,registerPlugin:n=>n==='SlatePublish'
  save:async r=>add(r.type,r.name,'alex',r.fields),
  remove:async({names})=>{for(const k of names){const i=records.findIndex(x=>x.name===k);if(i>=0)records.splice(i,1)}},
  feedIndex:async({owner,byActor})=>{
-  if(window.failIndex){window.failIndex=false;throw Error("Offline")}
+  if(window.failIndex)throw Error("Offline")
   if(window.pauseIndex){
    window.reads++;
-   await new Promise(resolve=>window.releaseIndex=()=>{window.pauseIndex=false;resolve()})
+   await new Promise(resolve=>{const prev=window.releaseIndex;window.releaseIndex=()=>{window.pauseIndex=false;prev?.();resolve()}})
   }
   return {records:records.filter(r=>r.type==='FeedItem'&&r.fields[byActor?'actor':'owner']===owner)}
  },
@@ -247,7 +247,7 @@ def check(browser, theme):
         pull(110)
         page.wait_for_function('!!window.releaseIndex')
         page.wait_for_selector('.sf-pull.refreshing')
-        assert page.evaluate('reads===1')
+        assert page.evaluate('reads===2')   # the feed, and dives sent to you
         assert page.locator('#toast').text_content()==''
         fish=page.locator('.sf-pull .swimmer')
         assert fish.evaluate("e=>getComputedStyle(e).animationName")==('swim' if theme=='dark' else 'none')
@@ -270,6 +270,7 @@ def check(browser, theme):
     page.evaluate('window.failIndex=true')
     pull(110)
     page.wait_for_selector('#toast:text-is("Could not refresh feed")')
+    page.evaluate('window.failIndex=false')
     assert page.locator('.sf').count()==1
     page.wait_for_selector('#toast.on',state='hidden')
     page.wait_for_function("document.querySelector('#toast').textContent===''")
@@ -308,10 +309,11 @@ def check(browser, theme):
     tap('[aria-label="Show photo 2"]')
     page.wait_for_selector('.pages button:nth-child(2)[aria-current=true]')
     tap('.sf-view .exit')
-    page.evaluate("BUD.tab='buddies';SCROLLAT.buddies=500")
     tap('[data-feed=publish]')
-    page.wait_for_function("location.hash==='#buddies' && document.querySelector('#app .sf-list .sf')?.dataset.post===S.dives[0].feedId && scrollY===0")
-    page.wait_for_selector('[data-tab=feed].on')
+    page.wait_for_selector('#toast:text-is("Shared with buddies")')
+    tap('#nav [data-to=buddies]')
+    tap('[data-act=buddy-tab][data-tab=feed]')
+    page.wait_for_function("document.querySelector('#app .sf-list .sf')?.dataset.post===S.dives[0].feedId")
     page.wait_for_selector('#app .sf-list .sf:first-child .sf-map[data-painted]')
     assert page.eval_on_selector_all('#app .sf-list .sf-map', """maps=>maps.length>=2 && maps.every(c=>{
       const w=c.width,h=c.height,ctx=c.getContext('2d');
@@ -412,7 +414,7 @@ def check(browser, theme):
     page.emulate_media(reduced_motion="reduce")
     tap('.empty [data-act=add-buddy]')
     page.wait_for_selector('#bd-q:focus')
-    pills = page.locator('[aria-label="Buddy list"]')
+    pills = page.locator('[aria-label="Buddies sections"]')
     top = pills.bounding_box()['y']
     assert page.locator('.buddy-summary').bounding_box()['y'] < page.locator('#bd-q').bounding_box()['y']
     for tab in ('requests','feed','buddies'):
@@ -445,8 +447,9 @@ def check(browser, theme):
     page.wait_for_url('**/#dive-demo')
     page.wait_for_selector('#top .pl')
     assert page.evaluate('''() => {
-      const lines = document.querySelector('#top .pl').getClientRects();
-      return lines[lines.length-1].top === document.querySelector('#top .dt').getBoundingClientRect().top;
+      // The date's text sits on the place's line: compare the text, not the inline-block box around the place.
+      const text = n => {const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect().top};
+      return text(document.querySelector('#top .pl')) === text(document.querySelector('#top .dt'));
     }''')
     assert not errors, errors
     page.close()
@@ -461,10 +464,10 @@ def editor(browser, theme):
     page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
     page.add_init_script(INIT.replace('photos:[image,image]', 'photos:[]') + """
       const register=Capacitor.registerPlugin;
-      window.attempts=[0,0];
+      window.attempts=[0,0,0];window.picks=0;
       Capacitor.registerPlugin=n=>n==='SlateInbox'?{
         addListener:async()=>{}, theme:async()=>{}, take:async()=>({files:[]}), tap:async()=>{},
-        pickDivePhotos:async()=>({batch:'test',count:2}),
+        pickDivePhotos:async()=>({batch:'test',count:++picks===1?3:2}),
         readDivePhoto:async({index})=>{
           attempts[index]++;
           if(index===1&&attempts[index]===1){
@@ -501,16 +504,13 @@ def editor(browser, theme):
     shot('buddy-choices')
     page.tap('[data-act=bud-pick][data-u=maya]')
     assert page.evaluate("SH.draft.slateBuddies[0].id==='maya' && SH.draft.buddy.includes('Private')")
-    page.locator('details').filter(has_text='Add photos').locator('summary').first.tap()
     page.tap('[data-act=add-photo]')
     page.wait_for_function("window.resumePhoto!==undefined")
     shot('photos-loading')
     page.evaluate("resumePhoto()")
-    page.wait_for_selector('.photo-progress .primary')
-    shot('photos-retry')
-    page.tap('.photo-progress .primary')
     page.wait_for_function('window.finished')
-    assert page.evaluate("attempts.join()==='1,2' && SH.draft.photos.length===2")
+    page.wait_for_selector('#toast:text-is("Could not add one photo")')
+    assert page.evaluate("attempts.join()==='1,1,1' && SH.draft.photos.length===2")
     page.locator('.photo-open').first.tap()
     assert page.locator('.sf-view').bounding_box()==dict(x=0,y=0,width=390,height=844)
     shot('viewer')
@@ -520,6 +520,9 @@ def editor(browser, theme):
     page.tap('[data-act=dive-menu]')
     page.tap('#pop [data-act=feed-review]')
     page.tap('[data-feed=publish]')
+    page.wait_for_selector('#toast:text-is("Shared with buddies")')
+    page.tap('#nav [data-to=buddies]')
+    page.tap('[data-act=buddy-tab][data-tab=feed]')
     page.wait_for_selector('#app .sf-list .sf')
     post=page.evaluate('S.dives[0].feedId')
     mine=page.locator(f'#app .sf[data-post="{post}"]')
@@ -657,7 +660,7 @@ def improvements(browser, theme):
     p.tap('#pop [data-act=edit-dive]')
     act('photo-first')
     assert p.evaluate('SH.draft.photos[0].length>800000')
-    p.locator('[data-group=photos]').evaluate("e=>e.scrollIntoView({block:'center'})")
+    p.locator('.form-photos').evaluate("e=>e.scrollIntoView({block:'center'})")
     p.wait_for_selector('#toast.on',state='hidden')
     shot('photo-editor')
     cdp=p.context.new_cdp_session(p)
@@ -687,6 +690,9 @@ def improvements(browser, theme):
     act('dive-menu')
     p.tap('#pop [data-act=feed-review]')
     p.tap('[data-feed=publish]')
+    p.wait_for_selector('#toast:text-is("Shared with buddies")')
+    p.tap('#nav [data-to=buddies]')
+    p.tap('[data-act=buddy-tab][data-tab=feed]')
     p.wait_for_function("S.dives[0].feedId && document.querySelector('#app .sf-list .sf')?.dataset.post===S.dives[0].feedId")
     assert p.evaluate("JSON.parse(writes.find(x=>x.kind==='post').body).photos.length===2")
     p.evaluate("""()=>{
@@ -733,11 +739,11 @@ def improvements(browser, theme):
 def incoming_pills(browser,theme):
     page=browser.new_page(viewport=dict(width=402,height=874),has_touch=True,is_mobile=True,color_scheme=theme)
     page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
-    page.add_init_script(INIT.replace('gear:[]',"""gear:['Dive computer','Regulator','BCD','Wetsuit'].map((type,i)=>({type,id:'g'+i,name:type}))"""))
-    page.goto('https://slate.test/#gear')
+    page.add_init_script(INIT)
+    page.goto('https://slate.test/#tools')
     page.locator('#splash').wait_for(state='hidden')
-    page.wait_for_selector('#top .dtabs .thumb')
-    for target in ['buddies','gear']*2:
+    page.wait_for_selector('#nav .on')
+    for target in ['buddies','tools']*2:
         # Inspect the incoming page while the finger is still down, before the route changes.
         page.evaluate("""to=>{
           const app=document.querySelector('#app'),left=to==='buddies';
@@ -747,6 +753,13 @@ def incoming_pills(browser,theme):
           };
           drag('start',380);drag('move',370);drag('move',25)
         }""",target)
+        page.wait_for_selector('#pgin')
+        if target=='tools':
+            # Tools has no pills: nothing to draw on the incoming page.
+            assert page.locator('#pgin .dtabs').count()==0
+            page.evaluate("drag('end',25)")
+            page.wait_for_function("name=>location.hash==='#'+name&&!document.querySelector('#pgin')",arg=target)
+            continue
         page.wait_for_selector('#pgin .dtabs .on')
         assert page.locator('#pgin .dtabs .thumb').count()==1,target
         if 'SLATE_SHOTS' in os.environ:
@@ -761,7 +774,7 @@ def incoming_pills(browser,theme):
         assert abs(before[0])<=1 and before[1]>0
         page.evaluate("drag('end',25)")
         page.wait_for_function("name=>location.hash==='#'+name&&!document.querySelector('#pgin')",arg=target)
-        after=pill('#app .dtabs' if target=='buddies' else '#top .dtabs')
+        after=pill('#top .dtabs')
         assert before==after,(before,after)
     page.close()
     print(theme,'incoming pills passed')
