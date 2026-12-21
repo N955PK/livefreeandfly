@@ -3310,7 +3310,7 @@ function profChart(an,d){
   return `<svg class="chart" id="pc" data-top="${topM}" data-first="${first*60}" data-last="${last*60}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${buddies.length?'Depth profile with buddies':'Depth profile'}">
 <defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0).toFixed(1)}" y2="${Y(dv(40)).toFixed(1)}"><stop offset="0" stop-color="var(--accent)" stop-opacity=".07"/><stop offset=".45" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#00131a)" stop-opacity=".8"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
 <g class="grid">${g}</g><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
-<g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g>${overlays}<g class="ylab">${lab}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
+<g clip-path="url(#pcw)">${ceil}<polygon points="${area}" fill="url(#gd)"/><polyline class="dline" points="${line}"/>${fast}${hi}</g>${overlays?`<g clip-path="url(#pcw)">${overlays}</g>`:''}<g class="ylab">${lab}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="5"/></g></svg>`;
 }
 
@@ -3558,15 +3558,16 @@ function cursorAt(an,i,curs,mvs){   // the line across every chart, and the figu
 /* When a dive is opened its profile is traced from the start of the dive to the end, at an even, unhurried pace: a dot runs along
    the line, and the line and the water under it appear behind the dot. The marks on the plot come in once the dot has arrived. */
 function drawProfile(d){
-  const app=$('#app'),pc=$('#pc',app),an=analysisFor(d);if(!pc||pc.querySelector('.buddy-depth')||!an||!an.t||an.t.length<3||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const app=$('#app'),pc=$('#pc',app),an=analysisFor(d);if(!pc||!an||!an.t||an.t.length<3||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   const r=pc.querySelector('#pcw rect'),tip=pc.querySelector('.tip');if(!r||!tip)return;
   const H=pc.viewBox.baseVal.height,n=an.t.length,tm=an.t[n-1]||1,top=+pc.dataset.top||an.maxDepth||1,t0=performance.now()+380,D=3200;let i=0;
+  const a=+pc.dataset.first||0,b=+pc.dataset.last||tm;   // the chart's span, wider than your dive where a buddy's runs longer: their lines draw in with yours
   app.classList.add('drawp');r.setAttribute('width',PL);
   const step=now=>{if(!pc.isConnected){app.classList.remove('drawp');return}   // the page was left part way: the next one must not stay hidden
-    const u=Math.max(0,Math.min(1,(now-t0)/D)),e=-(Math.cos(Math.PI*u)-1)/2,t=e*tm;
+    const u=Math.max(0,Math.min(1,(now-t0)/D)),e=-(Math.cos(Math.PI*u)-1)/2,t=a+e*(b-a);
     while(i<n-2&&an.t[i+1]<t)i++;
     const f=Math.max(0,Math.min(1,(t-an.t[i])/((an.t[i+1]-an.t[i])||1))),dep=an.depth[i]+(an.depth[i+1]-an.depth[i])*f,x=PL+e*(PW-PL-PR);
-    r.setAttribute('width',x.toFixed(1));tip.style.display='';tip.setAttribute('cx',x.toFixed(1));tip.setAttribute('cy',(12+dep/top*(H-12-PB)).toFixed(1));
+    r.setAttribute('width',x.toFixed(1));tip.style.display=t<an.t[0]||t>tm?'none':'';tip.setAttribute('cx',x.toFixed(1));tip.setAttribute('cy',(12+dep/top*(H-12-PB)).toFixed(1));
     if(u<1)requestAnimationFrame(step);else{r.setAttribute('width',PW);tip.style.display='none';app.classList.remove('drawp')}};
   requestAnimationFrame(step);
 }
