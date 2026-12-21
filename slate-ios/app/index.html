@@ -264,6 +264,7 @@ table.t tr:last-child td{border-bottom:0}
 .note.warn{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent)}
 .meter{height:8px;border-radius:5px;background:var(--surface2);overflow:hidden}
 .meter i{display:block;height:100%;background:var(--accent)}
+.meter.dl{margin-top:12px}.meter.dl i{transition:width .3s ease}
 .empty{text-align:center;padding:30px 12px}
 .empty h2{margin:10px 0 6px}
 .empty .actions{display:flex;flex-direction:column;gap:10px;max-width:340px;margin:18px auto 0}
@@ -7405,7 +7406,7 @@ function dcPick(items,verb){
 }
 async function dcGo(id,hit){
   const drv=hit.driver,dev=BT.devs[id]||{};let model=hit.model;
-  const step=(t,sub)=>{if(BT.open&&!BT.ask)tericDlg('Dive computer',trBody(t,sub||''))};
+  const step=(t,sub)=>{if(BT.open&&!BT.ask)trStep(t,sub)};
   const got=[],fps=[];let failed=0,sn='';BT.model=dcName(drv,model);BT.own='';BT.gear='';BT.serial='';
   try{
     BT.ble.stopScan().catch(()=>{});
@@ -9664,6 +9665,13 @@ async function dcNameFor(id,sn,raw){
   const name=v||def;dcNameSet(id,name);if(sn)dcNameSet(sn,name);return name;
 }
 const trBody=(msg,extra='')=>`<p class="muted">${esc(msg)}</p>${extra}`;
+/* A line from the download, with a bar once it says how far along it is ("dive 3 of 12", "40%"). The bar is moved in place, so it slides. */
+function trStep(t,sub){
+  const m=/(\d+) of (\d+)/.exec(t),pc=/(\d+)%/.exec(t),f=m&&+m[2]?Math.min(1,Math.max(0,(m[1]-1)/m[2])):pc?Math.min(1,pc[1]/100):null,w=f==null?'':(f*100).toFixed(1)+'%';
+  const bar=$('#modalRoot .popbody #dlbar');
+  if(f!=null&&!sub&&bar){bar.firstElementChild.style.width=w;bar.setAttribute('aria-valuenow',Math.round(f*100));$('#modalRoot .popbody p.muted').textContent=t;return}
+  tericDlg('Dive computer',trBody(t,(f==null?'':`<div class="meter dl" id="dlbar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f*100)}"><i style="width:${w}"></i></div>`)+(sub||'')));
+}
 async function tericOpen(){
   if(BT.busy)return;
   BT.open=true;BT.log=[];BT.devs={};
@@ -9711,7 +9719,7 @@ function tericDive(p,info){
 async function tericGo(id){
   if(BT.busy)return;BT.busy=true;BT.log=[];BT.own='';BT.gear='';BT.serial='';
   {const dev=BT.devs[id]||{},hit=!isShearwater(dev)&&window.SlateDC?SlateDC.pick(dev):null;if(hit)return dcGo(id,hit)}
-  const step=(t,sub)=>{if(BT.open)tericDlg('Dive computer',trBody(t,sub||''))};
+  const step=(t,sub)=>{if(BT.open)trStep(t,sub)};
   const got=[];let info=null,seenNow=[],failed=0,total=0;BT.old=0;
   try{
     BT.ble.stopScan().catch(()=>{});
