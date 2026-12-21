@@ -1816,6 +1816,25 @@ const safeId=v=>{v=String(v==null?'':v);return /^[A-Za-z0-9_.:-]{1,80}$/.test(v)
 const nOr=(v,lo,hi)=>{v=typeof v==='string'&&v.trim()!==''?+v:v;return typeof v==='number'&&isFinite(v)&&v>=lo&&v<=hi?v:null};
 const sOr=(v,max)=>v==null?'':String(v).slice(0,max||500);
 // Returns a clean copy of a dive, or null when it has no usable start time.
+/* A site's name is the site alone: "Paradise Reef - Cozumel" is Paradise Reef, at the place Cozumel. A part before or after
+   the name, set off by a spaced dash, a bar, a comma, or in brackets, goes when it is the dive's place or a part of it; with no
+   place, when it is a place Slate knows, which then becomes the place. */
+const placeNorm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function siteStrip(site,place){
+  site=String(site||'').trim();place=String(place||'').trim();
+  const parts=()=>new Set([place,...place.split(',')].map(placeNorm).filter(x=>x.length>=3));
+  const known=t=>{if(place)return parts().has(placeNorm(t))?'':null;
+    const n=placeNorm(t);if(n.length<3)return null;
+    const g=GAZ.find(g=>placeNorm(g[0].split(',')[0])===n||new RegExp('^(?:'+g[3]+')$').test(n));return g?g[0]:null};
+  for(let k=0;k<4;k++){
+    const tail=/^(.*\S)(?:\s+[-–—|]\s+|\s*,\s*|\s*\()([^,()|–—]+?)\)?$/.exec(site),head=/^([^,()|–—]+?)(?:\s+[-–—|:]\s+|\s*,\s*)(.*\S)$/.exec(site);
+    let p=tail&&tail[1].length>=2?known(tail[2]):null;
+    if(p!=null){site=tail[1].trim();if(!place&&p)place=p;continue}
+    p=head&&head[2].length>=2?known(head[1]):null;
+    if(p!=null){site=head[2].trim();if(!place&&p)place=p;continue}
+    break}
+  return {site,place};
+}
 function cleanDive(d){
   if(!d||typeof d!=='object')return null;
   const start=typeof d.start==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d.start)?(d.start.length===10?d.start+'T00:00':d.start.slice(0,16).replace(' ','T')):null;
@@ -1825,6 +1844,7 @@ function cleanDive(d){
   else o.slateBuddies=o.slateBuddies.filter(b=>b&&typeof b.id==='string'&&PROFILE_KEY.test(b.id)&&typeof b.name==='string').map(b=>({id:b.id,name:b.name.slice(0,40)}));
   const match=SlateSites.cleanMatch(o.siteMatch);if(match)o.siteMatch=match;else delete o.siteMatch;
   ['site','place','buddy','suit','entry','current','sigName','src','suitStyle','dryMat','dryUnder'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],200)});
+  if(o.site){const r=siteStrip(o.site,o.place);o.site=r.site;if(r.place&&!o.place)o.place=r.place}
   if(!['wet','dry','other'].includes(o.suitType))delete o.suitType;
   if(o.suitMm!=null){const v=parseThk(o.suitMm);if(v==null)delete o.suitMm;else o.suitMm=v}
   if(o.suitGear!=null)o.suitGear=sOr(o.suitGear,64);
@@ -6099,7 +6119,7 @@ ${d.sig?`<img class="sigimg" src="${esc(d.sig)}" alt="Saved signature"><div clas
 function collectForm(){
   if(!SH||!$('#frm'))return;
   const d=SH.draft,v=id=>{const e=$('#'+id);return e?e.value:''};
-  d.start=v('f-start');d.site=v('f-site').trim();d.place=v('f-place').trim();d.mode=v('f-mode');d.water=v('f-water');
+  d.start=v('f-start');({site:d.site,place:d.place}=siteStrip(v('f-site'),v('f-place')));d.mode=v('f-mode');d.water=v('f-water');
   const rng=(x,lo,hi)=>x==null||!isFinite(x)?null:clamp(x,lo,hi);
   d.maxDepth=rng(dIn(num(v('f-max'))),0,400);
   d.duration=rng(num(v('f-dur')),0,2000);d.tMin=rng(tIn(num(v('f-tmin'))),-5,45);
