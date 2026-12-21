@@ -223,10 +223,52 @@ def gbif_tile(key, z, x, y):
             if 0 <= px < ext and 0 <= py < ext]   # a tile also carries a margin of its neighbours' points
 
 
+_INLAND = _LAND = None
+
+
+def inland(lon, lat):
+    """Is the place more than about a degree from the sea? The land is the app's own (app/land.txt), drawn a quarter
+    degree to a pixel; a place counts as inland when every pixel within a degree of it is land."""
+    global _INLAND, _LAND
+    if _INLAND is None:
+        from PIL import Image, ImageDraw, ImageFilter
+        im = Image.new('L', (1440, 568), 0)
+        d = ImageDraw.Draw(im)
+        for part in open(os.path.join(APP, 'land.txt')).read().split('z'):
+            n = list(map(int, re.findall(r'-?\d+', part)))
+            x = y = 0
+            ring = []
+            for i in range(0, len(n) - 1, 2):
+                x += n[i]; y += n[i + 1]
+                ring.append((x / 50, y / 50))   # 1/200 of a degree from (-180, 84), to quarter degrees
+            if len(ring) >= 3:
+                d.polygon(ring, fill=255)
+        _LAND = im
+        _INLAND = im.filter(ImageFilter.MinFilter(9))   # land only where all within four pixels is land
+    if not -58 < lat < 84:
+        return False
+    return _INLAND.getpixel((min(1439, int((lon + 180) * 4)), min(567, int((84 - lat) * 4)))) > 0
+
+
+_OFFSHORE = None
+
+
+def offshore(lon, lat):
+    """Is the place out at sea, more than about two degrees from any land?"""
+    global _OFFSHORE
+    if _OFFSHORE is None:
+        from PIL import ImageFilter
+        inland(0, 0)
+        _OFFSHORE = _LAND.filter(ImageFilter.MaxFilter(17))   # land, or within eight pixels of it
+    if not -58 < lat < 84:
+        return False
+    return _OFFSHORE.getpixel((min(1439, int((lon + 180) * 4)), min(567, int((84 - lat) * 4)))) == 0
+
+
 def where(s):
     """(cell size in degrees, {(column, row): records}): the whole world in two tiles first, then the quarters of it that
     hold records, at full detail. The cells are half a degree for a species of one coast, one degree for one of an ocean,
-    two for one seen around the world. A place far from the rest with almost none of the records is left out when it lies
+    two for one seen around the world. A place more than a degree inland is left out. A place far from the rest with almost none of the records is left out when it lies
     outside the stretch the others cover: most such are a mistaken name or place, and one would widen the map to an
     empty ocean. Inside that stretch, or on a map of the whole world, it stays."""
     key = gbif_key(s['s'])
@@ -237,6 +279,9 @@ def where(s):
         return None
     quarters = {(max(0, min(3, int((lo + 180) // 90))), max(0, min(1, int((90 - la) // 90)))) for lo, la, _ in world}
     pts = [p for x, y in sorted(quarters) for p in gbif_tile(key, 1, x, y)] or world
+    pts = [p for p in pts if not inland(p[0], p[1])]   # a sea animal far inland is a museum's address or a mistake
+    if not pts:
+        return None
     def grid(size):
         cells = {}
         for lo, la, n in pts:
@@ -264,7 +309,7 @@ def where(s):
 
 def ranges(species):
     """app/life/range.json: for each species, its cell size in degrees and its cells, each as column * 4096 + row * 4 +
-    shade, in base 36, joined by spaces. Columns count east from longitude -180 and rows south from latitude 90; shade
+    shade, in base 36, joined by spaces; then 1 when it is seen out at sea. Columns count east from longitude -180 and rows south from latitude 90; shade
     0 to 3 is how many records the cell holds, on a log scale up to the species' busiest cell. Eight downloads at once."""
     from concurrent.futures import ThreadPoolExecutor
     out, done = {}, 0
@@ -279,6 +324,8 @@ def ranges(species):
             top = max(cells.values())
             packed = [c * 4096 + r * 4 + (0 if top <= 1 else min(3, int(4 * math.log(n) / math.log(top + 1)))) for (c, r), n in cells.items()]
             out[s['id']] = [size, ' '.join(base36(v) for v in sorted(packed))]
+            if sum(offshore(c * size - 180 + size / 2, 90 - r * size - size / 2) for c, r in cells) * 10 >= len(cells):
+                out[s['id']].append(1)   # seen out at sea: a tenth or more of its places over two degrees from land
     with open(os.path.join(OUT, 'range.json'), 'w') as f:
         json.dump({'version': time.strftime('%Y-%m-%d'), 'source': 'GBIF.org occurrence records under CC0 and CC BY', 'species': out},
                   f, separators=(',', ':'))
