@@ -1,6 +1,6 @@
 # Plan: vetting the range maps
 
-Status: saved for later, not started.
+Status: done (tools/life.py vet, tools/range-fixes.json, tools/range.test.py). The East Pacific became the Pacific within 15° of the Americas; a lookalike must be 25 times as common (10 in an ocean WoRMS does not list) where the species has under 60 records.
 
 ## Problem
 

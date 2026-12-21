@@ -408,7 +408,8 @@ FIXES = None
 
 
 def fixes():
-    """tools/range-fixes.json: by hand, places to leave off a species' map: {id: [{box: [west, south, east, north], why}]}."""
+    """tools/range-fixes.json: by hand, places to leave off a species' map, or to keep on it whatever the checks find:
+    {id: [{box: [west, south, east, north], keep: true or left out, why}]}."""
     global FIXES
     if FIXES is None:
         path = os.path.join(HERE, 'range-fixes.json')
@@ -420,7 +421,8 @@ REPORT = []
 MINOR = .1        # a group of places with less than this share of a species' records is checked
 SHARE = .15       # an ocean WoRMS does not list stays when it holds this share of the records
 LOOK = 25         # a relative this many times as common at a minor group's places, and rare where the species mostly is;
-LOOK_AWAY = 10    # this many in an ocean WoRMS does not list for the species
+LOOK_AWAY = 10    # this many in an ocean WoRMS does not list for the species;
+LOOK_FEW = 60     # and only when the species has fewer records than this there
 SOURCES = 4       # an ocean WoRMS does not list also stays when its records come from this many datasets,
 RESCUE = .02      # and hold this share of them
 
@@ -432,17 +434,20 @@ def vet(s, key, pts):
       from SOURCES or more datasets. Without a WoRMS list, every ocean stays.
     - A minor group (places of one ocean, each within ten degrees of the next, with under MINOR of the records) is left
       off when a relative in the same genus is LOOK times as common there (LOOK_AWAY in an ocean WoRMS does not list) and
-      rare where the species mostly is: the
+      rare where the species mostly is, and the species has under LOOK_FEW records there: the
       lookalike or the newly split species named wrongly, such as the Galápagos sea lion among California sea lions."""
     total = sum(p[2] for p in pts)
     if not total:
         return pts
     name, notes = s.get('c') or s['s'], []
-    drop = set()
+    drop, keep = set(), set()
     for f in fixes().get(s['id'], []):
         w, so, e, n = f['box']
         hit = {p[:2] for p in pts if so <= p[1] <= n and (w <= p[0] <= e if w <= e else (p[0] >= w or p[0] <= e))}
-        if hit:
+        if hit and f.get('keep'):
+            keep |= hit
+            notes.append(f"keep {f['box']} by hand: {sum(p[2] for p in pts if p[:2] in hit)} records ({f.get('why', '')})")
+        elif hit:
             drop |= hit
             notes.append(f"fix {f['box']}: {sum(p[2] for p in pts if p[:2] in hit)} records ({f.get('why', '')})")
     oc = {p[:2]: ocean(p[0], p[1]) for p in pts}
@@ -487,7 +492,7 @@ def vet(s, key, pts):
         there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=200', g)
         mine = there.get(str(key), 0)
         rival = max(((k, n) for k, n in there.items() if k != str(key)), key=lambda kn: kn[1], default=(None, 0))
-        if not rival[0] or rival[1] < 10 or rival[1] < (LOOK_AWAY if oc[g[0][:2]] in away else LOOK) * max(1, mine):
+        if not rival[0] or rival[1] < 10 or mine >= LOOK_FEW or rival[1] < (LOOK_AWAY if oc[g[0][:2]] in away else LOOK) * max(1, mine):
             continue
         home_there = gbif_facet(f'genusKey={genus}&facet=speciesKey&facetLimit=200', big)
         if home_there.get(rival[0], 0) * LOOK > home_there.get(str(key), 0):
@@ -499,7 +504,7 @@ def vet(s, key, pts):
         notes.append(f'drop group near {la:.0f},{lo:.0f} ({OCEANS.get(oc[g[0][:2]], "?")}): {n} records; {rn} {rival[1]} to {mine} there')
     if notes:
         REPORT.append(f"{s['id']} {name} ({s['s']}); WoRMS: {', '.join(OCEANS[o] for o in sorted(home)) if home else 'no list'}\n  " + '\n  '.join(notes))
-    return [p for p in pts if p[:2] not in drop]
+    return [p for p in pts if p[:2] not in drop - keep]
 
 
 def mainland(pts):
