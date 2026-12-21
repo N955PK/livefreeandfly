@@ -502,7 +502,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .form-life{margin-top:12px}
 #life-grid~.sitecred{margin-top:16px}.lfilt select{flex:1;min-width:0}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.lcard{position:relative;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--surface);text-align:left;color:var(--ink)}
+.lcard{position:relative;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface);text-align:left;color:var(--ink)}
 .lcard img,.lcard .lph{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--wash)}
 .lcard span{display:block;padding:8px 10px 10px;font-weight:600;font-size:.92rem;line-height:1.25}
 .lcard small,.lrow small{display:block;font-weight:400;font-style:italic;color:var(--muted);font-size:.8rem;margin-top:2px}
@@ -1372,7 +1372,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .sitecred{margin-top:12px}
 .pinm{width:.8em;height:.8em;flex:none;color:var(--site);margin-right:.3em;vertical-align:-.05em;display:inline-block}
 .ttl2 .sitebtn{display:block;max-width:100%;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:inherit;cursor:pointer}
-.sitehero{position:relative;height:190px;border-radius:14px;overflow:hidden;background:var(--oc2);border:1px solid var(--line);margin-bottom:12px}
+.sitehero{position:relative;height:190px;border-radius:16px;overflow:hidden;background:var(--oc2);border:1px solid var(--line);margin-bottom:12px}
 .sitehero svg{display:block;width:100%;height:100%}
 .sitehero .ld{fill:var(--land);stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .sitehero .nb{fill:var(--surface);stroke:var(--accent);stroke-width:1.6;vector-effect:non-scaling-stroke;opacity:.8}
@@ -4746,8 +4746,18 @@ function trFit(root=$('#app')){
   for(let tr=$$('[data-trim]',sl);tr.length>3&&sl.getBoundingClientRect().bottom>floor+1;)tr.pop().remove();   // still too tall: the shortest of the list go
   const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';   // nothing in it stretches: it still reaches down to the same line
 }
+/* A tab within a page (a dive's sections, Trends' slates) fades from the old to the new, as the menu's tabs do */
+function subFade(swap){
+  const app=$('#app');if(!app||!motionOK()){swap();return}
+  const r=app.getBoundingClientRect(),g=document.createElement('div'),c=app.cloneNode(true);
+  c.removeAttribute('id');c.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));c.classList.remove('enter');
+  const a=app.querySelectorAll('canvas'),b=c.querySelectorAll('canvas');a.forEach((cv,k)=>{try{if(cv.width&&cv.height)b[k].getContext('2d').drawImage(cv,0,0)}catch(e){}});
+  g.setAttribute('aria-hidden','true');g.style.cssText=`position:fixed;left:0;right:0;top:0;bottom:0;z-index:15;pointer-events:none;overflow:hidden`;
+  c.style.cssText=`position:absolute;left:${r.left}px;top:${r.top}px;width:${r.width}px;margin:0;background:var(--bg)`;g.appendChild(c);
+  swap();document.body.appendChild(g);
+  const an=g.animate([{opacity:1},{opacity:0}],{duration:220,easing:'ease-out',fill:'both'}),done=()=>g.remove();an.finished.then(done,done)}
 function trTab(t){
-  TR.tab=t;const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trBar();preTrend()}
+  TR.tab=t;subFade(()=>{const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trBar();preTrend()})}
 const trGo=root=>{const s=$('.dslate',root);if(s){s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}};
 function trBar(){   // the tab for the slate on screen lit, and in view
   const bar=$('#top .dtabs');if(!bar)return;let on=null;
@@ -6136,15 +6146,25 @@ function viewLife(){
   if(['map','tools'].includes(lastTab))LIFE.from=lastTab;   // back goes where it was opened from
   PGB={pills:`<div class="logbar">${searchPill('life-q','Search critters','Search critters',LIFE.q)}</div>`};
   if(!LIFE.data){lifeLoad().then(()=>{if(LIFE.data&&route().name==='life')render()});return '<div class="stack"></div>'}
-  if(LIFE.r==null){LIFE.r='';for(const d of sorted().reverse()){const r=lifeRegion(d);if(r){LIFE.r=r;break}}}
+  lifeArea();
   const R=LIFE.data.regions,regs=Object.keys(R).sort((a,b)=>R[a][2].localeCompare(R[b][2]));
   return `<div class="stack"><div class="lfilt"><select id="life-r" aria-label="Area"><option value="">Everywhere</option>${regs.map(k=>`<option value="${esc(k)}" ${LIFE.r===k?'selected':''}>${esc(R[k][2])}</option>`).join('')}</select>
 <select id="life-g" aria-label="Kind">${lifeKinds()}</select></div>
 <div class="lgrid" id="life-grid">${lifeGrid()}</div><p class="muted small" id="life-none" hidden>No critters match.</p><p class="muted small sitecred">Species and photos from iNaturalist contributors, and the World Register of Marine Species</p></div>`
 }
-function lifeGrid(){
-  const seen=lifeSeen(),r=LIFE.r,list=LIFE.data.species.filter(x=>(!r||x.r[r])&&(!LIFE.g||x.g===LIFE.g)&&lifeHit(x,LIFE.q));
+function lifeArea(){if(LIFE.r==null){LIFE.r='';for(const d of sorted().reverse()){const r=lifeRegion(d);if(r){LIFE.r=r;break}}}}   // the area of the latest dive, at first
+function lifeList(){
+  const r=LIFE.r,list=LIFE.data.species.filter(x=>(!r||x.r[r])&&(!LIFE.g||x.g===LIFE.g)&&lifeHit(x,LIFE.q));
   if(r)list.sort((a,b)=>b.r[r]-a.r[r]);   // the most often seen there first
+  return list}
+/* The guide opens with its first photos ready, as a species page does, for a moment at most */
+function lifeOpen(go){
+  let gone=false;const on=()=>{if(!gone){gone=true;go()}};
+  setTimeout(on,400);
+  lifeLoad().then(()=>{if(!LIFE.data)return on();lifeArea();
+    Promise.all(lifeList().slice(0,8).filter(x=>x.by).map(x=>{const im=new Image();im.src=`life/thumb/${x.id}.webp`;return im.decode().catch(()=>{})})).then(on)})}
+function lifeGrid(){
+  const seen=lifeSeen(),list=lifeList();
   setTimeout(()=>{const n=$('#life-none');if(n)n.hidden=list.length>0});
   return list.map(x=>`<button class="lcard" data-act="life-card" data-id="${x.id}">${lifePic(x)}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span>${seen.has(x.id)?'<i class="lseen" role="img" aria-label="Seen">✓</i>':''}</button>`).join('')
 }
@@ -7294,6 +7314,7 @@ const ACT={
     if(r)mapDest(r);else if(id)mapSite(id);else if(i!=null)mapSelect(+i,true);else mapGlobe0()},
 
   nav:el=>{const to=el.dataset.to,r=route();
+    if(to==='life'&&r.name!=='life'&&!el._ready){lifeOpen(()=>{el._ready=true;ACT.nav(el);el._ready=false});return}
     if(to==='map'){if(r.name==='map'){closeSheet();mapGlobe0();return}MAPV.stack=[];MAPV.site=MAPV.sel=MAPV.dest=MAPV.grp=MAPV.dv=null;MAPV.from=null;MAPV.started=false}   // the globe always goes to the globe
     if(to===r.name){if(scrollY>4)scrollTo({top:0,behavior:'smooth'});return}   // the tab you are on takes you to the top, as on iPhone, and is not drawn again
     NOTRANS=!(LEVEL[r.name]>0&&to===parentOf(r.name)||LEVEL[to]>LEVEL[r.name]);   // changing tabs is immediate; opening a page from another, and going back to where it was opened from, are animated
@@ -7517,7 +7538,7 @@ const ACT={
   'feed-review':el=>{closePop();FEED.preview(S.dives.find(d=>d.id===el.dataset.id))},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   ttab:el=>{if(el.dataset.t!==TR.tab)trTab(el.dataset.t)},
-  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();buddyDivesEnter()},
+  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}subFade(()=>{$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();buddyDivesEnter()})},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'draft-photo':el=>FEED.gallery(SH.draft.photos,+el.dataset.i),
   'add-photo':()=>pickDraftPhotos(),
