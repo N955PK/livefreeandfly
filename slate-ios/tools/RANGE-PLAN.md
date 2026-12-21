@@ -14,6 +14,13 @@ Known cases:
   - A spot in the Gulf of Mexico, probably escaped captive animals or wrong locations.
   - A spot at the Galápagos. These are Galápagos sea lions (*Zalophus wollebaeki*), which
     used to be classed as a type of California sea lion and still carry that name in older records.
+- **Oceanic manta:**
+  - A spot in the Mediterranean (Gulf of Lion), probably the Mediterranean devil ray
+    (*Mobula mobular*) misidentified.
+  - A spot in the North Sea, out of range.
+
+  Both are in the Atlantic, so the ocean filter won't catch them. The lookalike check (step 5)
+  and the dataset check (step 4) need to.
 
 ## What WoRMS offers
 
@@ -67,8 +74,10 @@ so WoRMS decides which oceans a species belongs in, and GBIF still draws the sha
      - California sea lion: East Pacific north of Mexico, with no Gulf of Mexico or Galápagos.
      - Steller sea lion: North Pacific.
      - Whale shark: every warm ocean.
+     - Oceanic manta: every warm ocean, keeping the Azores, with no Mediterranean or North Sea.
+     - Reef manta: Indo-Pacific only.
      - Red lionfish: must keep the Caribbean.
-     - Manta, plus a few Red Sea and Hawaiian species.
+     - A few Red Sea and Hawaiian species.
    - Every build also writes a list of each species' kept and dropped oceans (not committed),
      to read before pushing.
 
