@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,423);   // every bundled record; some are a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,467);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
@@ -200,4 +200,17 @@ test('the wall, the shallows, and the deep end of one reef are different dives',
  assert.equal(m('Colombia Deep').sure.name,'Colombia Deep');assert.equal(m('Colombia Shallows').sure.name,'Colombia Shallows');
  assert.ok(!m('Colombia Wall').maybe.some(s=>/Shallows|Deep/.test(s.name)));
  assert.notEqual((m('San Francisco Shallows').sure||{}).name,'San Francisco Wall');
+});
+test('Azores sites resolve by island, by their Portuguese and English names',()=>{
+  const match=(site,place)=>sites.match(catalog,{site,place}).sure;
+  assert.equal(match('Dori','São Miguel, Azores').region,'sao-miguel');
+  assert.equal(match('Dori wreck','Sao Miguel').name,'Dori');
+  assert.equal(match('Slavonia','Flores, Azores').region,'flores');
+  assert.equal(match('Dollabarat','Santa Maria, Azores').region,'santa-maria');
+  assert.equal(match('Ilheu de Vila Franca','Azores').region,'sao-miguel');
+  assert.equal(match('LST 228','Terceira').name,'USS LST-228');
+  assert.ok(sites.search(catalog,'','pico').every(s=>s.region==='pico'));
+  assert.equal(catalog.groups.faial,'Azores');assert.equal(catalog.countries.faial,'Azores');
+  for(const s of catalog.sites.filter(s=>catalog.groups[s.region]==='Azores'))
+    for(const site of [s.name,...s.aliases])assert.equal(sites.match(catalog,{site,place:catalog.regions[s.region]}).sure?.id,s.id,site);
 });

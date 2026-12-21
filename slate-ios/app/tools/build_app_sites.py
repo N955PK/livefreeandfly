@@ -206,7 +206,7 @@ def build():
             raise SystemExit(f'{old} is marked the same site as {new}, which is not in the list')
     sites = [site(r) for r in rows if r['id'] in kept]
     write_csv(rows)
-    groups = {**GROUPS, **{k: country for k, country in COUNTRIES.items() if country == 'Belize'}}
+    groups = {**GROUPS, **{k: country for k, country in COUNTRIES.items() if country in ('Belize', 'Azores')}}   # destinations of one place, grouped on the map
     catalog = dict(version='2026-12-09-pilot', regions=REGIONS, countries=COUNTRIES, groups=groups, sites=sites, moved=moved, license='ODbL-1.0',
                    licenseUrl='https://opendatacommons.org/licenses/odbl/1-0/')
     (APP / 'sites.json').write_text(json.dumps(catalog, ensure_ascii=False, separators=(',', ':')) + '\n')
