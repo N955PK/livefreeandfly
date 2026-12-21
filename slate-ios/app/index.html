@@ -1307,6 +1307,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .tgg .tg-svc{flex:1 1 auto;display:flex!important;flex-direction:column;justify-content:center;gap:12px;margin:6px 0 4px}
 /* deep water, as the latest dive on Home */
 .tgg.htr{color:#fff;background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 62%,#00131a) 0%,color-mix(in srgb,var(--accent) 28%,#00131a) 100%);box-shadow:0 10px 26px -14px color-mix(in srgb,var(--accent) 70%,#000)}
+.tgg{isolation:isolate}.tgg>.tg-bg{position:absolute;inset:0;z-index:-1;opacity:.1;pointer-events:none}.tgg>.tg-bg svg{display:block;width:100%;height:100%}   /* a pressure gauge, large and faint, off the right edge */
 .tgg .hc-head b{color:#fff}.tgg .hc-head i{color:rgba(255,255,255,.7)}
 .tg-none{display:flex;flex-direction:column;align-items:center;gap:10px;font-size:.92rem;font-weight:600;color:rgba(255,255,255,.78)}
 .tg-none>span{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.13);color:#fff}.tg-none svg{width:26px;height:26px}
@@ -6028,11 +6029,18 @@ function emFresh(){
   if(HERE.state==null){hereState().then(st=>{HERE.state=st;if(st==='allowed')emFresh();else if(st==='ask'&&['tools','emergency'].includes(route().name))render()});return}
   if(HERE.state==='allowed'&&!currentFix())emHere()
 }
+let GAUGE='';
+function gaugeArt(){   // drawn once: its ring, 41 ticks (every fifth longer), the needle, and the red band at the low end
+  if(GAUGE)return GAUGE;
+  const at=(deg,r)=>[Math.cos(deg*Math.PI/180)*r,Math.sin(deg*Math.PI/180)*r].map(v=>v.toFixed(1));
+  const ticks=[...Array(41)].map((_,i)=>{const d=-225+i*270/40,[x0,y0]=at(d,i%5?150:140),[x1,y1]=at(d,162);return `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke-width="${i%5?2:4}"/>`}).join('');
+  const [nx,ny]=at(-70,128),[ax,ay]=at(-225,120),[bx,by]=at(-180,120);
+  return GAUGE=`<span class="tg-bg" aria-hidden="true"><svg viewBox="0 0 400 320" preserveAspectRatio="xMaxYMid slice"><g transform="translate(330 170)" fill="none" stroke="#fff" stroke-linecap="round"><circle r="182" stroke-width="10"/><circle r="172" stroke-width="2"/>${ticks}<path d="M0 0L${nx} ${ny}" stroke-width="7"/><circle r="14" fill="#fff" stroke="none"/><path d="M${ax} ${ay}A120 120 0 0 1 ${bx} ${by}" stroke-width="12" opacity=".8"/></g></svg></span>`}
 function toolGear(){
   const st=S.gear.map(g=>({g,s:gearStatus(g)})),n=k=>st.filter(x=>x.s.level===k).length;
   const svc=st.map(x=>({g:x.g,i:x.s.items.filter(i=>i.state!=='none').sort((a,b)=>b.frac-a.frac)[0]})).filter(x=>x.i).sort((a,b)=>b.i.frac-a.i.frac).slice(0,4);
   return `<button class="hcard htr tgg" data-act="nav" data-to="gear" aria-label="Gear: ${S.gear.length} ${S.gear.length===1?'item':'items'}">
-<span class="hc-head"><b>Gear</b><i aria-hidden="true">›</i></span>
+${gaugeArt()}<span class="hc-head"><b>Gear</b><i aria-hidden="true">›</i></span>
 <span class="tg-svc">${svc.length?'':`<span class="tg-none"><span>${ICON.gear}</span>${S.gear.length?'No service intervals':'No gear yet'}</span>`}${svc.map(x=>`<span class="tg-m ${x.i.state}"><span><b>${esc(x.g.name)}</b><i>${esc(x.i.label)}: ${esc(x.i.text)}</i></span><span class="meter"><i style="width:${Math.round(Math.min(1,Math.max(.03,x.i.frac))*100)}%"></i></span></span>`).join('')}</span>
 <span class="hl-figs"><span><b>${S.gear.length}</b><i>Items</i></span><span><b>${n('soon')}</b><i>Due soon</i></span><span><b>${n('over')}</b><i>Overdue</i></span></span></button>`;
 }
