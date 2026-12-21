@@ -9,6 +9,7 @@ cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$SRC/sites.js" "$SRC/sites.jso
 cp "$SRC"/icon-*.png "$SRC"/favicon*.png "$SRC"/teric.js www/
 mkdir -p www/dc && cp "$SRC"/dc/*.js www/dc/   # the readers for each brand of dive computer
 cp "$SRC"/vendor/sql-wasm.js "$SRC"/vendor/sql-wasm.wasm www/vendor/
+if [ -d "$SRC/life" ]; then cp -R "$SRC/life" www/life; fi   # the marine life guide: species.json and a photo of each species (tools/life.py)
 # the page needs Capacitor's own runtime to reach the app's native plugins; the website does not load it
 if [ -f node_modules/@capacitor/core/dist/capacitor.js ]; then
   cp node_modules/@capacitor/core/dist/capacitor.js www/capacitor.js
