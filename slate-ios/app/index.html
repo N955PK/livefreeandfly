@@ -4978,7 +4978,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(sc||ncyl(gases[0])),!!sc)+(noAir?'':plots(['pres','ppo2','cns']))}   // with no air data the slate is the whole page
   else if(tab==='rates'){const sc=slateCharts(['vs']);body=slate(rateCard(an)+sc,!!sc)+plots(['avgd','tmp'])}
   else if(tab==='details')body=detailsCard+sig;
-  else body=diveSiteRow(d)+(an&&buddyDiveAvailable()?`<div class="card grp-match" id="grp-match" data-id="${esc(d.id)}">${buddyDiveCard(d)}</div>`:'')+slate(hero+profile+factsCard,!!an)+tiles+notes+photos;
+  else body=diveSiteRow(d)+((c=>c?`<div class="card grp-match" id="grp-match" data-id="${esc(d.id)}">${c}</div>`:'')(an&&buddyDiveAvailable()?buddyDiveCard(d):''))+slate(hero+profile+factsCard,!!an)+tiles+notes+photos;
   return `<div class="stack">${body}</div>`;
 }
 
@@ -9436,15 +9436,27 @@ function buddyDiveTagAll(items){
   if(done.map(x=>[buddyDiveTag(x.d,x.buddy,x.request.name),buddyDiveTag(x.d,x.buddy,'t.'+x.buddy+'.'+(x.incoming?x.request.fields.start:x.answer.fields.start))].some(Boolean)).some(Boolean)){save();FEED.syncTimes(true)}
 }
 // Once per buddy and start, so a buddy removed by hand stays removed. Far-apart places are not the same dive.
+/* How far a buddy's clock is from yours, in minutes: the shift that lines up the most of their dive starts with yours, within
+   five minutes each. None unless it lines up at least two, and clearly more than no shift does. */
+function buddyClock(list){
+  const mine=[...new Set(S.dives.map(buddyDiveTime).filter(Boolean))].sort((a,b)=>a-b),hist=new Map();
+  const near=(t,w)=>{let lo=0,hi=mine.length;while(lo<hi){const m=lo+hi>>1;if(mine[m]<t-w)lo=m+1;else hi=m}const out=[];for(let i=lo;i<mine.length&&mine[i]<=t+w;i++)out.push(mine[i]);return out};
+  for(const [t] of list)for(const m of near(t,840))hist.set(m-t,(hist.get(m-t)||0)+1);
+  const score=c=>list.filter(([t])=>near(t+c,5).length).length;
+  const tops=[...hist].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([c])=>c);
+  let best=0,bs=score(0);
+  for(const c of tops){const v=score(c);if(v>bs||v===bs&&Math.abs(c)<Math.abs(best)){best=c;bs=v}}
+  return best&&bs>=2&&bs>score(0)*1.5?best:0;
+}
 function buddyDiveAuto(found){
   let changed=false;const per=new Map();
-  for(const [n,list] of found)for(const [t,lat,lon] of list){
+  for(const [n,list0] of found){const off=buddyClock(list0);for(const [t0,lat,lon] of list0){const t=t0+off;
     const d=buddyDivePair(t);if(!d)continue;
     // the same dive: begun within five minutes, and within 75 km where both say where (theirs is rounded to half a degree); within two minutes where either does not
     const here=siteGeo(d),both=lat!=null&&here&&Number.isFinite(here.lat)&&Number.isFinite(here.lon),gap=Math.abs(buddyDiveTime(d)-t);
     if(both?kmTo(here,{lat,lon})>75||gap>5:gap>2)continue;
-    if(buddyDiveTag(d,n,'t.'+n+'.'+t)){changed=true;per.set(n,[...(per.get(n)||[]),d])}
-  }
+    if(buddyDiveTag(d,n,'t.'+n+'.'+t0)){changed=true;per.set(n,[...(per.get(n)||[]),d])}
+  }}
   for(const [n,ds] of per)actAdd({who:n,dive:ds.length===1?ds[0].id:'',text:ds.length===1?'Dived with you at '+(ds[0].site||'a dive'):'Dived with you on '+ds.length+' dives'});
   if(changed){save();if(['dive','dives'].includes(route().name))render()}
 }
@@ -9592,7 +9604,7 @@ function grpProfiles(d){
     if(x&&Array.isArray(x.samples)&&!list.some(y=>y.key===(x.id||x.name)))list.push({key:x.id||x.name,name:(x.id&&BUD.divers.get(x.id)?.name)||x.name||'Buddy',start:x.start,samples:x.samples});
   return list.flatMap((x,i)=>{
     const color=`var(${BUDDY_COLORS[i%BUDDY_COLORS.length]})`;
-    const offset=start&&x.start?(x.start-start)*60:0;
+    const gap=start&&x.start?x.start-start:0,offset=Math.abs(gap)<=5?gap*60:0;   // a few minutes apart is real; more is their clock
     const points=x.samples.filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=0&&q[1]>=0).map(q=>[q[0]+offset,q[1]]);
     return points.length>1?[{name:x.name,points,color,opacity:.65}]:[];
   });
