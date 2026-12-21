@@ -791,6 +791,8 @@ button.ins{padding:9px 11px;gap:11px}
 html.kbon .modal{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100dvh);padding:12px 4px;align-items:flex-end}
 html.kbon .modal .pcard{max-height:calc(var(--vvh,100dvh) - 24px);animation:none}
 html.kbon .modal .lifelist{max-height:max(120px,calc(var(--vvh,100dvh) - 230px))}
+.lpick .lifelist{max-height:none;overflow:visible}
+.lpick .body>.qbox{display:block;margin-bottom:4px}.lpick .qbox input{height:44px}
 @keyframes popup{from{transform:translateY(28px) scale(.97);opacity:0}}
 @keyframes popdown{from{transform:translateY(-28px) scale(.97);opacity:0}}
 /* opened from something at the top of the screen, a popup drops from under the header instead, and stops short of the bar */
@@ -6137,13 +6139,16 @@ function lifeChips(d){
   return (d.life||[]).map(id=>{const x=LIFE.by.get(id)||{id,c:'',s:'…',g:''};return `<span class="lchip">${lifePic(x)}<span>${esc(lifeName(x))}</span><button type="button" data-act="life-rm" data-id="${id}" aria-label="Remove ${esc(lifeName(x))}">×</button></span>`}).join('')
 }
 const lifeChipsPaint=()=>{const c=$('#life-chips');if(c&&SH?.draft)c.innerHTML=lifeChips(SH.draft)};
+/* A page of its own over the dive form, as the dive site's is; Back returns to the form where it was. */
 function lifePick(){
   const d=SH?.draft;if(!d)return;
   lifeLoad().then(()=>{
     if(!LIFE.data){toast('Could not open the marine life guide');return}
     if(SH?.draft!==d)return;
+    collectForm();SH.lp={sc:$('#sheetRoot .sheet')?.scrollTop||0,open:$$('#frm details[data-group][open]').map(el=>el.dataset.group)};
     LP.q='';LP.r=lifeRegion(d);
-    tericDlg('Marine life',`${searchPill('lp-q','Search marine life')}<div class="lifelist" id="lp-list">${lifeRows()}</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="modal-cancel">Done</button></div>`);
+    openSheet(`<div class="sheet lpick" role="dialog" aria-modal="true" aria-label="Marine life">${sheetBar('Marine life','<button class="btn ghost" data-act="lp-back">Back</button>','')}
+<div class="body">${searchPill('lp-q','Search marine life')}<div class="lifelist" id="lp-list">${lifeRows()}</div></div></div>`);
   })
 }
 function lifeRows(){
@@ -6398,6 +6403,7 @@ function closeSheet(){
 }
 function askClose(){
   if(SP&&SP.draft&&$('#sheetRoot .spick')){ACT['sp-back']();return}
+  if(SH?.draft&&$('#sheetRoot .lpick')){ACT['lp-back']();return}
   if(SH&&SH.dirty&&!SH.view)confirmBox('Discard your changes?','What you changed in this form has not been saved.','Discard',()=>{confirmBox.close();closeSheet()});
   else closeSheet();
 }
@@ -7194,6 +7200,9 @@ const ACT={
   'life-card':el=>lifeCard(el.dataset.id),
   'life-dive':el=>{confirmBox.close();location.hash='dive-'+el.dataset.id},
   'life-pick':()=>lifePick(),
+  'lp-back':()=>{if(!SH?.draft)return;const lp=SH.lp||{sc:0,open:[]};SH.lp=null;showDiveSheet();
+    for(const el of $$('#frm details[data-group]'))if(lp.open.includes(el.dataset.group))el.open=true;
+    const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=lp.sc},
   'life-rm':el=>{const d=SH?.draft;if(!d)return;d.life=(d.life||[]).filter(id=>id!==+el.dataset.id);lifeChipsPaint()},
   'lp-tog':el=>{const d=SH?.draft;if(!d)return;const id=+el.dataset.id,on=!(d.life||[]).includes(id);d.life=on?[...(d.life||[]),id]:(d.life||[]).filter(x=>x!==id);el.setAttribute('aria-pressed',on);SH.dirty=true;lifeChipsPaint()},
   'mode-menu':el=>{if($('#pop')){closePop();return}
