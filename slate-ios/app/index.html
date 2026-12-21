@@ -7843,7 +7843,7 @@ const ME=()=>S.settings.me||null,PROFILE_KEY=/^[a-z0-9_]{3,20}$/;
 const BUD={tab:'feed',divers:new Map(),links:null,busy:false,err:'',res:null,q:'',searchRequest:0,searching:false,searchError:'',loaded:0};
 const budNames=()=>S.settings.buddies||[];
 const startMin=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(s||'');return m?Math.round(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])/60000):0};   // the dive's own clock time, as minutes: two divers' computers on one boat agree on it
-const buddyPhoto=v=>typeof v==='string'&&v.length<=100000&&isImg(v)?v:'';
+const buddyPhoto=v=>typeof v==='string'&&v.length<=320000&&isImg(v)?v:'';   // up to 1024 px, sharp when tapped open full screen
 const hasDiveTotal=n=>Number.isSafeInteger(n)&&n>=0;
 const diveTotalText=n=>n.toLocaleString('en-US')+(n===1?' logged dive':' logged dives');
 function buddyProfile(record){
@@ -8020,17 +8020,22 @@ function cropBuddyPhoto(edit,img){
     const step={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
     if(step){e.preventDefault();x+=step[0]*side/30;y+=step[1]*side/30;draw()}
   };
+  canvas._crop=()=>({img,x,y,side});   // the photo is saved from the original, not from this preview
   draw();
 }
 function profilePhotoValue(edit){
   const canvas=edit.querySelector('#bd-photo-preview canvas');
   if(!canvas)return buddyPhoto(edit.dataset.photo);
-  const out=document.createElement('canvas');out.width=out.height=384;
-  const c=out.getContext('2d');
-  c.beginPath();c.arc(192,192,192,0,2*Math.PI);c.clip();c.drawImage(canvas,0,0,384,384);
-  for(const q of [.85,.75,.65,.55]){const v=out.toDataURL('image/jpeg',q);if(v.length<=96000)return v}
-  out.width=out.height=192;const c2=out.getContext('2d');c2.beginPath();c2.arc(96,96,96,0,2*Math.PI);c2.clip();c2.drawImage(canvas,0,0,192,192);
-  return out.toDataURL('image/jpeg',.85);
+  const k=canvas._crop?.(),out=document.createElement('canvas');
+  // As sharp as the chosen part of the photo allows, up to 1024 px, in at most about 300 KB
+  for(const n of [Math.round(Math.min(1024,Math.max(384,k?k.side:384))),768,512,384]){
+    if(n>(k?Math.max(384,k.side):384)+1&&n!==384)continue;
+    out.width=out.height=n;const c=out.getContext('2d');
+    c.beginPath();c.arc(n/2,n/2,n/2,0,2*Math.PI);c.clip();c.imageSmoothingQuality='high';
+    if(k)c.drawImage(k.img,k.x-k.side/2,k.y-k.side/2,k.side,k.side,0,0,n,n);else c.drawImage(canvas,0,0,n,n);
+    for(const q of [.86,.78,.7]){const v=out.toDataURL('image/jpeg',q);if(v.length<=300000)return v}
+  }
+  return out.toDataURL('image/jpeg',.6);
 }
 async function saveBuddyProfile(el){
   const me=ME(),edit=el.closest('#bd-edit'),name=edit?.querySelector('#bd-name2')?.value.trim();
