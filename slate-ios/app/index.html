@@ -520,6 +520,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .gtog.on::before{content:"✓ "}
 /* marine life: the guide's cards, a dive's sightings, the picker's rows, the species card */
 #life-grid~.sitecred{margin-top:16px}
+.popbody>.mgh{margin:12px 12px 2px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}.popbody .mdl:has(>small){gap:1px}.popbody .mdl small{font-size:.8rem;color:var(--ink2)}
 .pchk{color:var(--accent);width:1.2em;text-align:right}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .lcard{position:relative;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface);text-align:left;color:var(--ink)}
@@ -6465,9 +6466,12 @@ function lifeBtns(){
   return `<button class="btn ctl${LIFE.r?' on':''}" id="life-rb" data-act="life-menu" data-k="r" aria-haspopup="menu" title="Region" aria-label="Region: ${esc(R[LIFE.r]?.[2]||'all')}">${PINI}</button><button class="btn ctl${LIFE.g?' on':''}" id="life-gb" data-act="life-menu" data-k="g" aria-haspopup="menu" title="Sea life" aria-label="Sea life: ${esc(LIFE.g||'all')}">${ICON.filter}</button>`}
 function lifeMenu(k){
   const R=LIFE.data.regions,have=lifeHave(),on=LIFE[k];
-  const items=k==='r'?Object.keys(R).sort((a,b)=>R[a][2].localeCompare(R[b][2])).map(x=>[x,R[x][2]]):LIFEG.filter(g=>have.has(g)).map(g=>[g,g]);
-  const row=(v,l,c)=>`<button role="menuitemradio" aria-checked="${c}" data-act="life-set" data-k="${k}" data-v="${esc(v)}"><span class="mdl"><b>${esc(l)}</b></span><b class="pchk">${c?'✓':''}</b></button>`;
-  return row('',k==='r'?'All regions':'All sea life',!on)+items.map(([v,l])=>row(v,l,on===v)).join('')}
+  const row=(v,l,c,q='')=>`<button role="menuitemradio" aria-checked="${c}" data-act="life-set" data-k="${k}" data-v="${esc(v)}"${q?` aria-label="${esc(l+', '+q)}"`:''}><span class="mdl"><b>${esc(l)}</b>${q?`<small>${esc(q)}</small>`:''}</span><b class="pchk">${c?'✓':''}</b></button>`;
+  if(k!=='r')return row('','All sea life',!on)+LIFEG.filter(g=>have.has(g)).sort((a,b)=>a.localeCompare(b)).map(g=>row(g,g,on===g)).join('');
+  // the regions under their country, each with the state or island group it is in
+  const by=new Map();
+  Object.keys(R).sort((a,b)=>R[a][2].localeCompare(R[b][2])).forEach(x=>{const c=R[x][3]||'';if(!by.has(c))by.set(c,[]);by.get(c).push(x)});
+  return row('','All regions',!on)+[...by].sort(([a],[b])=>(!a)-(!b)||a.localeCompare(b)).map(([c,l])=>(c?`<h3 class="mgh" role="presentation">${esc(c)}</h3>`:'')+l.map(x=>row(x,R[x][2],on===x,R[x][4])).join('')).join('')}
 const lifeGridPaint=()=>{const g=$('#life-grid');if(g&&LIFE.data)g.innerHTML=lifeGrid()};
 /* A species' own page: the whole photo, its names, where it is found, the dives it was seen on, and whose photo it is. */
 let SPBACK='';

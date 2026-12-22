@@ -72,6 +72,16 @@ def get(url, name=None, binary=False, tries=4):
     return data if binary else json.loads(data or b'[]')
 
 
+# Each region's country, as the app groups them, and the state or island group it is in when that helps
+AREA = {'monterey': ('United States', 'California'), 'catalina': ('United States', 'California'),
+        'maui': ('United States', 'Hawaiʻi'), 'hawaii-island': ('United States', 'Hawaiʻi'),
+        'cozumel': ('Mexico', 'Quintana Roo'), 'grand-cayman': ('Cayman Islands', ''), 'tahiti': ('French Polynesia', ''),
+        'bonaire': ('Dutch Caribbean', ''), 'curacao': ('Dutch Caribbean', ''),
+        **{r: ('Belize', '') for r in ('ambergris-caye', 'caye-caulker', 'gallows-point', 'glovers-reef', 'lighthouse-reef',
+                                       'silk-cayes', 'south-water-caye', 'turneffe-atoll')},
+        **{r: ('Portugal', 'Azores') for r in ('faial', 'flores', 'graciosa', 'pico', 'santa-maria', 'sao-jorge', 'sao-miguel', 'terceira')}}
+
+
 def regions():
     d = json.load(open(os.path.join(APP, 'sites.json')))
     at = {}
@@ -825,7 +835,7 @@ def main():
     with open(os.path.join(OUT, 'species.json'), 'w') as f:
         names = json.load(open(os.path.join(APP, 'sites.json')))['regions']
         json.dump({'version': time.strftime('%Y-%m-%d'), 'source': 'iNaturalist observations and photos; WoRMS for what lives in the sea',
-                   'regions': {r: [round(la, 3), round(lo, 3), names.get(r, r)] for r, (la, lo) in sorted(reg.items())},
+                   'regions': {r: [round(la, 3), round(lo, 3), names.get(r, r), *AREA.get(r, ('', ''))] for r, (la, lo) in sorted(reg.items())},
                    'species': out}, f, ensure_ascii=False, separators=(',', ':'))
     have = {r['id'] for r in out}
     for d in ('img', 'thumb'):   # photos of species no longer in the guide
