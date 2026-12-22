@@ -18,6 +18,7 @@ into app/life/range.json (see where and ranges). Run  python3 tools/life.py rang
 Every answer from iNaturalist and WoRMS is kept in tools/.life-cache, so a second run fetches only what is missing.
 Run from slate-ios:  python3 tools/life.py      (needs Pillow with WebP)
 Run  python3 tools/life.py photos  to put in only the photos picked in tools/photo-picks.json.
+Run  python3 tools/life.py also  to put in only the species in ALSO, with their photos and maps.
 """
 import hashlib, io, json, math, os, re, statistics, struct, sys, time, urllib.parse, urllib.request
 
@@ -26,6 +27,7 @@ APP = os.path.join(HERE, '..', 'app')
 OUT = os.path.join(APP, 'life')
 CACHE = os.path.join(HERE, '.life-cache')
 RADIUS, MIN_SEEN, MIN_BIG, MIN_REGION = 25, 10, 3, 3
+ALSO = {68050}   # added by hand though not seen near a region: the pelagic thresher, which divers travel to see
 BIG = {47273, 372234, 152871, 41687, 41736, 46306, 41859}   # sharks and rays, sea turtles, and the marine mammals in GROUPS
 FULL, THUMB = 1200, 480
 FREE = {'cc0', 'cc-by', 'cc-by-sa', 'pd'}
@@ -744,7 +746,48 @@ def photos():
         json.dump(guide, f, ensure_ascii=False, separators=(',', ':'))
 
 
+def row_of(tid, by, t, g):
+    """A species' row in species.json, with its photo saved: None for its photo when none could be."""
+    p = photo(t)
+    ok = bool(p) and save_images(tid, p)
+    common = (t.get('preferred_common_name') or '').strip()
+    row = {'id': tid, 's': t['name'], 'c': common[:1].upper() + common[1:] if common else '', 'g': g,
+           'r': {r: n for r, n in sorted(by.items()) if n >= MIN_REGION}, 'n': sum(by.values())}
+    if ok:
+        row['by'] = credit(p.get('attribution'))
+        row['lic'] = p['license_code']
+        if p.get('src'):
+            row['src'] = p['src']   # where the photo is from, when it is not iNaturalist
+    return row, ok
+
+
+def also():
+    """Puts the species in ALSO into the guide as it is, with their photos, and their maps into range.json."""
+    path = os.path.join(OUT, 'species.json')
+    guide = json.load(open(path))
+    have = {r['id'] for r in guide['species']}
+    new = []
+    for tid in sorted(ALSO - have):
+        t = get(f'https://api.inaturalist.org/v1/taxa/{tid}', f'taxa1/{tid}.json')['results'][0]
+        g, _ = group(t)
+        row, ok = row_of(tid, {}, t, g)
+        print(f'  {tid} {row["c"] or row["s"]}: {g}, ' + (row['by'] if ok else 'no photo'), flush=True)
+        new.append(row)
+    guide['species'] += new
+    with open(path, 'w') as f:
+        json.dump(guide, f, ensure_ascii=False, separators=(',', ':'))
+    rpath = os.path.join(OUT, 'range.json')
+    old = json.load(open(rpath))
+    ranges(new)   # writes range.json of these alone, so the rest is put back
+    got = json.load(open(rpath))
+    old['species'].update(got['species'])
+    with open(rpath, 'w') as f:
+        json.dump(old, f, separators=(',', ':'))
+
+
 def main():
+    if sys.argv[1:] == ['also']:   # only the species added by hand, into the guide as it is
+        return also()
     if sys.argv[1:] == ['ranges']:   # only the maps, for the species already in the guide
         return ranges(json.load(open(os.path.join(OUT, 'species.json')))['species'])
     if sys.argv[1:] == ['photos']:   # only the photos picked by hand, for the species already in the guide
@@ -754,6 +797,8 @@ def main():
     seen, big = counts(reg)
     keep = {tid: by for tid, by in seen.items() if max(by.values()) >= (MIN_BIG if tid in big else MIN_SEEN)}
     print(f'{len(keep)} species seen {MIN_SEEN}+ times near one region ({MIN_BIG}+ for the big animals)', flush=True)
+    for tid in ALSO:
+        keep.setdefault(tid, seen.get(tid, {}))
     tx = taxa(keep)
     sea = marine(t['name'] for t in tx.values())
     rows = []
@@ -769,18 +814,9 @@ def main():
     print(f'{len(rows)} live in the sea', flush=True)
     out, missing = [], 0
     for k, (tid, by, t, g) in enumerate(sorted(rows, key=lambda r: -sum(r[1].values()))):
-        p = photo(t)
-        ok = bool(p) and save_images(tid, p)
+        row, ok = row_of(tid, by, t, g)
         if not ok:
             missing += 1
-        common = (t.get('preferred_common_name') or '').strip()
-        row = {'id': tid, 's': t['name'], 'c': common[:1].upper() + common[1:] if common else '', 'g': g,
-               'r': {r: n for r, n in sorted(by.items()) if n >= MIN_REGION}, 'n': sum(by.values())}
-        if ok:
-            row['by'] = credit(p.get('attribution'))
-            row['lic'] = p['license_code']
-            if p.get('src'):
-                row['src'] = p['src']   # where the photo is from, when it is not iNaturalist
         out.append(row)
         if k % 100 == 0:
             print(f'  {k}/{len(rows)}', flush=True)
