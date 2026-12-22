@@ -167,7 +167,9 @@ label.f .when-in>input{margin-top:0;color:transparent;-webkit-text-fill-color:tr
 .form-media #life-chips{display:contents}
 .photos .cr{position:relative;overflow:hidden;border-radius:10px;aspect-ratio:1;background:var(--wash)}
 .photos .cr img,.photos .cr .lph{width:100%;height:100%;object-fit:cover;border-radius:0;display:block}
-.photos .cr>span{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;font-size:.75rem;font-weight:600;line-height:1.2;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.photos .cr .photo-open{height:100%}
+.spc-img[data-act]{cursor:zoom-in}
+.photos .cr .photo-open>span{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;font-size:.75rem;font-weight:600;line-height:1.2;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.65));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .form-adds .btn{gap:8px}
 .fgrid.figs{margin-top:10px}
 #frm .fgrid.figs{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}#frm .fgrid.when{margin-top:10px}
@@ -6213,7 +6215,7 @@ function viewSpecies(id){
   const ds=sorted().reverse().filter(d=>(d.life||[]).includes(x.id)),R=LIFE.data.regions||{};
   const near=Object.entries(x.r||{}).filter(([k])=>R[k]).sort((a,b)=>b[1]-a[1]).slice(0,8).map(([k])=>R[k][2]);
   const chips=near.length?`<div class="spc-where">${near.map(w=>`<span>${esc(w)}</span>`).join('')}</div>`:'',has=RANGE.data?RANGE.data.species[x.id]:!RANGE.bad;
-  return `<div class="stack spc">${x.by?`<img class="spc-img" src="life/img/${x.id}.webp"${SPIMG.has(x.id)?` width="${SPIMG.get(x.id)[0]}" height="${SPIMG.get(x.id)[1]}"`:''} alt="${esc(lifeName(x))}">`:''}
+  return `<div class="stack spc">${x.by?`<img class="spc-img" data-act="spc-zoom" data-id="${x.id}" src="life/img/${x.id}.webp"${SPIMG.has(x.id)?` width="${SPIMG.get(x.id)[0]}" height="${SPIMG.get(x.id)[1]}"`:''} alt="${esc(lifeName(x))}">`:''}
 <p class="spc-sci">${x.c?`<i>${esc(x.s)}</i> · `:''}${esc(x.g)}</p>
 ${has||chips?`<section class="gsec"><h2 class="gh eyebrow">Range</h2>${has?`<canvas class="spc-rng" data-id="${x.id}" role="img" aria-label="Range map"></canvas>`:chips}</section>`:''}
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Seen on ${ds.length} dive${ds.length===1?'':'s'}</h2><div class="spc-dives">${diveRowsOf(ds)}</div></section>`:''}
@@ -6280,7 +6282,7 @@ function lifeOn(d){
 }
 /* The dive form's sightings, and the picker that adds to them: the dive's own region first, then everywhere else. */
 function lifeChips(d){
-  return (d.life||[]).map(id=>{const x=LIFE.by?.get(id)||{id,c:'',s:'…',g:''};return `<div class="ph cr">${lifePic(x)}<span>${esc(lifeName(x))}</span><button type="button" class="x" data-act="life-rm" data-id="${id}" aria-label="Remove ${esc(lifeName(x))}">×</button></div>`}).join('')
+  return (d.life||[]).map(id=>{const x=LIFE.by?.get(id)||{id,c:'',s:'…',g:''};return `<div class="ph cr"><button type="button" class="photo-open" data-act="spc-zoom" data-id="${id}" aria-label="${esc(lifeName(x))}">${lifePic(x)}<span>${esc(lifeName(x))}</span></button><button type="button" class="x" data-act="life-rm" data-id="${id}" aria-label="Remove ${esc(lifeName(x))}">×</button></div>`}).join('')
 }
 const lifeChipsPaint=()=>{const c=$('#life-chips');if(c&&SH?.draft)c.innerHTML=lifeChips(SH.draft)};
 /* A page of its own over the dive form, as the dive site's is; Save returns to the form where it was, and Cancel does too, leaving the critters as they were. */
@@ -6617,14 +6619,14 @@ function initSig(){
   c.addEventListener('pointermove',e=>{if(!down)return;const[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke();c._dirty=true});
   const up=()=>{down=false};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up);
 }
-async function shrinkImage(file,maxSide=720){
+async function shrinkImage(file,maxSide=PHOTO.P?2048:720){   // full size when there is a photo store to keep it in, as the Photos picker does
   const url=URL.createObjectURL(file);
   try{
     const im=new Image();im.src=url;await im.decode();
     const s=Math.min(1,maxSide/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
     c.width=Math.max(1,Math.round(im.naturalWidth*s));c.height=Math.max(1,Math.round(im.naturalHeight*s));
     c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-    return c.toDataURL('image/jpeg',.62)
+    return c.toDataURL('image/jpeg',PHOTO.P?.85:.62)
   }finally{URL.revokeObjectURL(url)}
 }
 function pickDraftPhotos(){
@@ -7381,6 +7383,7 @@ const ACT={
   back:()=>goBack(),
   open:el=>{location.hash='dive-'+el.dataset.id},
   'life-card':el=>spcOpen(el.dataset.id),
+  'spc-zoom':el=>{const x=LIFE.by?.get(+el.dataset.id);if(x?.by)FEED.gallery(['life/img/'+x.id+'.webp'],0,lifeName(x))},
   'life-pick':()=>lifePick(),
   'lp-back':()=>{if(!SH?.draft)return;const lp=SH.lp||{sc:0,open:[]};SH.lp=null;showDiveSheet();
     for(const el of $$('#frm details[data-group]'))if(lp.open.includes(el.dataset.group))el.open=true;
@@ -9303,9 +9306,9 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   rail.addEventListener('touchcancel',finish);
   return reset
  }
- function gallery(images,start){
+ function gallery(images,start,label){
   dismissKeyboard();
-  const v=document.createElement('dialog');v.className='sf-view';v.setAttribute('aria-label','Dive photos');
+  const v=document.createElement('dialog');v.className='sf-view';v.setAttribute('aria-label',label||'Dive photos');
   v.innerHTML='<button class="exit" aria-label="Close">'+XICON+'</button><div class="gallery"><div class="track">'+images.map((src,i)=>'<div class="frame"><img src="'+esc(PHOTO.src(src))+'"'+PHOTO.attr(src)+' alt="Photo '+(i+1)+'"></div>').join('')+'</div></div>'+
     (images.length>1?'<div class="pages">'+images.map((_,i)=>'<button aria-label="Show photo '+(i+1)+'"></button>').join('')+'</div>':'');
   document.body.append(v);const rail=$('.gallery',v),track=$('.track',v),dots=$$('.pages button',v);
