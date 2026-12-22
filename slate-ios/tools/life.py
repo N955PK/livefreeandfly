@@ -27,6 +27,7 @@ APP = os.path.join(HERE, '..', 'app')
 OUT = os.path.join(APP, 'life')
 CACHE = os.path.join(HERE, '.life-cache')
 RADIUS, MIN_SEEN, MIN_BIG, MIN_REGION = 25, 10, 3, 3
+NAMES = {93696: 'Common Thresher Shark'}   # names given by hand, where iNaturalist's would be mistaken for another species'
 ALSO = {68050}   # added by hand though not seen near a region: the pelagic thresher, which divers travel to see
 BIG = {47273, 372234, 152871, 41687, 41736, 46306, 41859}   # sharks and rays, sea turtles, and the marine mammals in GROUPS
 FULL, THUMB = 1200, 480
@@ -750,7 +751,7 @@ def row_of(tid, by, t, g):
     """A species' row in species.json, with its photo saved: None for its photo when none could be."""
     p = photo(t)
     ok = bool(p) and save_images(tid, p)
-    common = (t.get('preferred_common_name') or '').strip()
+    common = NAMES.get(tid) or (t.get('preferred_common_name') or '').strip()
     row = {'id': tid, 's': t['name'], 'c': common[:1].upper() + common[1:] if common else '', 'g': g,
            'r': {r: n for r, n in sorted(by.items()) if n >= MIN_REGION}, 'n': sum(by.values())}
     if ok:
