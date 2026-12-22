@@ -188,8 +188,6 @@ fieldset.tank+fieldset.tank{margin-top:18px}
 .tanks .addtank{margin-top:14px}
 #f-stars{margin:0 0 10px -2px}
 #f-notes{display:block;width:100%;box-sizing:border-box;min-height:96px}
-#tag-chips{margin-top:10px}
-#tag-chips:empty{display:none}
 #frm .fsec.fold2>summary{color:var(--ink);gap:12px}
 .fsum{margin-left:auto;min-width:0;font-size:.9rem;font-weight:400;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-place{margin-bottom:14px}
@@ -1950,6 +1948,8 @@ function siteStrip(site,place){
     break}
   return {site,place};
 }
+/* Old tags, added to the notes as one line; any already in the notes are not repeated */
+const tagsIntoNotes=(notes,tags)=>{const n=String(notes||''),low=n.toLowerCase(),add=[...new Set((tags||[]).map(t=>String(t||'').trim()).filter(t=>t&&!low.includes(t.toLowerCase())))];return add.length?(n.trim()?n.trimEnd()+'\n\n':'')+add.join(', '):n};
 function cleanDive(d){
   if(!d||typeof d!=='object')return null;
   const start=typeof d.start==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d.start)?(d.start.length===10?d.start+'T00:00':d.start.slice(0,16).replace(' ','T')):null;
@@ -1974,7 +1974,7 @@ function cleanDive(d){
   [['maxDepth',0,400],['avgDepth',0,400],['duration',0,2000],['tMin',-5,45],['vis',0,200],['weight',0,100],['gfLo',1,100],['gfHi',1,150],['setpoint',0.2,2],['spHigh',0.2,2],['spSwitch',0,150],['rating',0,5],['surfP',0.5,1.1],['dens',990,1040],['lat',-90,90],['lon',-180,180],['_u',0,1e16]]
     .forEach(([k,lo,hi])=>{if(o[k]!=null){const v=nOr(o[k],lo,hi);if(v==null)delete o[k];else o[k]=v}});
   if(o.rating!=null)o.rating=Math.round(o.rating);
-  o.tags=Array.isArray(o.tags)?o.tags.map(t=>sOr(t,40)).filter(t=>t).slice(0,30):[];
+  if(Array.isArray(o.tags)&&o.tags.length)o.notes=sOr(tagsIntoNotes(o.notes,o.tags.map(t=>sOr(t,40))),20000);delete o.tags;   // tags were retired: the words live on in the notes, where search finds them
   o.photos=Array.isArray(o.photos)?o.photos.filter(isPhoto).slice(0,12):[];
   if(!isImg(o.sig))delete o.sig;
   o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60).replace(/^Back gas$/,'T1').replace(/^Gas (\d+)$/,'T$1')};   /* tanks are T1, T2, …; older logbooks called them Back gas and Gas 2 */
@@ -2502,7 +2502,6 @@ function mergeTwo(a,b){
   }
   m.notes=[a.notes,b.notes].filter(Boolean).join('\n\n');
   m.photos=[...(a.photos||[]),...(b.photos||[])].slice(0,12);
-  m.tags=[...new Set([...(a.tags||[]),...(b.tags||[])])];
   if(a.gearIds||b.gearIds)m.gearIds=[...new Set([...(a.gearIds||[]),...(b.gearIds||[])])];
   if(a.life||b.life)m.life=[...new Set([...(a.life||[]),...(b.life||[])])];
   m.rating=Math.max(a.rating||0,b.rating||0)||undefined;if(m.rating===undefined)delete m.rating;
@@ -2630,7 +2629,7 @@ function ownOver(c,d){
   const tr=c.profile&&c.profile.length>2&&d.profile&&d.profile.length>2?{start:startMin(c.start),samples:JSON.parse(buddyDiveSamples(c))}:null;
   const m={...d};
   if(c.feedId||c.buddyDiveRecords||c.buddyDiveJoined||S.dives.some(x=>x!==c&&x.id===d.id))m.id=c.id;   // the id it is posted or joined under stays
-  ['site','place','lat','lon','llBy','loc','siteMatch','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','photos','tags','rating','vis','entry','current','weight','suit','suitType','suitMm','suitGear','gearIds','life','feedId','feedPending','sig'].forEach(k=>{
+  ['site','place','lat','lon','llBy','loc','siteMatch','notes','buddy','slateBuddies','buddyDiveRecords','buddyDiveJoined','buddyTraces','photos','rating','vis','entry','current','weight','suit','suitType','suitMm','suitGear','gearIds','life','feedId','feedPending','sig'].forEach(k=>{
     if(c[k]!=null&&c[k]!==''&&!(Array.isArray(c[k])&&!c[k].length)&&(m[k]==null||m[k]===''||Array.isArray(m[k])&&!m[k].length))m[k]=c[k]});
   delete m.buddyProf;
   if(tr&&who){const key=who.id||who.name;m.buddyTraces=[...(Array.isArray(m.buddyTraces)?m.buddyTraces:[]).filter(x=>(x.id||x.name)!==key),{...(who.id?{id:who.id}:{}),name:who.name,...tr}]}
@@ -2796,7 +2795,7 @@ function parseSubsurface(text){
     const rt=num(dv0.getAttribute('rating'));if(rt)d.rating=clamp(Math.round(rt),1,5);
     const buddy=txt(dv0,'buddy'),notes=txt(dv0,'notes'),suit=txt(dv0,'suit');
     if(buddy)d.buddy=buddy;if(notes)d.notes=notes;if(suit)d.suit=suit;
-    const tags=(dv0.getAttribute('tags')||'').split(',').map(x=>x.trim()).filter(Boolean);if(tags.length)d.tags=tags;
+    const tags=(dv0.getAttribute('tags')||'').split(',').map(x=>x.trim()).filter(Boolean);if(tags.length)d.notes=tagsIntoNotes(d.notes,tags);
     let wt=0;$$('weightsystem',dv0).forEach(w=>{const x=q(w.getAttribute('weight'));if(x)wt+=x.u==='lbs'?x.v/LB:x.v});if(wt>0)d.weight=Math.round(wt*10)/10;
     // cylinders, in file order: sample gas indexes and gas-change events refer to these positions
     $$('cylinder',dv0).forEach(c=>{
@@ -3148,7 +3147,7 @@ function buddyJson(d){
   const o={id:uid(),src:'buddy'};if(d.profile&&d.profile.length)o.buddyProf=1;
   ['start','site','place','lat','lon','llBy','loc','mode','water','maxDepth','avgDepth','duration','tMin','vis','entry','current','surfP','dens','gfLo','gfHi','setpoint','spHigh','spSwitch'].forEach(k=>{if(d[k]!=null&&d[k]!=='')o[k]=d[k]});
   if(d.siteMatch)o.siteMatch={...d.siteMatch};   // the known site it is linked to, coordinates and all
-  o.tags=(d.tags||[]).slice();o.gases=(d.gases||[]).map(g=>({o2:g.o2,he:g.he||0,name:g.name}));
+  o.gases=(d.gases||[]).map(g=>({o2:g.o2,he:g.he||0,name:g.name}));
   if(d.profile)o.profile=d.profile.map(r=>{const q=r.slice();if(q.length>4)q[4]=null;if(q.length>5)q[5]=null;return q});
   if(d.computer&&d.computer.model)o.computer={model:d.computer.model};
   if(d.notes&&d.notes.trim())o.notes=d.notes.trim();
@@ -3217,7 +3216,7 @@ function takeBuddy(list,opt={}){
     // Their notes, added after any of yours, and not twice.
     const note=(b.notes||'').trim(),mineNote=(mine.notes||'').trim();
     if(want('notes')&&note&&!mineNote.includes(note)){mine.notes=mineNote?mineNote+'\n\n'+note:note;BUDNOTES.add(mine.id);ch=true}
-    const tg=(b.tags||[]).filter(x=>!(mine.tags||[]).includes(x));if(tg.length){mine.tags=[...(mine.tags||[]),...tg];ch=true}
+    if(want('notes')&&(b.tags||[]).length){const n=tagsIntoNotes(mine.notes,b.tags);if(n!==(mine.notes||'')){mine.notes=n;ch=true}}   // from an older Slate
     all.push(mine.id);
     if(ch){touch(mine);ids.push(mine.id);fill++}else skip++});
   clearAC();CELE=add>0;const ok=save();return{add,fill,skip,ok,ids,all};
@@ -3285,12 +3284,12 @@ async function saveFile(name,data){
 const fileStamp=()=>new Date().toISOString().slice(0,10);
 function toCSV(){
   const nums=diveNums();
-  const head=['Dive #','Type','Date','Time','Site','Place','Latitude','Longitude','Mode','Max depth (m)','Avg depth (m)','Duration (min)','Min temp (C)','Water','Visibility (m)','Entry','Current','Suit','Weight (kg)','Gear','Gas','Tank (L)','Start (bar)','End (bar)','SAC (L/min)','Computer','Buddy','Rating','Tags','Notes'];
+  const head=['Dive #','Type','Date','Time','Site','Place','Latitude','Longitude','Mode','Max depth (m)','Avg depth (m)','Duration (min)','Min temp (C)','Water','Visibility (m)','Entry','Current','Suit','Weight (kg)','Gear','Gas','Tank (L)','Start (bar)','End (bar)','SAC (L/min)','Computer','Buddy','Rating','Notes'];
   const q=v=>{v=v==null?'':String(v);return /[",;\t\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
   const lines=[head.join(',')];
   sorted().forEach(d=>{
     const g=(d.gases||[])[0]||{},s=sacInfo(d,analysisFor(d));
-    lines.push([nums.get(d.id),disc(d)==='free'?'Freedive':'Scuba',d.start.slice(0,10),d.start.slice(11,16),d.site,d.place,d.lat,d.lon,MODES[d.mode]||'',d.maxDepth,d.avgDepth,d.duration,d.tMin,d.water,d.vis,d.entry,d.current,d.suit,d.weight,gearOf(d).map(x=>x.name).join('; '),g.o2?gname(g):'',g.vol,g.p0,g.p1,s?r1(s.sac):'',(d.computer&&d.computer.model)||'',d.buddy,d.rating,(d.tags||[]).join('; '),d.notes].map(q).join(','));
+    lines.push([nums.get(d.id),disc(d)==='free'?'Freedive':'Scuba',d.start.slice(0,10),d.start.slice(11,16),d.site,d.place,d.lat,d.lon,MODES[d.mode]||'',d.maxDepth,d.avgDepth,d.duration,d.tMin,d.water,d.vis,d.entry,d.current,d.suit,d.weight,gearOf(d).map(x=>x.name).join('; '),g.o2?gname(g):'',g.vol,g.p0,g.p1,s?r1(s.sac):'',(d.computer&&d.computer.model)||'',d.buddy,d.rating,d.notes].map(q).join(','));
   });
   return lines.join('\n');
 }
@@ -4417,7 +4416,7 @@ function thumbs(snap,positioned,root=document){
 document.addEventListener('click',()=>setTimeout(()=>thumbs(),0));
 window.addEventListener('resize',()=>{thumbs(true);navThumb(true)});
 let lastRoute='';
-document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}if(e.target&&e.target.id==='f-tag-in'&&e.key==='Enter'){e.preventDefault();editTags()}if(e.target&&e.target.id==='sender-in'&&e.key==='Enter'){e.preventDefault();ACT['sender-add']()}if(e.target&&e.key==='Enter'&&(e.target.id==='sc-name'||e.target.id==='sp-ll')){e.preventDefault();ACT[e.target.id==='sc-name'?'sc-ok':'sp-llsave']()}});
+document.addEventListener('keydown',e=>{if(e.target&&e.target.id==='f-bud-in'&&e.key==='Enter'){e.preventDefault();ACT['bud-add']()}if(e.target&&e.target.id==='sender-in'&&e.key==='Enter'){e.preventDefault();ACT['sender-add']()}if(e.target&&e.key==='Enter'&&(e.target.id==='sc-name'||e.target.id==='sp-ll')){e.preventDefault();ACT[e.target.id==='sc-name'?'sc-ok':'sp-llsave']()}});
 window.addEventListener('storage',e=>{
   if(e.key!==KEY||e.newValue==null)return;
   if($('#sheetRoot .sheet')){toast('This logbook changed in another tab. Close this form and reopen it before saving');SH&&(SH.stale=true);return}
@@ -5029,10 +5028,10 @@ function hlProf(d){
 }
 
 /* Everything a dive can be found by, as one lowercase string: the names it was logged under and the listed site's own name, number, aliases, and region;
-   place, buddy, notes, tags, gear, suit, computer, dive type, and the date in several spellings. */
+   place, buddy, notes, gear, suit, computer, dive type, and the date in several spellings. */
 const MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'],DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
 function diveHay(d){
-  const N=SlateSites.norm,t=[d.site,d.place,d.buddy,d.notes,(d.tags||[]).join(' '),MODES[d.mode||'oc-rec'],d.water,d.entry,d.current,d.suit,d.dryMat,d.dryUnder,d.suitType==='dry'?'drysuit':d.suitType==='wet'?'wetsuit':'',d.computer&&d.computer.model,d.sigName,d.fdDisc];
+  const N=SlateSites.norm,t=[d.site,d.place,d.buddy,d.notes,MODES[d.mode||'oc-rec'],d.water,d.entry,d.current,d.suit,d.dryMat,d.dryUnder,d.suitType==='dry'?'drysuit':d.suitType==='wet'?'wetsuit':'',d.computer&&d.computer.model,d.sigName,d.fdDisc];
   const q=d.siteMatch&&catSite(d.siteMatch.id);
   if(q){const R=catRegs(),r=R[q.region];t.push(q.name,q.num,(q.aliases||[]).join(' '),r&&r.name,r&&r.group)}
   else if(d.siteMatch)t.push(d.siteMatch.name);
@@ -5121,7 +5120,6 @@ function viewDive(d){
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
   const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
-  // buddies on one line, then tags and the rating on the next
   // buddies, then the rating, each on a line of its own
   const meta=[bl.length?`<div class="otags" role="list" aria-label="Buddies">${bl.join('')}</div>`:'',d.rating?`<div class="otags"><span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span></div>`:''].join('');
   const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
@@ -6371,7 +6369,7 @@ function suitText(o){
 function newDraft(){
   const d=new Date(),p=n=>String(n).padStart(2,'0');
   return{id:null,start:d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes()),site:'',place:'',mode:'oc-rec',water:'salt',
-    gases:[{o2:21,he:0,name:'T1',vol:usualTank()[1],rated:usualTank()[2]}],computer:{model:''},photos:[],tags:[],src:'manual',...lastSuit(),...defaultGear()};
+    gases:[{o2:21,he:0,name:'T1',vol:usualTank()[1],rated:usualTank()[2]}],computer:{model:''},photos:[],src:'manual',...lastSuit(),...defaultGear()};
 }
 const gearKeep=d=>(d.gearIds||[]).filter(id=>{const g=S.gear.find(x=>x.id===id);return !g||isSuit(g)});
 function defaultGear(){
@@ -6442,19 +6440,6 @@ function editBuddies(el){
   }
   setLoggedBuddies(d,list);SH.dirty=true;refreshBuddyChoices()
 }
-function tagChips(d){
-  return (d.tags||[]).map((t,i)=>`<span class="bchip"><span>${esc(t)}</span><button type="button" data-act="tag-rm" data-i="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join('')
-}
-function tagField(d){
-  return `<div class="bchips" id="tag-chips">${tagChips(d)}</div>
-<div class="row budrow" style="gap:8px;margin-top:8px;align-items:stretch"><input type="text" id="f-tag-in" aria-label="Tag" placeholder="Tag" style="flex:1;min-width:0" autocomplete="off"><button type="button" class="btn budadd" data-act="tag-add">Add</button></div>`;
-}
-function editTags(el){
-  const d=SH?.draft;if(!d)return;const list=[...(d.tags||[])],input=$('#f-tag-in');
-  if(el?.dataset.i!=null)list.splice(+el.dataset.i,1);
-  else{for(const t of (input?.value||'').split(',').map(x=>x.trim()).filter(Boolean))if(!list.some(x=>x.toLowerCase()===t.toLowerCase()))list.push(t);if(input)input.value=''}
-  d.tags=list;SH.dirty=true;const box=$('#tag-chips');if(box)box.innerHTML=tagChips(d)
-}
 /* Where the dive was, on one line: the place and its pin; the page it opens sets both */
 const formLoc=d=>{const m=d.siteMatch,own=!m&&d.lat!=null&&!d.loc,rough=!m&&!!d.loc,set=m||own||rough;
   const t=d.place||(m?catName(m.region)||m.regionName||'':rough?d.loc:own?fmtLL(+d.lat,+d.lon):'');
@@ -6503,8 +6488,7 @@ ${d.mode==='free'?'':`<section class="fsec tanks"><h3 class="fh">Tanks</h3>${gas
 <section class="fsec"><h3 class="fh">Photos and critters</h3><div class="form-media"><div class="photos">${(d.photos||[]).map((p,i)=>`<div class="ph"><button type="button" class="photo-open" data-act="draft-photo" data-i="${i}"><img src="${esc(PHOTO.src(p))}"${PHOTO.attr(p)} alt="Dive photo ${i+1}"></button>${i?`<button type="button" class="photo-first" data-act="photo-first" data-i="${i}" aria-label="Make photo ${i+1} first">↑</button>`:''}<button type="button" class="x" data-act="rm-photo" data-i="${i}" aria-label="Remove photo">×</button></div>`).join('')}<div id="life-chips">${lifeChips(d)}</div></div>
 <div class="form-adds"><button type="button" class="btn" data-act="add-photo" ${(d.photos||[]).length>=6?'disabled':''}>${ICON.photo} Add photos</button><button type="button" class="btn" data-act="life-pick">${ICON.fish} Add critters</button></div></div></section>
 <section class="fsec"><h3 class="fh">Notes</h3><div class="stars" id="f-stars" role="group" aria-label="Rating">${[1,2,3,4,5].map(i=>`<button type="button" class="${(d.rating||0)>=i?'on':''}" data-act="rate" data-v="${i}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</div>
-<textarea id="f-notes" aria-label="Notes" placeholder="How was the dive?">${esc(d.notes||'')}</textarea>
-${tagField(d)}</section>
+<textarea id="f-notes" aria-label="Notes" placeholder="How was the dive?">${esc(d.notes||'')}</textarea></section>
 <section class="fsec"><h3 class="fh">Buddies</h3>${buddyField(d)}</section>
 <details class="fsec fold2" data-group="conditions"><summary>Conditions${condSum}</summary><div class="fgrid"><label class="f">Water<select id="f-water"><option value="salt" ${d.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${d.water==='fresh'?'selected':''}>Fresh</option></select></label>
 ${fld('f-vis','Visibility ('+du()+')',d.vis!=null?r1(dv(d.vis)):'')}
@@ -6556,7 +6540,7 @@ function collectForm(){
   d.vis=dIn(num(v('f-vis')));d.current=v('f-cur');d.entry=v('f-entry');{const o={type:v('f-suit-t'),mm:parseThk(v('f-smm')),style:v('f-sstyle'),semi:v('f-ssemi')==='1',mat:v('f-smat'),under:v('f-sund'),text:v('f-suit').trim()};if($('#gearpick')){const ids=new Set(gearKeep(d));$$('#gearpick .gtog.on').forEach(b=>ids.add(b.dataset.id));d.gearIds=[...ids]}
   d.suitType=o.type||null;d.suitMm=o.type==='wet'&&o.mm!=null?o.mm:null;d.suitStyle=o.type==='wet'&&o.style?o.style:null;d.suitSemi=o.type==='wet'&&o.semi?true:null;d.dryMat=o.type==='dry'&&o.mat?o.mat:null;d.dryUnder=o.type==='dry'&&o.under?o.under:null;d.suit=o.type?suitText(o):'';}d.weight=wIn(num(v('f-wt')));{const mb=num(v('f-surf'));d.surfP=mb>=500&&mb<=1100?mb/1000:null}if(v('f-bud-in').trim())editBuddies();
   else if(d.slateBuddies)setLoggedBuddies(d,loggedBuddies(d));
-  if(v('f-tag-in').trim())editTags();d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
+  d.notes=v('f-notes');if($('#f-signame'))d.sigName=v('f-signame').trim();
   const sc=$('#sig');if(sc&&sc._dirty){d.sig=sc.toDataURL('image/png')}
 }
 let BACKTO=null;
@@ -7615,8 +7599,6 @@ const ACT={
   'rm-photo':el=>{collectForm();SH.draft.photos.splice(+el.dataset.i,1);showDiveSheet(true)},
   'bud-pick':editBuddies,
   'bud-add':()=>editBuddies(),
-  'tag-add':()=>editTags(),
-  'tag-rm':el=>editTags(el),
   'bud-rm':editBuddies,
   'sig-save':()=>{const c=$('#sig');if(!c||!c._dirty){toast('Sign in the box first');return}collectForm();SH.draft.sig=c.toDataURL('image/png');showDiveSheet(true);toast('Signature saved. Save the dive to keep it')},
   'sig-redo':()=>{collectForm();SH.draft.sig=null;showDiveSheet(true)},
