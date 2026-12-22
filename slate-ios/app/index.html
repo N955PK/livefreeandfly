@@ -153,6 +153,8 @@ input[type=text],input[type=search],input[type=number],input[type=datetime-local
 textarea{min-height:92px;resize:vertical}
 label.f{display:block;font-size:.85rem;color:var(--ink2);font-weight:600}
 label.f>input,label.f>select,label.f>textarea{margin-top:4px;font-weight:400;color:var(--ink)}
+label.f.lk{position:relative;cursor:pointer}label.f.lk>input,label.f.lk .when-face{color:var(--muted)}label.f.lk input{pointer-events:none}label.f.lk>input{padding-right:36px}
+label.f.lk>.dcic{position:absolute;right:12px;bottom:0;display:flex;align-items:center;color:var(--muted);pointer-events:none}.dcic svg{width:16px;height:16px}
 .fgrid{display:grid;gap:10px;grid-template-columns:repeat(2,1fr)}
 .fgrid .full{grid-column:1/-1}
 @media (min-width:640px){.fgrid.c3{grid-template-columns:repeat(3,1fr)}.fgrid.c4{grid-template-columns:repeat(4,1fr)}}
@@ -6870,9 +6872,20 @@ function showDiveSheet(keepScroll){
   const expanded=$$('#frm details[data-group][open]').map(el=>el.dataset.group);
   openSheet(diveSheet(SH.draft));
   for(const el of $$('#frm details[data-group]'))if(expanded.includes(el.dataset.group))el.open=true;
-  initSig();if(ME())budEnter();
+  initSig();if(ME())budEnter();dcLock();
   if(keepScroll)$('#sheetRoot .sheet').scrollTop=sc;
 }
+/* What the diver's own computer recorded stays as it recorded it until the diver chooses to change it, a field at a time */
+const dcOwn=d=>!!(d&&d.id&&(d.profile||[]).length>=3&&!d.buddyProf);
+function dcLock(){
+  const d=SH&&SH.draft;if(!dcOwn(d))return;SH.unl=SH.unl||new Set();
+  const air=d.profile.some(r=>r[4]>0),ids=['f-start','f-max','f-dur','f-tmin','f-sp','f-sph','f-sps','f-surf','f-gflo','f-gfhi','f-bat0','f-bat1','f-ser','f-fw'];
+  (d.gases||[]).forEach((g,k)=>{ids.push('g-o-'+k,'g-h-'+k);if(k===0&&air)ids.push('g-p0-'+k,'g-p1-'+k)});
+  for(const id of ids){const el=$('#'+id),f=el&&el.closest('label.f');if(!f||el.value===''||SH.unl.has(id))continue;
+    el.readOnly=true;el.tabIndex=-1;f.classList.add('lk');f.dataset.act='dc-unlock';f.dataset.f=id;
+    const i=document.createElement('span');i.className='dcic';i.setAttribute('aria-hidden','true');i.innerHTML=DCIC;i.style.height=(el.closest('.when-in')||el).offsetHeight+'px';f.appendChild(i)}
+}
+const DCIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/></svg>';
 function initSig(){
   const c=$('#sig');if(!c)return;
   const ctx=c.getContext('2d');ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round';ctx.strokeStyle='#0A2230';
@@ -7688,6 +7701,9 @@ const ACT={
   'add-buddy':()=>openBuddySearch(),
   'import-menu':el=>openPop('Import dives',importMenuItems(),el),
   'pop-close':()=>closePop(),
+  'dc-unlock':el=>{const d=SH&&SH.draft,id=el.dataset.f;if(!d||!id)return;const m=d.computer&&d.computer.model;
+    confirmBox('Change a recorded value?',`${m||'Your dive computer'} recorded this.`,'Change',()=>{confirmBox.close();SH.unl.add(id);SH.dirty=true;
+      const f=$('#frm label.f.lk[data-f="'+id+'"]'),e=$('#'+id);if(!f||!e)return;f.classList.remove('lk');delete f.dataset.act;f.querySelector('.dcic')?.remove();e.readOnly=false;e.removeAttribute('tabindex');setTimeout(()=>e.focus(),250)},true)},
   'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()},
   'merge-dive':el=>{
     const x=S.dives.find(v=>v.id===el.dataset.id),y=S.dives.find(v=>v.id===el.dataset.with);if(!x||!y)return;
@@ -7973,7 +7989,7 @@ const ACT={
   'buddy-line':el=>{const n=el.dataset.n,on=BHIDE.has(n);if(on)BHIDE.delete(n);else BHIDE.add(n);el.setAttribute('aria-pressed',String(on));
     $$(`.buddy-depth[data-b="${el.dataset.b}"]`).forEach(l=>{l.style.display=on?'':'none'})}
 };
-document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(SH&&el.closest('#sheetRoot')&&!/^(draft-photo|add-photo|close-sheet|save-|mp-)/.test(el.dataset.act))SH.dirty=true;if(el.tagName!=='A')e.preventDefault();f(el,e)}});
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(SH&&el.closest('#sheetRoot')&&!/^(draft-photo|add-photo|close-sheet|save-|mp-|dc-unlock)/.test(el.dataset.act))SH.dirty=true;if(el.tagName!=='A')e.preventDefault();f(el,e)}});
 /* The suit follows the water temperature as it is typed. Only a suit that has a temperature range of its own is swapped; a suit chosen by hand stays. */
 function followWater(typing){
   if(!SH||!SH.draft||!$('#f-tmin'))return;
