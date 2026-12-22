@@ -1949,6 +1949,25 @@ function siteStrip(site,place){
 }
 /* Old tags, added to the notes as one line; any already in the notes are not repeated */
 const tagsIntoNotes=(notes,tags)=>{const n=String(notes||''),low=n.toLowerCase(),add=[...new Set((tags||[]).map(t=>String(t||'').trim()).filter(t=>t&&!low.includes(t.toLowerCase())))];return add.length?(n.trim()?n.trimEnd()+'\n\n':'')+add.join(', '):n};
+/* Names written without their accents get them back, spelled the way the app spells them: Curacao becomes Curaçao.
+   Only whole names the app shows (its destinations and their countries, and the site list) change, and only where nothing but the accents differs. */
+const ACC={map:null,sites:null,cat:null};
+const accKey=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function accNames(){
+  const c=CAT.data;if(ACC.map&&ACC.cat===c)return ACC;
+  const m=new Map(),st=new Map(),add=(to,n)=>{if(typeof n!=='string')return;n=n.trim();const k=accKey(n);if(n.length>2&&k!==n.toLowerCase()&&k.length===n.length&&!to.has(k))to.set(k,n)};
+  try{for(const g of GAZ)String(g[0]).split(',').forEach(x=>add(m,x))}catch{return {map:new Map(),sites:new Map(),re:null}}   // not yet defined while the app first starts
+  if(c){Object.values(c.regions||{}).forEach(n=>add(m,n));Object.values(c.countries||{}).forEach(n=>add(m,n));
+    for(const q of c.sites||[]){add(st,q.name);(q.aliases||[]).forEach(a=>add(st,a))}}
+  ACC.map=m;ACC.sites=st;ACC.cat=c;ACC.re=m.size?new RegExp('(^|[^\\p{L}])('+[...m.keys()].sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|')+')(?![\\p{L}])','giu'):null;
+  return ACC;
+}
+function accentFix(t,site){
+  if(typeof t!=='string'||!t||/[^\x00-\x7f]/.test(t))return t;   // already has accents, or anything else not plain: left as written
+  const A=accNames(),whole=site&&A.sites.get(t.trim().toLowerCase());if(whole)return t.replace(t.trim(),whole);
+  return A.re?t.replace(A.re,(all,pre,w)=>pre+(A.map.get(w.toLowerCase())||w)):t;
+}
+function accentDive(d){const s=accentFix(d.site,1),p=accentFix(d.place,0),ch=s!==d.site||p!==d.place;if(ch){if(d.site)d.site=s;if(d.place)d.place=p}return ch}
 function cleanDive(d){
   if(!d||typeof d!=='object')return null;
   const start=typeof d.start==='string'&&/^\d{4}-\d{2}-\d{2}/.test(d.start)?(d.start.length===10?d.start+'T00:00':d.start.slice(0,16).replace(' ','T')):null;
@@ -1959,6 +1978,7 @@ function cleanDive(d){
   const match=SlateSites.cleanMatch(o.siteMatch);if(match)o.siteMatch=match;else delete o.siteMatch;
   ['site','place','buddy','suit','entry','current','sigName','src','suitStyle','dryMat','dryUnder'].forEach(k=>{if(o[k]!=null)o[k]=sOr(o[k],200)});
   if(o.site){const r=siteStrip(o.site,o.place);o.site=r.site;if(r.place&&!o.place)o.place=r.place}
+  accentDive(o);
   if(!['wet','dry','other'].includes(o.suitType))delete o.suitType;
   if(o.suitMm!=null){const v=parseThk(o.suitMm);if(v==null)delete o.suitMm;else o.suitMm=v}
   if(o.suitGear!=null)o.suitGear=sOr(o.suitGear,64);
@@ -6769,7 +6789,7 @@ async function catalogLoad(){
   if(CAT.data)return CAT.data;
   if(CAT.pending)return CAT.pending;
   CAT.error=false;
-  CAT.pending=fetch('sites.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()}).then(c=>{if(!Array.isArray(c.sites))throw Error('Invalid catalog');CAT.data=c;catMoved(c);return c}).catch(()=>{CAT.error=true;return null}).finally(()=>CAT.pending=null);
+  CAT.pending=fetch('sites.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()}).then(c=>{if(!Array.isArray(c.sites))throw Error('Invalid catalog');CAT.data=c;catMoved(c);if(typeof catAccents==='function')catAccents();return c}).catch(()=>{CAT.error=true;return null}).finally(()=>CAT.pending=null);
   return CAT.pending;
 }
 function catRegs(){   // each destination: its sites, and the box on the chart that holds them
@@ -6793,6 +6813,7 @@ const catRegOf=(lat,lon)=>{const x=mX(lon),y=mY(lat),R=catRegs();for(const k in 
 const catName=k=>{const c=CAT.data||{},n=(c.regions||{})[k]||k,w=(c.countries||{})[k];return w?n+', '+w:n};   // a destination as it is shown: Cozumel, Mexico
 const catSite=id=>{if(!CAT.data||!id)return null;const to=(CAT.data.moved||{})[id]||id;return CAT.data.sites.find(q=>q.id===to)||null};   // a site the list once had twice answers to both
 /* A site the list once had twice, under two names, is now one site with both. Dives linked to the one that went are linked to the one kept. */
+function catAccents(){let n=0;for(const d of S.dives)if(accentDive(d)){touch(d);n++}if(n)save()}   // the site list knows more names than the app does before it loads
 function catMoved(c){
   const mv=c.moved||{};let n=0;
   for(const d of S.dives){const m=d.siteMatch,q=m&&mv[m.id]&&c.sites.find(x=>x.id===mv[m.id]);if(!q)continue;
@@ -7496,6 +7517,7 @@ const ACT={
     if(!d.maxDepth&&!(d.profile&&d.profile.length)){need('f-max','Add a max depth.');return}
     if(!d.duration){need('f-dur','Add the dive duration.');return}
     if(!d.site)d.site='Untitled dive';
+    accentDive(d);
     if(d.profile&&!d.maxDepth)d.maxDepth=Math.max(...d.profile.map(s=>s[1]));
     const isNew=!d.id;if(isNew)d.id=uid();
     d.gases=(d.gases||[]).filter(g=>g.o2);
