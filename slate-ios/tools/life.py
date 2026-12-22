@@ -8,7 +8,8 @@ crustaceans, echinoderms, cnidarians, sponges, tunicates, worms, flatworms, comb
 Marine Species, decides what lives in the sea (the sea, or brackish water but not fresh); a species it does not know is kept only from a group that is all marine.
 
 The photo: the first freely licensed one (CC0, CC BY or CC BY-SA, or public domain) among the species' own photos on
-iNaturalist, else the most liked research-grade observation photo under those licenses. It is saved 1200 px on its
+iNaturalist, else the most liked research-grade observation photo under those licenses; a photo picked by hand in
+tools/photo-picks.json comes first (an animal in the water rather than in a hand or on a deck). It is saved 1200 px on its
 longest side, with a 480 px copy for lists and cards, and its author and license go into species.json for the credit.
 
 The map of where each species is seen: GBIF's records of it that are free to use in a paid app, gathered into cells,
@@ -16,6 +17,7 @@ into app/life/range.json (see where and ranges). Run  python3 tools/life.py rang
 
 Every answer from iNaturalist and WoRMS is kept in tools/.life-cache, so a second run fetches only what is missing.
 Run from slate-ios:  python3 tools/life.py      (needs Pillow with WebP)
+Run  python3 tools/life.py photos  to put in only the photos picked in tools/photo-picks.json.
 """
 import hashlib, io, json, math, os, re, statistics, struct, sys, time, urllib.parse, urllib.request
 
@@ -142,9 +144,38 @@ def credit(attribution):
     return (m.group(1) if m else (attribution or '')).replace('(c)', '').strip() or 'Unknown'
 
 
+PICKS = None
+
+
+def picks():
+    """tools/photo-picks.json: by hand, the photo to show for a species, as {taxon id: {"photo": id, "obs": observation id
+    or null for one of the species' own photos, "why": ...}}."""
+    global PICKS
+    if PICKS is None:
+        path = os.path.join(HERE, 'photo-picks.json')
+        PICKS = {int(k): v for k, v in json.load(open(path)).items()} if os.path.exists(path) else {}
+    return PICKS
+
+
+def picked(t):
+    """The photo picked by hand for this species, if it is still there under a free license."""
+    k = picks().get(t['id'])
+    if not k:
+        return None
+    if k.get('obs'):
+        j = get(f'https://api.inaturalist.org/v1/observations/{k["obs"]}', f'obs1/{k["obs"]}.json')
+        ps = [p for o in j.get('results') or [] for p in o.get('photos') or []]
+    else:
+        ps = [tp.get('photo') or {} for tp in t.get('taxon_photos') or []]
+    return next((p for p in ps if p.get('id') == k['photo'] and p.get('license_code') in FREE and p.get('url')), None)
+
+
 def photo(t):
-    """The species' first photo under CC0, CC BY or CC BY-SA, else the best liked research-grade observation photo under
-    those, else a public domain one: those are often old plates and drawings rather than photographs."""
+    """The photo picked by hand, else the species' first photo under CC0, CC BY or CC BY-SA, else the best liked
+    research-grade observation photo under those, else a public domain one: those are often old plates and drawings."""
+    p = picked(t)
+    if p:
+        return p
     own = [tp.get('photo') or {} for tp in t.get('taxon_photos') or []]
     for p in own:
         if p.get('license_code') in FREE - {'pd'} and p.get('url'):
@@ -162,7 +193,9 @@ def photo(t):
 def save_images(tid, p):
     from PIL import Image
     full, thumb = os.path.join(OUT, 'img', f'{tid}.webp'), os.path.join(OUT, 'thumb', f'{tid}.webp')
-    if os.path.exists(full) and os.path.exists(thumb):
+    mark = os.path.join(CACHE, 'shown', str(tid))   # which photo the saved images are of
+    same = os.path.exists(mark) and open(mark).read() == str(p.get('id'))
+    if os.path.exists(full) and os.path.exists(thumb) and (same or not os.path.exists(mark) and tid not in picks()):
         return True
     url = re.sub(r'/(square|small|medium|large|thumb)\.', '/original.', p['url'])
     try:
@@ -176,6 +209,9 @@ def save_images(tid, p):
         x.thumbnail((side, side), Image.LANCZOS)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         x.save(path, 'WEBP', quality=q, method=6)
+    os.makedirs(os.path.dirname(mark), exist_ok=True)
+    with open(mark, 'w') as f:
+        f.write(str(p.get('id')))
     return True
 
 
@@ -682,9 +718,30 @@ def base36(v):
             return s
 
 
+def photos():
+    """Puts the photos picked in tools/photo-picks.json into the guide as it is, and their credits into species.json."""
+    path = os.path.join(OUT, 'species.json')
+    guide = json.load(open(path))
+    for row in guide['species']:
+        if row['id'] not in picks():
+            continue
+        t = get(f'https://api.inaturalist.org/v1/taxa/{row["id"]}', f'taxa1/{row["id"]}.json')['results'][0]
+        p = picked(t)
+        if not p:
+            print(f'  {row["id"]} {row["c"] or row["s"]}: the picked photo is gone or no longer free', flush=True)
+            continue
+        if save_images(row['id'], p):
+            row['by'], row['lic'] = credit(p.get('attribution')), p['license_code']
+            print(f'  {row["id"]} {row["c"] or row["s"]}: {row["by"]}', flush=True)
+    with open(path, 'w') as f:
+        json.dump(guide, f, ensure_ascii=False, separators=(',', ':'))
+
+
 def main():
     if sys.argv[1:] == ['ranges']:   # only the maps, for the species already in the guide
         return ranges(json.load(open(os.path.join(OUT, 'species.json')))['species'])
+    if sys.argv[1:] == ['photos']:   # only the photos picked by hand, for the species already in the guide
+        return photos()
     reg = regions()
     print(f'{len(reg)} regions', flush=True)
     seen, big = counts(reg)
