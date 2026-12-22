@@ -6563,16 +6563,22 @@ function lifePick(){
     if(SH?.draft!==d)return;
     collectForm();SH.lp={sc:$('#sheetRoot .sheet')?.scrollTop||0,open:$$('#frm details[data-group][open]').map(el=>el.dataset.group),life:[...(d.life||[])],dirty:!!SH.dirty};
     LP.q='';LP.r=lifeRegion(d);
-    openSheet(`<div class="sheet lpick" role="dialog" aria-modal="true" aria-label="Critters">${sheetBar('Critters','<button class="btn ghost" data-act="lp-cancel">Cancel</button>','<button class="btn primary" data-act="lp-back">Save</button>')}
-<div class="body">${searchPill('lp-q','Search critters')}<div class="lifelist" id="lp-list">${lifeRows()}</div></div></div>`);
+    openSheet(`<div class="sheet lpick" role="dialog" aria-modal="true" aria-label="Critters"><div class="bkstick">${sheetBar('Critters','<button class="btn ghost" data-act="lp-cancel">Cancel</button>','<button class="btn primary" data-act="lp-back">Save</button>')}
+<div class="bksearch">${searchPill('lp-q','Search critters')}</div></div>
+<div class="body"><div class="lifelist" id="lp-list">${lifeRows()}</div></div></div>`);
   })
 }
 function lifeRows(){
-  const on=new Set(SH?.draft?.life||[]),all=LIFE.data.species,r=LP.r;
+  const on=new Set(SH?.draft?.life||[]),all=LIFE.data.species,r=LP.r,R=r&&LIFE.data.regions[r];
   let list=all.filter(x=>lifeHit(x,LP.q));
-  if(r)list=[...list.filter(x=>x.r[r]).sort((a,b)=>b.r[r]-a.r[r]),...list.filter(x=>!x.r[r])];
-  if(!LP.q)list=[...all.filter(x=>on.has(x.id)),...list.filter(x=>!on.has(x.id))];
-  return list.length?`<div class="lgrid">${list.slice(0,120).map(x=>`<button type="button" class="lcard" data-act="lp-tog" data-id="${x.id}" aria-pressed="${on.has(x.id)}">${lifePic(x)}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span></button>`).join('')}</div>`:'<p class="muted small">No critters match.</p>'
+  if(!LP.q)list=list.filter(x=>!on.has(x.id));
+  // what is already on the dive, then the dive's region, most often seen first, then everywhere else
+  const parts=[[LP.q?'':'On this dive',LP.q?[]:all.filter(x=>on.has(x.id))]];
+  if(r)parts.push([R?R[2]:'',list.filter(x=>x.r[r]).sort((a,b)=>b.r[r]-a.r[r])],['Other regions',list.filter(x=>!x.r[r])]);
+  else parts.push(['',list]);
+  let left=120;const head=parts.filter(([,l])=>l.length).length>1;
+  const html=parts.filter(([,l])=>l.length).map(([t,l])=>{const some=l.slice(0,left);left-=some.length;return !some.length?'':(head&&t?`<h3 class="lsep">${esc(t)}</h3>`:'')+some.map(x=>`<button type="button" class="lcard" data-act="lp-tog" data-id="${x.id}" aria-pressed="${on.has(x.id)}">${lifePic(x)}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span></button>`).join('')}).join('');
+  return html?`<div class="lgrid">${html}</div>`:'<p class="muted small">No critters match.</p>'
 }
 function viewGlossary(){   // searched like the Log, from the bar that stays at the top
   PGB={pills:`<div class="logbar">${searchPill('gl-q','Search terms','Search the glossary')}</div>`};
