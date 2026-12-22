@@ -2529,6 +2529,10 @@ function diveNums(){const m=new Map(),c={scuba:+S.settings.startNum||0,free:0};s
 /* ============ import / export ============ */
 function samePart(a,b){return String(a.start).slice(0,16)===String(b.start).slice(0,16)&&Math.abs((a.duration||0)-(b.duration||0))<1.5}
 /* Two dives are offered for merging when they are the same kind, both have a profile or both lack one, and the second begins within four hours of the first ending. */
+/* how often the computer logged a sample: the commonest gap between the profile's samples, in whole seconds */
+const logRate=p=>{if(!Array.isArray(p)||p.length<3)return null;const n=new Map();let top=0,best=0;
+  for(let i=1;i<p.length;i++){const g=Math.round(p[i][0]-p[i-1][0]);if(g>0){const c=(n.get(g)||0)+1;n.set(g,c);if(c>top){top=c;best=g}}}
+  return best?'Every '+(best>=60&&best%60===0?best/60+' min':best+' s'):null};
 const endOf=d=>dObj(d.start).getTime()+((d.profile&&d.profile.length>2?d.profile[d.profile.length-1][0]:(d.duration||0)*60)*1000);
 function mergeNb(d){
   const ds=sorted().filter(x=>disc(x)===disc(d)),i=ds.findIndex(x=>x.id===d.id);if(i<0)return{prev:null,next:null};
@@ -5248,7 +5252,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
     ['Conditions',[['Type',MODES[d.mode]||null],['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current?d.current.charAt(0).toUpperCase()+d.current.slice(1):null],['Entry',d.entry],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null],
       ['Discipline',d.mode==='free'?d.fdDisc:null],['Dives in session',d.mode==='free'?d.fdCount:null],['Longest breath-hold',d.mode==='free'&&d.fdHold?holdText(d.fdHold):null]]],
     ['Equipment',[['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],...gases.map((g,k)=>[gases.length>1?'Tank '+(k+1)+(g.name?' ('+g.name+')':''):'Tank',tankName(g)]),['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')]]],
-    ['Dive computer',[['Model',c.model],['Profile',d.buddyProf?'From a buddy’s computer':null],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial],['Firmware',c.fw]]]
+    ['Dive computer',[['Model',c.model],['Profile',d.buddyProf?'From a buddy’s computer':null],['Logging rate',logRate(d.profile)],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial],['Firmware',c.fw]]]
   ].map(([t,rows])=>[t,rows.filter(x=>x[1]!=null&&x[1]!=='')]).filter(x=>x[1].length);
   const detailsCard=groups.map(([t,rows])=>`<div class="card"><h3>${t}</h3><dl class="rows">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`).join('');
   const sig=d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:'';
@@ -6190,7 +6194,7 @@ function collectGear(){
 
 /* ----- tools ----- */
 /* Three slates, laid out as Home's: the gear and its service, the marine life guide, and the dive planner. */
-function viewTools(){return `<div class="stack hg tg">${toolGear()}${toolCards()}${toolLife()}${toolPlan()}${toolEm()}</div>`}
+function viewTools(){return `<div class="stack hg tg">${toolGear()}${toolLife()}${toolCards()}${toolPlan()}${toolEm()}</div>`}
 /* Emergency: what to call where you are, the full list a tap away */
 const emFirst=h=>h?h.slice(0,h.indexOf('</a>')+4):'';
 function toolEm(){
