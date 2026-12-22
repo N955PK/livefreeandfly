@@ -6287,7 +6287,7 @@ ${memOnly?'<div class="note warn" style="margin-top:10px">Storage is blocked her
 function aboutHtml(){
   return `<section class="gsec" data-sec="about"><h2 class="gh eyebrow">About</h2><div class="card hlp">
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
-<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate checks iCloud for an existing profile on first launch. People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings. Logbook edits update shared dives until you remove them from the feed. Buddy selections stay private. Photos you select may download from iCloud. Pending privacy changes and read markers stay on this device. Manage alerts in iPhone Settings. Apple delivers them without names or post content. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
+<details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody"><p>${S.settings.cloud?'Your logbook stays on your devices and in your own iCloud.':'Your logbook stays on this device.'} Slate checks iCloud for an existing profile on first launch. People can find your profile by name. Buddy profiles, including dive totals and optional photos and hometowns, use public iCloud storage, as do dive requests and accepted depth profiles. A buddy dive request sends the start time. Both profiles are shared after acceptance. Feed posts, comments, and reactions are encrypted for the poster and their buddies. Profile IDs and activity times are public. Choose shared fields in Settings. Logbook edits update shared dives until you remove them from the feed. Buddy selections stay private. Photos you select may download from iCloud. Pending privacy changes, read markers, and your latest activity stay on this device. Manage alerts in iPhone Settings. Apple delivers them without names or post content. A backup or an export goes only where you save it.</p><p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
 ${pubP()?`<a class="hlink" href="https://github.com/N955PK/livefreeandfly/issues/new?title=Report%20a%20Slate%20profile" target="_blank" rel="noopener"><b>Report a profile</b></a>`:''}
 <a class="hlink" href="https://livefreeandfly.org/slate/support.html" target="_blank" rel="noopener"><b>Support</b></a>
 </div></section>`
@@ -8262,12 +8262,12 @@ async function fetchBuddyLinks(){
   BUD.loaded=Date.now();queueDiveTotal();
   const before=S.settings.buddies;
   if(Array.isArray(before))for(const n of BUD.links.buddies)if(!before.includes(n))actAdd({who:n,text:'Now buddies'});
-  const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;refreshBuddyChoices();if(JSON.stringify(budNames())!==was){FEED.reset();save();setTimeout(()=>FEED.syncTimes(true))}}   // a new buddy can read your dive times at once, so dives made together pair without waiting
+  arcSave();const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;refreshBuddyChoices();if(JSON.stringify(budNames())!==was){FEED.reset();save();setTimeout(()=>FEED.syncTimes(true))}}   // a new buddy can read your dive times at once, so dives made together pair without waiting
 async function budLink(them,on){const me=ME(),name='b.'+me.username+'.'+them;
   if(on)await pubP().save({type:'Link',name,fields:{from:me.username,to:them}});else await pubP().remove({names:[name]})}
 function budDrop(){   // Delete all data: the profile and the asks it made go too
   const me=ME(),P=pubP();if(!me||!P)return;const mine=[...budNames(),...(BUD.links?BUD.links.sent:[])].map(n=>'b.'+me.username+'.'+n);
-  P.remove({names:['u.'+me.username,...mine]}).catch(()=>{});delete S.settings.me;delete S.settings.buddies;delete S.settings.budNo;BUD.art=null;BUD.links=null;budSearch('')}
+  P.remove({names:['u.'+me.username,...mine]}).catch(()=>{});kvSet(arcKey(),null);BUDARC.k='';BUDARC.o=null;delete S.settings.me;delete S.settings.buddies;delete S.settings.budNo;BUD.art=null;BUD.links=null;budSearch('')}
 // Coalesce imports and edits. Never create a profile from a cached username.
 function queueDiveTotal(){
   clearTimeout(BUD.totalTimer);
@@ -8285,6 +8285,7 @@ function queueDiveTotal(){
   },800);
 }
 function budEnter(){
+  if(pubP())arcLoad();
   if(!pubP()||BUD.busy||Date.now()-BUD.loaded<30000)return;   // drawing the page again does not ask again
   BUD.busy=true;BUD.loaded=Date.now();BUD.err='';return (async()=>{try{if(await budFindMe())await budLoad()}catch(e){BUD.err=(e&&e.message)||'Could not reach iCloud'}
     BUD.busy=false;if(route().name==='buddies')render();else updateBuddyDot()})()}
@@ -8449,6 +8450,37 @@ function actAdd(e){
   list.push({...e,name:budName(e.who),at:e.at||Date.now()});
   list.sort((a,b)=>b.at-a.at);list.length=Math.min(list.length,200);
   try{localStorage.setItem(ACTLOG.k,JSON.stringify(list))}catch{}
+}
+/* The last Activity loaded from iCloud, kept on this phone for each profile so it still shows offline:
+   buddies and their profiles, requests, and who did what on your posts. Never comment text. */
+const kvGet=k=>new Promise(res=>{if(!IDBX.db)return res(null);try{const q=IDBX.db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result??null);q.onerror=()=>res(null)}catch{res(null)}});
+const kvSet=(k,v)=>{try{const o=IDBX.db?.transaction('kv','readwrite').objectStore('kv');if(o){if(v==null)o.delete(k);else o.put(v,k)}}catch{}};
+const BUDARC={k:'',o:null,job:null,t:0};
+const arcKey=()=>{const me=ME();return me?'slate-buddies-'+me.user+'-'+me.username:''};
+function arcLoad(){
+  const k=arcKey();if(!k)return Promise.resolve(null);
+  if(BUDARC.k===k)return BUDARC.job;
+  BUDARC.k=k;BUDARC.o=null;
+  return BUDARC.job=kvGet(k).then(o=>{
+    if(BUDARC.k!==k||!o||typeof o!=='object')return null;
+    BUDARC.o=o;
+    for(const d of o.divers||[])if(d?.username&&!BUD.divers.has(d.username))BUD.divers.set(d.username,d);
+    if(!BUD.links&&o.links){BUD.links=o.links;BUD.askAt=new Map(o.askAt||[]);BUD.err=''}
+    FEED.restore(o.notices);
+    if(route().name==='buddies')render();else updateBuddyDot();
+    return o})
+}
+function arcSave(){   // after something loads: keep what is fresh, and what was kept before for the rest
+  const k=arcKey();if(!k)return;clearTimeout(BUDARC.t);
+  BUDARC.t=setTimeout(async()=>{
+    await arcLoad();if(arcKey()!==k)return;
+    const o={...(BUDARC.o||{})},fresh=BUD.links&&BUD.links!==o.links;
+    if(fresh){o.links=BUD.links;o.askAt=[...(BUD.askAt||[])]}
+    const n=FEED.alerts();if(n)o.notices=n;
+    if(BDIVE.ok&&BDIVE.account===ME().user)o.dives=pendingBuddyDives().map(x=>({buddy:x.buddy,name:x.request.name,start:x.request.fields.start,at:x.request.modified||0,did:x.d?.id||''}));
+    const L=o.links||{},names=new Set([...(L.buddies||[]),...(L.asks||[]),...(L.sent||[]),...(o.notices||[]).map(x=>x.who),...(o.dives||[]).map(x=>x.buddy)]);
+    o.divers=[...names].map(u=>BUD.divers.get(u)).filter(Boolean);
+    BUDARC.o=o;kvSet(k,o)},400)
 }
 const actAge=t=>t?' · '+esc(FEED.age(t)):'';
 function activityRows(){
@@ -8692,6 +8724,11 @@ const FEED=(()=>{
   seen=new Set(notices.map(n=>n.key));
   try{localStorage.setItem(localKey('seen'),JSON.stringify([...seen]))}catch{}
   updateBuddyDot()
+ }
+ const alerts=()=>current()&&ready?notices.map(({id,who,key,label,at})=>({id,who,key,label,at})):null;
+ function restore(list){   // what was kept on this phone, until iCloud answers
+  if(!current()||ready||notices.length||!Array.isArray(list))return;
+  notices=list.filter(n=>n&&typeof n.id==='string'&&valid(n.who)&&typeof n.key==='string'&&typeof n.label==='string'&&Number.isFinite(n.at))
  }
  function alertRows(){
   if(!current())return [];
@@ -9022,7 +9059,7 @@ const FEED=(()=>{
   const recent=posts.filter(p=>p.owner===me.username&&Date.now()-p.publishedAt<45000&&!mineRows.some(r=>r.id===p.id));
   for(const p of recent)archive.push({id:p.id,site:p.data.site,at:p.row.created});
   posts=recent.concat(result);more=result.length>=limit&&sources.length>limit;
-  loaded=Date.now();ready=true
+  loaded=Date.now();ready=true;arcSave()
  }
  let more=false;
  function refresh(force=false,target){
@@ -9919,7 +9956,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {failed:()=>!!failure&&!ready,postsBy:n=>ready?owners.get(n)||0:null,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {failed:()=>!!failure&&!ready,postsBy:n=>ready?owners.get(n)||0:null,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,alerts,restore,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 /* The dives in this logbook made with a buddy: tagged with their profile, or with their name typed in. */
@@ -10015,7 +10052,7 @@ async function budAct(el,fn){if(el.disabled)return;el.disabled=true;budPending(e
 
 /* A request and its answer contain no samples. Each diver publishes their own
    profile only after Slate verifies the answer and the identity of both creators. */
-const BDIVE={items:[],busy:false,at:0,error:'',account:null,again:false};
+const BDIVE={items:[],busy:false,at:0,error:'',account:null,again:false,ok:false};
 const buddyDiveAvailable=()=>!!(pubP()&&ME()&&budNames().length);
 const buddyDiveTime=d=>startMin(d.start);
 function buddyDivePair(start,exact=false){
@@ -10227,6 +10264,11 @@ function pendingBuddyDives(){
   return pending.filter(x=>!x.d||!pending.some(y=>y!==x&&y.d===x.d&&y.buddy===x.buddy));
 }
 function buddyDiveInbox(){
+  if(ME()&&!(BDIVE.ok&&BDIVE.account===ME().user))   // not checked yet: the ones kept on this phone, answered once back online
+    return (BUDARC.k===arcKey()&&BUDARC.o?.dives||[]).filter(x=>budNames().includes(x.buddy)).map(x=>{
+      const d=x.did&&S.dives.find(y=>y.id===x.did),at=new Date(x.start*60000).toISOString().slice(0,16);
+      const line=d?`Wants to add you to <button class="lnk" data-act="open" data-id="${esc(d.id)}">${esc((d.site||'a dive')+' · '+fDate(d.start))}</button>`:`Wants to add you to a dive on ${esc(fDate(at)+' at '+fTime(at))}`;
+      return {at:x.at,html:buddyPageRow(budName(x.buddy),`<small>${line}${actAge(x.at)}</small>`,'',BUD.divers.get(x.buddy)?.photo)}});
   return pendingBuddyDives()
     .map(x=>{
       // No dive at that time: accepting asks which one.
@@ -10243,11 +10285,11 @@ async function buddyDivesEnter(force=false){
   const me=ME();BDIVE.busy=true;BDIVE.at=Date.now();
   const signature=()=>JSON.stringify([BDIVE.items.map(x=>[x.d?.id,x.request.name,x.answer?.fields.state]),BDIVE.error]);
   const before=signature();
-  if(BDIVE.account!==me.user){BDIVE.items=[];BDIVE.account=me.user}
+  if(BDIVE.account!==me.user){BDIVE.items=[];BDIVE.account=me.user;BDIVE.ok=false}
   try{
     const items=await buddyDiveRefresh(me);
     if(ME()?.user!==me.user)return;
-    BDIVE.items=items;BDIVE.error='';
+    BDIVE.items=items;BDIVE.error='';BDIVE.ok=true;arcSave();
     buddyDiveTagAll(items);
   }catch(e){BDIVE.error='Could not check dive requests'}
   finally{
