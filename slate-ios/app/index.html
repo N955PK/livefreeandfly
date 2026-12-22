@@ -591,6 +591,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hero .big3 b{display:block;font-size:clamp(1.4rem,6.6vw,1.9rem);font-weight:700;letter-spacing:-.03em;line-height:1.1;color:var(--ink);white-space:nowrap}
 .hero .big3 small{font-size:.85rem;font-weight:600;color:var(--ink2);margin-left:2px;letter-spacing:0}
 .hero .big3 span{display:block;font-size:.85rem;color:var(--ink2);margin-top:3px}
+.dced{display:inline-flex;vertical-align:-2px;padding:0;margin:0 0 0 2px;min-height:0;border:0;background:none;color:var(--accent);cursor:pointer}.dced svg{width:13px;height:13px}.dced::before{content:'';position:absolute;inset:-12px}.dced{position:relative}
 .facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}
 .facts dt{font-size:.85rem;color:var(--ink2)}
 .facts dd{margin:1px 0 0;font-size:1rem;font-weight:600;overflow-wrap:anywhere}
@@ -2071,6 +2072,8 @@ function cleanDive(d){
   else o.profile=null;
   o.computer=o.computer&&typeof o.computer==='object'?{...o.computer,model:sOr(o.computer.model,80),serial:sOr(o.computer.serial,80),fw:sOr(o.computer.fw,80)}:{model:''};
   ['bat0','bat1','decoSec'].forEach(k=>{if(o.computer[k]!=null){const v=nOr(o.computer[k],0,k==='decoSec'?1e5:100);if(v==null)delete o.computer[k];else o.computer[k]=v}});
+  {const ok=new Set(Object.values(DCK)),keep=r=>{if(!r||typeof r!=='object')return null;const q={};for(const k in r)if(ok.has(k)&&(typeof r[k]==='number'&&isFinite(r[k])||typeof r[k]==='string'&&r[k].length<=80))q[k]=r[k];return Object.keys(q).length?q:null};
+    const r=keep(o.rec);if(r)o.rec=r;else delete o.rec;for(const g of o.gases){const q=keep(g.rec);if(q)g.rec=q;else delete g.rec}}
   if(o.profBy&&!(o.buddyProf&&typeof o.profBy==='object'&&typeof o.profBy.name==='string'&&o.profBy.name.trim()))delete o.profBy;
   else if(o.profBy)o.profBy={...(/^[a-z0-9_]{3,20}$/.test(o.profBy.id||'')?{id:o.profBy.id}:{}),name:o.profBy.name.trim().slice(0,60)};
   // A dive read from a Shearwater over Bluetooth once had the computer's time zone added to the time on its clock: put it back.
@@ -5226,7 +5229,7 @@ function viewDive(d){
   const warnUsed=g=>g.p0!=null&&g.p1!=null&&g.p0>=g.p1;
 
   /* ---- overview: the numbers that matter, then the shape of the dive, then the safety checks ---- */
-  const tempTxt=fT(an&&an.tMin!=null?an.tMin:d.tMin);
+  const tempTxt=fT(an&&an.tMin!=null&&!(d.rec&&'tMin' in d.rec)?an.tMin:d.tMin);   // a temperature corrected by hand is the one shown
   const usedBar=gases.reduce((a,g)=>warnUsed(g)?a+(g.p0-g.p1):a,0);
   const gasUsedTxt=sac?(imp()?(sac.used/CUFT).toFixed(0)+' ft³':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):(usedBar>0?fP(usedBar):'–'));
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(()=>{const b=breathing(d,an);return b?fSAC(b.l)+' est.':'–'})();
@@ -5237,11 +5240,11 @@ function viewDive(d){
   const bl=an?[]:lb.map(budPill);   // with a chart, buddies sit in its key under it
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
-  const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
+  const facts=[[tempTxt,'Water'+dcEd(d,'tMin')],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
   // buddies, then the rating, each on a line of its own
   const meta=[bl.length?`<div class="otags" role="list" aria-label="Buddies">${bl.join('')}</div>`:'',d.rating?`<div class="otags"><span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span></div>`:''].join('');
   const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
-  const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${clock}</b><span>Start</span></div></div></div>`;
+  const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth${dcEd(d,'maxDepth')}</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time${dcEd(d,'duration')}</span></div><div><b>${clock}</b><span>Start${dcEd(d,'start')}</span></div></div></div>`;
   const factsCard=facts||meta?`<div class="card">${facts?`<div class="st3">${facts}</div>`:''}${meta?`<div class="ovmeta">${meta}</div>`:''}</div>`:'';
   let profile='',tiles='';
   if(an){
@@ -5277,7 +5280,7 @@ function viewDive(d){
     const ok=g.p0!=null&&g.p1!=null,used=ok?Math.max(0,g.p0-g.p1):null;
     const vol=ok?(g.vol?(imp()?Math.round((freeL(g.vol,g.p0)-freeL(g.vol,g.p1))/CUFT)+' ft³':Math.round(freeL(g.vol,g.p0)-freeL(g.vol,g.p1))+' L'):fP(used)):null;
     const pr=ok?Math.round(pv(g.p0))+' → '+fP(g.p1):g.p0!=null?fP(g.p0)+' → –':g.p1!=null?'– → '+fP(g.p1):'–';
-    return `<div class="gcyl"><div class="mc-h" style="margin:0 0 6px"><span>${esc(g.name||'Gas')} <em>${esc((role(k)?role(k)+' · ':'')+gname(g))}</em>${k===0&&ok&&g.p0>RES()*1.1?'<button class="lnk" data-act="tank-legend" aria-label="What the tank bar shows">?</button>':''}</span>${pr!=='–'?`<b>${vol?vol+' used · ':''}${pr}</b>`:'<b class="na">No air data</b>'}</div>
+    return `<div class="gcyl"><div class="mc-h" style="margin:0 0 6px"><span>${esc(g.name||'Gas')} <em>${esc((role(k)?role(k)+' · ':'')+gname(g))}${dcEd(d,'o2',k)||dcEd(d,'he',k)}</em>${k===0&&ok&&g.p0>RES()*1.1?'<button class="lnk" data-act="tank-legend" aria-label="What the tank bar shows">?</button>':''}</span>${pr!=='–'?`<b>${vol?vol+' used · ':''}${pr}${dcEd(d,'p0',k)||dcEd(d,'p1',k)}</b>`:'<b class="na">No air data</b>'}</div>
 ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorded"></div>':''}${ok?`<div class="gbar" role="img" aria-label="${esc(pr)}"><i class="use" style="width:${(used/g.p0*100).toFixed(1)}%"></i><i class="rem" style="width:${(g.p1/g.p0*100).toFixed(1)}%"></i>${g.p0>RES()*1.1?`<u style="left:${((g.p0-RES())/g.p0*100).toFixed(1)}%" title="Reserve ${fP(RES())}"></u>`:''}</div>`:''}</div>`}).join('');
   const gasCard=gases.length?`<div class="card">${cyl}</div>`:'';
 
@@ -5293,12 +5296,12 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
   /* ---- details ---- */
   const tankName=g=>{const i=tankIdx(g);if(i>=0)return tankLabel(TANKS[i]);if(g.vol)return imp()?Math.round(freeL(g.vol,g.rated||200)/CUFT)+' ft³':r1(g.vol)+' L';return null};
   const groups=[
-    ['Conditions',[['Type',MODES[d.mode]||null],['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current?d.current.charAt(0).toUpperCase()+d.current.slice(1):null],['Entry',d.entry],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null],
+    ['Conditions',[['Type',MODES[d.mode]||null],['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current?d.current.charAt(0).toUpperCase()+d.current.slice(1):null],['Entry',d.entry],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null,dcEd(d,'surfP')],
       ['Discipline',d.mode==='free'?d.fdDisc:null],['Dives in session',d.mode==='free'?d.fdCount:null],['Longest breath-hold',d.mode==='free'&&d.fdHold?holdText(d.fdHold):null]]],
     ['Equipment',[['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],...gases.map((g,k)=>[gases.length>1?'Tank '+(k+1)+(g.name?' ('+g.name+')':''):'Tank',tankName(g)]),['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')]]],
-    ['Dive computer',[['Model',c.model],['Profile',d.buddyProf?'From a buddy’s computer':null],['Logging rate',logRate(d.profile)],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial],['Firmware',c.fw]]]
+    ['Dive computer',[['Model',c.model],['Profile',d.buddyProf?'From a buddy’s computer':null],['Logging rate',logRate(d.profile)],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null,dcEd(d,'gfLo')||dcEd(d,'gfHi')],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial,dcEd(d,'serial')],['Firmware',c.fw,dcEd(d,'fw')]]]
   ].map(([t,rows])=>[t,rows.filter(x=>x[1]!=null&&x[1]!=='')]).filter(x=>x[1].length);
-  const detailsCard=groups.map(([t,rows])=>`<div class="card"><h3>${t}</h3><dl class="rows">${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`).join('');
+  const detailsCard=groups.map(([t,rows])=>`<div class="card"><h3>${t}</h3><dl class="rows">${rows.map(([k,v,m])=>`<div><dt>${k}</dt><dd>${esc(v)}${m||''}</dd></div>`).join('')}</dl></div>`).join('');
   const sig=d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:'';
 
   /* the first thing on each tab is a slate, like those on Home, that ends just above the tab bar; charts in it take the room left */
@@ -5308,7 +5311,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
   if(tab==='deco')body=slate(tissueCard(an,carryBlock(d,an,nums)),false)+plots(['sgf','gf99'],156)+calc;
   else if(tab==='gas'){const noAir=!!an&&!hasMet(an,'sac')&&!hasMet(an,'pres'),sc=slateCharts(noAir?['dens','ppo2']:['sac','dens']);body=slate(gasCard+(()=>{   // the dive's gas figures in one row, each marked when past its limit; with no tank pressures oxygen pressure takes the place of breathing rate
       const md=an&&an.rate?an.rate.maxDens:null,g0=gases[0],ex=!an&&d.maxDepth>0&&g0&&!['ccr','free','gauge'].includes(d.mode)?(()=>{const pa=ambP(d.maxDepth,d.water,surfOf(d)),fo=(g0.o2||21)/100,fh=(g0.he||0)/100;return{po:pa*fo,dn:pa/1.01325*(fo*1.429+fh*0.1786+Math.max(0,1-fo-fh)*1.251)}})():null,row=[sacTxt!=='–'?st((sacTxt.endsWith(' est.')?'~':'')+sacTxt.replace(' est.',''),'Breathing rate'):(an||ex)&&d.mode!=='ccr'?st('–','Breathing rate','na'):'',
-        d.mode==='ccr'?(an&&an.spLogged&&an.loopPO!=null?st(an.loopPO.toFixed(2)+' bar','Loop ppO₂'):st(d.spHigh>0&&d.spSwitch>0?(d.setpoint||1.3).toFixed(1)+' / '+d.spHigh.toFixed(1):(d.setpoint||1.3).toFixed(1)+' bar','Setpoint')):'',
+        d.mode==='ccr'?(an&&an.spLogged&&an.loopPO!=null?st(an.loopPO.toFixed(2)+' bar','Loop ppO₂'):st(d.spHigh>0&&d.spSwitch>0?(d.setpoint||1.3).toFixed(1)+' / '+d.spHigh.toFixed(1):(d.setpoint||1.3).toFixed(1)+' bar','Setpoint'+(dcEd(d,'setpoint')||dcEd(d,'spHigh')||dcEd(d,'spSwitch')))):'',
         an&&an.bailSec>=30?st(fMin(an.bailSec/60),'On bailout'):'',md!=null?st(md.toFixed(1)+' g/L','Peak density',md>6.2?'bad':md>5.2?'warn':''):ex?st('~'+ex.dn.toFixed(1)+' g/L','Peak density',ex.dn>6.2?'bad':ex.dn>5.2?'warn':''):an?st('–','Peak density','na'):'',
         an?st(an.maxPO.toFixed(2)+' bar','Peak ppO₂',an.poC):ex?st('~'+ex.po.toFixed(2)+' bar','Peak ppO₂',ex.po>1.63?'bad':ex.po>1.4?'warn':''):''].join('');
       return row?`<div class="card"><div class="st3">${row}</div></div>`:''})()+(sc||ncyl(gases[0])),!!sc)+(noAir?'':plots(['pres','ppo2','cns']))}   // with no air data the slate is the whole page
@@ -6796,7 +6799,7 @@ function collectForm(){
   if($('#f-sp')){d.setpoint=num(v('f-sp'))||1.3;const hi=num(v('f-sph')),sw=dIn(num(v('f-sps')));if(hi>0&&sw>0){d.spHigh=hi;d.spSwitch=sw}else{delete d.spHigh;delete d.spSwitch}}
   if($('#f-fdd')){d.fdDisc=FDISC.includes(v('f-fdd'))?v('f-fdd'):null;const n=num(v('f-fdn'));d.fdCount=n>0?Math.min(1000,Math.round(n)):null;d.fdHold=holdIn(v('f-fdh'))}
   else d.gases=(d.gases||[]).map((g,k)=>{
-    const ng={name:v('g-n-'+k).trim()||('T'+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);if(g.def&&ng.o2===g.o2&&ng.he===g.he)ng.def=1;
+    const ng={name:v('g-n-'+k).trim()||('T'+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);if(g.def&&ng.o2===g.o2&&ng.he===g.he)ng.def=1;if(g.rec)ng.rec={...g.rec};
     const vol=num(v('g-v-'+k));
     if(imp()){const rp=pIn(num(v('g-r-'+k))||3000);ng.rated=rp;ng.vol=vol?Math.round(vol*CUFT*1.01325*zAir(rp)/rp*100)/100:null}else{ng.vol=vol;ng.rated=g.rated||200}
     ng.p0=rng(pIn(num(v('g-p0-'+k))),0,400);ng.p1=rng(pIn(num(v('g-p1-'+k))),0,400);
@@ -6895,15 +6898,40 @@ function dcFields(d){
     const c=d.computer||{};if(has(c.serial))out.add('f-ser');if(has(c.fw))out.add('f-fw');
     (d.gases||[]).forEach((g,k)=>{if(!g.def)out.add('g-o-'+k).add('g-h-'+k)});
   }
+  const back=Object.fromEntries(Object.entries(DCK).map(([i,k])=>[k,i]));   // a value changed before stays the computer's to guard
+  for(const k in d.rec||{})if(back[k])out.add(back[k]);
+  (d.gases||[]).forEach((g,i)=>{for(const k in g.rec||{})if(back[k])out.add(back[k]+'-'+i)});
   return out;
 }
 function dcLock(){
   const d=SH&&SH.draft;if(!dcOwn(d))return;SH.unl=SH.unl||new Set();
-  SH.rec=SH.rec||dcFields(d);   // judged once, on the dive as it was opened; the tanks' locks move with them
+  if(!SH.rec){SH.rec=dcFields(d);SH.base=JSON.parse(JSON.stringify(d))}   // judged once, on the dive as it was opened; the tanks' locks move with them
   for(const id of SH.rec){const el=$('#'+id),f=el&&el.closest('label.f');if(!f||el.value===''||SH.unl.has(id))continue;
     el.readOnly=true;el.tabIndex=-1;f.classList.add('lk');f.dataset.act='dc-unlock';f.dataset.f=id;
     const i=document.createElement('span');i.className='dcic';i.setAttribute('aria-hidden','true');i.innerHTML=DCIC;i.style.height=(el.closest('.when-in')||el).offsetHeight+'px';f.appendChild(i)}
 }
+/* each locked field: where it lives on the dive, how the form writes it (two values the form shows alike are the same), how the page shows it */
+const DCK={'f-start':'start','f-max':'maxDepth','f-dur':'duration','f-tmin':'tMin','f-surf':'surfP','f-sp':'setpoint','f-sph':'spHigh','f-sps':'spSwitch','f-gflo':'gfLo','f-gfhi':'gfHi','f-ser':'serial','f-fw':'fw','g-o':'o2','g-h':'he','g-p0':'p0','g-p1':'p1'};
+const DCFORM={maxDepth:v=>r1(dv(v)),duration:r1,tMin:v=>r1(tv(v)),surfP:v=>Math.round(v*1000),spSwitch:v=>r1(dv(v)),p0:v=>Math.round(pv(v)),p1:v=>Math.round(pv(v))};
+const DCVIEW={start:whenFace,maxDepth:v=>fD(v),duration:fMin,tMin:fT,surfP:v=>Math.round(v*1000)+' mbar',setpoint:v=>v+' bar',spHigh:v=>v+' bar',spSwitch:v=>fD(v),o2:v=>v+'%',he:v=>v+'%',p0:fP,p1:fP};
+const dcSame=(k,a,b)=>{const f=x=>x==null||x===''?'':String((DCFORM[k]||String)(x));return f(a)===f(b)};
+/* where a field's value is kept: the dive, its computer, or one of its tanks; and where the computer's own value is kept once changed */
+const dcRef=(d,id)=>{const m=/^(g-\w+)-(\d+)$/.exec(id),k=DCK[m?m[1]:id];if(!k)return null;
+  if(m){const g=(d.gases||[])[+m[2]];return g?{o:g,k,rec:()=>g.rec=g.rec||{},had:g.rec}:null}
+  const o=k==='serial'||k==='fw'?d.computer=d.computer||{}:d;return {o,k,rec:()=>d.rec=d.rec||{},had:d.rec}};
+/* on saving: a recorded value changed keeps the computer's beside it; changed back, the mark goes */
+function dcMark(d){
+  if(!SH||!SH.base||!SH.unl)return;
+  for(const id of SH.unl){const r=dcRef(d,id),b=dcRef(SH.base,id);if(!r||!b)continue;
+    const had=r.had&&Object.prototype.hasOwnProperty.call(r.had,r.k),orig=had?r.had[r.k]:b.o[r.k];
+    if(dcSame(r.k,r.o[r.k],orig)){if(had)delete r.had[r.k]}else if(!had&&orig!=null&&orig!=='')r.rec()[r.k]=orig}
+  if(d.rec&&!Object.keys(d.rec).length)delete d.rec;
+  for(const g of d.gases||[])if(g.rec&&!Object.keys(g.rec).length)delete g.rec;
+}
+/* on the dive page: a small pencil by a figure that was changed from what the computer recorded */
+const dcEd=(d,k,gi)=>{const r=gi!=null?(d.gases||[])[gi]?.rec:d.rec;if(!r||!(k in r))return '';
+  return ` <button type="button" class="dced" data-act="dc-edited" data-d="${esc(d.id)}" data-k="${k}"${gi!=null?` data-g="${gi}"`:''} aria-label="Edited">${PENCIL}</button>`};
+const PENCIL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>';
 const DCIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/></svg>';
 function initSig(){
   const c=$('#sig');if(!c)return;
@@ -7720,8 +7748,13 @@ const ACT={
   'add-buddy':()=>openBuddySearch(),
   'import-menu':el=>openPop('Import dives',importMenuItems(),el),
   'pop-close':()=>closePop(),
+  'dc-edited':el=>{const d=S.dives.find(x=>x.id===el.dataset.d);if(!d)return;const g=el.dataset.g,r=g!=null?(d.gases||[])[+g]?.rec:d.rec,k=el.dataset.k;if(!r||!(k in r))return;
+    const o=g!=null?d.gases[+g]:d,w=x=>x in r?r[x]:o[x];   // a pair is told whole: 30/70, 200 → 50 bar, Nx32
+    const v=/^gf/.test(k)?Math.round(w('gfLo'))+'/'+Math.round(w('gfHi')):/^p[01]$/.test(k)?Math.round(pv(w('p0')))+' → '+fP(w('p1')):/^(o2|he)$/.test(k)?gname({o2:w('o2'),he:w('he')}):(DCVIEW[k]||String)(r[k]);
+    toast(`${d.computer&&d.computer.model||'Your dive computer'} recorded ${v}`)},
   'dc-unlock':el=>{const d=SH&&SH.draft,id=el.dataset.f;if(!d||!id)return;const m=d.computer&&d.computer.model;
-    confirmBox('Change a recorded value?',`${m||'Your dive computer'} recorded this.`,'Change',()=>{confirmBox.close();SH.unl.add(id);SH.dirty=true;
+    const r=dcRef(d,id),was=r&&r.had&&r.k in r.had?(DCVIEW[r.k]||String)(r.had[r.k]):null;
+    confirmBox('Change a recorded value?',`${m||'Your dive computer'} recorded ${was!=null?was:'this'}.`,'Change',()=>{confirmBox.close();SH.unl.add(id);SH.dirty=true;
       const f=$('#frm label.f.lk[data-f="'+id+'"]'),e=$('#'+id);if(!f||!e)return;f.classList.remove('lk');delete f.dataset.act;f.querySelector('.dcic')?.remove();e.readOnly=false;e.removeAttribute('tabindex');setTimeout(()=>e.focus(),250)},true)},
   'edit-dive':el=>{const d=S.dives.find(x=>x.id===el.dataset.id);if(!d)return;closePop();SH={draft:JSON.parse(JSON.stringify(d))};showDiveSheet()},
   'merge-dive':el=>{
@@ -7795,7 +7828,7 @@ const ACT={
     if(!d.maxDepth&&!(d.profile&&d.profile.length)){need('f-max','Add a max depth.');return}
     if(!d.duration){need('f-dur','Add the dive duration.');return}
     if(!d.site)d.site='Untitled dive';
-    accentDive(d);
+    accentDive(d);dcMark(d);
     if(d.profile&&!d.maxDepth)d.maxDepth=Math.max(...d.profile.map(s=>s[1]));
     const isNew=!d.id;if(isNew)d.id=uid();
     d.gases=(d.gases||[]).filter(g=>g.o2);
@@ -7810,7 +7843,7 @@ const ACT={
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:n?50:21,he:0,name:'T'+(n+1),vol:11.1,rated:PSI3K});showDiveSheet(true)},
   'rm-gas':el=>{collectForm();const k=+el.dataset.k;SH.draft.gases.splice(k,1);
     const shift=set=>set&&new Set([...set].flatMap(id=>{const m=/^(g-\w+-)(\d+)$/.exec(id);return !m?[id]:+m[2]===k?[]:[m[1]+(+m[2]>k?m[2]-1:m[2])]}));   // the locks follow their tanks
-    SH.rec=shift(SH.rec);SH.unl=shift(SH.unl);showDiveSheet(true)},
+    SH.rec=shift(SH.rec);SH.unl=shift(SH.unl);if(SH.base&&SH.base.gases)SH.base.gases.splice(k,1);showDiveSheet(true)},
   'back-home':()=>goBack(),
   disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
   jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JH=el.dataset.s;$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));{const bar=el.parentElement;if(bar&&bar.scrollWidth>bar.clientWidth)bar.scrollTo({left:el.offsetLeft-16,behavior:'smooth'})}e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
