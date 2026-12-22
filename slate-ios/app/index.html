@@ -3744,24 +3744,27 @@ function drawProfile(d){
 let SLH=156;   // the height of a chart in a dive slate, set so the slate ends just above the tab bar
 function slateFloor(){const nr=$('#nav')&&$('#nav').getBoundingClientRect();return nr&&nr.width>innerWidth*.5&&nr.top>innerHeight*.5?nr.top-12:innerHeight-16}   // the tab bar across the foot of a phone; on a wide screen it is at the side
 function fitSlate(d,root=$('#app')){   // before anything is shown: grow or shrink the slate's charts so it ends above the tab bar
-  const sl=$('.dslate',root),an=analysisFor(d);if(!sl)return;
+  const sl=$('.dslate',root),an=analysisFor(d);if(!sl||!sl.offsetHeight)return;   // not laid out: nothing to measure
+  /* Measured as the page will stand, at the top and at rest: where the slate is in the page's own layout, which a page
+     still sliding, scaling, or scrolled from the one before does not change; sizes on screen are taken back to that scale */
+  const k=sl.getBoundingClientRect().height/sl.offsetHeight||1,top=()=>{let y=0;for(let e=sl;e;e=e.offsetParent)y+=e.offsetTop;return y},bottom=()=>top()+sl.offsetHeight,hOf=e=>e.getBoundingClientRect().height/k,wOf=e=>e.getBoundingClientRect().width/k;
   const floor=slateFloor();
   const tis=$('#tissue',sl);
-  if(tis&&an){const gap=floor-sl.getBoundingClientRect().bottom;   // Deco: the room left goes to the tissue grid and the bars, so there is more to read
+  if(tis&&an){const gap=floor-bottom();   // Deco: the room left goes to the tissue grid and the bars, so there is more to read
     if(Math.abs(gap)>1){const cv=$('#heat',tis),tb=$('svg.tbars',tis),hg=Math.min(gap*.6,200),bg=Math.min(gap-hg,160);   // short of room, they shrink instead, so the slate never runs under the tab bar
-      if(cv){const h=Math.max(90,cv.getBoundingClientRect().height+hg)+'px',gu=$('.hgut',tis);cv.style.height=h;if(gu)gu.style.height=h}
-      if(tb){const u=320/tb.getBoundingClientRect().width;$('#tbars',tis).innerHTML=tissueBars(an,Math.max(60,Math.round(+tb.dataset.h+bg*u)))}}}
-  if(!sl.classList.contains('fill')||!an){const h=floor-sl.getBoundingClientRect().top;if(h>sl.offsetHeight)sl.style.minHeight=h+'px';return}   // nothing in it stretches: it still reaches down to the same line
+      if(cv){const h=Math.max(90,hOf(cv)+hg)+'px',gu=$('.hgut',tis);cv.style.height=h;if(gu)gu.style.height=h}
+      if(tb){const u=320/wOf(tb);$('#tbars',tis).innerHTML=tissueBars(an,Math.max(60,Math.round(+tb.dataset.h+bg*u)))}}}
+  if(!sl.classList.contains('fill')||!an){const h=floor-top();if(h>sl.offsetHeight)sl.style.minHeight=h+'px';return}   // nothing in it stretches: it still reaches down to the same line
   for(let k=0;k<3;k++){
-    const gap=floor-sl.getBoundingClientRect().bottom;if(Math.abs(gap)<2)break;
+    const gap=floor-bottom();if(Math.abs(gap)<2)break;
     const pc=$('#pc',sl);
-    if(pc){const s=pc.getBoundingClientRect().height/PH||1,h=Math.round(clamp(PH+gap/s,120,900));if(h===PH)break;
+    if(pc){const s=hOf(pc)/PH||1,h=Math.round(clamp(PH+gap/s,120,Math.max(120,Math.min(900,floor/s))));   // never taller than the screen has room forif(h===PH)break;
       PH=h;pc.outerHTML=profChart(an,d)}
-    else{const cs=$$('.mc svg.chart',sl);if(!cs.length)break;const s=cs[0].getBoundingClientRect().height/SLH||1,h=Math.round(clamp(SLH+gap/s/cs.length,80,400));if(h===SLH)break;
+    else{const cs=$$('.mc svg.chart',sl);if(!cs.length)break;const s=hOf(cs[0])/SLH||1,h=Math.round(clamp(SLH+gap/s/cs.length,80,Math.max(80,Math.min(400,floor/s/cs.length))));if(h===SLH)break;
       SLH=h;cs.forEach(c=>{c.closest('.mc').outerHTML=metChart(an,c.dataset.k,SLH)})}
   }
-  const sc=$('.mc svg.chart',sl),px=sc&&sc.getBoundingClientRect().height;   // the charts below are drawn as tall on screen as the slate's
-  if(px)$$('.mc svg.chart',root).forEach(c=>{if(sl.contains(c))return;const h=Math.round(px*PW/c.getBoundingClientRect().width);if(h!==+c.dataset.h)c.closest('.mc').outerHTML=metChart(an,c.dataset.k,h)});
+  const sc=$('.mc svg.chart',sl),px=sc&&hOf(sc);   // the charts below are drawn as tall on screen as the slate's
+  if(px)$$('.mc svg.chart',root).forEach(c=>{if(sl.contains(c))return;const h=Math.round(px*PW/wOf(c));if(h!==+c.dataset.h)c.closest('.mc').outerHTML=metChart(an,c.dataset.k,h)});
 }
 function bindDive(d){
   const an=analysisFor(d);if(!an)return;bindProfile(an);
@@ -4215,7 +4218,7 @@ function pagerClose(go){
   if(go){lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to;onHash.early=location.hash;onHash();   // drawn now, not when the browser gets round to it, so a quick swipe back starts from this page
     if(cap&&NAVT)NAVT={l:cap.bl,t:cap.at,w:cap.bw,h:NAVT.h}}   // the capsule is already under the new tab: the bar is redrawn with it there, not sent back to slide over again
   for(const el of out){el.style.transition='';el.style.transform=''}
-  requestAnimationFrame(()=>{inn.remove();stripHold(false);if(!go)navThumb(true)})}
+  requestAnimationFrame(()=>{inn.remove();if(PG)return;stripHold(false);if(!go)navThumb(true)})}   // a swipe begun since keeps the strip over its own page
 function pagerSettle(go){settleSwipe(PG,go,pagerClose)}
 
 /* ---- a page opened from another (a dive from the list, the map from Home) slides in over it, and slides back off it:
