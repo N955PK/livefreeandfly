@@ -226,17 +226,10 @@ details[open]>summary{margin-bottom:10px}
 @media (min-width:860px){.toast{bottom:24px}}
 /* charts */
 .chartwrap{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.buddy-legend span{overflow-wrap:anywhere}
-.buddy-legend svg{flex:none}
 /* the warnings' key sits in the plot's bottom right corner, which the end of a dive near the surface leaves empty */
 .legend.plot-key{position:absolute;right:6px;bottom:calc(26 / 240 * 100% + 6px);margin:0;flex-direction:column;align-items:flex-end;gap:2px;font-size:.75rem;pointer-events:none;
   padding:3px 8px;border-radius:8px;background:color-mix(in srgb,var(--surface) 80%,transparent)}
-.buddy-legend>*{height:28px;padding:0 12px 0 10px;border-radius:999px;background:var(--surface);font-weight:600;color:var(--ink)}
-.buddy-legend button{display:flex;align-items:center;gap:6px;margin:0;border:0;font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:opacity .15s,transform .2s cubic-bezier(.32,.72,0,1)}
-.buddy-legend button:active{transform:scale(.92)}
-.buddy-legend button{font-weight:600;color:var(--ink)}
 :is(.dive,.ins,.hl,.hcard):has(button:active){transform:none!important}   /* a button inside a card presses alone; the card stays still */
-.buddy-legend button[aria-pressed=false]{opacity:.4}
 svg.chart{width:100%;height:auto;display:block;overflow:visible}
 .chart .grid line{stroke:var(--line);stroke-width:1}
 .chart .grid line.faint{opacity:.55}
@@ -1013,6 +1006,7 @@ html{touch-action:pan-y pinch-zoom}
 :is(#app,#pgin) .st3 .bad b{color:var(--coral)}
 :is(#app,#pgin) .ovmeta{margin:14px 0 0;text-align:center;font-size:.85rem;color:var(--ink2)}
 .otags{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+.buddy-key{margin-top:12px}.otag.ring{box-shadow:inset 0 0 0 1.5px var(--ring)}.buddy-key .otag[aria-pressed=false]{opacity:.4}.buddy-key button.otag{cursor:pointer;transition:opacity .15s,transform .2s cubic-bezier(.32,.72,0,1)}.buddy-key button.otag:active{transform:scale(.92)}
 .otags+.otags{margin-top:8px}
 .olbl{font-size:.8rem;color:var(--ink2);margin-right:2px}
 .otag{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;border:0;background:var(--surface);font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);white-space:nowrap}
@@ -1020,8 +1014,8 @@ html{touch-action:pan-y pinch-zoom}
 .otag.on:active{transform:scale(.92)}
 .otag.p{gap:7px;padding-left:3px}
 .otag.p .buddy-avatar{width:22px;height:22px;font-size:.6rem}
+.otag{padding-top:2px}.otag .buddy-avatar{margin-top:-2px}   /* the name sits a pixel lower so it looks centred */
 .otags .stars2{font-size:1rem}
-.buddy-legend{justify-content:center}
 :is(#app,#pgin) .ovmeta .stars2{color:var(--amber);letter-spacing:1px;white-space:nowrap}
 :is(#app,#pgin) button.ist[disabled]{opacity:1;color:var(--ink);cursor:default}
 :is(#app,#pgin) button.ist{border:0;margin:0;font:inherit;color:inherit;text-align:center;min-width:0;cursor:pointer;display:block}
@@ -5117,8 +5111,10 @@ function viewDive(d){
   const gasUsedTxt=sac?(imp()?(sac.used/CUFT).toFixed(0)+' ft³':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):(usedBar>0?fP(usedBar):'–'));
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(()=>{const b=breathing(d,an);return b?fSAC(b.l)+' est.':'–'})();
   const lb=loggedBuddies(d),gp=an?grpProfiles(d):[],SN=shortNames([...lb.map(b=>b.name),...gp.map(x=>x.name),profOwner(d)]);
-  const bl=lb.map(b=>b.id&&budNames().includes(b.id)?
-    `<button class="otag p on" data-act="logged-profile" data-u="${esc(b.id)}" aria-label="${esc(b.name)}">${buddyAvatar(b.name,BUD.divers.get(b.id)?.photo)}${esc(SN.get(b.name))}</button>`:`<span class="otag p" role="listitem" title="${esc(b.name)}">${buddyAvatar(b.name)}${esc(SN.get(b.name))}</span>`);
+  const budPill=b=>b.id&&budNames().includes(b.id)?
+    `<button class="otag p on" data-act="logged-profile" data-u="${esc(b.id)}" aria-label="${esc(b.name)}">${buddyAvatar(b.name,BUD.divers.get(b.id)?.photo)}${esc(SN.get(b.name))}</button>`:`<span class="otag p" role="listitem" title="${esc(b.name)}">${buddyAvatar(b.name)}${esc(SN.get(b.name))}</span>`;
+  const lcN=n=>String(n||"").trim().toLowerCase(),sameBud=(b,x)=>(b.id&&b.id===x.key)||lcN(b.name)===lcN(x.name);
+  const bl=an?[]:lb.map(budPill);   // with a chart, buddies sit in its key under it
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
   const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
@@ -5131,8 +5127,10 @@ function viewDive(d){
   if(an){
     const pc=profChart(an,d);
     const buddies=grpProfiles(d);
-    const buddyKey=buddies.length||d.buddyProf?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:profOwner(d),color:'var(--accent)',opacity:1},...buddies].map((x,i)=>{const key=`<svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(SN.get(x.name)||x.name)}`;
-      return i?`<button type="button" data-act="buddy-line" data-b="${i-1}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}">${key}</button>`:`<span>${key}</span>`}).join('')}</div>`:'';   // a buddy's name shows or hides their line
+    const traced=buddies.map((x,i)=>{const b=lb.find(b=>sameBud(b,x)),id=b?.id||x.key,ph=BUD.divers.get(id)?.photo;
+      return `<button type="button" class="otag p ring" style="--ring:${x.color}" data-act="buddy-line" data-b="${i}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}" aria-label="${esc(x.name)}">${buddyAvatar(x.name,ph)}${esc(SN.get(x.name)||x.name)}</button>`});
+    const rest=lb.filter(b=>!buddies.some(x=>sameBud(b,x))).map(budPill);
+    const buddyKey=traced.length||rest.length||d.buddyProf?`<div class="otags buddy-key" role="group" aria-label="Buddies">${traced.length||d.buddyProf?`<span class="otag ring" style="--ring:var(--accent)">${esc(SN.get(profOwner(d))||profOwner(d))}</span>`:''}${traced.join('')}${rest.join('')}</div>`:''   // a buddy's name shows or hides their line
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','> '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
     profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}${leg.length?`<div class="legend plot-key">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>${buddyKey}</div>`;
@@ -10145,7 +10143,7 @@ function grpProfiles(d){
     const color=`var(${BUDDY_COLORS[i%BUDDY_COLORS.length]})`;
     const gap=start&&x.start?x.start-start:0,offset=Math.abs(gap)<=5?gap*60:0;   // a few minutes apart is real; more is their clock
     const points=x.samples.filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=0&&q[1]>=0).map(q=>[q[0]+offset,q[1]]);
-    return points.length>1?[{name:x.name,points,color,opacity:.65}]:[];
+    return points.length>1?[{key:x.key,name:x.name,points,color,opacity:.65}]:[];
   });
 }
 async function diveCardOpen(id){
