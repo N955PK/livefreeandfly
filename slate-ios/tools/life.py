@@ -149,7 +149,8 @@ PICKS = None
 
 def picks():
     """tools/photo-picks.json: by hand, the photo to show for a species, as {taxon id: {"photo": id, "obs": observation id
-    or null for one of the species' own photos, "why": ...}}."""
+    or null for one of the species' own photos, "why": ...}}, or, for a photo from Wikimedia Commons, {"commons": its
+    file name, "url": the original's address, "by": its author, "lic": "cc0", "cc-by", "cc-by-sa" or "pd", "why": ...}."""
     global PICKS
     if PICKS is None:
         path = os.path.join(HERE, 'photo-picks.json')
@@ -162,6 +163,9 @@ def picked(t):
     k = picks().get(t['id'])
     if not k:
         return None
+    if k.get('commons'):
+        return {'id': k['commons'], 'url': k['url'], 'license_code': k['lic'], 'attribution': k['by'],
+                'src': 'Wikimedia Commons', 'name': 'commons/' + k['url'].rsplit('/', 1)[-1]}
     if k.get('obs'):
         j = get(f'https://api.inaturalist.org/v1/observations/{k["obs"]}', f'obs1/{k["obs"]}.json')
         ps = [p for o in j.get('results') or [] for p in o.get('photos') or []]
@@ -199,7 +203,7 @@ def save_images(tid, p):
         return True
     url = re.sub(r'/(square|small|medium|large|thumb)\.', '/original.', p['url'])
     try:
-        raw = get(url, binary=True)
+        raw = get(url, p.get('name'), binary=True)   # a Commons original is kept, as the pages it is credited on are
         im = Image.open(io.BytesIO(raw)).convert('RGB')
     except Exception as e:
         print(f'  photo {tid}: {e}', flush=True)
@@ -732,6 +736,9 @@ def photos():
             continue
         if save_images(row['id'], p):
             row['by'], row['lic'] = credit(p.get('attribution')), p['license_code']
+            row.pop('src', None)
+            if p.get('src'):
+                row['src'] = p['src']
             print(f'  {row["id"]} {row["c"] or row["s"]}: {row["by"]}', flush=True)
     with open(path, 'w') as f:
         json.dump(guide, f, ensure_ascii=False, separators=(',', ':'))
@@ -772,6 +779,8 @@ def main():
         if ok:
             row['by'] = credit(p.get('attribution'))
             row['lic'] = p['license_code']
+            if p.get('src'):
+                row['src'] = p['src']   # where the photo is from, when it is not iNaturalist
         out.append(row)
         if k % 100 == 0:
             print(f'  {k}/{len(rows)}', flush=True)
