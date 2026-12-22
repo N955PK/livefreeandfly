@@ -1124,6 +1124,27 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddy-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:color-mix(in srgb,var(--accent) 13%,var(--wash));color:var(--accent);font-size:.8rem;font-weight:700}
 .buddy-avatar .ini{text-box:trim-both cap alphabetic}   /* the capitals themselves are centred, whatever the font */
 .buddy-avatar img{display:block;min-width:0;min-height:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+#cardwin{position:fixed;inset:0;z-index:90;background:#0b0f14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));animation:cwin .2s ease-out}
+#cardwin.gone{opacity:0;transition:opacity .2s}#cardwin .cw-btns{width:min(100%,520px)}
+@media (prefers-reduced-motion:reduce){#cardwin{animation:none}#cardwin.gone{transition:none}}
+#cardwin .btn:not(.primary){background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
+.ccard{container-type:inline-size;display:flex;flex-direction:column;justify-content:space-between;width:100%;aspect-ratio:1.586;box-sizing:border-box;padding:16px 18px;border-radius:16px;color:#fff;text-align:left;overflow:hidden;
+  background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.14) 0%,transparent 60%),linear-gradient(150deg,color-mix(in srgb,var(--accent) 70%,#00131a),color-mix(in srgb,var(--accent) 30%,#00131a));box-shadow:0 10px 24px -14px color-mix(in srgb,var(--accent) 70%,#000)}
+.ccard.big{width:min(100%,520px);border-radius:22px}
+/* the type scales with the card, as on a printed one, so every card reads alike at any size */
+.cc-ag{font-weight:800;font-size:5cqi;letter-spacing:.06em}
+.cc-lv{font-weight:700;font-size:6.2cqi;line-height:1.2;letter-spacing:-.01em}
+.cc-ft{display:flex;justify-content:space-between;gap:4cqi}.cc-ft>span{min-width:0}.cc-ft>span:first-child{flex:0 1 auto}
+.cc-ft i{display:block;font-style:normal;font-size:2.9cqi;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.7)}
+.cc-ft b{display:block;font-size:3.9cqi;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ccbtn{display:block;padding:0;border:0;background:none;border-radius:16px;cursor:pointer;font:inherit}.ccbtn:active{transform:scale(.985)}
+.ccards{display:flex;flex-direction:column;gap:14px;max-width:520px;margin:0 auto}
+.ccrow{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -16px;padding:0 16px 4px}.ccrow::-webkit-scrollbar{display:none}
+.ccrow>.ccbtn{flex:0 0 min(82%,340px);scroll-snap-align:start}.ccrow>.ccbtn:only-child{flex-basis:min(100%,400px)}
+.certstrip .btn.wide{gap:8px;justify-content:center}
+.hcard.tgc{padding:16px;display:flex;flex-direction:column;justify-content:flex-start;gap:12px}.tgc>:is(.ccard,.tgc-none){margin:auto 0}
+.tgc-none{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 0;font-size:.92rem;font-weight:600;color:var(--ink2)}.tgc-none svg{width:28px;height:28px;color:var(--accent)}
+.tgc-more{font-size:.85rem;color:var(--ink2);text-align:center}
 #cropwin{position:fixed;inset:0;z-index:90;background:#0b0f14;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));animation:cwin .2s ease-out}
 #cropwin.gone{opacity:0;transition:opacity .2s}
 @keyframes cwin{from{opacity:0}}
@@ -1876,7 +1897,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
-let S={dives:[],gear:[],sites:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038}};
+let S={dives:[],gear:[],sites:[],certs:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038}};
 let memOnly=false,corrupt=false;
 const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
 /* Dive photos. In the iPhone app each photo is a file of its own, named by a hash of its bytes, and a dive holds "ph:"
@@ -2056,9 +2077,12 @@ function cleanGear(g){
 const cleanSite=x=>{if(!x||typeof x!=='object')return null;const lat=+x.lat,lon=+x.lon,name=sOr(x.name,200).trim();   // one of your own sites
   if(!name||!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return null;
   const o={id:safeId(x.id)||uid(),name,lat,lon};if(x.place)o.place=sOr(x.place,200);if(+x._u)o._u=+x._u;return o};
+const cleanCert=x=>{if(!x||typeof x!=='object')return null;   // a certification card: who issued it, what it is, its number, and when
+  const o={id:safeId(x.id)||uid(),agency:sOr(x.agency,40).trim(),level:sOr(x.level,80).trim(),num:sOr(x.num,40).trim(),date:typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''};
+  if(!o.agency&&!o.level)return null;if(+x._u)o._u=+x._u;return o};
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
 /* what was deleted and when, kept so that iCloud sync can pass a deletion on to the other devices */
-const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear'||t.kind==='site')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
+const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear'||t.kind==='site'||t.kind==='cert')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
 const CLOCK0=(()=>{try{return new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hour12===false?'24':'12'}catch(e){return '12'}})();   // what the device itself uses, until the person chooses
 function cleanSettings(o){
   const d={units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
@@ -2079,7 +2103,7 @@ function applyRaw(r,fromIdb){
     corrupt=true;if(!fromIdb)try{localStorage.setItem(KEY+'-unreadable-'+Date.now(),r)}catch{}
     return false}
   if(!o||typeof o!=='object'){corrupt=true;return false}
-  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.sites=cleanList(o.sites,cleanSite);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
+  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.sites=cleanList(o.sites,cleanSite);S.certs=cleanList(o.certs,cleanCert);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
   SZ=r.length;
   return true;
 }
@@ -2173,15 +2197,15 @@ function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}el
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
-const SEEN={ready:false,dives:new Map(),gear:new Map(),sites:new Map()};
+const SEEN={ready:false,dives:new Map(),gear:new Map(),sites:new Map(),certs:new Map()};
 const strHash=j=>{let h=0;for(let i=0;i<j.length;i++)h=(h*31+j.charCodeAt(i))|0;return j.length+':'+h};
 function feedStamp(d){
   if(d.feedId)return strHash(JSON.stringify([d.feedId,d.site,d.place,d.loc,d.lat,d.lon,d.siteMatch,d.duration,d.tMin,d.notes,d.profile,d.photos,d.slateBuddies]))
 }
-function noteSeen(){['dives','gear','sites'].forEach(k=>{const m=new Map();S[k].forEach(o=>m.set(o.id,{u:o._u||0,h:strHash(JSON.stringify(o)),f:feedStamp(o)}));SEEN[k]=m});SEEN.ready=true}
+function noteSeen(){['dives','gear','sites','certs'].forEach(k=>{const m=new Map();S[k].forEach(o=>m.set(o.id,{u:o._u||0,h:strHash(JSON.stringify(o)),f:feedStamp(o)}));SEEN[k]=m});SEEN.ready=true}
 function trackChanges(){
   if(!SEEN.ready)return;
-  [['dive','dives'],['gear','gear'],['site','sites']].forEach(([kind,k])=>{
+  [['dive','dives'],['gear','gear'],['site','sites'],['cert','certs']].forEach(([kind,k])=>{
     const was=SEEN[k],now=new Map(),gone=new Map();S.tomb.forEach(t=>{if(t.kind===kind)gone.set(t.id,t.u)});
     S[k].forEach(o=>{
       const w=was.get(o.id);let h=strHash(JSON.stringify(o)),put=false;
@@ -2199,13 +2223,13 @@ function trackChanges(){
    with its own copy, and writes the result back when that differs. Joining: for each dive or gear item the copy edited
    last wins, and a deletion wins over an edit made before it. Settings stay with each device. */
 const CL={P:null,known:false,avail:false,busy:false,again:false,t:0,at:0,err:''};
-const cloudDoc=o=>({dives:cleanList(o.dives,cleanDive),gear:cleanList(o.gear,cleanGear),sites:cleanList(o.sites,cleanSite),tomb:cleanTomb(o.tomb)});
-const cloudSig=d=>[d.dives.map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.gear.map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.sites||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.tomb.map(t=>t.kind+t.id+'@'+t.u).sort().join(',')].join('|');
+const cloudDoc=o=>({dives:cleanList(o.dives,cleanDive),gear:cleanList(o.gear,cleanGear),sites:cleanList(o.sites,cleanSite),certs:cleanList(o.certs,cleanCert),tomb:cleanTomb(o.tomb)});
+const cloudSig=d=>[d.dives.map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.gear.map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.sites||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.certs||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.tomb.map(t=>t.kind+t.id+'@'+t.u).sort().join(',')].join('|');
 function cloudMerge(docs){   // the first is this device's copy
-  const tomb=new Map(),items={dive:new Map(),gear:new Map(),site:new Map()},mine=docs[0];
+  const tomb=new Map(),items={dive:new Map(),gear:new Map(),site:new Map(),cert:new Map()},mine=docs[0];
   docs.forEach(d=>{
     d.tomb.forEach(t=>{const k=t.kind+':'+t.id;if(!(tomb.get(k)>=t.u))tomb.set(k,t.u)});
-    [['dive',d.dives],['gear',d.gear],['site',d.sites||[]]].forEach(([kind,l])=>l.forEach(o=>{const h=items[kind].get(o.id);if(!h||(o._u||0)>(h._u||0))items[kind].set(o.id,o)}))});
+    [['dive',d.dives],['gear',d.gear],['site',d.sites||[]],['cert',d.certs||[]]].forEach(([kind,l])=>l.forEach(o=>{const h=items[kind].get(o.id);if(!h||(o._u||0)>(h._u||0))items[kind].set(o.id,o)}))});
   const alive=(kind,o)=>!(tomb.get(kind+':'+o.id)>=(o._u||0));
   /* The same dive imported separately on two devices arrives under two ids. Both devices keep the lower id, so they agree. */
   const here=new Set(mine.dives.map(d=>d.id)),byStart=new Map();
@@ -2215,7 +2239,7 @@ function cloudMerge(docs){   // the first is this device's copy
     const x=(byStart.get(String(r.start).slice(0,16))||[]).find(x=>alive('dive',x)&&samePart(x,r));if(!x)return;
     const lose=r.id<x.id?x:r;tomb.set('dive:'+lose.id,Math.max(Date.now(),(lose._u||0)+1))});
   const out={tomb:[]};
-  [['dive','dives'],['gear','gear'],['site','sites']].forEach(([kind,k])=>{
+  [['dive','dives'],['gear','gear'],['site','sites'],['cert','certs']].forEach(([kind,k])=>{
     const got=new Set();out[k]=[];
     (mine[k]||[]).forEach(o=>{const x=items[kind].get(o.id);got.add(o.id);if(alive(kind,x))out[k].push(x)});
     items[kind].forEach((x,id)=>{if(!got.has(id)&&alive(kind,x))out[k].push(x)})});
@@ -2234,12 +2258,12 @@ async function cloudSync(){
     ((r&&r.texts)||[]).forEach(t=>{try{const o=JSON.parse(t);if(o&&o.app==='slate'&&typeof o==='object')docs.push(cloudDoc(o))}catch(e){}});
     if(!S.settings.cloud)return;
     /* nothing awaited between here and the write, so what is written is this logbook as it is now */
-    const mine={dives:S.dives,gear:S.gear,sites:S.sites,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
+    const mine={dives:S.dives,gear:S.gear,sites:S.sites,certs:S.certs,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(sig!==cloudSig(mine)){
-      S.dives=m.dives;S.gear=m.gear;S.sites=m.sites;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
+      S.dives=m.dives;S.gear=m.gear;S.sites=m.sites;S.certs=m.certs;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
       persist();queueDiveTotal();FEED.schedule();MST=mileStats();if(stampTanks())setTimeout(save,0);PHOTO.move();
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
-    if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,tomb:m.tomb})});
+    if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,certs:m.certs,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';PHOTO.sync();
   }catch(e){CL.err=(e&&e.message)||'Could not reach iCloud'}
   finally{CL.busy=false;paintCloud();if(CL.again)queueCloud(800)}
@@ -3119,6 +3143,7 @@ async function doImport(files){
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(Array.isArray(o.sites)){const have=new Set(S.sites.map(e=>ownKey(e.name,e.lat,e.lon)));cleanList(o.sites,cleanSite).forEach(e=>{const k=ownKey(e.name,e.lat,e.lon);if(!have.has(k)&&!S.sites.some(x=>x.id===e.id)){have.add(k);touch(e);S.sites.push(e)}})}
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
+        if(Array.isArray(o.certs)){cleanList(o.certs,cleanCert).forEach(c=>{if(!S.certs.some(x=>x.id===c.id)){touch(c);S.certs.push(c)}})}
       }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
       else if(/<uddf|<\?xml/i.test(t.slice(0,400)))list=parseUDDF(t);
       else list=csvToDives(t);
@@ -3273,7 +3298,7 @@ function setSender(name,username){name=String(name||'').trim().slice(0,60);const
     if(tr){const key=username||name;d.buddyTraces=[...(Array.isArray(d.buddyTraces)?d.buddyTraces:[]).filter(x=>(x.id||x.name)!==key),{...(username?{id:username}:{}),name,...tr}];c=true}
     if(c){touch(d);n++}}});BUDNOTES=new Set();BUDTRACE=new Map();
   if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy`)}
-const backupJson=(dives=S.dives)=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives,gear:S.gear,sites:S.sites,settings:S.settings},null,1);
+const backupJson=(dives=S.dives)=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives,gear:S.gear,sites:S.sites,certs:S.certs,settings:S.settings},null,1);
 /* A backup holds the photos themselves, at a size a phone shows sharply, so it restores on any device. */
 async function backupWithPhotos(){
   if(!S.dives.some(d=>(d.photos||[]).some(isRef)))return backupJson();
@@ -3722,11 +3747,11 @@ const ICON={
   find:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500"/></svg>',
   logo:'<span class="logomark" role="img" aria-label="Slate"></span>'
 };
-function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('slate-'))return{name:'slate',id:h.slice(6)};if(h.startsWith('species-'))return{name:'species',id:h.slice(8)};if(h.startsWith('buddy-')){let id=h.slice(6);try{id=decodeURIComponent(id)}catch(e){}return{name:'buddy',id}}if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','tools','gear','trends','glossary','settings','buddies','life','emergency'].includes(h)?h:'home'}}
+function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('slate-'))return{name:'slate',id:h.slice(6)};if(h.startsWith('species-'))return{name:'species',id:h.slice(8)};if(h.startsWith('buddy-')){let id=h.slice(6);try{id=decodeURIComponent(id)}catch(e){}return{name:'buddy',id}}if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','tools','gear','trends','glossary','settings','buddies','life','emergency','cards'].includes(h)?h:'home'}}
 const go=n=>{if(location.hash.slice(1)===n)render();else location.hash=n};
 function renderNav(r){
   if(PG&&PG.from===r.name)return; // keep the live swipe indicator attached during background refreshes
-  const t=r.name==='emergency'?'tools':r.name==='settings'?'home':r.name==='slate'?'buddies':r.name==='buddy'?(nameOf(BUDBACK)==='dive'?'dives':'buddies'):r.name==='dive'?'dives':r.name==='trends'?'home':r.name==='glossary'?'tools':r.name==='life'||r.name==='species'?(LIFE.from==='map'?'map':'tools'):r.name==='gear'?'tools':r.name;
+  const t=r.name==='emergency'?'tools':r.name==='settings'?'home':r.name==='slate'?'buddies':r.name==='buddy'?(nameOf(BUDBACK)==='dive'?'dives':'buddies'):r.name==='dive'?'dives':r.name==='trends'?'home':r.name==='glossary'?'tools':r.name==='life'||r.name==='species'?(LIFE.from==='map'?'map':'tools'):r.name==='gear'?'tools':r.name==='cards'?(CARDBACK==='buddies'?'buddies':'tools'):r.name;
   const items=[['home','Home'],['dives','Log'],['add','Add'],['map','Explore'],['tools','Tools'],['buddies','Buddies']];
   /* gear that needs service shows as a dot on the Gear tab: red when overdue, amber when coming due */
   const due=gearDue(),dot=due.length?`<i class="ndot${due.some(g=>gearStatus(g).level==='over')?'':' soon'}" role="img" aria-label="${due.some(g=>gearStatus(g).level==='over')?'Gear needs service':'Gear is coming due'}"></i>`:'';
@@ -3754,13 +3779,13 @@ function navThumb(snap){
   NAVT=r;
 }
 let PGB=null;   // what the page being drawn wants in its pinned bar: {sub, actions, pills}
-const PAGETITLE={emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide'};
+const PAGETITLE={emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide',cards:'Certifications'};
 const jumpPills=(items,label)=>items.length<2?'':`<div class="sw dtabs jmp" role="group" aria-label="${label}" data-jump>${items.map(([k,l],i)=>`<button class="btn ${i===0?'on':''}" data-act="jump" data-s="${k}">${l}</button>`).join('')}</div>`;
 function pageBar(r){
   const pb=PGB||{};
   if(r.name==='map'&&PICK)return `<div class="top ctr pickbar"><span class="tl"><button class="btn ghost" data-act="pick-cancel">Cancel</button></span><div class="ttl2"><b>Choose on map</b></div><span class="tr"><button class="btn primary" data-act="pick-done">Done</button></span></div>`;
   if(TAB_ORDER.includes(r.name)){const x=(pb.pills||'')+(pb.actions||'');return x?`<div class="top2">${x}</div>`:''}   // a main page's name is in the strip; only its pills go here
-  const back=r.name==='map'?'<button class="icon-btn" data-act="back-home" aria-label="Back">'+ICON.back+'</button>':r.name==='trends'?'<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">'+ICON.back+'</button>':['settings','slate','glossary','life','species','buddy','gear','emergency'].includes(r.name)?'<button class="icon-btn" data-act="back" aria-label="Back">'+ICON.back+'</button>':'';
+  const back=r.name==='map'?'<button class="icon-btn" data-act="back-home" aria-label="Back">'+ICON.back+'</button>':r.name==='trends'?'<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">'+ICON.back+'</button>':['settings','slate','glossary','life','species','buddy','gear','emergency','cards'].includes(r.name)?'<button class="icon-btn" data-act="back" aria-label="Back">'+ICON.back+'</button>':'';
   return `<div class="top ctr"><span class="tl">${back}</span><div class="ttl2${pb.wrap?' wrap':''}"><b>${pb.title||PAGETITLE[r.name]||''}</b>${pb.sub?`<div class="sub">${pb.sub}</div>`:''}</div><span class="tr">${pb.icon||''}</span></div>`+(pb.pills||pb.actions?`<div class="top2 sub2">${pb.pills||''}${pb.actions||''}</div>`:'');
 }
 const COG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>';
@@ -4152,9 +4177,9 @@ function pagerSettle(go){settleSwipe(PG,go,pagerClose)}
 
 /* ---- a page opened from another (a dive from the list, the map from Home) slides in over it, and slides back off it:
    by the back button, or by dragging it away to the right, with the page it came from waiting underneath, as on iPhone */
-const LEVEL={home:0,dives:0,tools:0,gear:1,map:1,trends:1,dive:2,glossary:3,settings:2,emergency:1,slate:1,buddies:0,life:1,species:3,buddy:3},PARENT={};
+const LEVEL={home:0,dives:0,tools:0,gear:1,map:1,trends:1,dive:2,glossary:3,settings:2,emergency:1,slate:1,buddies:0,life:1,species:3,buddy:3,cards:1},PARENT={};
 const nameOf=h=>{const x=String(h||'').replace(/^#/,'')||'home';return x.startsWith('species-')?'species':x.startsWith('buddy-')?'buddy':x.startsWith('slate-')?'slate':x.startsWith('dive-')?'dive':(x in LEVEL?x:'home')};
-const parentOf=n=>n==='species'?SPBACK||'life':n==='buddy'?BUDBACK||'buddies':n==='emergency'?'tools':n==='slate'?'buddies':n==='settings'?'home':PARENT[n]||(n==='dive'?'dives':n==='glossary'?'tools':n==='life'?LIFE.from||'tools':n==='gear'?'tools':'home');
+const parentOf=n=>n==='species'?SPBACK||'life':n==='cards'?CARDBACK||'tools':n==='buddy'?BUDBACK||'buddies':n==='emergency'?'tools':n==='slate'?'buddies':n==='settings'?'home':PARENT[n]||(n==='dive'?'dives':n==='glossary'?'tools':n==='life'?LIFE.from||'tools':n==='gear'?'tools':'home');
 const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!!document.body.animate;
 let SHOT=null,TRN=null,BK=null;
 function goBack(){const n=route().name;
@@ -4376,6 +4401,7 @@ function render(){
   else if(r.name==='tools')html=viewTools();
   else if(r.name==='gear')html=viewGear();
   else if(r.name==='emergency')html=viewEmergency();
+  else if(r.name==='cards')html=viewCards();
   else if(r.name==='settings')html=FEED.settings();
   else if(r.name==='slate')html=FEED.detail(r.id);
   else if(r.name==='glossary')html=viewGlossary();
@@ -4477,6 +4503,7 @@ function onHash(){const h=location.hash;
     if(b==='trends'&&a!=='dive')TR.go=true;
     if(b==='species'&&a!=='species'&&LEVEL[b]>LEVEL[a])SPBACK=String(lastRoute||'').replace(/^#/,'')||'life';
     if(b==='buddy'&&a!=='buddy'&&LEVEL[b]>LEVEL[a])BUDBACK=String(lastRoute||'').replace(/^#/,'')||'buddies';   // likewise a buddy's page, opened from the Buddies tab or a dive   // back to the very page it came from, a dive's included
+    if(b==='cards'&&LEVEL[b]>LEVEL[a])CARDBACK=nameOf(lastRoute)==='buddies'?'buddies':'tools';   // back to the profile or to Tools, wherever the cards were opened
     if(LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':b==='glossary'?'tools':'home'):b==='dive'&&a==='home'?'dives':a;   // the latest dive on Home goes back to the log
     if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
     if(kind)shot=snap();
@@ -6066,6 +6093,58 @@ ${S.gear.length?sections:
 `<div class="card empty">${BOWL}<h2>No gear yet</h2><p class="muted">Add your gear to get service reminders by months and by dives.</p>
 <div class="actions"><button class="btn primary" data-act="new-gear" style="justify-content:center">Add your first item</button></div></div>`}</div>`;
 }
+/* ---- Certifications: your cards, kept with the logbook and synced like it. Each shows the agency's name in type; the
+   agencies' logos are their trademarks, so none is drawn. */
+let CARDBACK='tools';
+const CAGENCIES=['PADI','SSI','NAUI','SDI/TDI','RAID','BSAC','CMAS','GUE'];
+const CLEVELS={PADI:['Open Water Diver','Advanced Open Water Diver','Rescue Diver','Master Scuba Diver','Divemaster','Open Water Scuba Instructor','Enriched Air Diver','Deep Diver','Wreck Diver','Night Diver','Dry Suit Diver','Freediver'],
+  SSI:['Open Water Diver','Advanced Adventurer','Advanced Open Water Diver','Stress & Rescue','Master Diver','Dive Guide','Divemaster','Instructor','Enriched Air Nitrox'],
+  NAUI:['Scuba Diver','Advanced Scuba Diver','Rescue Scuba Diver','Master Scuba Diver','Divemaster','Instructor','Nitrox Diver'],
+  'SDI/TDI':['Open Water Scuba Diver','Advanced Diver','Rescue Diver','Master Scuba Diver','Computer Nitrox Diver','Advanced Nitrox','Decompression Procedures','Intro to Tech','Trimix'],
+  RAID:['Open Water 20','Advanced 35','Master Rescue','Divemaster','Nitrox','Deep 40'],
+  BSAC:['Ocean Diver','Sports Diver','Dive Leader','Advanced Diver','First Class Diver'],
+  CMAS:['One Star Diver','Two Star Diver','Three Star Diver','Four Star Diver'],
+  GUE:['Recreational Diver 1','Fundamentals','Tech 1','Tech 2','Cave 1']};
+const certLevels=a=>(CLEVELS[a]||[]).map(x=>`<option value="${esc(x)}">`).join('');
+const certsSorted=()=>S.certs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(a.level).localeCompare(String(b.level)));
+const cDate=s=>s?new Date(s+'T12:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'';
+const CARDI='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M14 10h4.5M14 13.5h3"/></svg>';
+function certCard(c,big){
+  const who=ME()?.name,f=(l,v)=>v?`<span><i>${l}</i><b>${esc(v)}</b></span>`:'';
+  return `<span class="ccard${big?' big':''}"><span class="cc-ag">${esc(c.agency)}</span><span class="cc-lv">${esc(c.level)}</span><span class="cc-ft">${f('Diver',who)}${f('Number',c.num)}${f('Certified',cDate(c.date))}</span></span>`}
+function viewCards(){
+  PGB={};
+  if(!S.certs.length)return `<div class="stack"><div class="card empty">${BOWL}<h2>No certifications yet</h2>
+<div class="actions"><button class="btn primary" data-act="new-cert" style="justify-content:center">Add your first card</button></div></div></div>`;
+  return `<div class="stack ccards">${certsSorted().map(c=>`<button class="ccbtn" data-act="cert-open" data-id="${esc(c.id)}" aria-label="${esc(c.agency+' '+c.level)}">${certCard(c)}</button>`).join('')}</div>`}
+function toolCards(){
+  const l=certsSorted();
+  return `<button class="hcard tgc" data-act="nav" data-to="cards" aria-label="Certifications: ${l.length}"><span class="hc-head"><b>Certifications</b><i aria-hidden="true">›</i></span>
+${l.length?certCard(l[0]):`<span class="tgc-none">${CARDI}<span>No cards yet</span></span>`}${l.length>1?`<span class="tgc-more">${l.length-1} more</span>`:''}</button>`}
+function certStrip(){   // on your profile: your cards, side by side
+  const l=certsSorted();
+  return `<section class="gsec certstrip"><h2 class="gh eyebrow">Certifications</h2>${l.length?`<div class="ccrow">${l.map(c=>`<button class="ccbtn" data-act="cert-open" data-id="${esc(c.id)}" aria-label="${esc(c.agency+' '+c.level)}">${certCard(c)}</button>`).join('')}</div>`:`<button class="btn wide" data-act="new-cert">${CARDI}Add certification</button>`}</section>`}
+/* A card opened full screen, large and bright, to hand to a dive shop */
+function certShow(id){
+  const c=S.certs.find(x=>x.id===id);if(!c)return;$('#cardwin')?.remove();
+  const win=document.createElement('div');win.id='cardwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label',c.agency+' '+c.level);
+  win.innerHTML=`${certCard(c,true)}<div class="cw-btns"><button type="button" class="btn" data-cw="edit">Edit</button><button type="button" class="btn primary" data-cw="done">Done</button></div>`;
+  document.body.appendChild(win);const back=document.activeElement;
+  const close=()=>{win.classList.add('gone');win.inert=true;setTimeout(()=>win.remove(),200);if(back&&document.contains(back))back.focus({preventScroll:true})};
+  win.querySelector('[data-cw=done]').onclick=close;
+  win.querySelector('[data-cw=edit]').onclick=()=>{close();SH={cert:{...c}};openSheet(certSheet(SH.cert))};
+  win.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};
+  win.querySelector('[data-cw=done]').focus({preventScroll:true})}
+function certSheet(c){
+  const isNew=!c.id,known=CAGENCIES.includes(c.agency),ag=known?c.agency:'';
+  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Add certification':'Edit certification'}">${sheetBar(isNew?'Add certification':'Edit certification','<button class="btn ghost" data-act="close-sheet">Cancel</button>','<button class="btn primary" data-act="save-cert">Save</button>')}
+<div class="body form" id="cfrm"><section class="fsec"><div class="fgrid">
+<label class="f full">Agency<select id="ce-a" data-change="certag">${CAGENCIES.map(a=>`<option ${a===ag?'selected':''}>${a}</option>`).join('')}<option value="" ${known?'':'selected'}>Other</option></select></label>
+<label class="f full" id="ce-ow"${known?' style="display:none"':''}>Agency name<input type="text" id="ce-o" maxlength="40" value="${esc(known?'':c.agency||'')}"></label>
+<label class="f full">Certification<input type="text" id="ce-l" maxlength="80" list="ce-ll" value="${esc(c.level||'')}"><datalist id="ce-ll">${certLevels(ag)}</datalist></label>
+<label class="f">Card number<input type="text" id="ce-n" maxlength="40" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${esc(c.num||'')}"></label>
+<label class="f">Date certified<input type="date" id="ce-d" value="${esc(c.date||'')}"></label></div></section>
+${isNew?'':`<div style="margin-top:8px;text-align:center"><button type="button" class="btn textdanger" data-act="del-cert" data-id="${esc(c.id)}">Delete this card</button></div>`}</div></div>`}
 const GTYPES=['Dive computer','Regulator','BCD','Tank','Wetsuit','Drysuit','Light','Camera','Other'];
 function gearSheet(g){
   const isNew=!g.id,t=g.type||'Dive computer',c=gcfg(t);
@@ -6111,7 +6190,7 @@ function collectGear(){
 
 /* ----- tools ----- */
 /* Three slates, laid out as Home's: the gear and its service, the marine life guide, and the dive planner. */
-function viewTools(){return `<div class="stack hg tg">${toolGear()}${toolLife()}${toolPlan()}${toolEm()}</div>`}
+function viewTools(){return `<div class="stack hg tg">${toolGear()}${toolCards()}${toolLife()}${toolPlan()}${toolEm()}</div>`}
 /* Emergency: what to call where you are, the full list a tap away */
 const emFirst=h=>h?h.slice(0,h.indexOf('</a>')+4):'';
 function toolEm(){
@@ -7132,7 +7211,7 @@ function searchSlate(){
     groups.get(group).push({title,detail,open,key:norm([title,detail,keywords].join(' '))})
   }
   const page=(title,to,words='')=>add('Pages',title,'',()=>go(to),words);
-  for(const to of ['home','dives','map','tools','gear','life','trends','emergency'])page(PAGETITLE[to],to,to==='life'?'critter guide marine life species fish':to==='emergency'?'phone help DAN hotline resources':'');
+  for(const to of ['home','dives','map','tools','gear','life','trends','emergency','cards'])page(PAGETITLE[to],to,to==='cards'?'certification card c-card license padi ssi naui':to==='life'?'critter guide marine life species fish':to==='emergency'?'phone help DAN hotline resources':'');
   page('Settings','settings','units clock theme gradient factors reserve pressure default tank feed privacy');
   page('Glossary','glossary','reference terms');
   add('Pages','Site directory','',ACT.sites);
@@ -7467,7 +7546,7 @@ const ACT={
   mode:el=>{UI.mode=el.dataset.m;const f=$('#fltbtn');if(f)f.outerHTML=fltBtn();const l=$('#dlist');if(l)l.innerHTML=diveRows();else render()},
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
   'add-menu':el=>{if($('#pop')){closePop();return}
-    openPop('Add',`<button role="menuitem" data-act="new-dive">${ICON.dives}<span>Log a dive</span></button><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button>${pubP()?`<button role="menuitem" data-act="add-buddy">${ICON.buddies}<span>Add buddy</span></button>`:''}${importMenuItems()}`,el)},
+    openPop('Add',`<button role="menuitem" data-act="new-dive">${ICON.dives}<span>Log a dive</span></button><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="new-cert">${CARDI}<span>Add certification</span></button>${pubP()?`<button role="menuitem" data-act="add-buddy">${ICON.buddies}<span>Add buddy</span></button>`:''}${importMenuItems()}`,el)},
   'page-menu':el=>{if($('#pop')){closePop();return}openPop(PAGETITLE[route().name],pageMenu(route().name),el)},
   'select-dives':()=>{closePop();openSiteCleanup(0,{ids:new Set(),query:'',review:false,sel:true})},
   'feed-privacy':()=>{closePop();addEventListener('hashchange',()=>setTimeout(()=>{const e=$('#app [data-sec="feed-privacy"]');if(e)e.scrollIntoView({block:'start'})},60),{once:true});go('settings')},
@@ -7695,7 +7774,7 @@ const ACT={
   storage:el=>{const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
     openPop('Storage',`<div class="stpop"><div class="opt"><div class="ot"><b>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</b>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Erases every dive, gear item, and site of yours on this device, in iCloud, and on your other devices.':'Erases every dive, gear item, and site of yours on this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div></div>`,el)},
-  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'All dives, gear, and your sites will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives, gear, and your sites on this device will be erased. This cannot be undone.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();S.dives=[];S.gear=[];S.sites=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
+  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'All dives, gear, certifications, and your sites will be erased on this device, in iCloud, and on your other devices. This cannot be undone.':'All dives, gear, certifications, and your sites on this device will be erased. This cannot be undone.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();S.dives=[];S.gear=[];S.sites=[];S.certs=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
     '<div class="exl wipe-backup"><button class="btn primary" data-act="export-json">Back up data</button></div>')},
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
@@ -7707,6 +7786,16 @@ const ACT={
   },
   'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
     toast('Item deleted',copy&&(()=>{const old=S.gear;S.gear=old.concat(touch(copy));if(!save()){S.gear=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
+  'new-cert':()=>{SH={cert:{agency:'PADI'}};openSheet(certSheet(SH.cert))},
+  'cert-open':el=>certShow(el.dataset.id),
+  'save-cert':()=>{
+    const v=id=>($('#'+id)?.value||'').trim(),c={...SH.cert,agency:v('ce-a')||v('ce-o'),level:v('ce-l'),num:v('ce-n'),date:v('ce-d')};
+    if(!c.agency){toast('Add the agency');return}if(!c.level){toast('Add the certification');return}
+    if(!c.id)c.id=uid();
+    touch(c);{const ix=S.certs.findIndex(x=>x.id===c.id);if(ix>=0)S.certs[ix]=c;else S.certs.push(c)}save();closeSheet();render();toast('Card saved');
+  },
+  'del-cert':el=>{const id=el.dataset.id;confirmBox('Delete this card?','It will be removed from your certifications.','Delete card',()=>{const was=S.certs.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.certs=S.certs.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
+    toast('Card deleted',copy&&(()=>{const old=S.certs;S.certs=old.concat(touch(copy));if(!save()){S.certs=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
   'about-tissue':()=>{closePop();tericDlg('Decompression',`<div class="hlp"><div class="foldbody">${DECO}</div></div>`)},
   'tis-play':()=>tissuePlay(),
   'gloss-pop':el=>{const t=document.createElement('template');t.innerHTML=glossHtml();const dt=t.content.getElementById(el.dataset.t),dd=dt&&dt.nextElementSibling;if(!dd)return;   // the term's meaning over the dive, so you stay on it
@@ -7787,6 +7876,7 @@ document.addEventListener('change',e=>{
     if(g)Object.assign(d,suitFromGear(g));
     else d.suitGear=null;
     showDiveSheet(true)}
+  else if(t.dataset&&t.dataset.change==='certag'){const o=$('#ce-ow');if(o)o.style.display=t.value?'none':'';const l=$('#ce-ll');if(l)l.innerHTML=certLevels(t.value)}
   else if(t.dataset&&t.dataset.change==='geartype'){const sc=$('#sheetRoot .sheet').scrollTop;const prev=GSVC[SH.gear.type||'Dive computer']||[null,null],g2=collectGear();
     if((g2.everyMonths||null)===prev[0]&&(g2.everyDives||null)===prev[1]){const nd=GSVC[g2.type]||[null,null];g2.everyMonths=nd[0];g2.everyDives=nd[1]}   // still the old type's typical interval: swap to the new type's
     SH.gear=g2;openSheet(gearSheet(SH.gear));$('#sheetRoot .sheet').scrollTop=sc}
@@ -9876,7 +9966,7 @@ function viewBuddies(){
   const diveErr=BDIVE.error&&buddyDiveAvailable()?fishOff(BDIVE.error):'';
   return `<div class="stack buddies">
 ${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||diveErr||(L?'<p class="muted small buddy-status">No activity yet</p>':''):
-  buddySummary(me)+search+`<div id="bd-res" aria-live="polite">${budResHtml()}</div><div class="buddy-directory">${buddies||waiting||(L?'<p class="muted small buddy-status">No buddies yet</p>':'')}</div>`}
+  buddySummary(me)+certStrip()+search+`<div id="bd-res" aria-live="polite">${budResHtml()}</div><div class="buddy-directory">${buddies||waiting||(L?'<p class="muted small buddy-status">No buddies yet</p>':'')}</div>`}
 </div>`;
 }
 function budResHtml(){
