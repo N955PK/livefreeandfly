@@ -240,8 +240,10 @@ details[open]>summary{margin-bottom:10px}
 /* the warnings' key sits in the plot's bottom right corner, which the end of a dive near the surface leaves empty */
 .legend.plot-key{position:absolute;right:6px;bottom:calc(26 / 240 * 100% + 6px);margin:0;flex-direction:column;align-items:flex-end;gap:2px;font-size:.75rem;pointer-events:none;
   padding:3px 8px;border-radius:8px;background:color-mix(in srgb,var(--surface) 80%,transparent)}
-.buddy-legend button{display:flex;align-items:center;gap:6px;margin:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:opacity .15s,transform .2s cubic-bezier(.32,.72,0,1)}
+.buddy-legend>*{height:28px;padding:0 12px 0 10px;border-radius:999px;background:var(--surface);font-weight:600;color:var(--ink)}
+.buddy-legend button{display:flex;align-items:center;gap:6px;margin:0;border:0;font:inherit;color:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer;transition:opacity .15s,transform .2s cubic-bezier(.32,.72,0,1)}
 .buddy-legend button:active{transform:scale(.92)}
+.buddy-legend button{font-weight:600;color:var(--ink)}
 :is(.dive,.ins,.hl,.hcard):has(button:active){transform:none!important}   /* a button inside a card presses alone; the card stays still */
 .buddy-legend button[aria-pressed=false]{opacity:.4}
 svg.chart{width:100%;height:auto;display:block;overflow:visible}
@@ -1011,6 +1013,15 @@ html{touch-action:pan-y pinch-zoom}
 :is(#app,#pgin) .st3 :is(.warn,.bad) b{color:var(--amber)}
 :is(#app,#pgin) .st3 .bad b{color:var(--coral)}
 :is(#app,#pgin) .ovmeta{margin:14px 0 0;text-align:center;font-size:.85rem;color:var(--ink2)}
+.otags{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px}
+.otags+.otags{margin-top:8px}
+.olbl{font-size:.8rem;color:var(--ink2);margin-right:2px}
+.otag{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;border:0;background:var(--surface);font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);white-space:nowrap}
+.otag.on{color:var(--accent);cursor:pointer;transition:transform .2s cubic-bezier(.32,.72,0,1)}
+.otag.on:active{transform:scale(.92)}
+.otag.t{font-weight:500;color:var(--ink2)}
+.otags .stars2{margin-left:4px}
+.buddy-legend{justify-content:center}
 :is(#app,#pgin) .ovmeta .stars2{color:var(--amber);letter-spacing:1px;white-space:nowrap}
 :is(#app,#pgin) button.ist[disabled]{opacity:1;color:var(--ink);cursor:default}
 :is(#app,#pgin) button.ist{border:0;margin:0;font:inherit;color:inherit;text-align:center;min-width:0;cursor:pointer;display:block}
@@ -5103,21 +5114,22 @@ function viewDive(d){
   const usedBar=gases.reduce((a,g)=>warnUsed(g)?a+(g.p0-g.p1):a,0);
   const gasUsedTxt=sac?(imp()?(sac.used/CUFT).toFixed(0)+' ft³':Math.round(sac.used)+' L'):(an&&an.gasP?fP(an.gasP.used):(usedBar>0?fP(usedBar):'–'));
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(()=>{const b=breathing(d,an);return b?fSAC(b.l)+' est.':'–'})();
-  const bl=loggedBuddies(d).map(b=>b.id&&budNames().includes(b.id)?
-    `<button class="lnk" data-act="logged-profile" data-u="${esc(b.id)}">${esc(b.name)}</button>`:esc(b.name));
+  const lb=loggedBuddies(d),gp=an?grpProfiles(d):[],SN=shortNames([...lb.map(b=>b.name),...gp.map(x=>x.name),profOwner(d)]);
+  const bl=lb.map(b=>b.id&&budNames().includes(b.id)?
+    `<button class="otag on" data-act="logged-profile" data-u="${esc(b.id)}" aria-label="${esc(b.name)}">${esc(SN.get(b.name))}</button>`:`<span class="otag" title="${esc(b.name)}">${esc(SN.get(b.name))}</span>`);
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
   const facts=[[tempTxt,'Water'],[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k])=>v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');
   // buddies on one line, then tags and the rating on the next
-  const meta=[bl.length?'With '+bl.join(', '):'',[esc((d.tags||[]).join(', ')),d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''].filter(Boolean).join(' · ')].filter(Boolean).join('<br>');
+  const meta=[bl.length?`<div class="otags" role="list" aria-label="Buddies"><span class="olbl">With</span>${bl.join('')}</div>`:'',(d.tags||[]).length||d.rating?`<div class="otags">${(d.tags||[]).map(t=>`<span class="otag t">${esc(t)}</span>`).join('')}${d.rating?`<span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span>`:''}</div>`:''].join('');
   const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
   const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time</span></div><div><b>${clock}</b><span>Start</span></div></div></div>`;
-  const factsCard=facts||meta?`<div class="card">${facts?`<div class="st3">${facts}</div>`:''}${meta?`<p class="ovmeta">${meta}</p>`:''}</div>`:'';
+  const factsCard=facts||meta?`<div class="card">${facts?`<div class="st3">${facts}</div>`:''}${meta?`<div class="ovmeta">${meta}</div>`:''}</div>`:'';
   let profile='',tiles='';
   if(an){
     const pc=profChart(an,d);
     const buddies=grpProfiles(d);
-    const buddyKey=buddies.length||d.buddyProf?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:profOwner(d),color:'var(--accent)',opacity:1},...buddies].map((x,i)=>{const key=`<svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(x.name)}`;
+    const buddyKey=buddies.length||d.buddyProf?`<div class="legend buddy-legend" role="group" aria-label="Depth profiles">${[{name:profOwner(d),color:'var(--accent)',opacity:1},...buddies].map((x,i)=>{const key=`<svg width="16" height="10" aria-hidden="true"><line x1="1" y1="5" x2="15" y2="5" ${buddyStroke(x)}/></svg>${esc(SN.get(x.name)||x.name)}`;
       return i?`<button type="button" data-act="buddy-line" data-b="${i-1}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}">${key}</button>`:`<span>${key}</span>`}).join('')}</div>`:'';   // a buddy's name shows or hides their line
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','> '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
@@ -10116,6 +10128,13 @@ const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac','--m-dens',
 const BHIDE=new Set();   // buddies whose line is hidden, by name, until the app closes
 const buddyStroke=x=>`stroke="${x.color}" stroke-opacity="${x.opacity}" stroke-width="1.8" stroke-linecap="round"`;
 /* whose the dive's own profile is: yours, or the buddy's whose dive this came in as */
+/* Names as short tags: the first name, with the last name's initial where two would read the same */
+function shortNames(names){
+  const parts=n=>String(n||'').trim().split(/\s+/).filter(Boolean),first=n=>parts(n)[0]||String(n||''),out=new Map(),count=new Map();
+  for(const n of new Set(names))count.set(first(n).toLowerCase(),(count.get(first(n).toLowerCase())||0)+1);
+  for(const n of new Set(names)){const p=parts(n);out.set(n,count.get(first(n).toLowerCase())>1&&p.length>1?p[0]+' '+p[p.length-1][0]+'.':first(n))}
+  return out
+}
 const profOwner=d=>d.buddyProf?(d.profBy&&d.profBy.name||loggedBuddies(d)[0]?.name||'Buddy'):'You';
 function grpProfiles(d){
   const start=startMin(d.start),list=[];
