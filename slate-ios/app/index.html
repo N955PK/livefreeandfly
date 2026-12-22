@@ -2065,7 +2065,7 @@ function cleanDive(d){
   if(Array.isArray(o.tags)&&o.tags.length)o.notes=sOr(tagsIntoNotes(o.notes,o.tags.map(t=>sOr(t,40))),20000);delete o.tags;   // tags were retired: the words live on in the notes, where search finds them
   o.photos=Array.isArray(o.photos)?o.photos.filter(isPhoto).slice(0,12):[];
   if(!isImg(o.sig))delete o.sig;
-  o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60).replace(/^Back gas$/,'T1').replace(/^Gas (\d+)$/,'T$1')};   /* tanks are T1, T2, …; older logbooks called them Back gas and Gas 2 */
+  o.gases=(Array.isArray(o.gases)?o.gases:[]).filter(g=>g&&typeof g==='object').map(g=>{const q={...g,...(g.def?{def:1}:{}),o2:nOr(g.o2,1,100)||21,he:nOr(g.he,0,99)||0,name:sOr(g.name,60).replace(/^Back gas$/,'T1').replace(/^Gas (\d+)$/,'T$1')};   /* tanks are T1, T2, …; older logbooks called them Back gas and Gas 2 */
     ['vol','p0','p1','rated'].forEach(k=>{const v=nOr(g[k],0,k==='vol'?100:500);if(v==null)delete q[k];else q[k]=v});if(q.auto&&q.vol>0)q.auto=1;else delete q.auto;return q}).slice(0,12);
   if(Array.isArray(o.profile)){o.profile=o.profile.filter(r=>Array.isArray(r)&&typeof r[0]==='number'&&isFinite(r[0])&&typeof r[1]==='number'&&isFinite(r[1])).map(r=>r.map(x=>typeof x==='number'&&isFinite(x)?x:null));if(o.profile.length<3)o.profile=null}
   else o.profile=null;
@@ -3030,7 +3030,7 @@ function parseFIT(buf){
   const gs=M(259).filter(g=>g[2]!==0).sort((a,b)=>(a[254]||0)-(b[254]||0));
   gs.forEach((g,i)=>d.gases.push({o2:g[1]>0?g[1]:21,he:g[0]||0,name:i?'T'+(i+1):'T1'}));
   const gasIdx={};M(259).filter(g=>g[2]!==0).sort((a,b)=>(a[254]||0)-(b[254]||0)).forEach((g,i)=>gasIdx[g[254]]=i);
-  if(!d.gases.length)d.gases=[{o2:21,he:0,name:'T1'}];
+  if(!d.gases.length)d.gases=[{o2:21,he:0,name:'T1',def:1}];   // def: air assumed, not read from the computer
   const sw=M(21).filter(e=>e[0]===57&&e[253]!=null&&e[3]!=null&&gasIdx[e[3]]!=null).map(e=>[e[253]-t0,gasIdx[e[3]]]).sort((a,b)=>a[0]-b[0]);
   // cylinder pressure from transmitters: up to two, in the order they first appear
   const tu=M(319).filter(x=>x[1]!=null&&x[253]!=null).sort((a,b)=>a[253]-b[253]),sens=[];
@@ -6796,7 +6796,7 @@ function collectForm(){
   if($('#f-sp')){d.setpoint=num(v('f-sp'))||1.3;const hi=num(v('f-sph')),sw=dIn(num(v('f-sps')));if(hi>0&&sw>0){d.spHigh=hi;d.spSwitch=sw}else{delete d.spHigh;delete d.spSwitch}}
   if($('#f-fdd')){d.fdDisc=FDISC.includes(v('f-fdd'))?v('f-fdd'):null;const n=num(v('f-fdn'));d.fdCount=n>0?Math.min(1000,Math.round(n)):null;d.fdHold=holdIn(v('f-fdh'))}
   else d.gases=(d.gases||[]).map((g,k)=>{
-    const ng={name:v('g-n-'+k).trim()||('T'+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);
+    const ng={name:v('g-n-'+k).trim()||('T'+(k+1)),o2:clamp(num(v('g-o-'+k))||21,1,100),he:0};ng.he=clamp(num(v('g-h-'+k))||0,0,100-ng.o2);if(g.def&&ng.o2===g.o2&&ng.he===g.he)ng.def=1;
     const vol=num(v('g-v-'+k));
     if(imp()){const rp=pIn(num(v('g-r-'+k))||3000);ng.rated=rp;ng.vol=vol?Math.round(vol*CUFT*1.01325*zAir(rp)/rp*100)/100:null}else{ng.vol=vol;ng.rated=g.rated||200}
     ng.p0=rng(pIn(num(v('g-p0-'+k))),0,400);ng.p1=rng(pIn(num(v('g-p1-'+k))),0,400);
@@ -6877,11 +6877,30 @@ function showDiveSheet(keepScroll){
 }
 /* What the diver's own computer recorded stays as it recorded it until the diver chooses to change it, a field at a time */
 const dcOwn=d=>!!(d&&d.id&&(d.profile||[]).length>=3&&!d.buddyProf);
+/* The fields whose values come from the computer's own record. Depth, time and temperature must agree with the profile it
+   recorded, so a figure already corrected by hand is left alone. Settings and gases count only when read from the computer
+   itself (directly, over Bluetooth, from Shearwater Cloud or a Garmin file), not from another logbook's export. */
+function dcFields(d){
+  const out=new Set();if(!dcOwn(d))return out;
+  const P=d.profile,own=['ble','shearwater','fit'].includes(d.src),has=v=>v!=null&&v!=='';
+  const dep=Math.max(...P.map(r=>r[1])),end=P[P.length-1][0],tmp=P.map(r=>r[2]).filter(x=>x!=null);
+  out.add('f-start');
+  if(d.maxDepth!=null&&d.maxDepth>=dep-.3&&d.maxDepth<=dep+Math.max(1,dep*.05))out.add('f-max');   // the computer reads depth more often than it logs, so its deepest can fall between samples
+  if(d.duration!=null&&Math.abs(d.duration*60-end)<=Math.max(60,end*.05))out.add('f-dur');
+  if(d.tMin!=null&&tmp.length&&Math.abs(d.tMin-Math.min(...tmp))<=.6)out.add('f-tmin');
+  if(P.some(r=>r[4]>0)&&d.gases&&d.gases[0]){if(d.gases[0].p0!=null)out.add('g-p0-0');if(d.gases[0].p1!=null)out.add('g-p1-0')}
+  if(own){
+    if(d.gfLo)out.add('f-gflo');if(d.gfHi)out.add('f-gfhi');if(d.surfP)out.add('f-surf');
+    if(d.mode==='ccr'){if(d.setpoint)out.add('f-sp');if(d.spHigh)out.add('f-sph');if(d.spSwitch)out.add('f-sps')}
+    const c=d.computer||{};if(has(c.serial))out.add('f-ser');if(has(c.fw))out.add('f-fw');
+    (d.gases||[]).forEach((g,k)=>{if(!g.def)out.add('g-o-'+k).add('g-h-'+k)});
+  }
+  return out;
+}
 function dcLock(){
   const d=SH&&SH.draft;if(!dcOwn(d))return;SH.unl=SH.unl||new Set();
-  const air=d.profile.some(r=>r[4]>0),ids=['f-start','f-max','f-dur','f-tmin','f-sp','f-sph','f-sps','f-surf','f-gflo','f-gfhi','f-bat0','f-bat1','f-ser','f-fw'];
-  (d.gases||[]).forEach((g,k)=>{ids.push('g-o-'+k,'g-h-'+k);if(k===0&&air)ids.push('g-p0-'+k,'g-p1-'+k)});
-  for(const id of ids){const el=$('#'+id),f=el&&el.closest('label.f');if(!f||el.value===''||SH.unl.has(id))continue;
+  SH.rec=SH.rec||dcFields(d);   // judged once, on the dive as it was opened; the tanks' locks move with them
+  for(const id of SH.rec){const el=$('#'+id),f=el&&el.closest('label.f');if(!f||el.value===''||SH.unl.has(id))continue;
     el.readOnly=true;el.tabIndex=-1;f.classList.add('lk');f.dataset.act='dc-unlock';f.dataset.f=id;
     const i=document.createElement('span');i.className='dcic';i.setAttribute('aria-hidden','true');i.innerHTML=DCIC;i.style.height=(el.closest('.when-in')||el).offsetHeight+'px';f.appendChild(i)}
 }
@@ -7789,7 +7808,9 @@ const ACT={
     const id=d.id;closeSheet();location.hash='dive-'+id;render();buzz('success');toast(isNew?'Dive saved':'Dive updated',null,location.hash);if(isNew&&ME())FEED.preview(d,true);
   },
   'add-gas':()=>{collectForm();const n=SH.draft.gases.length;SH.draft.gases.push({o2:n?50:21,he:0,name:'T'+(n+1),vol:11.1,rated:PSI3K});showDiveSheet(true)},
-  'rm-gas':el=>{collectForm();SH.draft.gases.splice(+el.dataset.k,1);showDiveSheet(true)},
+  'rm-gas':el=>{collectForm();const k=+el.dataset.k;SH.draft.gases.splice(k,1);
+    const shift=set=>set&&new Set([...set].flatMap(id=>{const m=/^(g-\w+-)(\d+)$/.exec(id);return !m?[id]:+m[2]===k?[]:[m[1]+(+m[2]>k?m[2]-1:m[2])]}));   // the locks follow their tanks
+    SH.rec=shift(SH.rec);SH.unl=shift(SH.unl);showDiveSheet(true)},
   'back-home':()=>goBack(),
   disc:el=>{UI.disc=el.dataset.k;UI.mode='all';render();window.scrollTo(0,0)},
   jump:el=>{const e=$('[data-sec="'+el.dataset.s+'"]');if(!e)return;JH=el.dataset.s;$$('#top [data-jump] .btn').forEach(b=>b.classList.toggle('on',b===el));{const bar=el.parentElement;if(bar&&bar.scrollWidth>bar.clientWidth)bar.scrollTo({left:el.offsetLeft-16,behavior:'smooth'})}e.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})},
@@ -8108,7 +8129,7 @@ const dcFp=fp=>{fp=String(fp);if(fp.length<=40)return fp;let a=0x811c9dc5,b=0x1b
 function dcDive(n,drv,model){
   const sm=(n.samples||[]).filter(x=>x&&isFinite(x.t)&&isFinite(x.d)&&x.t>=0&&x.d>=-1).sort((a,b)=>a.t-b.t);
   if(!n.fp||!n.start||!(sm.length>=3||n.maxDepth>0))return null;
-  const gases=(n.gases||[]).filter(g=>g&&g.o2>0).map(g=>({o2:Math.round(g.o2),he:Math.round(g.he||0)}));if(!gases.length)gases.push({o2:21,he:0});
+  const gases=(n.gases||[]).filter(g=>g&&g.o2>0).map(g=>({o2:Math.round(g.o2),he:Math.round(g.he||0)}));if(!gases.length)gases.push({o2:21,he:0,def:1});
   const prof=[];let lt=null,lp=null,deco=0,pt=null,lpo=null,loc=null;
   sm.forEach((x,i)=>{
     let tt=null;if(x.temp!=null&&isFinite(x.temp)&&r1(x.temp)!==lt){lt=r1(x.temp);tt=lt}
@@ -8127,7 +8148,7 @@ function dcDive(n,drv,model){
   const d={id:('dc-'+drv.id+'-'+dcFp(n.fp)).slice(0,80),start:n.start,site:'',place:'',mode:MODES[n.mode]?n.mode:'oc-rec',water:n.water==='fresh'?'fresh':'salt',
     maxDepth:r1(n.maxDepth>0?n.maxDepth:Math.max(...depths)),avgDepth:n.avgDepth>0?r1(n.avgDepth):depths.length?r1(depths.reduce((a,b)=>a+b,0)/depths.length):null,
     duration:r1(dur/60),tMin:n.tMin!=null&&isFinite(n.tMin)?r1(n.tMin):temps.length?r1(Math.min(...temps)):null,
-    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,name:i===0?'T1':'T'+(i+1),...(i===0&&p0!=null&&p1!=null&&p0>=p1?{p0:r1(p0),p1:r1(p1),...(tank.vol>0?{vol:tank.vol}:{})}:{})})),
+    gases:gases.map((g,i)=>({o2:g.o2,he:g.he,...(g.def?{def:1}:{}),name:i===0?'T1':'T'+(i+1),...(i===0&&p0!=null&&p1!=null&&p0>=p1?{p0:r1(p0),p1:r1(p1),...(tank.vol>0?{vol:tank.vol}:{})}:{})})),
     profile:prof.length>=3?prof:null,computer:{model:dcName(drv,model),serial:n.serial?String(n.serial):'',fw:n.fw?String(n.fw):'',decoSec:n.decoSec>0?n.decoSec:deco},src:'ble'};
   if(n.gf&&n.gf[0]>0&&n.gf[1]>0){d.gfLo=n.gf[0];d.gfHi=n.gf[1]}
   if(n.surfP>=.5&&n.surfP<=1.1)d.surfP=Math.round(n.surfP*1000)/1000;
