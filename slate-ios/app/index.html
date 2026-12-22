@@ -1124,7 +1124,17 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .buddy-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:color-mix(in srgb,var(--accent) 13%,var(--wash));color:var(--accent);font-size:.8rem;font-weight:700}
 .buddy-avatar .ini{text-box:trim-both cap alphabetic}   /* the capitals themselves are centred, whatever the font */
 .buddy-avatar img{display:block;min-width:0;min-height:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
-#bd-photo-preview canvas{width:100%;height:100%;touch-action:none;cursor:grab;border-radius:inherit}
+#cropwin{position:fixed;inset:0;z-index:90;background:#0b0f14;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));animation:cwin .2s ease-out}
+#cropwin.gone{opacity:0;transition:opacity .2s}
+@keyframes cwin{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){#cropwin{animation:none}#cropwin.gone{transition:none}}
+.cw-t{font-size:1.0625rem;font-weight:600}
+.cw-stage{position:relative;width:min(100%,480px,calc(100dvh - 220px));aspect-ratio:1;overflow:hidden}
+.cw-stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+.cw-stage canvas:focus-visible{outline:none}
+.cw-ring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(11,15,20,.55);border:1.5px solid rgba(255,255,255,.85);pointer-events:none}
+.cw-btns{display:flex;gap:12px;width:min(100%,480px)}.cw-btns .btn{flex:1;justify-content:center}
+#cropwin .btn:not(.primary){background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
 .buddy-photo-edit{display:flex;align-items:center;justify-content:space-between;gap:clamp(12px,6vw,24px);margin:0 0 20px}
 .buddy-photo-actions{flex:1;min-width:0;max-width:200px;display:grid;gap:8px}
 .buddy-photo-actions .btn.sm{min-height:44px;justify-content:center;padding-inline:6px;color:var(--accent);background:var(--accent-soft);border-color:transparent}
@@ -8242,16 +8252,22 @@ async function loadBuddyPhoto(edit,file){
   finally{if(url)URL.revokeObjectURL(url);buttons.forEach(b=>b.disabled=false)}
 }
 function cropBuddyPhoto(edit,img){
-  const preview=edit.querySelector('#bd-photo-preview');
-  preview.innerHTML=`<span class="buddy-avatar"><canvas width="384" height="384" aria-label="Drag to position the photo. Pinch or use plus and minus to zoom." tabindex="0"></canvas></span>`;
-  edit.querySelector('[data-act=bud-photo-remove]').hidden=false;
-  const canvas=preview.querySelector('canvas'),ctx=canvas.getContext('2d');
-  const w=img.naturalWidth,h=img.naturalHeight,size=canvas.width;
-  const full=Math.min(w,h),points=new Map();
+  cropWindow(img,k=>{if(!edit.isConnected)return;edit.dataset.photo=photoFromCrop(k);paintBuddyPhoto(edit)});
+}
+/* Move and scale: the chosen photo fills the screen's width, the circle is what is kept; drag to move it, pinch to zoom. */
+function cropWindow(img,done){
+  $('#cropwin')?.remove();
+  const win=document.createElement('div');win.id='cropwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label','Move and scale');
+  win.innerHTML=`<b class="cw-t">Move and scale</b><div class="cw-stage"><canvas tabindex="0" aria-label="Drag to position the photo. Pinch or use plus and minus to zoom."></canvas><i class="cw-ring" aria-hidden="true"></i></div>
+<div class="cw-btns"><button type="button" class="btn" data-cw="no">Cancel</button><button type="button" class="btn primary" data-cw="ok">Choose</button></div>`;
+  document.body.appendChild(win);
+  const canvas=win.querySelector('canvas'),ctx=canvas.getContext('2d'),back=document.activeElement;
+  const size=Math.round(canvas.getBoundingClientRect().width*(devicePixelRatio||1))||384;canvas.width=canvas.height=size;
+  const w=img.naturalWidth,h=img.naturalHeight,full=Math.min(w,h),points=new Map();
   let x=w/2,y=h/2,side=full,gesture;
   function draw(){
     x=Math.max(side/2,Math.min(w-side/2,x));y=Math.max(side/2,Math.min(h-side/2,y));
-    ctx.clearRect(0,0,size,size);
+    ctx.clearRect(0,0,size,size);ctx.imageSmoothingQuality='high';
     ctx.drawImage(img,x-side/2,y-side/2,side,side,0,0,size,size);
   }
   function fingers(){
@@ -8280,30 +8296,34 @@ function cropBuddyPhoto(edit,img){
   canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
     if(points.delete(e.pointerId))anchor();
   };
-  canvas.onkeydown=e=>{
+  canvas.onwheel=e=>{e.preventDefault();side=clamp(side*Math.exp(e.deltaY/300),full/5,full);draw()};
+  const close=ok=>{if(ok)done({img,x,y,side});win.classList.add('gone');win.inert=true;setTimeout(()=>win.remove(),200);if(back&&document.contains(back))back.focus({preventScroll:true})};
+  win.querySelector('[data-cw=no]').onclick=()=>close(false);
+  win.querySelector('[data-cw=ok]').onclick=()=>close(true);
+  win.onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false);return}
+    if(e.target!==canvas)return;
     if(['+','=','-'].includes(e.key)){
       e.preventDefault();side=clamp(side*(e.key==='-'?1.2:1/1.2),full/5,full);draw();return
     }
     const step={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];
     if(step){e.preventDefault();x+=step[0]*side/30;y+=step[1]*side/30;draw()}
   };
-  canvas._crop=()=>({img,x,y,side});   // the photo is saved from the original, not from this preview
-  draw();
+  draw();canvas.focus({preventScroll:true});
 }
-function profilePhotoValue(edit){
-  const canvas=edit.querySelector('#bd-photo-preview canvas');
-  if(!canvas)return buddyPhoto(edit.dataset.photo);
-  const k=canvas._crop?.(),out=document.createElement('canvas');
+function photoFromCrop(k){   // the photo is cut from the original, not from the preview
+  const out=document.createElement('canvas');
   // As sharp as the chosen part of the photo allows, up to 1024 px, in at most about 300 KB
-  for(const n of [Math.round(Math.min(1024,Math.max(384,k?k.side:384))),768,512,384]){
-    if(n>(k?Math.max(384,k.side):384)+1&&n!==384)continue;
+  for(const n of [Math.round(Math.min(1024,Math.max(384,k.side))),768,512,384]){
+    if(n>Math.max(384,k.side)+1&&n!==384)continue;
     out.width=out.height=n;const c=out.getContext('2d');
     c.beginPath();c.arc(n/2,n/2,n/2,0,2*Math.PI);c.clip();c.imageSmoothingQuality='high';
-    if(k)c.drawImage(k.img,k.x-k.side/2,k.y-k.side/2,k.side,k.side,0,0,n,n);else c.drawImage(canvas,0,0,n,n);
+    c.drawImage(k.img,k.x-k.side/2,k.y-k.side/2,k.side,k.side,0,0,n,n);
     for(const q of [.86,.78,.7]){const v=out.toDataURL('image/jpeg',q);if(v.length<=300000)return v}
   }
   return out.toDataURL('image/jpeg',.6);
 }
+const profilePhotoValue=edit=>buddyPhoto(edit.dataset.photo);
 async function saveBuddyProfile(el){
   const me=ME(),edit=el.closest('#bd-edit'),name=edit?.querySelector('#bd-name2')?.value.trim();
   if(!me||!edit||el.disabled)return;
