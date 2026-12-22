@@ -859,6 +859,7 @@ html.kbon .modal .lifelist{max-height:max(120px,calc(var(--vvh,100dvh) - 230px))
 .popbody>button svg{width:19px;height:19px;flex:none;color:var(--accent)}
 .popbody>button.danger,.popbody>button.danger svg{color:var(--coral)}
 .popbody>button[hidden]{display:none}
+.popbody>button[aria-checked=true]{background:color-mix(in srgb,var(--accent) 14%,transparent)}   /* the current choice in a menu is shaded */
 .dcsup{margin-top:14px}.dcsup summary{color:var(--accent);font-weight:600}.dcsup p{margin:10px 0 0}.dcsup[open]{max-height:44vh;overflow-y:auto}
 .popbody>.lhead{margin:10px 12px 2px;font-size:.85rem;font-weight:600;color:var(--ink2);letter-spacing:.02em}
 .popbody>.lrow{justify-content:space-between}.popbody>.lrow b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.popbody>.lrow span{display:flex;flex-direction:column;min-width:0}.popbody>.lrow small{font-weight:400;color:var(--ink2);font-size:.85rem}.popbody>.lrow em{font-style:normal;flex:none;font-variant-numeric:tabular-nums;color:var(--ink2)}
@@ -1237,7 +1238,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 :is(#top,.pgtop) .top.ctr{display:grid;grid-template-columns:1fr auto 1fr;gap:8px}
 .top.ctr .tl{justify-self:start;display:flex}
 .top.ctr .tr{justify-self:end;display:flex;align-items:center;gap:8px;min-width:0}
-.top.ctr .ttl2{flex:none;text-align:center}
+.top.ctr .ttl2{flex:none;text-align:center}.top.ctr .ttl2 .sub{justify-content:center}
 :is(#top,.pgtop) .top.ctr:has(.ttl2.wrap){grid-template-columns:minmax(44px,1fr) minmax(0,auto) minmax(44px,1fr)}
 .top .ttl2.wrap b{white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
 .top2.sub2{display:flex;align-items:center;gap:8px}
@@ -6224,14 +6225,14 @@ const lifeSeen=()=>{const n=new Map();for(const d of S.dives)for(const id of d.l
 function viewLife(){
   if(['map','tools'].includes(lastTab))LIFE.from=lastTab;   // back goes where it was opened from
   if(LIFE.data)lifeArea();
-  PGB={pills:`<div class="logbar">${searchPill('life-q','Search critters','Search critters',LIFE.q)}${LIFE.data?lifeBtns():''}</div>`};
+  PGB={sub:LIFE.data?esc(LIFE.data.regions[LIFE.r]?.[2]||'All regions'):'',pills:`<div class="logbar">${searchPill('life-q','Search critters','Search critters',LIFE.q)}${LIFE.data?lifeBtns():''}</div>`};
   if(!LIFE.data){lifeLoad().then(()=>{if(LIFE.data&&route().name==='life')render()});return '<div class="stack"></div>'}
   return `<div class="stack"><div class="lgrid" id="life-grid">${lifeGrid()}</div><p class="muted small" id="life-none" hidden>No critters match.</p><p class="muted small sitecred">Species and photos from iNaturalist contributors, photos from Wikimedia Commons contributors, and the World Register of Marine Species</p></div>`
 }
-function lifeArea(){if(LIFE.r==null){LIFE.r=new Set();for(const d of sorted().reverse()){const r=lifeRegion(d);if(r){LIFE.r.add(r);break}}}}   // the area of the latest dive, at first
-/* The regions and kinds chosen, any number of each; a search looks through the whole guide whatever is chosen. */
+function lifeArea(){if(LIFE.r==null){LIFE.r='';for(const d of sorted().reverse()){const r=lifeRegion(d);if(r){LIFE.r=r;break}}}}   // the area of the latest dive, at first
+/* The region chosen, and any number of kinds; a search looks through the whole guide whatever is chosen. */
 function lifeList(){
-  const q=SlateSites.norm(LIFE.q||'').trim(),rs=q?[]:[...LIFE.r||[]],gs=q?new Set():LIFE.g,seen=x=>rs.reduce((a,k)=>a+(x.r[k]||0),0);
+  const q=SlateSites.norm(LIFE.q||'').trim(),rs=q||!LIFE.r?[]:[LIFE.r],gs=q?new Set():LIFE.g,seen=x=>rs.reduce((a,k)=>a+(x.r[k]||0),0);
   const list=LIFE.data.species.filter(x=>(!rs.length||seen(x))&&(!gs.size||gs.has(x.g))&&lifeHit(x,LIFE.q));
   if(rs.length)list.sort((a,b)=>seen(b)-seen(a));   // the most often seen there first
   return list}
@@ -6247,15 +6248,15 @@ function lifeGrid(){
   return list.map(x=>`<button class="lcard" data-act="life-card" data-id="${x.id}">${lifePic(x)}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span>${seen.has(x.id)?'<i class="lseen" role="img" aria-label="Seen">✓</i>':''}</button>`).join('')
 }
 /* The kinds of sea life found in the chosen regions, so no choice in the menu comes up empty; a kind they lack is let go. */
-const lifeHave=()=>{const rs=[...LIFE.r||[]];return new Set(LIFE.data.species.filter(x=>!rs.length||rs.some(k=>x.r[k])).map(x=>x.g))};
+const lifeHave=()=>{const r=LIFE.r;return new Set(LIFE.data.species.filter(x=>!r||x.r[r]).map(x=>x.g))};
 const PINI='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.4"/></svg>';
 function lifeBtns(){
-  const R=LIFE.data.regions,rs=[...LIFE.r||[]],gs=[...LIFE.g],say=(a,all,f)=>a.length?a.map(f).join(', '):all;
-  return `<button class="btn ctl${rs.length?' on':''}" id="life-rb" data-act="life-menu" data-k="r" aria-haspopup="menu" title="Regions" aria-label="Regions: ${esc(say(rs,'all',k=>R[k]?.[2]||k))}">${PINI}</button><button class="btn ctl${gs.length?' on':''}" id="life-gb" data-act="life-menu" data-k="g" aria-haspopup="menu" title="Sea life" aria-label="Sea life: ${esc(say(gs,'all',g=>g))}">${ICON.filter}</button>`}
+  const R=LIFE.data.regions,gs=[...LIFE.g];
+  return `<button class="btn ctl${LIFE.r?' on':''}" id="life-rb" data-act="life-menu" data-k="r" aria-haspopup="menu" title="Region" aria-label="Region: ${esc(R[LIFE.r]?.[2]||'all')}">${PINI}</button><button class="btn ctl${gs.length?' on':''}" id="life-gb" data-act="life-menu" data-k="g" aria-haspopup="menu" title="Sea life" aria-label="Sea life: ${esc(gs.join(', ')||'all')}">${ICON.filter}</button>`}
 function lifeMenu(k){
-  const R=LIFE.data.regions,on=LIFE[k],have=lifeHave();
+  const R=LIFE.data.regions,have=lifeHave(),on=k==='r'?new Set(LIFE.r?[LIFE.r]:[]):LIFE.g;
   const items=k==='r'?Object.keys(R).sort((a,b)=>R[a][2].localeCompare(R[b][2])).map(x=>[x,R[x][2]]):LIFEG.filter(g=>have.has(g)).map(g=>[g,g]);
-  const row=(v,l,c)=>`<button role="menuitemcheckbox" aria-checked="${c}" data-act="life-pick" data-k="${k}" data-v="${esc(v)}"><span class="mdl"><b>${esc(l)}</b></span><b class="pchk">${c?'✓':''}</b></button>`;
+  const row=(v,l,c)=>`<button role="${k==='r'?'menuitemradio':'menuitemcheckbox'}" aria-checked="${c}" data-act="${k==='r'?'life-reg':'life-pick'}" data-v="${esc(v)}"><span class="mdl"><b>${esc(l)}</b></span><b class="pchk">${c?'✓':''}</b></button>`;
   return row('',k==='r'?'All regions':'All sea life',!on.size)+items.map(([v,l])=>row(v,l,on.has(v))).join('')}
 const lifeGridPaint=()=>{const g=$('#life-grid');if(g&&LIFE.data)g.innerHTML=lifeGrid()};
 const lifeBtnsPaint=()=>{['life-rb','life-gb'].forEach(id=>{const e=document.getElementById(id);if(e)e.remove()});const b=$('.logbar:has(#life-q)');if(b&&LIFE.data)b.insertAdjacentHTML('beforeend',lifeBtns())};
@@ -7447,11 +7448,11 @@ const ACT={
   'lp-cancel':()=>{const d=SH?.draft,lp=SH?.lp;if(!d||!lp)return;d.life=lp.life;SH.dirty=lp.dirty;ACT['lp-back']()},   // the critters as they were before the picker opened
   'life-rm':el=>{const d=SH?.draft;if(!d)return;d.life=(d.life||[]).filter(id=>id!==+el.dataset.id);lifeChipsPaint()},
   'lp-tog':el=>{const d=SH?.draft;if(!d)return;const id=+el.dataset.id,on=!(d.life||[]).includes(id);d.life=on?[...(d.life||[]),id]:(d.life||[]).filter(x=>x!==id);el.setAttribute('aria-pressed',on);SH.dirty=true;lifeChipsPaint()},
-  'life-menu':el=>{if($('#pop')){closePop();return}openPop(el.dataset.k==='r'?'Regions':'Sea life',lifeMenu(el.dataset.k),el);$('#pop').classList.add('multi')},   // stays open, for more than one choice
-  'life-pick':el=>{const k=el.dataset.k,v=el.dataset.v,on=LIFE[k];if(!v)on.clear();else if(!on.delete(v))on.add(v);
-    if(k==='r'){const have=lifeHave();LIFE.g.forEach(g=>{if(!have.has(g))LIFE.g.delete(g)})}
-    const b=$('#pop .popbody'),y=b.scrollTop;b.innerHTML=lifeMenu(k);b.scrollTop=y;
-    lifeBtnsPaint();const f=document.getElementById(k==='r'?'life-rb':'life-gb');if(f){f.setAttribute('aria-expanded','true');openPop.from=f}lifeGridPaint()},
+  'life-menu':el=>{if($('#pop')){closePop();return}const k=el.dataset.k;openPop(k==='r'?'Region':'Sea life',lifeMenu(k),el);if(k==='g')$('#pop').classList.add('multi')},   // the kinds' list stays open, for more than one
+  'life-reg':el=>{LIFE.r=el.dataset.v;const have=lifeHave();LIFE.g.forEach(g=>{if(!have.has(g))LIFE.g.delete(g)});render()},
+  'life-pick':el=>{const on=LIFE.g,v=el.dataset.v;if(!v)on.clear();else if(!on.delete(v))on.add(v);
+    const b=$('#pop .popbody'),y=b.scrollTop;b.innerHTML=lifeMenu('g');b.scrollTop=y;
+    lifeBtnsPaint();const f=document.getElementById('life-gb');if(f){f.setAttribute('aria-expanded','true');openPop.from=f}lifeGridPaint()},
   'mode-menu':el=>{if($('#pop')){closePop();return}
     const c=modeCounts(),all=Object.values(c).reduce((x,y)=>x+y,0),top=Math.max(1,...Object.values(c)),row=(k,l,n,w)=>`<button role="menuitemradio" aria-checked="${UI.mode===k}" data-act="mode" data-m="${k}"><span class="mdl"><b>${l}</b><i style="--p:${w}%"></i></span><em class="mdn">${n}</em><b style="color:var(--accent);width:1.2em;text-align:right">${UI.mode===k?'✓':''}</b></button>`;
     openPop('Dive type',row('all','All dives',all,100)+Object.entries(MODES).filter(([k])=>c[k]||UI.mode===k).map(([k,l])=>row(k,l,c[k]||0,Math.round((c[k]||0)/top*100))).join(''),el)},
