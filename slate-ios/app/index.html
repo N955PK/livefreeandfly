@@ -1010,6 +1010,7 @@ html{touch-action:pan-y pinch-zoom}
 .otags+.otags{margin-top:8px}
 .olbl{font-size:.8rem;color:var(--ink2);margin-right:2px}
 .otag{display:inline-flex;align-items:center;height:28px;padding:0 12px;border-radius:999px;border:0;background:var(--surface);font:inherit;font-size:.85rem;font-weight:600;color:var(--ink);white-space:nowrap}
+.otag[data-u]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .otag.on{cursor:pointer;transition:transform .2s cubic-bezier(.32,.72,0,1)}
 .otag.on:active{transform:scale(.92)}
 .otag.p{gap:7px;padding-left:3px}
@@ -5114,7 +5115,7 @@ function viewDive(d){
   const sacTxt=sac?fSAC(sac.sac)+(sac.est?' est.':''):(()=>{const b=breathing(d,an);return b?fSAC(b.l)+' est.':'–'})();
   const lb=loggedBuddies(d),gp=an?grpProfiles(d):[],SN=shortNames([...lb.map(b=>b.name),...gp.map(x=>x.name),profOwner(d)]);
   const budPill=b=>b.id&&budNames().includes(b.id)?
-    `<button class="otag p on" data-act="logged-profile" data-u="${esc(b.id)}" aria-label="${esc(b.name)}">${buddyAvatar(b.name,BUD.divers.get(b.id)?.photo)}${esc(SN.get(b.name))}</button>`:`<span class="otag p off" role="listitem" title="${esc(b.name)}">${buddyAvatar(b.name)}${esc(SN.get(b.name))}</span>`;
+    `<button type="button" class="otag p on" data-u="${esc(b.id)}" aria-label="${esc(b.name)}">${buddyAvatar(b.name,BUD.divers.get(b.id)?.photo)}${esc(SN.get(b.name))}</button>`:`<span class="otag p off" role="listitem" title="${esc(b.name)}">${buddyAvatar(b.name)}${esc(SN.get(b.name))}</span>`;
   const lcN=n=>String(n||"").trim().toLowerCase(),sameBud=(b,x)=>(b.id&&b.id===x.key)||lcN(b.name)===lcN(x.name);
   const bl=an?[]:lb.map(budPill);   // with a chart, buddies sit in its key under it
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
@@ -5130,7 +5131,7 @@ function viewDive(d){
     const pc=profChart(an,d);
     const buddies=grpProfiles(d);
     const traced=buddies.map((x,i)=>{const b=lb.find(b=>sameBud(b,x)),id=b?.id||x.key,ph=BUD.divers.get(id)?.photo;
-      return `<button type="button" class="otag p ring" style="--ring:${x.color}" data-act="buddy-line" data-b="${i}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}" aria-label="${esc(x.name)}">${buddyAvatar(x.name,ph)}${esc(SN.get(x.name)||x.name)}</button>`});
+      return `<button type="button" class="otag p ring" style="--ring:${x.color}"${id&&budNames().includes(id)?` data-u="${esc(id)}"`:''} data-act="buddy-line" data-b="${i}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}" aria-label="${esc(x.name)}">${buddyAvatar(x.name,ph)}${esc(SN.get(x.name)||x.name)}</button>`});
     const rest=lb.filter(b=>!buddies.some(x=>sameBud(b,x))).map(budPill);
     const buddyKey=traced.length||rest.length||d.buddyProf?`<div class="otags buddy-key" role="group" aria-label="Buddies">${traced.length||d.buddyProf?`<span class="otag ring" style="--ring:var(--accent)">${esc(SN.get(profOwner(d))||profOwner(d))}</span>`:''}${traced.join('')}${rest.join('')}</div>`:''   // a buddy's name shows or hides their line
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
@@ -9500,11 +9501,12 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   }
  }
 // Handle both reactions the same way. A hold consumes the release tap.
-const reactionButton=e=>e.target.closest?.('#app .sf .shell,#app .sf .chaka');
+const reactionButton=e=>e.target.closest?.('#app .sf .shell,#app .sf .chaka,#app .otag[data-u]');
 let hold=null,ignoreRelease=false;
 function cancelHold(){clearTimeout(hold?.timer);hold=null}
 function showReactions(b){
  cancelHold();
+ if(b?.matches?.('.otag[data-u]')){if(b.isConnected){ignoreRelease=true;ACT['logged-profile'](b)}return}   // a buddy held on a dive: their card
  if(!b?.isConnected||$('#modalRoot .modal'))return;
  const p=find(b.closest('[data-post]').dataset.post);
  if(!p)return;
