@@ -1134,7 +1134,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 /* the type scales with the card, as on a printed one, so every card reads alike at any size */
 .cc-ag{font-weight:800;font-size:5cqi;letter-spacing:.06em}
 .cc-lv{font-weight:700;font-size:6.2cqi;line-height:1.2;letter-spacing:-.01em}
-.cc-ft{display:flex;justify-content:space-between;gap:4cqi}.cc-ft>span{min-width:0}.cc-ft>span:first-child{flex:0 1 auto}
+.cc-ft{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:2.6cqi 4cqi}.cc-ft>span{min-width:0}
 .cc-ft i{display:block;font-style:normal;font-size:2.9cqi;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.7)}
 .cc-ft b{display:block;font-size:3.9cqi;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ccbtn{display:block;padding:0;border:0;background:none;border-radius:16px;cursor:pointer;font:inherit}.ccbtn:active{transform:scale(.985)}
@@ -2103,6 +2103,7 @@ const cleanSite=x=>{if(!x||typeof x!=='object')return null;const lat=+x.lat,lon=
   const o={id:safeId(x.id)||uid(),name,lat,lon};if(x.place)o.place=sOr(x.place,200);if(+x._u)o._u=+x._u;return o};
 const cleanCert=x=>{if(!x||typeof x!=='object')return null;   // a certification card: who issued it, what it is, its number, and when
   const o={id:safeId(x.id)||uid(),agency:sOr(x.agency,40).trim(),level:sOr(x.level,80).trim(),num:sOr(x.num,40).trim(),date:typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''};
+  const nm=sOr(x.name,80).trim();if(nm)o.name=nm;if(typeof x.born==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.born))o.born=x.born;   // the diver as the card names them
   for(const k of ['front','back'])if(isPhoto(x[k])&&(isRef(x[k])||x[k].length<=1500000))o[k]=x[k];   // photos of the card itself
   if(!o.agency&&!o.level)return null;if(+x._u)o._u=+x._u;return o};
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
@@ -6151,8 +6152,8 @@ const certsSorted=()=>S.certs.slice().sort((a,b)=>(b.date||'').localeCompare(a.d
 const cDate=s=>s?new Date(s+'T12:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'';
 const CARDI='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M14 10h4.5M14 13.5h3"/></svg>';
 function certCard(c,big){
-  const who=ME()?.name,f=(l,v)=>v?`<span><i>${l}</i><b>${esc(v)}</b></span>`:'';
-  return `<span class="ccard${big?' big':''}"><span class="cc-ag">${esc(c.agency)}</span><span class="cc-lv">${esc(c.level)}</span><span class="cc-ft">${f('Diver',who)}${f('Number',c.num)}${f('Certified',cDate(c.date))}</span></span>`}
+  const f=(l,v)=>v?`<span><i>${l}</i><b>${esc(v)}</b></span>`:'';
+  return `<span class="ccard${big?' big':''}"><span class="cc-ag">${esc(c.agency)}</span><span class="cc-lv">${esc(c.level)}</span><span class="cc-ft">${f('Diver',c.name)}${f('Born',cDate(c.born))}${f('Number',c.num)}${f('Certified',cDate(c.date))}</span></span>`}
 const CCADD=`<button class="ccadd" data-act="new-cert"><span>${ICON.plus}</span>Add certification</button>`;
 function viewCards(){
   PGB={};
@@ -6220,6 +6221,8 @@ function certSheet(c){
 <label class="f full" id="ce-ow"${known?' style="display:none"':''}>Agency name<input type="text" id="ce-o" maxlength="40" value="${esc(known?'':c.agency||'')}"></label>
 <label class="f full" id="ce-lw"${known?'':' style="display:none"'}>Certification<select id="ce-ls" data-change="certlv">${certLevels(ag,c.level)}</select></label>
 <label class="f full" id="ce-low"${known&&(!c.level||(CLEVELS[ag]||[]).includes(c.level))?' style="display:none"':''}>${known?'Certification name':'Certification'}<input type="text" id="ce-l" maxlength="80" value="${esc(c.level||'')}"></label>
+<label class="f full">Name on the card<input type="text" id="ce-nm" maxlength="80" autocomplete="off" autocapitalize="words" value="${esc(c.name||'')}"></label>
+<label class="f full">Date of birth<input type="date" id="ce-b" value="${esc(c.born||'')}"></label>
 <label class="f">Card number<input type="text" id="ce-n" maxlength="40" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${esc(c.num||'')}"></label>
 <label class="f">Date certified<input type="date" id="ce-d" value="${esc(c.date||'')}"></label></div></section>
 <section class="fsec"><h3 class="fh">Photos of the card</h3><div class="cphotos" id="ce-ph">${certPh(c,'front')+certPh(c,'back')}</div></section>
@@ -7865,18 +7868,22 @@ const ACT={
   },
   'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
     toast('Item deleted',copy&&(()=>{const old=S.gear;S.gear=old.concat(touch(copy));if(!save()){S.gear=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
-  'new-cert':()=>{closePop();SH={cert:{agency:'PADI'}};openSheet(certSheet(SH.cert))},
+  'new-cert':()=>{closePop();const l=certsSorted().find(c=>c.name);SH={cert:{agency:'PADI',...(l?{name:l.name,born:l.born}:{})}};openSheet(certSheet(SH.cert))},
   'cert-open':el=>certShow(el.dataset.id),
   'cert-photo':el=>certPhoto(el.dataset.k),
   'cert-photo-x':el=>{if(SH?.cert){delete SH.cert[el.dataset.k];certPhPaint()}},
   'save-cert':()=>{
-    const v=id=>($('#'+id)?.value||'').trim(),ls=v('ce-ls'),c={...SH.cert,agency:v('ce-a')||v('ce-o'),level:ls&&ls!=='*'&&v('ce-a')?ls:v('ce-l'),num:v('ce-n'),date:v('ce-d')};
+    const v=id=>($('#'+id)?.value||'').trim(),ls=v('ce-ls'),c={...SH.cert,agency:v('ce-a')||v('ce-o'),level:ls&&ls!=='*'&&v('ce-a')?ls:v('ce-l'),num:v('ce-n'),date:v('ce-d'),name:v('ce-nm'),born:v('ce-b')};
     const need=(id,msg)=>{toast(msg);const e=$('#'+id);if(e){e.setAttribute('aria-invalid','true');e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.addEventListener(e.tagName==='SELECT'?'change':'input',()=>e.removeAttribute('aria-invalid'),{once:true})}};
     if(!c.agency){need('ce-o','Add the agency');return}
     if(!c.level){need(v('ce-a')&&ls!=='*'?'ce-ls':'ce-l','Choose the certification');return}
+    if(!c.name){need('ce-nm','Add the name on the card');return}
+    if(!c.born){need('ce-b','Add the date of birth');return}
+    if(c.born>new Date().toISOString().slice(0,10)){need('ce-b','The date of birth is in the future');return}
     if(!c.num){need('ce-n','Add the card number');return}
     if(!c.date){need('ce-d','Add the date certified');return}
     if(c.date>new Date().toISOString().slice(0,10)){need('ce-d','The date certified is in the future');return}
+    if(c.date<c.born){need('ce-d','The date certified is before the date of birth');return}
     if(!c.id)c.id=uid();
     touch(c);{const ix=S.certs.findIndex(x=>x.id===c.id);if(ix>=0)S.certs[ix]=c;else S.certs.push(c)}save();closeSheet();render();toast('Card saved');
   },
