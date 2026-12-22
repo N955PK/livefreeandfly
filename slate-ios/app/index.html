@@ -1145,6 +1145,30 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .hcard.tgc{padding:16px;display:flex;flex-direction:column;justify-content:flex-start;gap:12px}.tgc>:is(.ccard,.tgc-none){margin:auto 0}
 .tgc-none{display:flex;flex-direction:column;align-items:center;gap:8px;padding:22px 0;font-size:.92rem;font-weight:600;color:var(--ink2)}.tgc-none svg{width:28px;height:28px;color:var(--accent)}
 .tgc-more{font-size:.85rem;color:var(--ink2);text-align:center}
+/* the slate: a stack of cards, the newest on top and the older ones stepping back behind it */
+.cstack{display:grid;margin:auto 0;padding-top:20px}.cstack>.ccard{grid-area:1/1;position:relative;z-index:3;transform-origin:50% 0;transition:transform .25s}.cstack>.ccard:nth-last-child(2){z-index:2}.cstack>.ccard:nth-last-child(3){z-index:1}
+.cstack.n2>.ccard:first-child,.cstack.n3>.ccard:nth-child(2){transform:translateY(-8px) scale(.94);filter:brightness(.82)}
+.cstack.n3>.ccard:first-child{transform:translateY(-16px) scale(.88);filter:brightness(.66)}
+.cstack>.ccard:not(:last-child){box-shadow:none}
+.hcard.tgc:active .cstack.n2>.ccard:first-child,.hcard.tgc:active .cstack.n3>.ccard:nth-child(2){transform:translateY(-11px) scale(.94)}
+.hcard.tgc:active .cstack.n3>.ccard:first-child{transform:translateY(-22px) scale(.88)}
+.ccadd{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;aspect-ratio:1.586;border:2px dashed color-mix(in srgb,var(--accent) 45%,transparent);border-radius:16px;background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
+.ccadd>span{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--accent) 14%,transparent)}.ccadd:active{transform:scale(.985)}
+.ccrow>.ccadd{flex:0 0 min(82%,340px);scroll-snap-align:start}
+.cphotos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cph{position:relative;display:flex;flex-direction:column;gap:6px}.cph>i{font-style:normal;font-size:.85rem;color:var(--ink2);text-align:center}
+.cph-pick{display:grid;place-items:center;width:100%;aspect-ratio:1.586;padding:0;border:2px dashed var(--line);border-radius:12px;background:var(--wash);color:var(--ink2);overflow:hidden;cursor:pointer}
+.cph-pick:has(img){border-style:solid;border-color:transparent}.cph-pick img{width:100%;height:100%;object-fit:cover}
+.cph-x{position:absolute;top:6px;right:6px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;cursor:pointer}.cph-x svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#cardwin .cw-stage{width:min(100%,520px);display:grid;place-items:center;perspective:900px;touch-action:none;cursor:pointer}
+#cardwin .cw-stage>.ccard{transform:rotateX(var(--rx,0)) rotateY(var(--ry,0));transition:transform .35s cubic-bezier(.2,.9,.3,1);position:relative}
+#cardwin .cw-stage>.ccard::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 48%,transparent 66%) no-repeat;background-size:250% 100%;background-position:var(--sx,120%) 0;transition:background-position .35s;animation:cshine 1.1s .15s ease-out both}
+@keyframes cshine{from{background-position:120% 0}to{background-position:-20% 0}}
+#cardwin .cw-ph{max-width:100%;max-height:62vh;border-radius:18px;object-fit:contain;box-shadow:0 18px 40px -20px #000}
+#cardwin .cw-seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1)}
+#cardwin .cw-seg button{min-width:76px;padding:8px 14px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.75);font:inherit;font-weight:600;cursor:pointer}
+#cardwin .cw-seg button[aria-selected=true]{background:#fff;color:#0b0f14}
+@media (prefers-reduced-motion:reduce){.cstack>.ccard,#cardwin .cw-stage>.ccard{transition:none}#cardwin .cw-stage>.ccard::after{animation:none}}
 #cropwin{position:fixed;inset:0;z-index:90;background:#0b0f14;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));animation:cwin .2s ease-out}
 #cropwin.gone{opacity:0;transition:opacity .2s}
 @keyframes cwin{from{opacity:0}}
@@ -1925,7 +1949,7 @@ const PHOTO={url:new Map(),want:new Set(),t:0,tries:0,sent:new Set(),moving:fals
   async data(v,max=0,quality){
     if(!isRef(v))return v;if(!PHOTO.P)throw Error('No photo store');
     return (await PHOTO.P.read({id:v.slice(3),max,...(quality?{quality}:{})})).data},
-  refs:()=>[...new Set(S.dives.flatMap(d=>(d.photos||[]).filter(isRef)))],
+  refs:()=>[...new Set([...S.dives.flatMap(d=>(d.photos||[]).filter(isRef)),...S.certs.flatMap(c=>[c.front,c.back].filter(isRef))])],
   /* Photos still inside dives (from before the store, from a backup, or from a device not yet updated) move out into
      files. A dive is changed only if its photos were left alone meanwhile. */
   async move(){
@@ -2079,6 +2103,7 @@ const cleanSite=x=>{if(!x||typeof x!=='object')return null;const lat=+x.lat,lon=
   const o={id:safeId(x.id)||uid(),name,lat,lon};if(x.place)o.place=sOr(x.place,200);if(+x._u)o._u=+x._u;return o};
 const cleanCert=x=>{if(!x||typeof x!=='object')return null;   // a certification card: who issued it, what it is, its number, and when
   const o={id:safeId(x.id)||uid(),agency:sOr(x.agency,40).trim(),level:sOr(x.level,80).trim(),num:sOr(x.num,40).trim(),date:typeof x.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.date)?x.date:''};
+  for(const k of ['front','back'])if(isPhoto(x[k])&&(isRef(x[k])||x[k].length<=1500000))o[k]=x[k];   // photos of the card itself
   if(!o.agency&&!o.level)return null;if(+x._u)o._u=+x._u;return o};
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
 /* what was deleted and when, kept so that iCloud sync can pass a deletion on to the other devices */
@@ -3305,6 +3330,14 @@ function setSender(name,username){name=String(name||'').trim().slice(0,60);const
 const backupJson=(dives=S.dives)=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives,gear:S.gear,sites:S.sites,certs:S.certs,settings:S.settings},null,1);
 /* A backup holds the photos themselves, at a size a phone shows sharply, so it restores on any device. */
 async function backupWithPhotos(){
+  const certs=S.certs;
+  if(certs.some(c=>isRef(c.front)||isRef(c.back))){
+    S.certs=[];
+    for(const c of certs){const o={...c};for(const k of ['front','back'])if(isRef(o[k]))try{o[k]=await PHOTO.data(o[k],1600,.85)}catch(e){delete o[k]}S.certs.push(o)}
+  }
+  try{return await backupDives()}finally{S.certs=certs}
+}
+async function backupDives(){
   if(!S.dives.some(d=>(d.photos||[]).some(isRef)))return backupJson();
   const dives=[];
   for(const d of S.dives){
@@ -6100,54 +6133,96 @@ ${S.gear.length?sections:
 /* ---- Certifications: your cards, kept with the logbook and synced like it. Each shows the agency's name in type; the
    agencies' logos are their trademarks, so none is drawn. */
 let CARDBACK='tools';
-const CAGENCIES=['PADI','SSI','NAUI','SDI/TDI','RAID','BSAC','CMAS','GUE'];
-const CLEVELS={PADI:['Open Water Diver','Advanced Open Water Diver','Rescue Diver','Master Scuba Diver','Divemaster','Open Water Scuba Instructor','Enriched Air Diver','Deep Diver','Wreck Diver','Night Diver','Dry Suit Diver','Freediver'],
-  SSI:['Open Water Diver','Advanced Adventurer','Advanced Open Water Diver','Stress & Rescue','Master Diver','Dive Guide','Divemaster','Instructor','Enriched Air Nitrox'],
-  NAUI:['Scuba Diver','Advanced Scuba Diver','Rescue Scuba Diver','Master Scuba Diver','Divemaster','Instructor','Nitrox Diver'],
-  'SDI/TDI':['Open Water Scuba Diver','Advanced Diver','Rescue Diver','Master Scuba Diver','Computer Nitrox Diver','Advanced Nitrox','Decompression Procedures','Intro to Tech','Trimix'],
-  RAID:['Open Water 20','Advanced 35','Master Rescue','Divemaster','Nitrox','Deep 40'],
-  BSAC:['Ocean Diver','Sports Diver','Dive Leader','Advanced Diver','First Class Diver'],
-  CMAS:['One Star Diver','Two Star Diver','Three Star Diver','Four Star Diver'],
-  GUE:['Recreational Diver 1','Fundamentals','Tech 1','Tech 2','Cave 1']};
-const certLevels=a=>(CLEVELS[a]||[]).map(x=>`<option value="${esc(x)}">`).join('');
-const certsSorted=()=>S.certs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||String(a.level).localeCompare(String(b.level)));
+const CAGENCIES=['PADI','SSI','NAUI','SDI/TDI','RAID','BSAC','CMAS','GUE','IANTD','DAN'];
+const CLEVELS={
+  PADI:['Scuba Diver','Open Water Diver','Junior Open Water Diver','Advanced Open Water Diver','Rescue Diver','Master Scuba Diver','Divemaster','Assistant Instructor','Open Water Scuba Instructor','Master Scuba Diver Trainer','IDC Staff Instructor','Master Instructor','Course Director','Emergency First Response','Enriched Air Diver','Deep Diver','Wreck Diver','Night Diver','Peak Performance Buoyancy','Underwater Navigator','Search and Recovery Diver','Boat Diver','Drift Diver','Dry Suit Diver','Altitude Diver','Ice Diver','Cavern Diver','Sidemount Diver','Self-Reliant Diver','Full Face Mask Diver','Equipment Specialist','Underwater Naturalist','Fish Identification','Digital Underwater Photographer','Shark Conservation Diver','AWARE Coral Reef Conservation','Rebreather Diver','Tec 40','Tec 45','Tec 50','Tec Trimix 65','Tec Trimix Diver','Freediver','Advanced Freediver','Master Freediver'],
+  SSI:['Scuba Diver','Open Water Diver','Advanced Adventurer','Advanced Open Water Diver','Enriched Air Nitrox','Deep Diving','Night and Limited Visibility','Navigation','Perfect Buoyancy','Wreck Diving','Dry Suit Diving','Search and Recovery','Waves, Tides, and Currents','Boat Diving','Science of Diving','Stress & Rescue','React Right','Master Diver','Dive Guide','Divemaster','Assistant Instructor','Open Water Instructor','XR Extended Range Nitrox','XR Technical Extended Range','XR Hypoxic Trimix','Freediving Level 1','Freediving Level 2','Freediving Level 3'],
+  NAUI:['Scuba Diver','Advanced Scuba Diver','Master Scuba Diver','Rescue Scuba Diver','Nitrox Diver','Deep Diver','Night Diver','Wreck Diver','Dry Suit Diver','Divemaster','Assistant Instructor','Instructor','Technical Decompression Diver','Trimix Diver'],
+  'SDI/TDI':['Open Water Scuba Diver','Advanced Adventure Diver','Advanced Diver','Rescue Diver','Master Scuba Diver','Solo Diver','Computer Nitrox Diver','Deep Diver','Night Diver','Wreck Diver','Dry Suit Diver','Sidemount Diver','Divemaster','Instructor','Nitrox Diver','Advanced Nitrox Diver','Decompression Procedures','Extended Range Diver','Helitrox Diver','Trimix Diver','Advanced Trimix Diver','Intro to Cave','Full Cave Diver','CCR Diver'],
+  RAID:['Open Water 20','Open Water Diver','Advanced 35','Deep 40','Nitrox','Navigation','Night and Limited Visibility','Drysuit','Master Rescue','Divemaster','Instructor','Explorer 30','Explorer 45','Deco 50','Hypoxic Trimix'],
+  BSAC:['Ocean Diver','Sports Diver','Dive Leader','Advanced Diver','First Class Diver','Nitrox Diver','Assistant Diving Instructor','Open Water Instructor'],
+  CMAS:['One Star Diver','Two Star Diver','Three Star Diver','Four Star Diver','Nitrox Diver','One Star Instructor','Two Star Instructor','Three Star Instructor'],
+  GUE:['Recreational Diver 1','Recreational Diver 2','Recreational Diver 3','Fundamentals','Tech 1','Tech 2','Cave 1','Cave 2','CCR 1','DPV 1','Documentation Diver'],
+  IANTD:['Open Water Diver','Advanced Open Water Diver','Rescue Diver','Master Diver','Nitrox Diver','Advanced Nitrox Diver','Technical Diver','Normoxic Trimix Diver','Trimix Diver','Cavern Diver','Cave Diver','Rebreather Diver'],
+  DAN:['Emergency Oxygen for Scuba Diving Injuries','Basic Life Support','First Aid','Diving First Aid for Professional Divers','Hazardous Marine Life Injuries']};
+const certLevels=(a,v)=>{const l=CLEVELS[a]||[],other=!!v&&!l.includes(v);   // the agency's own names, and Other for one not listed
+  return `<option value="" disabled${v?'':' selected'}>Choose</option>`+l.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')+`<option value="*"${other?' selected':''}>Other</option>`};
+const certsSorted=()=>S.certs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b._u||0)-(a._u||0));   // the newest first
 const cDate=s=>s?new Date(s+'T12:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'';
 const CARDI='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M14 10h4.5M14 13.5h3"/></svg>';
 function certCard(c,big){
   const who=ME()?.name,f=(l,v)=>v?`<span><i>${l}</i><b>${esc(v)}</b></span>`:'';
   return `<span class="ccard${big?' big':''}"><span class="cc-ag">${esc(c.agency)}</span><span class="cc-lv">${esc(c.level)}</span><span class="cc-ft">${f('Diver',who)}${f('Number',c.num)}${f('Certified',cDate(c.date))}</span></span>`}
+const CCADD=`<button class="ccadd" data-act="new-cert"><span>${ICON.plus}</span>Add certification</button>`;
 function viewCards(){
   PGB={};
   if(!S.certs.length)return `<div class="stack"><div class="card empty">${BOWL}<h2>No certifications yet</h2>
 <div class="actions"><button class="btn primary" data-act="new-cert" style="justify-content:center">Add your first card</button></div></div></div>`;
-  return `<div class="stack ccards">${certsSorted().map(c=>`<button class="ccbtn" data-act="cert-open" data-id="${esc(c.id)}" aria-label="${esc(c.agency+' '+c.level)}">${certCard(c)}</button>`).join('')}</div>`}
-function toolCards(){
+  return `<div class="stack ccards">${certsSorted().map(certBtn).join('')}${CCADD}</div>`}
+const certBtn=c=>`<button class="ccbtn" data-act="cert-open" data-id="${esc(c.id)}" aria-label="${esc(c.agency+' '+c.level)}">${certCard(c)}</button>`;
+function toolCards(){   // the newest card on top of the stack, the next two peeking out behind it
   const l=certsSorted();
   return `<button class="hcard tgc" data-act="nav" data-to="cards" aria-label="Certifications: ${l.length}"><span class="hc-head"><b>Certifications</b><i aria-hidden="true">›</i></span>
-${l.length?certCard(l[0]):`<span class="tgc-none">${CARDI}<span>No cards yet</span></span>`}${l.length>1?`<span class="tgc-more">${l.length-1} more</span>`:''}</button>`}
+${l.length?`<span class="cstack n${Math.min(l.length,3)}">${l.slice(0,3).reverse().map(c=>certCard(c)).join('')}</span>`:`<span class="tgc-none">${CARDI}<span>No cards yet</span></span>`}</button>`}
 function certStrip(){   // on your profile: your cards, side by side
   const l=certsSorted();
-  return `<section class="gsec certstrip"><h2 class="gh eyebrow">Certifications</h2>${l.length?`<div class="ccrow">${l.map(c=>`<button class="ccbtn" data-act="cert-open" data-id="${esc(c.id)}" aria-label="${esc(c.agency+' '+c.level)}">${certCard(c)}</button>`).join('')}</div>`:`<button class="btn wide" data-act="new-cert">${CARDI}Add certification</button>`}</section>`}
+  return `<section class="gsec certstrip"><h2 class="gh eyebrow">Certifications</h2>${l.length?`<div class="ccrow">${l.map(certBtn).join('')}${CCADD}</div>`:`<button class="btn wide" data-act="new-cert">${CARDI}Add certification</button>`}</section>`}
 /* A card opened full screen, large and bright, to hand to a dive shop */
 function certShow(id){
   const c=S.certs.find(x=>x.id===id);if(!c)return;$('#cardwin')?.remove();
+  const views=[['card','Card'],...[['front','Front'],['back','Back']].filter(([k])=>c[k])];
+  const face=k=>k==='card'?certCard(c,true):`<img class="cw-ph" src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="${k==='front'?'Front':'Back'} of the card">`;
   const win=document.createElement('div');win.id='cardwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label',c.agency+' '+c.level);
-  win.innerHTML=`${certCard(c,true)}<div class="cw-btns"><button type="button" class="btn" data-cw="edit">Edit</button><button type="button" class="btn primary" data-cw="done">Done</button></div>`;
-  document.body.appendChild(win);const back=document.activeElement;
+  win.innerHTML=`<div class="cw-stage">${face('card')}</div>${views.length>1?`<div class="cw-seg" role="tablist">${views.map(([k,l],i)=>`<button type="button" role="tab" data-v="${k}" aria-selected="${!i}">${l}</button>`).join('')}</div>`:''}
+<div class="cw-btns"><button type="button" class="btn" data-cw="edit">Edit</button><button type="button" class="btn primary" data-cw="done">Done</button></div>`;
+  document.body.appendChild(win);const back=document.activeElement,stage=win.querySelector('.cw-stage');
+  let at=0;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const show=i=>{   // turn the card over to the next side
+    if(i===at)return;const dir=i>at?1:-1;at=i;
+    win.querySelectorAll('.cw-seg button').forEach((b,k)=>b.setAttribute('aria-selected',k===i));
+    const swap=()=>{stage.innerHTML=face(views[i][0])};
+    if(still){swap();return}
+    stage.animate([{transform:'rotateY(0)'},{transform:`rotateY(${-90*dir}deg)`}],{duration:150,easing:'ease-in'}).finished.then(()=>{swap();
+      stage.animate([{transform:`rotateY(${90*dir}deg)`},{transform:'rotateY(0)'}],{duration:220,easing:'cubic-bezier(.2,.9,.3,1.15)'})})};
+  win.querySelectorAll('.cw-seg button').forEach((b,k)=>b.onclick=()=>show(k));
+  stage.onclick=()=>{if(views.length>1&&!moved)show((at+1)%views.length)};
+  // tilt the card under a finger, and let the light run across it
+  let moved=false,x0=0,y0=0;
+  stage.onpointerdown=e=>{moved=false;x0=e.clientX;y0=e.clientY};
+  stage.onpointermove=e=>{if(still)return;const r=stage.getBoundingClientRect(),px=(e.clientX-r.left)/r.width,py=(e.clientY-r.top)/r.height;
+    if(Math.hypot(e.clientX-x0,e.clientY-y0)>8&&e.buttons)moved=true;
+    stage.style.setProperty('--rx',((.5-py)*10).toFixed(2)+'deg');stage.style.setProperty('--ry',((px-.5)*14).toFixed(2)+'deg');stage.style.setProperty('--sx',(px*100).toFixed(1)+'%')};
+  stage.onpointerleave=stage.onpointercancel=()=>{stage.style.removeProperty('--rx');stage.style.removeProperty('--ry');stage.style.removeProperty('--sx')};
   const close=()=>{win.classList.add('gone');win.inert=true;setTimeout(()=>win.remove(),200);if(back&&document.contains(back))back.focus({preventScroll:true})};
   win.querySelector('[data-cw=done]').onclick=close;
   win.querySelector('[data-cw=edit]').onclick=()=>{close();SH={cert:{...c}};openSheet(certSheet(SH.cert))};
-  win.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}};
+  win.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}else if(views.length>1&&(e.key==='ArrowRight'||e.key==='ArrowLeft'))show((at+(e.key==='ArrowRight'?1:views.length-1))%views.length)};
   win.querySelector('[data-cw=done]').focus({preventScroll:true})}
+const certPh=(c,k)=>`<div class="cph"><button type="button" class="cph-pick" data-act="cert-photo" data-k="${k}" aria-label="${c[k]?'Replace':'Add'} a photo of the ${k}">${c[k]?`<img src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="">`:`<span>${CAMI}</span>`}</button>${c[k]?`<button type="button" class="cph-x" data-act="cert-photo-x" data-k="${k}" aria-label="Remove the photo of the ${k}">${XICON}</button>`:''}<i>${k==='front'?'Front':'Back'}</i></div>`;
+const CAMI='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg>';
+/* A photo of the card: the camera or the photo library, as the iPhone offers them; kept in the photo store when there is one */
+function certPhoto(k){
+  const input=document.createElement('input');input.type='file';input.accept='image/*';
+  input.onchange=async()=>{
+    const f=input.files[0];if(!f)return;const c=SH?.cert;if(!c)return;
+    try{
+      let v=await shrinkImage(f,PHOTO.P?2048:1400);
+      if(PHOTO.P){const r=await PHOTO.P.save({data:v});PHOTO.known(r.ref,r.path);v=r.ref}
+      if(SH?.cert!==c)return;c[k]=v;certPhPaint()
+    }catch(e){toast('Could not add the photo')}};
+  input.click()}
+const certPhPaint=()=>{const w=$('#ce-ph');if(w&&SH?.cert)w.innerHTML=certPh(SH.cert,'front')+certPh(SH.cert,'back')};
 function certSheet(c){
   const isNew=!c.id,known=CAGENCIES.includes(c.agency),ag=known?c.agency:'';
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Add certification':'Edit certification'}">${sheetBar(isNew?'Add certification':'Edit certification','<button class="btn ghost" data-act="close-sheet">Cancel</button>','<button class="btn primary" data-act="save-cert">Save</button>')}
 <div class="body form" id="cfrm"><section class="fsec"><div class="fgrid">
 <label class="f full">Agency<select id="ce-a" data-change="certag">${CAGENCIES.map(a=>`<option ${a===ag?'selected':''}>${a}</option>`).join('')}<option value="" ${known?'':'selected'}>Other</option></select></label>
 <label class="f full" id="ce-ow"${known?' style="display:none"':''}>Agency name<input type="text" id="ce-o" maxlength="40" value="${esc(known?'':c.agency||'')}"></label>
-<label class="f full">Certification<input type="text" id="ce-l" maxlength="80" list="ce-ll" value="${esc(c.level||'')}"><datalist id="ce-ll">${certLevels(ag)}</datalist></label>
+<label class="f full" id="ce-lw"${known?'':' style="display:none"'}>Certification<select id="ce-ls" data-change="certlv">${certLevels(ag,c.level)}</select></label>
+<label class="f full" id="ce-low"${known&&(!c.level||(CLEVELS[ag]||[]).includes(c.level))?' style="display:none"':''}>${known?'Certification name':'Certification'}<input type="text" id="ce-l" maxlength="80" value="${esc(c.level||'')}"></label>
 <label class="f">Card number<input type="text" id="ce-n" maxlength="40" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${esc(c.num||'')}"></label>
 <label class="f">Date certified<input type="date" id="ce-d" value="${esc(c.date||'')}"></label></div></section>
+<section class="fsec"><h3 class="fh">Photos of the card</h3><div class="cphotos" id="ce-ph">${certPh(c,'front')+certPh(c,'back')}</div></section>
 ${isNew?'':`<div style="margin-top:8px;text-align:center"><button type="button" class="btn textdanger" data-act="del-cert" data-id="${esc(c.id)}">Delete this card</button></div>`}</div></div>`}
 const GTYPES=['Dive computer','Regulator','BCD','Tank','Wetsuit','Drysuit','Light','Camera','Other'];
 function gearSheet(g){
@@ -7790,11 +7865,18 @@ const ACT={
   },
   'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
     toast('Item deleted',copy&&(()=>{const old=S.gear;S.gear=old.concat(touch(copy));if(!save()){S.gear=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
-  'new-cert':()=>{SH={cert:{agency:'PADI'}};openSheet(certSheet(SH.cert))},
+  'new-cert':()=>{closePop();SH={cert:{agency:'PADI'}};openSheet(certSheet(SH.cert))},
   'cert-open':el=>certShow(el.dataset.id),
+  'cert-photo':el=>certPhoto(el.dataset.k),
+  'cert-photo-x':el=>{if(SH?.cert){delete SH.cert[el.dataset.k];certPhPaint()}},
   'save-cert':()=>{
-    const v=id=>($('#'+id)?.value||'').trim(),c={...SH.cert,agency:v('ce-a')||v('ce-o'),level:v('ce-l'),num:v('ce-n'),date:v('ce-d')};
-    if(!c.agency){toast('Add the agency');return}if(!c.level){toast('Add the certification');return}
+    const v=id=>($('#'+id)?.value||'').trim(),ls=v('ce-ls'),c={...SH.cert,agency:v('ce-a')||v('ce-o'),level:ls&&ls!=='*'&&v('ce-a')?ls:v('ce-l'),num:v('ce-n'),date:v('ce-d')};
+    const need=(id,msg)=>{toast(msg);const e=$('#'+id);if(e){e.setAttribute('aria-invalid','true');e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.addEventListener(e.tagName==='SELECT'?'change':'input',()=>e.removeAttribute('aria-invalid'),{once:true})}};
+    if(!c.agency){need('ce-o','Add the agency');return}
+    if(!c.level){need(v('ce-a')&&ls!=='*'?'ce-ls':'ce-l','Choose the certification');return}
+    if(!c.num){need('ce-n','Add the card number');return}
+    if(!c.date){need('ce-d','Add the date certified');return}
+    if(c.date>new Date().toISOString().slice(0,10)){need('ce-d','The date certified is in the future');return}
     if(!c.id)c.id=uid();
     touch(c);{const ix=S.certs.findIndex(x=>x.id===c.id);if(ix>=0)S.certs[ix]=c;else S.certs.push(c)}save();closeSheet();render();toast('Card saved');
   },
@@ -7880,7 +7962,10 @@ document.addEventListener('change',e=>{
     if(g)Object.assign(d,suitFromGear(g));
     else d.suitGear=null;
     showDiveSheet(true)}
-  else if(t.dataset&&t.dataset.change==='certag'){const o=$('#ce-ow');if(o)o.style.display=t.value?'none':'';const l=$('#ce-ll');if(l)l.innerHTML=certLevels(t.value)}
+  else if(t.dataset&&t.dataset.change==='certag'){const o=$('#ce-ow');if(o)o.style.display=t.value?'none':'';
+    const ls=$('#ce-ls'),lw=$('#ce-lw'),low=$('#ce-low'),l=$('#ce-l');if(!ls)return;
+    ls.innerHTML=certLevels(t.value,'');lw.style.display=t.value?'':'none';low.style.display=t.value?'none':'';low.firstChild.textContent=t.value?'Certification name':'Certification';if(l)l.value=''}
+  else if(t.dataset&&t.dataset.change==='certlv'){const low=$('#ce-low'),l=$('#ce-l');if(!low)return;low.style.display=t.value==='*'?'':'none';if(l){l.value=t.value==='*'?'':t.value;if(t.value==='*')l.focus()}}
   else if(t.dataset&&t.dataset.change==='geartype'){const sc=$('#sheetRoot .sheet').scrollTop;const prev=GSVC[SH.gear.type||'Dive computer']||[null,null],g2=collectGear();
     if((g2.everyMonths||null)===prev[0]&&(g2.everyDives||null)===prev[1]){const nd=GSVC[g2.type]||[null,null];g2.everyMonths=nd[0];g2.everyDives=nd[1]}   // still the old type's typical interval: swap to the new type's
     SH.gear=g2;openSheet(gearSheet(SH.gear));$('#sheetRoot .sheet').scrollTop=sc}
