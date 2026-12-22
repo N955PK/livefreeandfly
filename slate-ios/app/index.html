@@ -1131,6 +1131,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .ccard{container-type:inline-size;display:flex;flex-direction:column;justify-content:space-between;width:100%;aspect-ratio:1.586;box-sizing:border-box;padding:16px 18px;border-radius:16px;color:#fff;text-align:left;overflow:hidden;
   background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.14) 0%,transparent 60%),linear-gradient(150deg,color-mix(in srgb,var(--accent) 70%,#00131a),color-mix(in srgb,var(--accent) 30%,#00131a));box-shadow:0 10px 24px -14px color-mix(in srgb,var(--accent) 70%,#000)}
 .ccard.big{width:min(100%,520px);border-radius:22px}
+.ccard{position:relative;isolation:isolate}.ccard::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fp,none) center/100% 100% no-repeat;opacity:.22;mask-image:linear-gradient(110deg,#000,#0007 40%,#000 70%);-webkit-mask-image:linear-gradient(110deg,#000,#0007 40%,#000 70%);pointer-events:none}
 /* the type scales with the card, as on a printed one, so every card reads alike at any size */
 .cc-ag{font-weight:800;font-size:5cqi;letter-spacing:.06em}
 .cc-lv{font-weight:700;font-size:6.2cqi;line-height:1.2;letter-spacing:-.01em}
@@ -1161,6 +1162,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 #cardwin .cw-stage>.ccard::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 48%,transparent 66%) no-repeat;background-size:250% 100%;background-position:var(--sx,120%) 0;transition:background-position .35s;animation:cshine 1.1s .15s ease-out both}
 @keyframes cshine{from{background-position:120% 0}to{background-position:-20% 0}}
 #cardwin .cw-ph{max-width:100%;max-height:62vh;border-radius:18px;object-fit:contain;box-shadow:0 18px 40px -20px #000}
+#cardwin .cw-look{display:inline-flex;align-items:center;gap:6px;color:#fff;font-weight:600;text-decoration:none;opacity:.85}#cardwin .cw-look:active{opacity:.6}
 #cardwin .cw-seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1)}
 #cardwin .cw-seg button{min-width:76px;padding:8px 14px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.75);font:inherit;font-weight:600;cursor:pointer}
 #cardwin .cw-seg button[aria-selected=true]{background:#fff;color:#0b0f14}
@@ -6144,10 +6146,26 @@ const CLEVELS={
   DAN:['Emergency Oxygen for Scuba Diving Injuries','Basic Life Support','First Aid','Diving First Aid for Professional Divers','Hazardous Marine Life Injuries']};
 const certLevels=(a,v)=>{const l=CLEVELS[a]||[],other=!!v&&!l.includes(v);   // the agency's own names, and Other for one not listed
   return `<option value="" disabled${v?'':' selected'}>Choose</option>`+l.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).join('')+`<option value="*"${other?' selected':''}>Other</option>`};
+/* The agencies' own public lookups, which find a diver by name and date of birth. PADI, RAID, BSAC, GUE, IANTD, and DAN
+   have none open to the public. */
+const CLOOKUP={SSI:'https://my.divessi.com/online_diver_check',NAUI:'https://www.naui.org/verify-certification/','SDI/TDI':'https://www.tdisdi.com/cert-search/',CMAS:'https://portal.cmas.org/certifications'};
 const certsSorted=()=>S.certs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b._u||0)-(a._u||0));   // the newest first
 const cDate=s=>s?new Date(s+'T12:00').toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'';
 const CARDI='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><circle cx="8.5" cy="11" r="2"/><path d="M5.5 16c.5-1.5 1.6-2.2 3-2.2s2.5.7 3 2.2M14 10h4.5M14 13.5h3"/></svg>';
+/* Your profile's fingerprint, the same lines as on your profile card, drawn behind every card of yours */
+function certPrint(){
+  const k=ME()?.username||'';if(certPrint.k===k)return;certPrint.k=k;
+  if(!k){document.documentElement.style.removeProperty('--fp');return}
+  const W=720,H=454,traces=buddyTraces(k),step=H/traces.length;let d='';
+  for(const [row,z] of traces.entries()){
+    const lo=Math.min(...z),hi=Math.max(...z),mid=(lo+hi)/2,sc=step*2.22/Math.max(hi-lo,1),y=v=>((row+.5)*step+(v-mid)*sc).toFixed(1);
+    let lx=0,ly=y(z[0]);d+=`M0 ${ly}`;
+    for(let i=1;i<z.length;i++){const x=W*i/(z.length-1),ny=y(z[i]);d+=`Q${lx.toFixed(1)} ${ly} ${((lx+x)/2).toFixed(1)} ${((+ly+ +ny)/2).toFixed(1)}`;lx=x;ly=ny}
+    d+=`L${lx} ${ly}`}
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  document.documentElement.style.setProperty('--fp',`url("data:image/svg+xml,${encodeURIComponent(svg)}")`)}
 function certCard(c,big){
+  certPrint();
   const f=(l,v)=>v?`<span><i>${l}</i><b>${esc(v)}</b></span>`:'';
   return `<span class="ccard${big?' big':''}"><span class="cc-ag">${esc(c.agency)}</span><span class="cc-lv">${esc(c.level)}</span><span class="cc-ft">${f('Diver',c.name)}${f('Born',cDate(c.born))}${f('Number',c.num)}${f('Certified',cDate(c.date))}</span></span>`}
 const CCADD=`<button class="ccadd" data-act="new-cert"><span>${ICON.plus}</span>Add certification</button>`;
@@ -6168,6 +6186,7 @@ function certShow(id){
   const face=k=>k==='card'?certCard(c,true):`<img class="cw-ph" src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="${k==='front'?'Front':'Back'} of the card">`;
   const win=document.createElement('div');win.id='cardwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label',c.agency+' '+c.level);
   win.innerHTML=`<div class="cw-stage">${face('card')}</div>${views.length>1?`<div class="cw-seg" role="tablist">${views.map(([k,l],i)=>`<button type="button" role="tab" data-v="${k}" aria-selected="${!i}">${l}</button>`).join('')}</div>`:''}
+${CLOOKUP[c.agency]?`<a class="cw-look" href="${CLOOKUP[c.agency]}" target="_blank" rel="noopener">Verify with ${esc(c.agency)}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>`:''}
 <div class="cw-btns"><button type="button" class="btn" data-cw="edit">Edit</button><button type="button" class="btn primary" data-cw="done">Done</button></div>`;
   document.body.appendChild(win);const back=document.activeElement,stage=win.querySelector('.cw-stage');
   let at=0;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
