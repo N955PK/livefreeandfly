@@ -6838,11 +6838,12 @@ function cndLandDraw(c,V,paths,fill,line){
     c.restore();if(L.box)c.restore()}}
 /* the land round a place as a mask, a point to every 1/12 km, for the figures off the map: the Tools slate and the forecast */
 const CNDV=new Map();
-function cndMaskOf(V,paths){
+function cndMaskOf(V,paths,sx,sy){
   const W=Math.ceil(V.W),H=Math.ceil(V.H),mc=document.createElement('canvas');mc.width=W;mc.height=H;const mx=mc.getContext('2d');cndLandDraw(mx,V,paths,'mask');
   const md=mx.getImageData(0,0,W,H).data,mask=new Uint8Array(W*H);for(let i=0;i<mask.length;i++)mask[i]=md[i*4+3]>110?1:0;
   V.land=(x,y)=>{x|=0;y|=0;return x>=0&&y>=0&&x<W&&y<H&&mask[y*W+x]===1};
   // a site on the shore has its figures read a little way out, on the water
+  if(sx!=null){V.px=sx;V.py=sy}
   let best=null;for(let r=0;r<=24&&!best;r+=3)for(let k=0;k<16;k++){const q=k/16*Math.PI*2,x=V.px+Math.cos(q)*r,y=V.py+Math.sin(q)*r;if(!V.land(x,y)){best=[x,y];break}}
   if(best){V.px=best[0];V.py=best[1]}
   V.XY=(lat,lon)=>[V.W/2+(lon-V.lon)*V.kx*V.s,V.py0-(lat-V.lat)*110.57*V.s];
@@ -6925,7 +6926,7 @@ function cndSwap(k){
   app.animate([{transform:`translateX(${dir*W}px)`},{transform:'translateX(0)'}],o)}
 {let sw=null;   // across the page, not on a chart or the time bar: Map and Forecast change; from the screen's edge it still goes back
   document.addEventListener('touchstart',e=>{sw=null;if(route().name!=='conditions'||e.touches.length!==1)return;const t=e.touches[0];
-    if(t.clientX<=28||e.target.closest('.cfc svg,.fcd,.cvtrack,#top,#nav,#pop,#popback,#sheetRoot,#modalRoot,dialog'))return;sw={x:t.clientX,y:t.clientY}},{passive:true});
+    if(t.clientX<=28||e.target.closest('.cfc svg,.fcd,.cvtrack,#top,#nav,#pop,#popback,#sheetRoot,#modalRoot,dialog')||e.target.closest('#cvmap')&&!e.target.closest('#cvpanel'))return;sw={x:t.clientX,y:t.clientY}},{passive:true});
   document.addEventListener('touchend',e=>{if(!sw)return;const t=e.changedTouches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;sw=null;
     if(Math.abs(dx)<50||Math.abs(dx)<Math.abs(dy)*1.5)return;if(dx<0&&CND.tab==='map')cndSwap('forecast');else if(dx>0&&CND.tab==='forecast')cndSwap('map')},{passive:true})}
 /* the map, and the water moving over it */
@@ -6937,17 +6938,20 @@ async function cndMap(d){
   pan.innerHTML=cndPanel(d);
   const W=box.clientWidth,H=box.clientHeight,dpr=Math.min(2,devicePixelRatio||1),a=CND.at,kx=111.32*Math.cos(a.lat*Math.PI/180);
   const top=($('#top')?.getBoundingClientRect().bottom||0)-box.getBoundingClientRect().top,bot=H-(pan.offsetTop||H*.7);   // the site sits in the middle of the open map
-  const s=W/40,py=Math.max(60,top+Math.max(80,(H-Math.max(0,top)-bot)/2)),V={W,H,s,kx,py0:py,lat:a.lat,lon:a.lon,px:W/2,py,dLon:(W/2+40)/s/kx,dLat:(Math.max(py,H-py)+40)/s/110.57};
+  const ak=a.lat+','+a.lon;if(!CND.pan||CND.pan.k!==ak)CND.pan={k:ak,e:0,n:0};const pe=CND.pan.e,pn=CND.pan.n;   // dragged away from the site, in km east and north
+  const s=W/40,py=Math.max(60,top+Math.max(80,(H-Math.max(0,top)-bot)/2)),V={W,H,s,kx,py0:py,lat:a.lat+pn/110.57,lon:a.lon+pe/kx,px:W/2,py,dLon:(W/2+40)/s/kx,dLat:(Math.max(py,H-py)+40)/s/110.57};
+  const spx=W/2-pe*s,spy=py+pn*s;   // where the site is on the screen
   const cs=getComputedStyle(document.documentElement),sea=cs.getPropertyValue('--oc2').trim()||'#0e161d';V.sea=sea;
   const L=$('#cvland'),F=$('#cvfx');[L,F].forEach(c=>{c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px'});
-  const pin=$('#cvpin');pin.style.transform=`translate(${V.px}px,${V.py}px)`;
+  const pin=$('#cvpin');pin.style.transform=`translate(${spx}px,${spy}px)`;
   const lc=L.getContext('2d');lc.scale(dpr,dpr);
   const g=lc.createLinearGradient(0,0,W*.3,H);g.addColorStop(0,cs.getPropertyValue('--oc1').trim()||'#121c25');g.addColorStop(1,sea);lc.fillStyle=g;lc.fillRect(0,0,W,H);V.sea=g;
   const paths=await cndLandPaths(V).catch(()=>[]);
   if(!box.isConnected)return;
   cndLandDraw(lc,V,paths,cs.getPropertyValue('--land').trim()||'#222d36',cs.getPropertyValue('--coast').trim()||'#3a4a56');
+  [L,F,pin].forEach(e=>{e.style.translate=''});   // the new view is drawn where the finger left the old one
   // the land as a mask at one point to a pixel, for the water to keep off
-  const MW=Math.ceil(W),MH=Math.ceil(H);V.py0=V.py;cndMaskOf(V,paths);cndKeepFor(V,d);
+  const MW=Math.ceil(W),MH=Math.ceil(H);V.py0=V.py;cndMaskOf(V,paths,spx,spy);cndKeepFor(V,d);
   const land=V.land,XY=V.XY;
   // the field: each grid point's swell and current for the hour, blended onto a coarse grid of the screen
   const FG=16,fw=Math.ceil(W/FG)+1,fh=Math.ceil(H/FG)+1;let FD=null,Fh=-1,MEAN=[0,1],SITE=null;
@@ -7007,6 +7011,14 @@ async function cndMap(d){
     c.globalAlpha=1;
     CND.raf=requestAnimationFrame(frame)};
   CND.d=d;CND.repaint=null;
+  if(!box._pan){box._pan=1;let g=null;   // drag the map about: it follows the finger, and is drawn afresh where it is let go
+    const lim=(e,n)=>[clamp(e,-22,22),clamp(n,-28,28)];
+    box.addEventListener('pointerdown',e=>{if(e.target.closest('#cvpanel,.cvattr')||!CND.pan)return;g={x:e.clientX,y:e.clientY,dx:0,dy:0,s:box.clientWidth/40};box.setPointerCapture?.(e.pointerId)});
+    box.addEventListener('pointermove',e=>{if(!g)return;const [e2,n2]=lim(CND.pan.e-(e.clientX-g.x)/g.s,CND.pan.n+(e.clientY-g.y)/g.s);
+      g.dx=(CND.pan.e-e2)*g.s;g.dy=(n2-CND.pan.n)*g.s;const t=`${g.dx.toFixed(1)}px ${g.dy.toFixed(1)}px`;['#cvland','#cvfx','#cvpin'].forEach(q=>{const el=$(q);if(el)el.style.translate=t})});
+    const up=()=>{if(!g)return;const m=g;g=null;if(Math.hypot(m.dx,m.dy)<3){['#cvland','#cvfx','#cvpin'].forEach(q=>{const el=$(q);if(el)el.style.translate=''});return}
+      CND.pan.e-=m.dx/m.s;CND.pan.n+=m.dy/m.s;if(CND.cleanup){CND.cleanup();CND.cleanup=null}if(CND.d)cndMap(CND.d)};
+    box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up)}
   cndScrub($('#cvtrack'),d,()=>{});
   $$('#cvtrack .cvdays button').forEach(b=>b.tabIndex=-1);
   CND.cleanup=()=>{live=false;cancelAnimationFrame(CND.raf)};
@@ -7146,7 +7158,7 @@ function cndFindHtml(q){
   const n=SlateSites.norm(q||''),ps=cndPlaces(),hit=n?ps.filter(p=>SlateSites.norm(p.name).includes(n)||SlateSites.norm(p.sub||'').includes(n)).slice(0,40):ps.slice(0,0);
   CND.found=hit;
   return hit.map((p,i)=>`<button data-act="cnd-pick" data-i="f${i}"><span class="mdl"><b>${esc(p.name)}</b>${p.sub?`<small>${esc(p.sub)}</small>`:''}</span></button>`).join('')||(n?'<p class="muted small" style="padding:8px 14px">No sites match.</p>':'')}
-function cndGo(at){if(!at)return;CND.at=at;CND.h=null;CND.tab=CND.tab||'map';if(route().name==='conditions')render();else go('conditions')}
+function cndGo(at){if(!at)return;CND.at=at;CND.h=null;CND.pan=null;CND.tab=CND.tab||'map';if(route().name==='conditions')render();else go('conditions')}
 
 /* ----- more ----- */
 /* Settings: the gear at the top of every page opens them over the page, and a change shows at once behind them */
@@ -8514,7 +8526,7 @@ const ACT={
   'add-menu':el=>{if($('#pop')){closePop();return}
     const sv=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;   // the ways to log a dive first, then the other things to add
     openPop('Log a dive',`${BT.on?`<button role="menuitem" data-act="teric">${sv('M7 7l10 10-5 5V2l5 5L7 17')}<span>From a dive computer</span></button>`:''}<button role="menuitem" data-act="import">${sv('M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14')}<span>From a file</span></button><button role="menuitem" data-act="new-dive">${sv('M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4')}<span>By hand</span></button><hr><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="new-cert">${CARDI}<span>Add certification</span></button>${pubP()?`<button role="menuitem" data-act="add-buddy">${ICON.buddies}<span>Add buddy</span></button>`:''}`,el)},
-  'cnd-open':()=>{CND.at=cndHome();CND.h=null;go('conditions')},
+  'cnd-open':()=>{CND.at=cndHome();CND.h=null;CND.pan=null;go('conditions')},
   'cnd-tab':el=>{const k=el.dataset.to;if(CND.tab!==k)cndSwap(k)},
   'cnd-menu':el=>{if($('#pop')){closePop();return}if(!CAT.data)catalogLoad().then(()=>{if($('#pop')&&openPop.from===el)$('#pop .popbody').innerHTML=cndMenu()});openPop('Place',cndMenu(),el.closest('#top')?($('#top .yrsub')||el):el)},
   'cnd-pick':el=>{const i=el.dataset.i,M=CND.mn||{},p=i==='cur'?M.cur:i==='last'?M.last:i[0]==='n'?(M.near||[])[+i.slice(1)]:(CND.found||[])[+i.slice(1)];cndGo(p&&{...p,here:0})},
