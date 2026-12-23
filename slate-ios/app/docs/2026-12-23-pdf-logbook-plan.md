@@ -1,0 +1,59 @@
+# PDF logbook export — plan (saved for later)
+
+A printable logbook built on the phone from the diver's own dives: a cover, a summary, then the dives.
+It should look like a well-made paper logbook and be good enough to show a dive shop as proof of
+experience. Nothing is uploaded.
+
+Status: sample pages were mocked up and reviewed. Not built yet.
+
+## Contents
+
+1. **Cover.** The diver's full name and the Slate mark. Dives logged, hours underwater, places, and
+   years, each over a thin accent rule. A world map, drawn from `land.txt` (x = (lon+180)·200,
+   y = (84−lat)·200), with a dot for each place on the map. The date range under it. Depth is a plain
+   fact like the others and is never singled out.
+2. **Summary.** Dives and hours by year. Certifications, drawn with `certCard`. Places grouped by
+   country, with each country's flag and three-letter code. Computers used.
+3. **Dives**, in one of three layouts:
+   - **One per page.** Number, site, place, date, and entry time; the depth chart from `profChart`
+     (light theme, vector, temperature lines included); a grid of nine facts (max and average depth,
+     duration, water, gas, pressure, breathing rate, gradient factors, computer); buddies; notes, or
+     ruled lines when there are none; up to three photos in the space below; and signature lines
+     (buddy or instructor, signature, cert number). A dive that already has a buddy sign-off
+     (`d.sig`, `d.sigName`) shows it instead of empty lines.
+   - **Two per page.** Each chart full width, six facts in one row, buddies. No signature lines:
+     they don't fit.
+   - **Table.** One line per dive, about 26 per page: number, date, site, place, depth, time, water,
+     buddies.
+4. **Footer** on every page but the cover: "Full name · Slate logbook" and the page number.
+
+## Details found in the mockup
+
+- A place's country comes from `iso3Of(place)`, then from the dive site's coordinates with
+  `nearCountry`, so a place like "Playa Porto Marie" still gets its flag. Tahiti and Tahiti Iti
+  should be added to `ISLES` as PYF.
+- The app's `.sig` class is the signature pad: the print styles must use other class names.
+- Points for the map come from `mapData().groups`.
+
+## The export sheet
+
+Dives (all, a year, or the ones picked with Select dives); layout; photos on or off; signature lines
+on or off; paper size (Letter or A4, from the region, changeable). Units follow Settings.
+
+Starts from: the Export dialog ("Logbook (.pdf)") and the Select dives bar.
+
+## How it is built
+
+1. Slate writes the logbook as one print-styled page (always light, Avenir Next), reusing the chart,
+   card, and formatting code.
+2. iPhone: a small native addition lays the page out at the chosen paper size with real page breaks
+   (`UIPrintPageRenderer` with the web view's print formatter), draws the footers and page numbers,
+   and hands the PDF to the share sheet. Needs an Xcode rebuild.
+3. Web: the same page in the browser's print dialog.
+4. Big logbooks are built in pieces with a progress bar; photos are shrunk first.
+
+## Open decisions
+
+- Signature lines on by default?
+- Default layout: one per page or two?
+- Photos on by default?

@@ -2145,6 +2145,7 @@ function cleanSettings(o){
   x.units=x.units==='metric'?'metric':'imperial';delete x.accent;delete x.accentCustom;x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
   x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;delete x.autoBackup;x.cloud=x.cloud===true;x.clock=x.clock==='24'||x.clock==='12'?x.clock:CLOCK0;
   if(!(typeof x.born==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.born)))delete x.born;   // your birthday, for your certifications
+  if(typeof x.fullName==='string'&&x.fullName.trim())x.fullName=x.fullName.trim().slice(0,80);else delete x.fullName;   // your full name, for your certifications; never published
   return x;
 }
 let LSHAD=false,IDBONLY=false,SZ=0;
@@ -6461,7 +6462,7 @@ function certSheet(c){
 <label class="f full" id="ce-ow"${known?' style="display:none"':''}>Agency name<input type="text" id="ce-o" maxlength="40" value="${esc(known?'':c.agency||'')}"></label>
 <label class="f full" id="ce-lw"${known?'':' style="display:none"'}>Certification<select id="ce-ls" data-change="certlv">${certLevels(ag,c.level)}</select></label>
 <label class="f full" id="ce-low"${known&&(!c.level||(CLEVELS[ag]||[]).includes(c.level))?' style="display:none"':''}>${known?'Certification name':'Certification'}<input type="text" id="ce-l" maxlength="80" value="${esc(c.level||'')}"></label>
-<label class="f full">Name on the card<input type="text" id="ce-nm" maxlength="80" autocomplete="off" autocapitalize="words" value="${esc(c.name||'')}"></label>
+<label class="f full">Name on the card<input type="text" id="ce-nm" maxlength="80" autocomplete="off" autocapitalize="words" value="${esc(c.name||(isNew&&S.settings.fullName)||'')}"></label>
 <label class="f full">Date of birth<input type="date" id="ce-b" value="${esc(c.born||(isNew&&S.settings.born)||'')}"></label>
 <label class="f">Card number<input type="text" id="ce-n" maxlength="40" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${esc(c.num||'')}"></label>
 <label class="f">Date certified<input type="date" id="ce-d" value="${esc(c.date||'')}"></label></div></section>
@@ -8103,15 +8104,15 @@ const ACT={
     cardsShow(async()=>{const y=TR.year;TR.year='all';try{return (await trendCards()).filter(x=>x[1]==='map')}finally{TR.year=y}},'Slate','Share your map','An image of the places you have dived, on a map')},
   'card-share':()=>diveCardShare(),
   'bud-create':el=>budAct(el,async()=>{
-    const name=$('#bd-name').value.trim().slice(0,40);
-    if(!name)throw new Error('Add your name');
+    const full=$('#bd-full').value.trim().slice(0,80),name=($('#bd-name').value.trim()||full).slice(0,40);
+    if(!full)throw new Error('Add your full name');S.settings.fullName=full;
     const born=bornOk($('#bd-born')?.value);if(born===false)throw new Error('The birthday is in the future');if(born)S.settings.born=born;
     if(await budFindMe())return;
     const P=pubP(),{user}=await P.me();
     const username=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('');
     const fields={name,username,user,diveCount:S.dives.length};
     await P.save({type:'Diver',name:'u.'+username,create:true,fields});
-    S.settings.me=fields;BUD.divers.set(username,fields);BUD.fn='';save();FEED.ensureAlerts()}),
+    S.settings.me=fields;BUD.divers.set(username,fields);BUD.fn='';BUD.ff=null;save();FEED.ensureAlerts()}),
   'clear-search':el=>{
     const q=el.previousElementSibling;
     q.value='';q.focus({preventScroll:true});q.dispatchEvent(new Event('input',{bubbles:true}))
@@ -8287,7 +8288,8 @@ document.addEventListener('input',e=>{
   if(t.id==='sp-q'&&SP){$('#sp-res').innerHTML=spList(t.value);return}
   if(t.id==='bd-q'){budSearch(t.value);return}
   if(t.id==='bd-name'){BUD.fn=t.value;return}
-  if(t.id==='bd-name2'){const edit=t.closest('#bd-edit');if(!edit.dataset.photo&&!edit.querySelector('canvas'))paintBuddyPhoto(edit);return}
+  if(t.id==='bd-full'){BUD.ff=t.value;return}
+  if(t.id==='bd-name2'||t.id==='bd-full2'){const edit=t.closest('#bd-edit');if(!edit.dataset.photo&&!edit.querySelector('canvas'))paintBuddyPhoto(edit);return}
   if(t.id==='life-q'){LIFE.q=t.value;clearTimeout(LIFE.qt);LIFE.qt=setTimeout(lifeGridPaint,120);return}
   if(t.id==='lp-q'){LP.q=t.value;const l=$('#lp-list');if(l)l.innerHTML=lifeRows();return}
   if(t.id==='gl-q'){const q=t.value.toLowerCase().trim();let n=0;$$('#gl-list dt').forEach(dt=>{const dd=dt.nextElementSibling,hit=!q||(dt.textContent+' '+dd.textContent+' '+(dt.dataset.kind||'')).toLowerCase().includes(q);dt.hidden=dd.hidden=!hit;if(hit)n++});$('#gl-none').hidden=n>0}
@@ -8754,14 +8756,15 @@ function buddyProfileEditor(me){
   return `<div class="stpop bdform" id="bd-edit" data-photo="${esc(buddyPhoto(me.photo))}">
 <div class="buddy-photo-edit"><span id="bd-photo-preview">${buddyAvatar(me.name,me.photo)}</span><div class="buddy-photo-actions"><button class="btn sm" data-act="bud-photo-pick">Choose photo</button><button class="btn sm danger" data-act="bud-photo-remove"${buddyPhoto(me.photo)?'':' hidden'}>Remove photo</button></div></div>
 <input id="bd-photo-file" type="file" accept="image/*" hidden>
-<label>Name<input type="text" id="bd-name2" maxlength="40" autocomplete="name" value="${esc(me.name)}"></label>
+<label>Full name<input type="text" id="bd-full2" maxlength="80" autocomplete="name" autocapitalize="words" value="${esc(S.settings.fullName||'')}"></label>
+<label>Display name <span class="muted">(optional)</span><input type="text" id="bd-name2" maxlength="40" autocomplete="nickname" value="${esc(S.settings.fullName&&me.name===S.settings.fullName.slice(0,40)?'':me.name)}"></label>
 <label>Hometown <span class="muted">(optional)</span><input type="text" id="bd-town" maxlength="60" value="${esc(me.hometown||'')}"></label>
 <label>Birthday<input type="date" id="bd-born2" autocomplete="bday" max="${new Date().toISOString().slice(0,10)}" value="${esc(S.settings.born||'')}"></label>
-<p class="muted small">Your name, dive count, photo, and hometown are public. Your birthday isn’t shared.</p>
+<p class="muted small">Your display name, or your full name if it’s blank, is public with your dive count, photo, and hometown. Your birthday isn’t shared.</p>
 <div class="linkbtns"><button class="btn primary" data-act="bud-rename">Save</button><button class="btn danger" data-act="bud-delete">Delete profile</button></div></div>`;
 }
 function paintBuddyPhoto(edit){
-  edit.querySelector('#bd-photo-preview').innerHTML=buddyAvatar(edit.querySelector('#bd-name2').value,edit.dataset.photo);
+  edit.querySelector('#bd-photo-preview').innerHTML=buddyAvatar(edit.querySelector('#bd-name2').value.trim()||edit.querySelector('#bd-full2').value,edit.dataset.photo);
   edit.querySelector('[data-act=bud-photo-remove]').hidden=!edit.dataset.photo;
 }
 async function loadBuddyPhoto(edit,file){
@@ -8853,7 +8856,7 @@ function photoFromCrop(k){   // the photo is cut from the original, not from the
 const profilePhotoValue=edit=>buddyPhoto(edit.dataset.photo);
 const bornOk=v=>{v=String(v||'');if(!/^\d{4}-\d{2}-\d{2}$/.test(v))return '';return v>new Date().toISOString().slice(0,10)?false:v};   // a date, '' for none, false for one still to come
 async function saveBuddyProfile(el){
-  const me=ME(),edit=el.closest('#bd-edit'),name=edit?.querySelector('#bd-name2')?.value.trim();
+  const me=ME(),edit=el.closest('#bd-edit'),full=edit?.querySelector('#bd-full2')?.value.trim().slice(0,80)||'',name=edit?.querySelector('#bd-name2')?.value.trim()||full;
   if(!me||!edit||el.disabled)return;
   if(!name){toast('Add your name');return}
   const born=bornOk(edit.querySelector('#bd-born2')?.value);if(born===false){toast('The birthday is in the future');return}
@@ -8866,7 +8869,7 @@ async function saveBuddyProfile(el){
   try{
     await pubP().save({type:'Diver',name:'u.'+me.username,fields});
     if(ME()?.user!==me.user||ME()?.username!==me.username)return;
-    S.settings.me=profile;BUD.divers.set(me.username,profile);if(born)S.settings.born=born;else delete S.settings.born;save();
+    S.settings.me=profile;BUD.divers.set(me.username,profile);if(born)S.settings.born=born;else delete S.settings.born;if(full)S.settings.fullName=full;else delete S.settings.fullName;save();
     if(edit.isConnected)confirmBox.close();render();toast('Profile saved');
   }catch(e){toast(e?.message||'Could not save profile')}
   finally{el.disabled=false}
@@ -10424,9 +10427,10 @@ function viewBuddies(){
     if(BUD.busy)return `<div class="stack">${fishLoad('Loading buddies')}</div>`;
     if(BUD.err)return `<div class="stack buddies">${fishOff(BUD.err)}</div>`;
     return `<div class="stack"><section class="gsec"><h2 class="gh eyebrow">Your profile</h2><div class="card bdform">
-<label>Name<input type="text" id="bd-name" maxlength="40" autocomplete="name" value="${esc(BUD.fn||'')}"></label>
+<label>Full name<input type="text" id="bd-full" maxlength="80" autocomplete="name" autocapitalize="words" value="${esc(BUD.ff??S.settings.fullName??'')}"></label>
+<label>Display name <span class="muted">(optional)</span><input type="text" id="bd-name" maxlength="40" autocomplete="nickname" value="${esc(BUD.fn||'')}"></label>
 <label>Birthday<input type="date" id="bd-born" autocomplete="bday" max="${new Date().toISOString().slice(0,10)}" value="${esc(S.settings.born||'')}"></label>
-<p class="muted small">Your name and dive count are public. Your birthday isn’t shared.</p>
+<p class="muted small">Your display name, or your full name if it’s blank, is public with your dive count. Your birthday isn’t shared.</p>
 <button class="btn primary wide" data-act="bud-create">Make my profile</button></div></section></div>`}
   const search=`<div class="logbar buddy-searchbox">${searchPill('bd-q','Find a buddy by name','Find a buddy by name',BUD.q)}</div>`;
   const buddies=L?.buddies.map(n=>{
