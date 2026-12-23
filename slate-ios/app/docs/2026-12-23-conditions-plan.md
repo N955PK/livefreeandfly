@@ -3,7 +3,8 @@
 Wind, swell, current, water temperature, and tide for any dive site: the last three days and the next five, from free
 data, drawn on the phone as a living map of the water around the site. Plus an honest answer on visibility.
 
-Status: researched, not built.
+Status: the Conditions page (map and forecast), the Tools slate, the site guide's Conditions button, the Settings switch, and the privacy
+page are built. Still to build: conditions saved on dives, and divers' own visibility on the site card.
 
 ## What the free data can give
 
