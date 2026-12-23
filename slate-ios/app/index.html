@@ -6929,9 +6929,9 @@ async function cndMap(d){
   const shel=(x,y,sx,sy)=>{for(let k=.5;k<18;k+=.5)if(land(x-sx*k*s,y-sy*k*s))return Math.max(0,1-k/24);return 0};
   const COAST=[];for(let y=2;y<MH-2;y+=3)for(let x=2;x<MW-2;x+=3){if(land(x,y))continue;let n=0;for(const [dx,dy] of [[3,0],[-3,0],[0,3],[0,-3]])if(land(x+dx,y+dy))n++;if(n)COAST.push([x,y])}
   const rnd=()=>{for(let i=0;i<40;i++){const x=Math.random()*W,y=Math.random()*H;if(!land(x,y))return[x,y]}return[Math.random()*W,Math.random()*H]};
-  const CU=[...Array(14)].map(()=>{const [x,y]=rnd();return{x,y,a:0,tr:[]}}),WP=[...Array(Math.round(W*H/2600))].map(()=>{const [x,y]=rnd();return{x,y,a:Math.random()*260,tr:[]}});
+  const CU=[...Array(Math.round(W*H/2600))].map(()=>{const [x,y]=rnd();return{x,y,a:0,tr:[]}}),cpace=.1*s,cstep=(q,k)=>{const f=fAt(q.x,q.y),v=Math.hypot(f.cx,f.cy);if(v<1e-6)return 0;q.x+=f.cx/v*cpace*k;q.y+=f.cy/v*cpace*k;return 1},WP=[...Array(Math.round(W*H/2600))].map(()=>{const [x,y]=rnd();return{x,y,a:Math.random()*260,tr:[]}});
   field(CND.h);
-  if(FD)for(const q of CU){const k=250+Math.random()*600;for(let i=0;i<k;i++){const f=fAt(q.x,q.y);q.x+=f.cx*.32;q.y+=f.cy*.32;q.a++;q.tr.push([q.x,q.y]);if(q.tr.length>250)q.tr.shift();if(land(q.x,q.y)||q.x<-20||q.x>W+20||q.y<-20||q.y>H+20){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[]}}}
+  if(FD)for(const q of CU){const k=Math.random()*300;for(let i=0;i<k;i++){cstep(q,1);q.a++;q.tr.push([q.x,q.y]);if(q.tr.length>40)q.tr.shift();if(land(q.x,q.y)||q.x<-20||q.x>W+20||q.y<-20||q.y>H+20){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[]}}}
   const fc=F.getContext('2d'),VIS={w:CND.lay.w?1:0,s:CND.lay.s?1:0,c:CND.lay.c?1:0},still=matchMedia('(prefers-reduced-motion:reduce)').matches;
   const C=k=>cs.getPropertyValue(k).trim(),th=document.documentElement.dataset.theme,dark=th==='dark'||th!=='light'&&matchMedia('(prefers-color-scheme:dark)').matches;
   const colS=C('--m-tmp')||'#4aa3ff',colC=C('--m-po')||'#b18cff',colW=C('--ink')||'#fff';
@@ -6957,12 +6957,12 @@ async function cndMap(d){
       for(const [x,y] of COAST){const f=fAt(x,y),sh=shel(x,y,f.sx,f.sy);if(sh>.55)continue;const e=(1-sh)*Math.min(1,f.sh),ph=.5+.5*Math.sin((x*f.sx+y*f.sy)/lam*6.283-tt*spd/lam*6.283);
         c.globalAlpha=VIS.s*e*(.10+.28*ph*ph);c.beginPath();c.arc(x,y,2.6+e*1.8*ph,0,6.283);c.fill()}
       c.globalCompositeOperation='source-over'}
-    // current: a few long streams, following it as it bends
-    if(VIS.c>.01){c.strokeStyle=colC;for(const q of CU){const f=fAt(q.x,q.y),v=Math.hypot(f.cx,f.cy);if(!still){q.x+=f.cx*.32*dt;q.y+=f.cy*.32*dt;q.a+=dt;q.tr.push([q.x,q.y]);while(q.tr.length>Math.round(170+v*40))q.tr.shift()}
-      if(q.a>1100||land(q.x,q.y)||q.x<-20||q.x>W+20||q.y<-20||q.y>H+20){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[];continue}
-      const fade=Math.max(0,Math.min(1,q.a/40,(1100-q.a)/80)),n=q.tr.length;
-      for(let i=1;i<n;i+=2){c.globalAlpha=VIS.c*fade*(i/n)**1.6*.8;c.lineWidth=.5+1.8*(i/n);c.beginPath();c.moveTo(q.tr[i-1][0],q.tr[i-1][1]);c.lineTo(q.tr[Math.min(n-1,i+1)][0],q.tr[Math.min(n-1,i+1)][1]);c.stroke()}}}}
-    // wind: faint air over the water, slower in the lee of land
+    // current: evenly spread streaks at one pace, following it as it bends
+    if(VIS.c>.01){c.strokeStyle=colC;for(const q of CU){if(!still){cstep(q,dt);q.a+=dt;q.tr.push([q.x,q.y]);while(q.tr.length>40)q.tr.shift()}
+      if(q.a>320||land(q.x,q.y)||q.x<-20||q.x>W+20||q.y<-20||q.y>H+20){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[];continue}
+      const fade=Math.max(0,Math.min(1,q.a/20,(320-q.a)/30)),n=q.tr.length;
+      for(let i=1;i<n;i++){c.globalAlpha=VIS.c*fade*(i/n)**1.3*.7;c.lineWidth=.6+1.2*(i/n);c.beginPath();c.moveTo(q.tr[i-1][0],q.tr[i-1][1]);c.lineTo(q.tr[i][0],q.tr[i][1]);c.stroke()}}}}
+    // wind: faint air over the water
     if(VIS.w>.01&&SITE&&SITE.wd!=null){const base=cndAt(d.wx.ws,CND.h)||0,gs=base*(1+.14*Math.sin(tt*.05)+.08*Math.sin(tt*.19)),a2=(SITE.wd+180)*Math.PI/180,vx=Math.sin(a2),vy=-Math.cos(a2);c.strokeStyle=colW;
       const wAt=(x,y)=>{for(let r=.6;r<12;r+=.6)if(land(x-vx*r*s,y-vy*r*s))return gs*(.72+r/42);return gs};
       const sp=.14*s;   // one pace and one spread for all wind
