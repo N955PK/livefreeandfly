@@ -1506,7 +1506,11 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .cvdays i{font-style:normal;font-size:.625rem;color:var(--ink2)}.cvdays .sky{display:block;width:16px;height:16px}.cvdays b{font-size:.72rem;font-weight:600}
 .cvdays .past{opacity:.5}.cvdays .now i{color:var(--accent);font-weight:700}
 #cvhead{position:absolute;top:4px;bottom:4px;left:0;width:2px;border-radius:1px;background:var(--accent);box-shadow:0 0 8px var(--accent);pointer-events:none}
-.cvt{margin-top:6px;text-align:center;font-size:.75rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.cvt{position:relative;margin-top:6px;text-align:center;font-size:.75rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.cvnow{position:absolute;right:0;top:50%;transform:translateY(-50%);font:inherit;font-size:.72rem;font-weight:700;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);border:0;border-radius:999px;padding:4px 12px;cursor:pointer}
+.cvnow[hidden]{display:none}
+html.cvlock,html.cvlock body{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
+.logbar .ctl.on .location-pointer{color:var(--accent-ink)}
 .logbar .sw.dtabs{flex:1;min-width:0;height:44px;align-items:stretch}
 /* the forecast: each figure on one time axis, nights shaded, the past dimmed */
 .cndfc{display:flex;flex-direction:column;gap:10px}
@@ -1515,7 +1519,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .fcbar .cvt.fct{margin:0;font-size:.875rem;font-weight:700;color:var(--ink)}
 .fcbar .fcd{margin-top:4px;touch-action:none;cursor:pointer}.fcbar .fcd>*{pointer-events:none;padding:0}
 .cfs{padding:6px 16px 10px;margin:0}
-.cfc{padding:12px 0 6px}.cfc+.cfc{border-top:1px solid color-mix(in srgb,var(--accent) 16%,transparent)}
+:is(#app,#pgin) .cfs.htr{background:linear-gradient(168deg,color-mix(in srgb,var(--ink) 7%,var(--surface)),color-mix(in srgb,var(--ink) 3%,var(--surface)))}
+.cfc{padding:12px 0 6px}.cfc+.cfc{border-top:1px solid var(--line)}
 .cfc header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}
 .cfc header>b{font-size:.8125rem;font-weight:600;color:var(--ink2)}
 .cfc header span{display:flex;align-items:baseline;gap:8px}.cfc header span b{font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums}.cfc header span i{font-style:normal;font-size:.75rem;color:var(--ink2)}
@@ -4775,6 +4780,7 @@ function render(){
   if(r.name==='tools'){homeFit();toolLifePaint();emFresh()}
   if(r.name==='emergency')emFresh()
   if(r.name==='conditions')cndEnter();
+  document.documentElement.classList.toggle('cvlock',r.name==='conditions'&&CND.tab==='map'&&CNDON()&&!!CND.at);if(r.name==='conditions'&&CND.tab==='map')scrollTo(0,0);
   if(r.name==='species')spcMap();
   if(r.name==='dive'){diveSiteFill();preDive();buddyDivesEnter();diveCond(dive)}
   if(BUDR.includes(r.name)){drawBuddyTraces(app);budEnter();buddyDivesEnter()}
@@ -6801,9 +6807,8 @@ function cndPlaces(){   // every place with a position: the site list's, your ow
 function cndLast(){for(const d of sorted().reverse()){const g=siteGeo(d);if(g&&isFinite(g.lat)&&isFinite(g.lon))return{name:d.siteMatch?.name||d.site||placeShort(d.place||'')||'Last dive',lat:+g.lat,lon:+g.lon,id:d.siteMatch?.id||'',sub:d.place?placeShort(d.place):''}}return null}
 function cndHome(){
   const last=cndLast(),me=HERE.at;let keep=null;try{keep=JSON.parse(localStorage.getItem('slate-cond-home')||'null')}catch(e){}
-  if(me){let at=null;if(last&&kmTo(me,last)<40)at=last;
-    else if(keep&&kmTo(me,keep)<25&&(!keep.here||CAT.data))at=keep;   // the place chosen last time, while you are still near it
-    else{if(!CAT.data)return keep||last;let bk=25;cndPlaces().forEach(p=>{const k=kmTo(me,p);if(k<bk){bk=k;at=p}});at=at||{name:'My location',lat:me.lat,lon:me.lon,here:1}}
+  if(me){if(!CAT.data){catalogLoad().then(c=>{if(c)toolCondPaint()});return keep&&kmTo(me,keep)<25?keep:last}   // the site list is on its way
+    let at=null,bk=25;cndPlaces().forEach(p=>{const k=kmTo(me,p);if(k<bk){bk=k;at=p}});at=at||{name:'My location',lat:me.lat,lon:me.lon,here:1};
     if(!keep||keep.lat!==at.lat||keep.lon!==at.lon)try{localStorage.setItem('slate-cond-home',JSON.stringify({name:at.name,lat:at.lat,lon:at.lon,id:at.id||'',sub:at.sub||'',here:at.here||0,t:Date.now()}))}catch(e){}
     return at}
   if(keep&&Date.now()-keep.t<12*36e5)return keep;   // before the phone says where it is, the place it was a little while ago
@@ -6874,7 +6879,7 @@ function cndPanel(d){
   return `<div class="cvsky" id="cvsky"></div>
 <div class="cvfig" role="group" aria-label="Layers">${[['w','Wind'],['s','Swell'],['c','Current']].map(([k,l])=>`<button data-act="cnd-lay" data-k="${k}" class="${CND.lay[k]?'':'off'}" aria-pressed="${!!CND.lay[k]}"><span class="k"><i class="k${k}"></i>${l}</span><b id="cvf${k}">–</b><small id="cvf${k}2"></small></button>`).join('')}</div>
 <div class="cvtrack" id="cvtrack" role="slider" aria-label="Time" tabindex="0" aria-valuemin="0" aria-valuemax="${d.t.length-1}"><div class="cvdays" style="--n:${n}">${days}</div><i id="cvhead"></i></div>
-<div class="cvt" id="cvt"></div>`}
+<div class="cvt"><span id="cvt"></span><button class="cvnow" data-act="cnd-now" hidden>Now</button></div>`}
 function cndFigs(d,f){
   const set=(id,v)=>{const e=document.getElementById(id);if(e&&e.textContent!==v)e.textContent=v};
   const h=CND.h;if(!f)return;
@@ -6885,6 +6890,7 @@ function cndFigs(d,f){
   if(sky){const t=sk?`${skyWord(sk,f.day)} · ${fTa(f.ta)}${tu().slice(1)}`:'';if(sky.dataset.t!==t){sky.dataset.t=t;sky.innerHTML=sk?skyIcon(sk,f.day,cndDay(d,h).getTime())+`<span>${t}</span>`:''}}
   const tr=$('#cvtrack'),hd=$('#cvhead');if(tr&&hd){const w=tr.clientWidth;hd.style.transform=`translateX(${(4+(w-8)*(h/d.t.length)).toFixed(1)}px)`;tr.setAttribute('aria-valuenow',Math.round(h));tr.setAttribute('aria-valuetext',cndDayName(d,h)+' '+cndClock(d,h))}
   set('cvt',cndDayName(d,h)+' · '+cndClock(d,h));
+  {const b=$('#cvmap .cvnow');if(b)b.hidden=Math.abs(h-cndNow(d))<.75}
   const lee=$('#cvlee');if(lee)lee.textContent=f.lee&&!cndHere()?'In the lee':''}
 /* dragging along the days moves the hour */
 function cndScrub(el,d,on){
@@ -6968,6 +6974,7 @@ async function cndMap(d){
         for(let i=1;i<n;i++){c.globalAlpha=VIS.w*fade*(i/n)*Math.min(dark?.32:.4,.1+w/70);c.lineWidth=.5+(i/n)*(.4+w/30);c.beginPath();c.moveTo(q.tr[i-1][0],q.tr[i-1][1]);c.lineTo(q.tr[i][0],q.tr[i][1]);c.stroke()}}}
     c.globalAlpha=1;
     CND.raf=requestAnimationFrame(frame)};
+  CND.d=d;CND.repaint=null;
   cndScrub($('#cvtrack'),d,()=>{});
   $$('#cvtrack .cvdays button').forEach(b=>b.tabIndex=-1);
   CND.cleanup=()=>{live=false;cancelAnimationFrame(CND.raf)};
@@ -6997,7 +7004,7 @@ function cndForecast(d,V){
   const tcol=c=>`color-mix(in srgb,#e0784a ${Math.round(clamp((c-13)/14,0,1)*100)}%,#3f7fd6)`;
   const sstAvg=d.sst?(d.sst.filter(x=>x!=null).reduce((a,b)=>a+b,0)/Math.max(1,d.sst.filter(x=>x!=null).length)):null;
   const nd=N/24|0,td=Math.floor(now/24);
-  el.innerHTML=`<div class="fcbar" id="fcbar"><div class="cvt fct" id="cndfc-t"></div><div class="cvdays fcd" style="--n:${nd}">${[...Array(nd)].map((_,k)=>`<span class="${k<td?'past':''}${k===td?' now':''}"><i>${cndDayName(d,k*24,1)}</i></span>`).join('')}</div></div><div class="hcard htr cfs">`+[
+  el.innerHTML=`<div class="fcbar" id="fcbar"><div class="cvt fct"><span id="cndfc-t"></span><button class="cvnow" data-act="cnd-now" hidden>Now</button></div><div class="cvdays fcd" style="--n:${nd}">${[...Array(nd)].map((_,k)=>`<span class="${k<td?'past':''}${k===td?' now':''}"><i>${cndDayName(d,k*24,1)}</i></span>`).join('')}</div></div><div class="hcard htr cfs">`+[
     ws?chart('w','Wind',ws,{col:'var(--ink)',ser2:d.wx.wg,arrows:i=>wd[i]==null?null:wd[i]+180}):'',
     chart('s','Swell',site.map(f=>f&&(imp()?f.sh*FT:f.sh)),{col:'var(--m-tmp)',area:1,arrows:i=>site[i]?site[i].sd+180:null}),
     chart('c','Current, offshore',site.map(f=>f&&f.cv),{col:'var(--m-po)',arrows:i=>site[i]?site[i].cd:null}),
@@ -7015,7 +7022,9 @@ function cndForecast(d,V){
     if(d.wx){const k=skyOf(d.wx.code[i]);put('a',d.wx.ta[i]==null?'–':Math.round(tv(d.wx.ta[i]))+' '+tu(),k?skyWord(k,d.wx.day[i]):'')}
     if(d.sst)put('t',d.sst[i]==null?'–':fT(d.sst[i]),'');
     if(tide){let n2=null;for(const [j,t,up] of tks)if(j>i){n2=(up?'High ':'Low ')+cndDayName(d,j,1).replace('Today','')+' '+cndClock(d,j);break}put('tide',n2?n2.replace(/\s+/g,' ').trim():'','')}
-    const t=$('#cndfc-t');if(t)t.textContent=cndDayName(d,CND.h)+' · '+cndClock(d,CND.h)};
+    const t=$('#cndfc-t');if(t)t.textContent=cndDayName(d,CND.h)+' · '+cndClock(d,CND.h);
+    const b=$('#fcbar .cvnow');if(b)b.hidden=Math.abs(CND.h-cndNow(d))<.75};
+  CND.d=d;CND.repaint=paint;
   $$('.cfc svg',el).forEach(sv=>cndScrub(sv,d,paint));cndScrub($('#fcbar .fcd'),d,paint);
   paint()}
 /* the slate on Tools: the next place to dive, now and for the next five days */
@@ -8467,7 +8476,8 @@ const ACT={
   'cnd-menu':el=>{if($('#pop')){closePop();return}if(!CAT.data)catalogLoad().then(()=>{if($('#pop')&&openPop.from===el)$('#pop .popbody').innerHTML=cndMenu()});openPop('Place',cndMenu(),el.closest('#top')?($('#top .yrsub')||el):el)},
   'cnd-pick':el=>{const i=el.dataset.i,M=CND.mn||{},p=i==='cur'?M.cur:i==='last'?M.last:i[0]==='n'?(M.near||[])[+i.slice(1)]:(CND.found||[])[+i.slice(1)];cndGo(p&&{...p,here:0})},
   'cnd-find':()=>{setTimeout(()=>{openPop('Dive site',`<div class="qbox cndq">${ICON.find}<input type="text" id="cnd-q" inputmode="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Search dive sites" aria-label="Search dive sites"></div><div id="cnd-res" role="menu"></div>`,$('#top .yrsub'));const q=$('#cnd-q');if(q)q.focus()},0)},
-  'cnd-here':()=>{if(cndHere()){cndGo(cndLast()||CND.at);return}hereNow().then(p=>{if(!p){hereState().then(s=>toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable'));return}cndGo({name:'My location',lat:p.lat,lon:p.lon,here:1})})},
+  'cnd-now':()=>{if(!CND.d)return;CND.h=cndNow(CND.d);if(CND.repaint)CND.repaint()},
+  'cnd-here':()=>{if(cndHere()){const h=cndHome();cndGo(h&&!h.here?h:cndLast()||CND.at);return}hereNow().then(p=>{if(!p){hereState().then(s=>toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable'));return}cndGo({name:'My location',lat:p.lat,lon:p.lon,here:1})})},
   'cnd-lay':el=>{const k=el.dataset.k;CND.lay[k]=CND.lay[k]?0:1;el.classList.toggle('off',!CND.lay[k]);el.setAttribute('aria-pressed',String(!!CND.lay[k]))},
   'cnd-retry':()=>render(),
   'cnd-on':()=>{S.settings.cond=true;save();render()},
