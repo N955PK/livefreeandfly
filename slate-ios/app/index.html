@@ -559,6 +559,9 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 /* the app strip: mark at the left, name in the middle, search and More at the right */
 #strip .top{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;height:var(--sh)}
 #strip .mk{grid-area:1/1;justify-self:start;display:flex;background:none;border:0;padding:4px;margin:-4px;min-width:44px;min-height:44px;align-items:center;justify-content:flex-start;color:inherit;font:inherit;cursor:pointer}
+#strip .sy.me .buddy-avatar{width:30px;height:30px;font-size:.68rem}
+#strip .sy .sdot{position:absolute;top:6px;right:1px;width:9px;height:9px;border-radius:50%;background:var(--coral);box-shadow:0 0 0 2px var(--surface)}
+[role=menuitem] .mdot{width:8px;height:8px;border-radius:50%;background:var(--coral);margin-left:8px;display:inline-block;vertical-align:.15em}
 #strip .tools{grid-area:1/3;justify-self:end;display:flex;align-items:center;margin-right:-4px;position:relative}
 :is(#top,.pgtop) .top>:is(.tr,.dmenuwrap){margin-right:-4px}
 #strip .tools .pmin{position:absolute;top:0;right:0;pointer-events:none}
@@ -3804,11 +3807,11 @@ const ICON={
   find:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500"/></svg>',
   logo:'<span class="logomark" role="img" aria-label="Slate"></span>'
 };
-function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('slate-'))return{name:'slate',id:h.slice(6)};if(h.startsWith('species-'))return{name:'species',id:h.slice(8)};if(h.startsWith('buddy-')){let id=h.slice(6);try{id=decodeURIComponent(id)}catch(e){}return{name:'buddy',id}}if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','tools','gear','trends','glossary','settings','buddies','life','emergency','cards'].includes(h)?h:'home'}}
+function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('slate-'))return{name:'slate',id:h.slice(6)};if(h.startsWith('species-'))return{name:'species',id:h.slice(8)};if(h.startsWith('buddy-')){let id=h.slice(6);try{id=decodeURIComponent(id)}catch(e){}return{name:'buddy',id}}if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','tools','gear','trends','glossary','settings','buddies','life','emergency','cards','activity','profile'].includes(h)?h:'home'}}
 const go=n=>{if(location.hash.slice(1)===n)render();else location.hash=n};
 function renderNav(r){
   if(PG&&PG.from===r.name)return; // keep the live swipe indicator attached during background refreshes
-  const t=r.name==='emergency'?'tools':r.name==='settings'?'home':r.name==='slate'?'buddies':r.name==='buddy'?(nameOf(BUDBACK)==='dive'?'dives':'buddies'):r.name==='dive'?'dives':r.name==='trends'?'home':r.name==='glossary'?'tools':r.name==='life'||r.name==='species'?(LIFE.from==='map'?'map':'tools'):r.name==='gear'?'tools':r.name==='cards'?(CARDBACK==='buddies'?'buddies':'tools'):r.name;
+  const t=r.name==='emergency'?'tools':r.name==='settings'?'home':r.name==='slate'||r.name==='activity'||r.name==='profile'?'buddies':r.name==='buddy'?(nameOf(BUDBACK)==='dive'?'dives':'buddies'):r.name==='dive'?'dives':r.name==='trends'?'home':r.name==='glossary'?'tools':r.name==='life'||r.name==='species'?(LIFE.from==='map'?'map':'tools'):r.name==='gear'?'tools':r.name==='cards'?(CARDBACK==='buddies'?'buddies':'tools'):r.name;
   const items=[['home','Home'],['dives','Log'],['add','Add'],['map','Explore'],['tools','Tools'],['buddies','Buddies']];
   /* gear that needs service shows as a dot on the Gear tab: red when overdue, amber when coming due */
   const due=gearDue(),dot=due.length?`<i class="ndot${due.some(g=>gearStatus(g).level==='over')?'':' soon'}" role="img" aria-label="${due.some(g=>gearStatus(g).level==='over')?'Gear needs service':'Gear is coming due'}"></i>`:'';
@@ -3817,6 +3820,11 @@ function renderNav(r){
   updateBuddyDot();
   navThumb();
 }
+const budNew=()=>(BUD.links?.asks.length||0)+pendingBuddyDives().length+FEED.unread();
+function budHead(){
+  const me=ME(),n=budNew();
+  return `<button class="sy me" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Buddies: profile and activity${n?', '+n+' new':''}">${buddyAvatar(me.name||'',me.photo)}${n?'<i class="sdot"></i>':''}</button>`;
+}
 function updateBuddyDot(){
   const tab=$('#nav [data-to=buddies]');
   if(!tab)return;
@@ -3824,6 +3832,8 @@ function updateBuddyDot(){
   const dot=tab.querySelector('.ndot');
   if(!pending)dot?.remove();
   else if(!dot)tab.insertAdjacentHTML('beforeend','<i class="ndot" role="img" aria-label="New activity"></i>');
+  const me=$('#strip .sy.me'),sd=me?.querySelector('.sdot');
+  if(me&&!pending)sd?.remove();else if(me&&!sd)me.insertAdjacentHTML('beforeend','<i class="sdot"></i>');
 }
 let NAVT=null;
 function navThumb(snap){
@@ -3836,13 +3846,13 @@ function navThumb(snap){
   NAVT=r;
 }
 let PGB=null;   // what the page being drawn wants in its pinned bar: {sub, actions, pills}
-const PAGETITLE={emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide',cards:'Certifications'};
+const PAGETITLE={emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide',cards:'Certifications',activity:'Activity',profile:'Profile'};
 const jumpPills=(items,label)=>items.length<2?'':`<div class="sw dtabs jmp" role="group" aria-label="${label}" data-jump>${items.map(([k,l],i)=>`<button class="btn ${i===0?'on':''}" data-act="jump" data-s="${k}">${l}</button>`).join('')}</div>`;
 function pageBar(r){
   const pb=PGB||{};
   if(r.name==='map'&&PICK)return `<div class="top ctr pickbar"><span class="tl"><button class="btn ghost" data-act="pick-cancel">Cancel</button></span><div class="ttl2"><b>Choose on map</b></div><span class="tr"><button class="btn primary" data-act="pick-done">Done</button></span></div>`;
   if(TAB_ORDER.includes(r.name)){const x=(pb.pills||'')+(pb.actions||'');return x?`<div class="top2">${x}</div>`:''}   // a main page's name is in the strip; only its pills go here
-  const back=r.name==='map'?'<button class="icon-btn" data-act="back-home" aria-label="Back">'+ICON.back+'</button>':r.name==='trends'?'<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">'+ICON.back+'</button>':['settings','slate','glossary','life','species','buddy','gear','emergency','cards'].includes(r.name)?'<button class="icon-btn" data-act="back" aria-label="Back">'+ICON.back+'</button>':'';
+  const back=r.name==='map'?'<button class="icon-btn" data-act="back-home" aria-label="Back">'+ICON.back+'</button>':r.name==='trends'?'<button class="icon-btn" data-act="nav" data-to="home" aria-label="Back to home">'+ICON.back+'</button>':['settings','slate','glossary','life','species','buddy','gear','emergency','cards','activity','profile'].includes(r.name)?'<button class="icon-btn" data-act="back" aria-label="Back">'+ICON.back+'</button>':'';
   return `<div class="top ctr"><span class="tl">${back}</span><div class="ttl2${pb.wrap?' wrap':''}"><b>${pb.title||PAGETITLE[r.name]||''}</b>${pb.sub?`<div class="sub">${pb.sub}</div>`:''}</div><span class="tr">${pb.icon||''}</span></div>`+(pb.pills||pb.actions?`<div class="top2 sub2">${pb.pills||''}${pb.actions||''}</div>`:'');
 }
 const COG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>';
@@ -4151,9 +4161,10 @@ function pageMenu(n){
    :n==='tools'?it('gloss','M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z','Glossary',' data-t="gl"')
     +it('about-tissue','M4 18h16M4 13h11M4 8h6','Decompression')
     +it('refs','M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM9 7h7M9 11h5','References')
+   :n==='buddies'?(ME()?it('nav','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0','Profile',' data-to="profile"')+it('nav','M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',budNew()?'Activity<i class="mdot" role="img" aria-label="New"></i>':'Activity',' data-to="activity"'):'')
    :(ME()?it('bud-me','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0','Edit profile')+it('feed-privacy','M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4','Feed privacy'):'')
 }
-const toolsHtml=n=>`<div class="tools"><button class="sy search" data-act="search-slate" aria-label="Search Slate">${ICON.find}</button>${n==='home'?`<button class="sy pm" data-act="settings" aria-label="Settings">${ICON.cog}</button>`:!pageMenu(n)?'':`<button class="sy pm" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${PAGETITLE[n]} actions">${ICON.dots}</button>`}</div>`;
+const toolsHtml=n=>`<div class="tools"><button class="sy search" data-act="search-slate" aria-label="Search Slate">${ICON.find}</button>${n==='home'?`<button class="sy pm" data-act="settings" aria-label="Settings">${ICON.cog}</button>`:n==='buddies'&&ME()?budHead():!pageMenu(n)?'':`<button class="sy pm" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${PAGETITLE[n]} actions">${ICON.dots}</button>`}</div>`;
 const brandStrip=n=>`<button class="mk logo" data-act="nav" data-to="home" aria-label="Slate home">${ICON.logo}</button><button class="mk add" data-act="add-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Add">${ICON.plus}</button>${flyBtn()}<b class="appn${n==='buddies'?' long':''}">${PAGETITLE[n]||'Slate'}</b>${toolsHtml(n)}`;
 function diveBar(d){
     const other=siteOther(d),locationLabel=place=>[other,place].filter(Boolean).join(' · ');
@@ -4241,6 +4252,7 @@ let jsRaf=0;window.addEventListener('scroll',()=>{if(jsRaf)return;jsRaf=requestA
 /* Swiping sideways on the four main pages moves to the next one (swipe left) or the one before (swipe right), the page
    following the finger as in Turbo Snow. Things that take a sideways drag for themselves are left alone. */
 const TAB_ORDER=['home','dives','tools','buddies'];
+const BUDR=['buddies','activity','profile'],budOn=()=>BUDR.includes(route().name);
 let PG=null,PD=null;
 const takesDrag=el=>{
   if(el.closest('dialog,#sheetRoot,#modalRoot,#pop,#popback,input,select,textarea,canvas,.mapctl,.mapwrap,.chartwrap,.tbars,.sig'))return true;
@@ -4278,7 +4290,7 @@ const stage=under=>{const id=under?'stageUnder':'stage';let e=document.getElemen
 function buildPane(name){   // the page bar and the page, drawn for a page that is not open
   const keep=PGB;let html='',bar='';
   let pgb=null;
-  try{PGB=null;html=({home:viewHome,dives:viewDives,tools:viewTools,buddies:viewBuddies})[name]();pgb=PGB;bar=pageBar({name})}catch(e){html='';bar=''}
+  try{PGB=null;html=({home:viewHome,dives:viewDives,tools:viewTools,buddies:()=>{BUD.tab='feed';return viewBuddies()}})[name]();pgb=PGB;bar=pageBar({name})}catch(e){html='';bar=''}
   PGB=keep;return{html,bar,pgb,name}}
 function pagerOpen(to){
   const from=route().name;if(PG||to===from)return false;
@@ -4350,9 +4362,9 @@ function pagerSettle(go){settleSwipe(PG,go,pagerClose)}
 
 /* ---- a page opened from another (a dive from the list, the map from Home) slides in over it, and slides back off it:
    by the back button, or by dragging it away to the right, with the page it came from waiting underneath, as on iPhone */
-const LEVEL={home:0,dives:0,tools:0,gear:1,map:1,trends:1,dive:2,glossary:3,settings:2,emergency:1,slate:1,buddies:0,life:1,species:3,buddy:3,cards:1},PARENT={};
+const LEVEL={home:0,dives:0,tools:0,gear:1,map:1,trends:1,dive:2,glossary:3,settings:2,emergency:1,slate:1,buddies:0,life:1,species:3,buddy:3,cards:1,activity:1,profile:1},PARENT={};
 const nameOf=h=>{const x=String(h||'').replace(/^#/,'')||'home';return x.startsWith('species-')?'species':x.startsWith('buddy-')?'buddy':x.startsWith('slate-')?'slate':x.startsWith('dive-')?'dive':(x in LEVEL?x:'home')};
-const parentOf=n=>n==='species'?SPBACK||'life':n==='cards'?CARDBACK||'tools':n==='buddy'?BUDBACK||'buddies':n==='emergency'?'tools':n==='slate'?'buddies':n==='settings'?'home':PARENT[n]||(n==='dive'?'dives':n==='glossary'?'tools':n==='life'?LIFE.from||'tools':n==='gear'?'tools':'home');
+const parentOf=n=>n==='species'?SPBACK||'life':n==='cards'?CARDBACK||'tools':n==='buddy'?BUDBACK||'buddies':n==='emergency'?'tools':n==='slate'||n==='activity'||n==='profile'?'buddies':n==='settings'?'home':PARENT[n]||(n==='dive'?'dives':n==='glossary'?'tools':n==='life'?LIFE.from||'tools':n==='gear'?'tools':'home');
 const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!!document.body.animate;
 let SHOT=null,TRN=null,BK=null;
 function goBack(){const n=route().name;
@@ -4581,11 +4593,13 @@ function render(){
   else if(r.name==='life')html=viewLife();
   else if(r.name==='species')html=viewSpecies(r.id);
   else if(r.name==='buddy')html=viewBuddy(r.id);
-  else if(r.name==='buddies')html=viewBuddies();
+  else if(r.name==='buddies'){BUD.tab='feed';html=viewBuddies()}
+  else if(r.name==='activity'){BUD.tab='requests';html=viewBuddies()}
+  else if(r.name==='profile'){BUD.tab='buddies';html=viewBuddies()}
   else if(r.name==='trends'){if(lastTab!=='trends'&&lastTab!=='dive')TR.tab='overview';html=viewTrends()}
   else if(r.name==='dive'){dive=S.dives.find(x=>x.id===r.id);if(!dive){go('dives');return}html=viewDive(dive)}
   $('#strip').innerHTML=TAB_ORDER.includes(r.name)?`<div class="top">${brandStrip(r.name)}</div>`:'';
-  const keepSearch=r.name==='buddies'&&document.activeElement?.id==='bd-q'?document.activeElement:null;
+  const keepSearch=r.name==='profile'&&document.activeElement?.id==='bd-q'?document.activeElement:null;
   $('#top').innerHTML=r.name==='dive'?`<div class="top">${diveBar(dive)}</div><div class="top2">${dtabsHtml(dive)}</div>`:pageBar(r);
   {const pl=$('#top .ttl2 .sub .pl'),dt=$('#top .ttl2 .sub .dt');if(pl&&dt&&dt.offsetTop>pl.offsetTop)dt.classList.add('own')}   // the date on its own line drops the separator
   pinHeight();
@@ -4601,7 +4615,7 @@ function render(){
   if(r.name==='emergency')emFresh()
   if(r.name==='species')spcMap();
   if(r.name==='dive'){diveSiteFill();preDive();buddyDivesEnter()}
-  if(r.name==='buddies'){drawBuddyTraces(app);budEnter();buddyDivesEnter()}
+  if(BUDR.includes(r.name)){drawBuddyTraces(app);budEnter();buddyDivesEnter()}
   thumbs(NOENTER&&TAB_ORDER.includes(r.name));
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
   if(r.name!=='dive')UI.drawnDive=null;
@@ -4676,7 +4690,7 @@ function onHash(){const h=location.hash;
     if(b==='trends'&&a!=='dive')TR.go=true;
     if(b==='species'&&a!=='species'&&LEVEL[b]>LEVEL[a])SPBACK=String(lastRoute||'').replace(/^#/,'')||'life';
     if(b==='buddy'&&a!=='buddy'&&LEVEL[b]>LEVEL[a])BUDBACK=String(lastRoute||'').replace(/^#/,'')||'buddies';   // likewise a buddy's page, opened from the Buddies tab or a dive   // back to the very page it came from, a dive's included
-    if(b==='cards'&&LEVEL[b]>LEVEL[a])CARDBACK=nameOf(lastRoute)==='buddies'?'buddies':'tools';   // back to the profile or to Tools, wherever the cards were opened
+    if(b==='cards'&&LEVEL[b]>LEVEL[a])CARDBACK=nameOf(lastRoute)==='profile'?'profile':'tools';   // back to the profile or to Tools, wherever the cards were opened
     if(LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':b==='glossary'?'tools':'home'):b==='dive'&&a==='home'?'dives':a;   // the latest dive on Home goes back to the log
     if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
     if(kind)shot=snap();
@@ -7553,8 +7567,8 @@ function searchSlate(){
   inSettings('Support','about','report profile');
   if(S.dives.length>1||S.dives.some(needsSite))add('Pages','Tidy up','Logbook',ACT['tidy-sites'],'edit multiple dives sites location island');
   if(flyStatus())add('Pages','Flying after diving','',flyOpen,'flight no fly');
-  if(pubP())for(const [tab,title] of [['feed','Feed'],['buddies','Profile'],['requests','Requests']]){
-    add('Pages',title,'Buddies',()=>{BUD.tab=tab;budSearch('');go('buddies');scrollTo(0,0)})
+  if(pubP())for(const [to,title] of [['buddies','Feed'],['profile','Profile'],['activity','Activity']]){
+    add('Pages',title,'Buddies',()=>{budSearch('');go(to);scrollTo(0,0)})
   }
   const dl=document.createElement('dl');dl.innerHTML=glossHtml();
   for(const dt of dl.querySelectorAll('dt'))add('Glossary',dt.textContent,'',()=>ACT.gloss({dataset:{t:dt.id}}),dt.nextElementSibling.textContent+' '+(dt.dataset.kind||''));
@@ -7623,11 +7637,11 @@ function searchSlate(){
   if(pubP()&&ME())diversOf(budNames()).then(renderResults).catch(()=>{})
 }
 function openBuddySearch(value=''){
-  BUD.tab='buddies';closePop();budSearch(value);
+  closePop();budSearch(value);
   const focus=()=>{const q=$('#app #bd-q');if(q){q.focus();q.select()}};
-  if(route().name==='buddies'){render();scrollTo(0,0);focus();return}
-  SCROLLAT.buddies=0;
-  addEventListener('hashchange',focus,{once:true});go('buddies')
+  if(route().name==='profile'){render();scrollTo(0,0);focus();return}
+  SCROLLAT.profile=0;
+  addEventListener('hashchange',focus,{once:true});go('profile')
 }
 
 function openSiteCleanup(scroll=0,state=SH?.tidy){
@@ -8023,7 +8037,6 @@ const ACT={
     const fields={name,username,user,diveCount:S.dives.length};
     await P.save({type:'Diver',name:'u.'+username,create:true,fields});
     S.settings.me=fields;BUD.divers.set(username,fields);BUD.fn='';save();FEED.ensureAlerts()}),
-  'buddy-tab':el=>{BUD.tab=el.dataset.tab;budSearch('');render();if(BUD.tab==='feed')FEED.refresh(true)},
   'clear-search':el=>{
     const q=el.previousElementSibling;
     q.value='';q.focus({preventScroll:true});q.dispatchEvent(new Event('input',{bubbles:true}))
@@ -8631,7 +8644,7 @@ function budEnter(){
   if(pubP())arcLoad();
   if(!pubP()||BUD.busy||Date.now()-BUD.loaded<30000)return;   // drawing the page again does not ask again
   BUD.busy=true;BUD.loaded=Date.now();BUD.err='';return (async()=>{try{if(await budFindMe())await budLoad()}catch(e){BUD.err=(e&&e.message)||'Could not reach iCloud'}
-    BUD.busy=false;if(route().name==='buddies')render();else updateBuddyDot()})()}
+    BUD.busy=false;if(budOn())render();else updateBuddyDot()})()}
 function buddyAvatar(name,photo){
   const words=name.trim().split(/\s+/);
   const initials=(words.length>1?[words[0],words.at(-1)]:words).map(w=>Array.from(w.replace(/^@/,''))[0]||'').join('').toUpperCase()||'•';
@@ -8810,7 +8823,7 @@ function arcLoad(){
     for(const d of o.divers||[])if(d?.username&&!BUD.divers.has(d.username))BUD.divers.set(d.username,d);
     if(!BUD.links&&o.links){BUD.links=o.links;BUD.askAt=new Map(o.askAt||[]);BUD.err=''}
     FEED.restore(o.notices);
-    if(route().name==='buddies')render();else updateBuddyDot();
+    if(budOn())render();else updateBuddyDot();
     return o})
 }
 function arcSave(){   // after something loads: keep what is fresh, and what was kept before for the rest
@@ -9342,7 +9355,7 @@ const FEED=(()=>{
    if(!ME())return;
    BUD.loaded=0;loaded=0;
    if(e.open&&!$('#sheetRoot .sheet,#modalRoot .modal,dialog[open]')){
-    BDIVE.at=0;BUD.tab='requests';go('buddies')
+    BDIVE.at=0;go('activity')
    }else checkBuddyRequests(true)
   })?.catch?.(()=>{})
  }
@@ -9419,7 +9432,7 @@ const FEED=(()=>{
   }).finally(()=>{
    loading=null;if(!pullJob)pulling=false;
    updateBuddyDot();
-   if(route().name==='buddies'&&(BUD.tab!=='buddies'||!$('#bd-q:focus'))||route().name==='slate'&&!$('#app .sf-thread'))render()
+   if(budOn()&&(BUD.tab!=='buddies'||!$('#bd-q:focus'))||route().name==='slate'&&!$('#app .sf-thread'))render()
   });
   return loading
  }
@@ -9635,7 +9648,7 @@ const FEED=(()=>{
    if(current()){privacyError='Privacy update incomplete';toast(privacyError)}
   }).finally(()=>{
    syncing=null;paintPrivacy();schedule();
-   if(route().name==='buddies'&&BUD.tab!=='buddies')render()
+   if(budOn()&&BUD.tab!=='buddies')render()
   })
  }
  async function privacy(batch){
@@ -9973,7 +9986,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  {
   const threshold=70;
   let start=null,dragging=false,distance=0,armed=false;
-  const live=()=>pullAt&&pullAt.root.isConnected&&route().name==='buddies'?pullAt:null;
+  const live=()=>pullAt&&pullAt.root.isConnected&&budOn()?pullAt:null;
   function cancel(glide){
    const had=dragging;start=null;dragging=false;distance=0;armed=false;
    if(had&&!pulling)live()?.set(0,glide)
@@ -10017,15 +10030,15 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   pullJob=true;
   return Promise.allSettled(jobs).then(()=>{
    pullJob=false;if(pullTo)pullTo(0);
-   setTimeout(()=>{pulling=false;if(route().name==='buddies')render()},300)   // glide back first, then draw what came in
+   setTimeout(()=>{pulling=false;if(budOn())render()},300)   // glide back first, then draw what came in
   });
  }
  function after(r){
   document.body.classList.toggle('sf-reading',r.name==='slate');
-  if(r.name==='buddies'&&pubP())bindPull($('#app .buddies'));
+  if(BUDR.includes(r.name)&&pubP())bindPull($('#app .buddies'));
   if(!ME()||!pubP())return;
   if(r.name==='settings'){loadPrefs();return}
-  if(r.name==='buddies'&&BUD.tab==='requests'){markRead();refresh()}
+  if(r.name==='activity'){markRead();refresh()}
   if(r.name==='gear'&&BUD.tab==='feed')fineFetch();
   if(r.name==='slate'||r.name==='buddies'&&BUD.tab==='feed'){
    if(!current()||!ready||r.name!=='slate')refresh();
@@ -10318,7 +10331,7 @@ function viewBuddy(n){
   return `<div class="stack bpage"><div class="buddy-id">${buddyAvatar(p.name,p.photo)}${lines?`<div>${lines}</div>`:''}</div>
 <div class="sfacts buddy-facts"><div><b>${ds.length}</b><span>${ds.length===1?'Dive together':'Dives together'}</span></div><div><b>${posts==null?'–':posts}</b><span>${posts===1?'Post':'Posts'}</span></div></div>
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Dives together</h2><div class="spc-dives">${diveRowsOf(ds,undefined,undefined,others)}</div></section>`:''}
-${nameOf(BUDBACK)==='buddies'?`<div class="bpage-rm"><button class="btn textdanger" data-act="bud-off" data-u="${esc(n)}">Remove buddy</button></div>`:''}</div>`
+${nameOf(BUDBACK)==='profile'?`<div class="bpage-rm"><button class="btn textdanger" data-act="bud-off" data-u="${esc(n)}">Remove buddy</button></div>`:''}</div>`
 }
 function buddyResponse(n){
   const name=esc(budName(n));
@@ -10341,12 +10354,11 @@ function viewBuddies(){
     return `<button class="buddy-open" data-act="buddy-detail" data-u="${esc(n)}">${buddyPageRow(budName(n),BUD.divers.get(n)?.hometown?'<small>'+esc(BUD.divers.get(n).hometown)+'</small>':'',`<span class="buddy-count">${count?count+' together':''}</span><span class="buddy-arrow" aria-hidden="true">${ICON.back}</span>`,BUD.divers.get(n)?.photo)}</button>`;
   }).join('');
   const sent=L?.sent.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="bud-off" data-u="${esc(n)}" aria-label="Cancel request to ${esc(budName(n))}">Cancel</button>`)).join('');
-  const dives=buddyDiveInbox(),pending=(L?.asks.length||0)+dives.length+(BUD.tab==='requests'?0:FEED.unread());
-  const tabs=[['feed','Feed'],['buddies','Profile'],['requests',pending?'Activity ('+pending+')':'Activity']];
+  const dives=buddyDiveInbox();
   const waiting=L?'':BUD.err?fishOff(BUD.err):fishLoad('Loading');
   const recent=BUD.tab==='requests'?activityRows():'';
   const inbox=(recent?`<section class="gsec"><div class="card">${recent}</div></section>`:'')+buddySection('Sent requests',sent);
-  PGB={pills:`<div class="sw dtabs jmp" role="tablist" aria-label="Buddies sections">${tabs.map(([key,label])=>`<button class="btn ${BUD.tab===key?'on':''}" role="tab" aria-selected="${BUD.tab===key}" data-act="buddy-tab" data-tab="${key}">${label}</button>`).join('')}</div>`};
+  PGB=BUD.tab==='buddies'?{icon:`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Profile actions">${ICON.dots}</button>`}:{};
   const diveErr=BDIVE.error&&buddyDiveAvailable()?fishOff(BDIVE.error):'';
   return `<div class="stack buddies">
 ${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||diveErr||(L?'<p class="muted small buddy-status">No activity yet</p>':''):
@@ -10391,7 +10403,7 @@ function budPending(el){
   if(row&&/^(bud-yes|bud-no|bud-off|buddy-dive-accept|buddy-dive-decline)$/.test(el.dataset.act||''))row.classList.add('leaving');
   else el.classList.add('busy');
 }
-async function budAct(el,fn){if(el.disabled)return;el.disabled=true;budPending(el);try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(route().name==='buddies')render();else updateBuddyDot()}
+async function budAct(el,fn){if(el.disabled)return;el.disabled=true;budPending(el);try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(budOn())render();else updateBuddyDot()}
 
 /* A request and its answer contain no samples. Each diver publishes their own
    profile only after Slate verifies the answer and the identity of both creators. */
@@ -10638,7 +10650,7 @@ async function buddyDivesEnter(force=false){
   finally{
     BDIVE.busy=false;
     if(ME()?.user===me.user){
-      const r=route();if((r.name==='dive'||r.name==='buddies')&&signature()!==before)render();else updateBuddyDot();
+      const r=route();if((r.name==='dive'||BUDR.includes(r.name))&&signature()!==before)render();else updateBuddyDot();
       if(BDIVE.again){BDIVE.again=false;buddyDivesEnter(true)}
     }
   }
@@ -10648,7 +10660,7 @@ async function checkBuddyRequests(force=false){
   const me=ME();
   if(document.hidden||!me||!pubP())return;
   budEnter();FEED.checkActivity();FEED.syncTimes(force===true);FEED.checkSent();
-  if(['dive','buddies'].includes(route().name)){buddyDivesEnter(force===true);return}
+  if(['dive',...BUDR].includes(route().name)){buddyDivesEnter(force===true);return}
   if(!buddyDiveAvailable()||BDIVE.busy||BUD.checking)return;
   BUD.checking=true;
   const previous=BDIVE.items;
@@ -10666,7 +10678,7 @@ async function checkBuddyRequests(force=false){
 document.addEventListener('visibilitychange',()=>checkBuddyRequests());
 setInterval(()=>checkBuddyRequests(),120000);
 setInterval(()=>{
-  if(!document.hidden&&['dive','buddies'].includes(route().name))buddyDivesEnter();
+  if(!document.hidden&&['dive',...BUDR].includes(route().name))buddyDivesEnter();
 },15000);
 /* Color slots follow the joined list, independent of CloudKit's response order. */
 const BUDDY_COLORS=['--m-tmp','--m-po','--amber','--m-cns','--m-sac','--m-dens','--m-avgd','--m-pres'];
