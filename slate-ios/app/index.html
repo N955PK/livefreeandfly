@@ -1544,6 +1544,7 @@ html.cvlock,html.cvlock body{overflow:hidden;overscroll-behavior:none}.cvmap{tou
 .tcd i{font-style:normal;font-size:.7rem;color:rgba(255,255,255,.75)}.tcd .sky{display:block;width:22px;height:22px;margin:1px 0}
 .tcd b{font-size:.75rem;font-weight:700}.tcd small{font-size:.66rem;color:rgba(255,255,255,.78);font-variant-numeric:tabular-nums;white-space:nowrap}
 .tcd.l2 b{color:#ffd28a}.tcd.l3 b{color:#ffa79c}
+.lv2{color:var(--warn-ink)!important}.lv3{color:var(--bad-ink)!important}.tgc .lv2{color:#ffd28a!important}.tgc .lv3{color:#ffa79c!important}
 .tgc-none{display:block;margin-top:14px;font-size:.8125rem;color:rgba(255,255,255,.78);text-align:center}
 /* FLAT-END */
 
@@ -6770,6 +6771,7 @@ function skyIcon(k,day,t){
   return ''}
 /* the site's own figures for an hour */
 const CNDLV=[['Calm',0],['Light',1],['Moderate',2],['Rough',3]];
+const cndLv={w:k=>k==null?0:k<7?0:k<12?1:k<18?2:3,s:m=>m==null?0:m<.5?0:m<1?1:m<2?2:3,c:k=>k==null?0:k<.5?1:k<1?2:3};   // calm, light, moderate, rough for each
 const cndLvl=(w,s)=>Math.max(w==null?0:w<7?0:w<12?1:w<18?2:3,s==null?0:s<.5?0:s<1?1:s<2?2:3);
 /* a field for an hour: each grid point's values, then blended over the screen; the points on land are left out */
 function cndField(d,h,keep){
@@ -6882,7 +6884,8 @@ function cndFigs(d,f){
   const h=CND.h;if(!f)return;
   set('cvfw',fKn(f.ws));set('cvfw2',f.wd==null?'':C16(f.wd)+(f.wg!=null?' · G'+Math.round(f.wg):''));
   set('cvfs',fSw(f.sh));set('cvfs2',f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'');
-  set('cvfc',fKnC(f.cv));set('cvfc2',f.cv!=null?cndCurW(f.cv)+' · Set '+C16(f.cd):'');
+  set('cvfc',fKnC(f.cv));
+  [['cvfw',cndLv.w(f.ws)],['cvfs',cndLv.s(f.sh)],['cvfc',cndLv.c(f.cv)]].forEach(([id,n])=>{const e=document.getElementById(id);if(e){e.classList.toggle('lv2',n===2);e.classList.toggle('lv3',n===3)}});set('cvfc2',f.cv!=null?cndCurW(f.cv)+' · Set '+C16(f.cd):'');
   const sk=skyOf(f.code),sky=$('#cvsky');
   if(sky){const t=sk?`${skyWord(sk,f.day)} · ${fTa(f.ta)}${tu().slice(1)}`:'';if(sky.dataset.t!==t){sky.dataset.t=t;sky.innerHTML=sk?skyIcon(sk,f.day,cndDay(d,h).getTime())+`<span>${t}</span>`:''}}
   const tr=$('#cvtrack'),hd=$('#cvhead');if(tr&&hd){const w=tr.clientWidth;hd.style.transform=`translateX(${(4+(w-8)*(h/d.t.length)).toFixed(1)}px)`;tr.setAttribute('aria-valuenow',Math.round(h));tr.setAttribute('aria-valuetext',cndDayName(d,h)+' '+cndClock(d,h))}
@@ -6929,7 +6932,7 @@ async function cndMap(d){
   const shel=(x,y,sx,sy)=>{for(let k=.5;k<18;k+=.5)if(land(x-sx*k*s,y-sy*k*s))return Math.max(0,1-k/24);return 0};
   const COAST=[];for(let y=2;y<MH-2;y+=3)for(let x=2;x<MW-2;x+=3){if(land(x,y))continue;let n=0;for(const [dx,dy] of [[3,0],[-3,0],[0,3],[0,-3]])if(land(x+dx,y+dy))n++;if(n)COAST.push([x,y])}
   const rnd=()=>{for(let i=0;i<40;i++){const x=Math.random()*W,y=Math.random()*H;if(!land(x,y))return[x,y]}return[Math.random()*W,Math.random()*H]};
-  const CU=[...Array(Math.round(W*H/2600))].map(()=>{const [x,y]=rnd();return{x,y,a:0,tr:[]}}),cpace=.1*s,cstep=(q,k)=>{const f=fAt(q.x,q.y),v=Math.hypot(f.cx,f.cy);if(v<1e-6)return 0;q.x+=f.cx/v*cpace*k;q.y+=f.cy/v*cpace*k;return 1},WP=[...Array(Math.round(W*H/2600))].map(()=>{const [x,y]=rnd();return{x,y,a:Math.random()*260,tr:[]}});
+  const CU=[...Array(Math.round(W*H/2600))].map(()=>{const [x,y]=rnd();return{x,y,a:0,tr:[]}}),cpace=v=>.1*s*clamp(Math.sqrt(v/.5),.5,1.8),cstep=(q,k)=>{const f=fAt(q.x,q.y),v=Math.hypot(f.cx,f.cy);if(v<1e-6)return 0;const p=cpace(v);q.x+=f.cx/v*p*k;q.y+=f.cy/v*p*k;return 1},WP=[...Array(Math.round(W*H/2600))].map(()=>{const [x,y]=rnd();return{x,y,a:Math.random()*260,tr:[]}});
   field(CND.h);
   if(FD)for(const q of CU){const k=Math.random()*300;for(let i=0;i<k;i++){cstep(q,1);q.a++;q.tr.push([q.x,q.y]);if(q.tr.length>110)q.tr.shift();if(land(q.x,q.y)||q.x<-20||q.x>W+20||q.y<-20||q.y>H+20){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[]}}}
   const fc=F.getContext('2d'),VIS={w:CND.lay.w?1:0,s:CND.lay.s?1:0,c:CND.lay.c?1:0},still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -6957,16 +6960,16 @@ async function cndMap(d){
       for(const [x,y] of COAST){const f=fAt(x,y),sh=shel(x,y,f.sx,f.sy);if(sh>.55)continue;const e=(1-sh)*Math.min(1,f.sh),ph=.5+.5*Math.sin((x*f.sx+y*f.sy)/lam*6.283-tt*spd/lam*6.283);
         c.globalAlpha=VIS.s*e*(.10+.28*ph*ph);c.beginPath();c.arc(x,y,2.6+e*1.8*ph,0,6.283);c.fill()}
       c.globalCompositeOperation='source-over'}
-    // current: evenly spread streaks at one pace, longer where it runs faster, following it as it bends
-    if(VIS.c>.01){c.strokeStyle=colC;for(const q of CU){const f=fAt(q.x,q.y),cl=Math.round(clamp(Math.hypot(f.cx,f.cy)*50,3,110));if(!still){cstep(q,dt);q.a+=dt;q.tr.push([q.x,q.y])}while(q.tr.length>cl)q.tr.shift();   // longer streaks for faster water
+    // current: evenly spread streaks, longer and a little quicker where it runs faster, following it as it bends
+    if(VIS.c>.01){c.strokeStyle=colC;for(const q of CU){const f=fAt(q.x,q.y),cv0=Math.hypot(f.cx,f.cy),cl=Math.round(clamp(cv0*50*.1*s/cpace(cv0||.01),3,110));if(!still){cstep(q,dt);q.a+=dt;q.tr.push([q.x,q.y])}while(q.tr.length>cl)q.tr.shift();   // longer streaks for faster water
       if(q.a>320||land(q.x,q.y)||q.x<-20||q.x>W+20||q.y<-20||q.y>H+20){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[];continue}
       const fade=Math.max(0,Math.min(1,q.a/20,(320-q.a)/30)),n=q.tr.length;
       for(let i=1;i<n;i++){c.globalAlpha=VIS.c*fade*(i/n)**1.3*.7;c.lineWidth=.6+1.2*(i/n);c.beginPath();c.moveTo(q.tr[i-1][0],q.tr[i-1][1]);c.lineTo(q.tr[i][0],q.tr[i][1]);c.stroke()}}}}
     // wind: faint air over the water
     if(VIS.w>.01&&SITE&&SITE.wd!=null){const base=cndAt(d.wx.ws,CND.h)||0,gs=base*(1+.14*Math.sin(tt*.05)+.08*Math.sin(tt*.19)),a2=(SITE.wd+180)*Math.PI/180,vx=Math.sin(a2),vy=-Math.cos(a2);c.strokeStyle=colW;
       const wAt=(x,y)=>{for(let r=.6;r<12;r+=.6)if(land(x-vx*r*s,y-vy*r*s))return gs*(.72+r/42);return gs};
-      const sp=.14*s;   // one pace and one spread for all wind
-      for(const q of WP){const w=wAt(q.x,q.y),k=w>.5?1:0;if(!still){q.x+=vx*sp*dt+Math.sin(q.y*.015+tt*.03)*.13;q.y+=vy*sp*dt+Math.cos(q.x*.015+tt*.03)*.13;q.a+=dt;q.tr.push([q.x,q.y])}while(q.tr.length>Math.round(clamp(w*3.4,3,100)))q.tr.shift();   // longer streaks for stronger wind
+      const spOf=w=>.14*s*clamp(Math.sqrt(w/10),.5,1.8);   // a little quicker in stronger wind; the streak's length is what follows the speed
+      for(const q of WP){const w=wAt(q.x,q.y),k=w>.5?1:0,sp=spOf(w);if(!still){q.x+=vx*sp*dt+Math.sin(q.y*.015+tt*.03)*.13;q.y+=vy*sp*dt+Math.cos(q.x*.015+tt*.03)*.13;q.a+=dt;q.tr.push([q.x,q.y])}while(q.tr.length>Math.round(clamp(w*3.4*.14*s/sp,3,100)))q.tr.shift();   // longer streaks for stronger wind
         if(q.a>260||land(q.x,q.y)||q.x<-20||q.x>W+20||q.y<-20||q.y>H+20){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[];continue}
         const fade=k*Math.max(0,Math.min(1,q.a/20,(260-q.a)/30)),n=q.tr.length;if(fade<.01)continue;
         for(let i=1;i<n;i++){c.globalAlpha=VIS.w*fade*(i/n)*(dark?.3:.36);c.lineWidth=.5+(i/n)*.9;c.beginPath();c.moveTo(q.tr[i-1][0],q.tr[i-1][1]);c.lineTo(q.tr[i][0],q.tr[i][1]);c.stroke()}}}
@@ -7015,10 +7018,10 @@ function cndForecast(d,V){
 <p class="muted small sitecred">Model data for the open water near ${esc(cndHere()?'you':CND.at.name)}, not a promise for the reef. <a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> (CC BY 4.0): Copernicus, NOAA, DWD, ECMWF.</p>`;
   const paint=()=>{const i=Math.round(CND.h),f=site[i];
     $$('.cfc .cur',el).forEach(p=>p.setAttribute('d',`M${X(CND.h).toFixed(1)} 0V200`));
-    const put=(k,v,v2)=>{const a=el.querySelector(`[data-v="${k}"]`),b=el.querySelector(`[data-v2="${k}"]`);if(a)a.textContent=v;if(b)b.textContent=v2||''};
-    put('w',fKn(cndAt(ws,CND.h)),wd&&wd[i]!=null?C16(wd[i])+' · G'+Math.round(d.wx.wg[i]||0):'');
-    put('s',f?fSw(f.sh):'–',f&&f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'');
-    put('c',f?fKnC(f.cv):'–',f?cndCurW(f.cv)+' · Set '+C16(f.cd):'');
+    const put=(k,v,v2,n)=>{const a=el.querySelector(`[data-v="${k}"]`),b=el.querySelector(`[data-v2="${k}"]`);if(a){a.textContent=v;a.classList.toggle('lv2',n===2);a.classList.toggle('lv3',n===3)}if(b)b.textContent=v2||''};
+    put('w',fKn(cndAt(ws,CND.h)),wd&&wd[i]!=null?C16(wd[i])+' · G'+Math.round(d.wx.wg[i]||0):'',cndLv.w(cndAt(ws,CND.h)));
+    put('s',f?fSw(f.sh):'–',f&&f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'',f&&cndLv.s(f.sh));
+    put('c',f?fKnC(f.cv):'–',f?cndCurW(f.cv)+' · Set '+C16(f.cd):'',f&&cndLv.c(f.cv));
     if(d.wx){const k=skyOf(d.wx.code[i]);put('a',d.wx.ta[i]==null?'–':Math.round(tv(d.wx.ta[i]))+' '+tu(),k?skyWord(k,d.wx.day[i]):'')}
     if(d.sst)put('t',d.sst[i]==null?'–':fT(d.sst[i]),'');
     if(tide){let n2=null;for(const [j,t,up] of tks)if(j>i){n2=(up?'High ':'Low ')+cndDayName(d,j,1).replace('Today','')+' '+cndClock(d,j);break}
@@ -7047,12 +7050,12 @@ function toolCond(){
     if(!d){const t=new Date(Date.now()+(j+1)*864e5);return `<span class="tcd"><i>${t.toLocaleDateString(undefined,{weekday:'short'})}</i><span class="sky"></span><b>–</b><small>–</small><small>–</small><small>–</small></span>`}
     const k=Math.floor(i/24)+1+j;if((k+1)*24>d.t.length)return '<span class="tcd"></span>';let mw=0,ms=0,mc=null;for(let h=k*24+7;h<k*24+19;h++){const x=cndSite(d,h,V);if(!x)continue;mw=Math.max(mw,x.ws||0);ms=Math.max(ms,x.sh||0);if(x.cv!=null)mc=Math.max(mc||0,x.cv)}
     const lv=cndLvl(mw,ms),D=d.days&&d.days[k],s0=D&&skyOf(D.code);
-    return `<span class="tcd l${lv}"><i>${cndDayName(d,k*24,1)}</i>${s0?skyIcon(s0,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${CNDLV[lv][0]}</b><small>${Math.round(mw)} kn</small><small>${fSw(ms)}</small><small>${fKnC(mc)}</small></span>`}).join('');
-  const fig=(v,l)=>`<span><b>${v}</b><i>${l}</i></span>`;
+    return `<span class="tcd l${lv}"><i>${cndDayName(d,k*24,1)}</i>${s0?skyIcon(s0,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${CNDLV[lv][0]}</b><small class="lv${cndLv.w(mw)}">${Math.round(mw)} kn</small><small class="lv${cndLv.s(ms)}">${fSw(ms)}</small><small class="lv${cndLv.c(mc)}">${fKnC(mc)}</small></span>`}).join('');
+  const fig=(v,l,n)=>`<span><b class="lv${n||0}">${v}</b><i>${l}</i></span>`;
   const html=`<button class="hcard htr tgc" data-act="cnd-open" aria-label="Conditions${at?' at '+esc(at.name):''}">${f?cndRose(f):''}
 <span class="hc-head"><b>Conditions</b><i aria-hidden="true">›</i></span>
 <span class="tgc-at"><b>${at?esc(at.name):'Choose a dive site'}</b>${sk?`<span>${skyIcon(sk,f.day)}${fTa(f.ta)}</span>`:''}</span>
-<span class="tgl-figs tgc-figs">${fig(f?unitSm(fKn(f.ws))+cndDr(f.wd):'–','Wind')}${fig(f?unitSm(fSw(f.sh))+cndDr(f.sd):'–','Swell'+(f&&f.sp?' '+Math.round(f.sp)+' s':''))}${fig(f?unitSm(fKnC(f.cv))+cndDr(f.cv!=null?f.cd:null):'–','Current')}</span>
+<span class="tgl-figs tgc-figs">${fig(f?unitSm(fKn(f.ws))+cndDr(f.wd):'–','Wind',f&&cndLv.w(f.ws))}${fig(f?unitSm(fSw(f.sh))+cndDr(f.sd):'–','Swell'+(f&&f.sp?' '+Math.round(f.sp)+' s':''),f&&cndLv.s(f.sh))}${fig(f?unitSm(fKnC(f.cv))+cndDr(f.cv!=null?f.cd:null):'–','Current',f&&cndLv.c(f.cv))}</span>
 <span class="tgc-days${d?'':' wait'}">${days}</span></button>`;
   // drawn at once next time from the last one, while the new figures are worked out
   const mk=at?at.lat+','+at.lon:'';
