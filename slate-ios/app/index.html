@@ -1539,6 +1539,7 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .hcard.tcn{padding:16px;display:flex;flex-direction:column;justify-content:flex-start;gap:12px}
 .tcn.htr{color:#fff;background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 62%,#00131a) 0%,color-mix(in srgb,var(--accent) 28%,#00131a) 100%);box-shadow:0 10px 26px -14px color-mix(in srgb,var(--accent) 70%,#000);isolation:isolate}
 .tcn .hc-head b{color:#fff}.tcn .hc-head i{color:rgba(255,255,255,.7)}
+.tcn-rose .fl{animation:tcnfl 1.2s linear infinite}@keyframes tcnfl{to{stroke-dashoffset:-4.8}}@media (prefers-reduced-motion:reduce){.tcn-rose .fl{animation:none}}
 .tcn-rose{display:block!important;position:absolute!important;right:44px;top:10px;width:72px;height:72px;pointer-events:none}.tcn-rose svg{display:block;width:100%;height:100%;overflow:visible}
 .tcn-at{display:flex!important;flex-direction:column;align-items:flex-start;gap:0;margin:-9px 0 0;padding-right:96px}   /* 3 under the title, as the critter's name */
 .tcn-at b{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem;font-weight:600;color:rgba(255,255,255,.95)}
@@ -7199,11 +7200,19 @@ function cndForecast(d,V){
   paint()}
 /* the slate on Tools: the next place to dive, now and for the next five days */
 /* wind, swell, and current at a glance: each points the way it goes, longer when stronger */
-function cndRose(f){
-  const arm=(dir,k,col,w)=>{if(dir==null||k==null)return '';const L=12+10*Math.sqrt(clamp(k,0,1)),a=dir*Math.PI/180,x=Math.sin(a),y=-Math.cos(a),tx=x*L,ty=y*L,px=-y,py=x;
-    return `<path d="M0 0L${tx.toFixed(1)} ${ty.toFixed(1)}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/><path d="M${(tx+x*4).toFixed(1)} ${(ty+y*4).toFixed(1)}L${(tx-x*2.5+px*3.8).toFixed(1)} ${(ty-y*2.5+py*3.8).toFixed(1)}L${(tx-x*2.5-px*3.8).toFixed(1)} ${(ty-y*2.5-py*3.8).toFixed(1)}z" fill="${col}"/>`};
-  return `<span class="tcn-rose" aria-hidden="true"><svg viewBox="-24 -24 48 48">`+
-    arm(f.cd,f.cv/1.5,'#d4b8ff',2.4)+arm(f.sd==null?null:f.sd+180,f.sh/2,'#9fd8ff',2.6)+arm(f.wd==null?null:f.wd+180,f.ws/25,'#fff',2.6)+`<circle r="2.6" fill="#fff"/></svg></span>`}
+function cndRose(f){   // where each is going: a fine line from the middle, longer when stronger, with an open head; the swell's line a wave, the current's flowing
+  const id='cr'+(cndRose.n=(cndRose.n||0)+1),P=(x,y)=>x.toFixed(2)+' '+y.toFixed(2),U=d=>{const a=d*Math.PI/180;return[Math.sin(a),-Math.cos(a)]};
+  let defs='',body='';
+  const ray=(key,dir,k,col,kind)=>{if(dir==null||k==null)return;const L=11+11*Math.sqrt(clamp(k,0,1)),[x,y]=U(dir),px=-y,py=x,r0=4.5;
+    defs+=`<linearGradient id="${id}${key}" gradientUnits="userSpaceOnUse" x1="${(x*r0).toFixed(2)}" y1="${(y*r0).toFixed(2)}" x2="${(x*L).toFixed(2)}" y2="${(y*L).toFixed(2)}"><stop offset="0" stop-color="${col}" stop-opacity="${kind==='c'?.5:.1}"/><stop offset="1" stop-color="${col}"/></linearGradient>`;
+    let d;if(kind==='s'){const pts=[];for(let t=r0;t<=L-1.5;t+=.5){const o=1.25*Math.sin((t-r0)/7.5*Math.PI*2);pts.push(P(x*t+px*o,y*t+py*o))}d='M'+pts.join('L')}
+    else d=`M${P(x*r0,y*r0)}L${P(x*(L-.6),y*(L-.6))}`;
+    body+=`<path${kind==='c'?' class="fl"':''} d="${d}" fill="none" stroke="url(#${id}${key})" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"${kind==='c'?' stroke-dasharray="2.2 2.6"':''}/>`+
+      `<path d="M${P(x*(L-4.2)+px*3.3,y*(L-4.2)+py*3.3)}L${P(x*L,y*L)}L${P(x*(L-4.2)-px*3.3,y*(L-4.2)-py*3.3)}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`};
+  ray('c',f.cd,f.cv==null?null:f.cv/1.5,'#e6d6ff','c');
+  ray('s',f.sd==null?null:f.sd+180,f.sh==null?null:f.sh/2,'#a8deff','s');
+  ray('w',f.wd==null?null:f.wd+180,f.ws==null?null:f.ws/25,'#fff','w');
+  return `<span class="tcn-rose" aria-hidden="true"><svg viewBox="-24 -24 48 48"><defs>${defs}</defs>${body}<circle r="2.3" fill="#fff"/></svg></span>`}
 const cndDr=x=>x==null?'':`<small class="dr">${C16(x)}</small>`;
 function toolCond(){
   if(!CNDON())return '';
