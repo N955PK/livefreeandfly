@@ -4324,6 +4324,7 @@ const PRE={};let preT=0,saveV=0;
 const preDrop=()=>{for(const k in PRE)delete PRE[k]};
 function preSchedule(){clearTimeout(preT);preT=setTimeout(()=>{
   const here=TAB_ORDER.indexOf(route().name);if(here<0)return;
+  if(!LIFE.data)(window.requestIdleCallback||setTimeout)(()=>lifeLoad().then(()=>{if(LIFE.data&&route().name!=='tools'){delete PRE.tools;lifeWarm(toolLifePick());preSchedule()}}),{timeout:1500});
   [here-1,here+1].filter(i=>i>=0&&i<TAB_ORDER.length).forEach((i,n)=>setTimeout(()=>(window.requestIdleCallback||setTimeout)(()=>{if(!PG&&!PD){const nm=TAB_ORDER[i],b=buildPane(nm);PRE[nm]=Object.assign(b,{v:saveV,el:replica(b)})}},{timeout:1500}),n*120))},400)}
 function paneFor(name){const c=PRE[name];if(c&&c.v===saveV)return c;return buildPane(name)}
 function replica(p){   // a stand-in for a whole page (its strip, its bar, its content) laid out as the page itself is when scrolled to the top
@@ -4416,8 +4417,8 @@ function pagerClose(go){
   nameFade(PG,true,go);
   if(cap){cap.a.classList.toggle('on',!go);cap.b.classList.toggle('on',go)}
   releaseCap(cap);PG=null;
-  if(go){lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to;onHash.early=location.hash;onHash();   // drawn now, not when the browser gets round to it, so a quick swipe back starts from this page
-    if(cap&&NAVT)NAVT={l:cap.bl,t:cap.at,w:cap.bw,h:NAVT.h}}   // the capsule is already under the new tab: the bar is redrawn with it there, not sent back to slide over again
+  if(go){if(cap&&NAVT)NAVT={l:cap.bl,t:cap.at,w:cap.bw,h:NAVT.h};   // the capsule is already under the new tab: the bar is redrawn with it there, not sent back to slide over again
+    lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to;onHash.early=location.hash;onHash()}   // drawn now, not when the browser gets round to it, so a quick swipe back starts from this page
   for(const el of out){el.style.transition='';el.style.transform=''}
   requestAnimationFrame(()=>{inn.remove();if(PG)return;stripHold(false);if(!go)navThumb(true)})}   // a swipe begun since keeps the strip over its own page
 function pagerSettle(go){settleSwipe(PG,go,pagerClose)}
@@ -6560,11 +6561,13 @@ function toolLifePick(){
 function toolLife(){
   const L=LIFE.data,x=toolLifePick();
   if(!L)lifeLoad().then(()=>{if(LIFE.data&&route().name==='tools')toolLifePaint()});
+  lifeWarm(x);
   const fig=(v,l)=>`<span><b>${v}</b><i>${l}</i></span>`;
   return `<button class="hcard tgl" data-act="nav" data-to="life" aria-label="Open the critter guide">${x?`<img src="life/img/${x.id}.webp" alt="" decoding="async">`:''}
 <span class="tgl-top"><span class="hc-head"><b>Critter guide</b><i aria-hidden="true">›</i></span>${x?`<span class="tgl-n">${esc(lifeName(x))}${x.c?`<i>${esc(x.s)}</i>`:''}</span>`:''}</span>
 <span class="tgl-figs">${fig(L?L.species.length.toLocaleString():'–','Species in the guide')}${fig(L?Object.keys(L.regions).length:'–','Dive areas')}</span></button>`;
 }
+function lifeWarm(x){const W=lifeWarm.c||(lifeWarm.c={});if(!x||W[x.id])return;const i=W[x.id]=new Image();i.src='life/img/'+x.id+'.webp';i.decode?.().catch(()=>{})}   // fetched and decoded ahead, and kept, so the slate shows it at once
 function toolLifePaint(){const c=$('#app .tgl');if(c&&LIFE.data&&!c.querySelector('img'))c.outerHTML=toolLife()}
 /* The planner's slate: the no-stop limits on air, with the nitrogen from a dive in the last day, as the planner works them out. */
 function toolPlan(){
