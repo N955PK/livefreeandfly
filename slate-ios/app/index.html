@@ -188,7 +188,7 @@ label.f .when-in>input{margin-top:0;color:transparent;-webkit-text-fill-color:tr
 .sp-draft>.fsec{margin:0 0 20px;padding:0;border:0}.sp-draft .fsec .spmap{margin-top:10px!important}.sp-draft #sp-place{width:100%;box-sizing:border-box}
 .sp-cur{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--wash)}.sp-cur>span{flex:1;min-width:0;display:flex;flex-direction:column}.sp-cur b{font-weight:600}.sp-cur small{color:var(--muted);font-size:.85rem}.sp-cur.un b{color:var(--muted);font-weight:400}
 .form-adds{display:grid;grid-template-columns:1fr 1fr;gap:10px}.form-adds.one{grid-template-columns:1fr;margin-top:12px}.form-adds .btn{justify-content:center;min-height:48px;font-size:.9375rem;white-space:nowrap}
-.fgrid.pl-set{grid-template-columns:repeat(3,minmax(0,1fr))}
+.fgrid.pl-set{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pl-last{margin-top:12px}.pl-last small{display:block;color:var(--ink2);font-weight:400;font-size:.8rem}
 .fgrid.pl-si{margin:14px 0 10px}
 .form fieldset{position:relative}.form fieldset+.btn{margin-top:12px}
@@ -197,6 +197,13 @@ label.f .when-in>input{margin-top:0;color:transparent;-webkit-text-fill-color:tr
 .pl-note{margin:-4px 0 10px;font-size:.85rem;font-weight:600}
 .pl-ok{color:var(--good)}.pl-bad{color:var(--bad-ink)}
 .pl-tbl{font-variant-numeric:tabular-nums}
+.plprof{display:block;width:100%;height:auto;font-size:10px;fill:var(--ink2);font-variant-numeric:tabular-nums}.plprof line{stroke:var(--line);stroke-width:1}
+.plprof .plp-l{fill:none;stroke-width:2;stroke-dasharray:5 4;stroke-linejoin:round}.pl-lv{grid-template-columns:1fr 1fr 32px;align-items:end}.pl-lh{font-size:.8rem;color:var(--ink2);margin:4px 2px 0;min-height:1.1em}.pl-lh+.pl-lv{margin-top:8px}.pl-lv .icon-btn{margin-bottom:6px}.pl-lvadd{margin-top:10px}
+.pl-mode{display:flex;justify-content:center;margin-top:10px}#sheetRoot .rows dd small{color:var(--ink2);font-weight:400;font-size:.8rem;margin-left:6px}
+.plp-key{display:flex;gap:14px;justify-content:center;margin-top:8px;font-size:.8rem;color:var(--ink2)}.plp-key span{display:inline-flex;align-items:center;gap:6px}.plp-key i{width:10px;height:10px;border-radius:3px}.plp-key i.done{background:var(--ink2)}.plp-key i.res{background:var(--bad-ink);border-radius:50%}
+.plp-wrap{position:relative}.plprof .plp-res{fill:var(--bad-ink);stroke:var(--bg);stroke-width:1.5}.plprof .plp-cur{stroke:var(--ink2);stroke-width:1;opacity:0}#pl-prof.reading .plp-cur{opacity:.6}
+.plp-ro{position:absolute;top:-4px;right:6px;display:flex;gap:10px;font-size:.8rem;font-variant-numeric:tabular-nums;color:var(--ink2);background:var(--surface);padding:2px 6px;border-radius:8px;opacity:0;pointer-events:none}#pl-prof.reading .plp-ro{opacity:1}
+.plprof .plp-done{fill:color-mix(in srgb,var(--ink2) 10%,transparent);stroke:var(--ink2);stroke-width:1.5;stroke-linejoin:round}.plprof .plp-done.sq{stroke-dasharray:2 3}
 .pl-tbl.t :is(td,th){text-align:center;padding-left:4px;padding-right:4px}.pl-tbl.t :is(td,th):first-child{text-align:left}
 .pl-tbl td.pl-at{background:color-mix(in srgb,var(--accent) 18%,transparent);font-weight:700}
 @media (max-width:388px){.fgrid.when{grid-template-columns:minmax(0,1fr)}.fgrid.when select{padding-right:36px;background-position:calc(100% - 15px) 50%}}
@@ -3865,7 +3872,7 @@ function flyOpen(){
 /* A dive table worked out live from the logbook's own model: the no-stop limit at each depth, how much of it earlier dives use
    up, and the surface interval a repeat dive needs. Bühlmann ZHL-16C at the diver's gradient factor high. As on tables, bottom
    time runs from leaving the surface; the ascent is 9 m a minute with a 3-minute safety stop at 5 m. Plans stay on this device. */
-const PLN={desc:18,asc:9,stop:5,stopMin:3,cap:300,gases:[21,32,36,40],
+const PLN={desc:18,asc:9,stop:5,stopMin:3,lvMin:5,cap:300,gases:[21,32,36,40],
   rowsM:[9,12,15,18,21,24,27,30,33,36,39,42],rowsFt:[30,40,50,60,70,80,90,100,110,120,130,140]};
 const PLAN_DEF=()=>({gas:21,water:'salt',alt:0,last:true,dives:[]});
 let PLAN=null;
@@ -3880,74 +3887,155 @@ let plHi=85;
 function plGf(){const d=sorted().filter(x=>x.gfHi>0&&disc(x)==='scuba').pop();return d?{hi:d.gfHi,from:d.computer&&d.computer.model||'your computer'}:{hi:S.settings.gfHi,from:null}}
 const plSf=()=>SURF*Math.exp(-(PLAN.alt||0)/8434);   // surface pressure at altitude
 const plGas=()=>({o2:PLAN.gas,he:0});
+const plTop=()=>imp()?20/FT:6;   // the shallowest level a dive steps up to: above it is the safety stop
 const plRows=()=>imp()?PLN.rowsFt.map(f=>f/FT):PLN.rowsM;
 /* The no-stop limit from these tissues: the most bottom time at this depth before the ceiling leaves the surface. */
 function plNdl(T0,depth,sf){
   const T=cloneT(T0),g=plGas(),r=rho(PLAN.water),gf=plHi/100,desc=depth/PLN.desc;
   if(depth<=0)return Infinity;
-  step(T,sf+depth/2*r,g,'oc',0,desc);
+  for(let k=1,n=Math.ceil(desc*4);k<=n;k++)step(T,sf+depth*(k-.5)/n*r,g,'oc',0,desc/n);   // the descent in short steps, as its pressure rises
   if(ceilBar(T,gf)>sf)return 0;
   const pa=sf+depth*r;let t=desc;
   for(let m=Math.ceil(desc);m<=PLN.cap;m++){step(T,pa,g,'oc',0,m-t);t=m;if(ceilBar(T,gf)>sf)return Math.max(0,m-1)}
   return Infinity;
 }
-/* Runs one dive on T and adds its gas (bar·min of ambient pressure), oxygen clock, and OTU to acc. */
-function plRun(T,depth,time,sf,acc){
-  const g=plGas(),r=rho(PLAN.water),desc=Math.min(time,depth/PLN.desc);
-  const seg=(d0,d1,dt)=>{if(!(dt>0))return;const pa=sf+(d0+d1)/2*r;step(T,pa,g,'oc',0,dt);acc.gas+=pa*dt;const po=pa*g.o2/100;acc.cns+=cnsRate(po)*dt;acc.otu+=otuRate(po)*dt};
-  seg(0,depth,desc);seg(depth,depth,time-desc);
-  const stop=depth>PLN.stop?PLN.stop:0;
-  seg(depth,stop,(depth-stop)/PLN.asc);
-  if(stop){seg(stop,stop,PLN.stopMin);seg(stop,0,stop/PLN.asc)}
+/* One stretch of a planned dive from depth d0 to d1 over dt minutes: loads T, and adds to acc its gas (bar·min of ambient
+   pressure), oxygen clock, and OTU; with acc.lim, the gas the tank holds above its reserve, it notes when the dive reaches it. */
+const plSeg=(T,acc,sf,r)=>{const g=plGas();acc.t=acc.t||0;const one=(p,dt)=>{
+    if(acc.lim!=null&&acc.at==null&&acc.gas+p*dt>=acc.lim)acc.at=acc.t+(acc.lim-acc.gas)/p;
+    step(T,p,g,'oc',0,dt);acc.gas+=p*dt;acc.t+=dt;const po=p*g.o2/100;acc.cns+=cnsRate(po)*dt;acc.otu+=otuRate(po)*dt};
+  return(d0,d1,dt)=>{if(!(dt>0))return;const n=d0===d1?1:Math.ceil(dt*4);   // a change of depth in quarter-minute steps
+    for(let k=1;k<=n;k++)one(sf+(d0+(d1-d0)*(k-.5)/n)*r,dt/n)}};
+/* How many whole minutes more can be spent at ambient pressure pa before a stop is needed. */
+function plStay(T0,pa,sf){
+  const T=cloneT(T0),g=plGas(),gf=plHi/100;if(ceilBar(T,gf)>sf)return 0;
+  for(let m=1;m<=PLN.cap;m++){step(T,pa,g,'oc',0,1);if(ceilBar(T,gf)>sf)return m-1}
+  return Infinity;
+}
+/* Runs one dive of total time Tt (leaving the surface to surfacing) on T, staying as deep as it can for as long as it can:
+   down to D and there to the no-stop limit; then up only as far as needed, to the deepest depth on the table's rows where at
+   least a few more minutes (or all that is left) can be spent, and there to its limit, and so on; then the
+   safety stop. Adds gas, oxygen clock, and OTU to acc. Returns the time at each level, the shape to draw, and any minutes
+   past the limit, which only the table's shallowest depth can leave. */
+function plMulti(T,D,Tt,sf,acc){
+  const g=plGas(),r=rho(PLAN.water),pa=d=>sf+d*r,stop=D>PLN.stop?PLN.stop:0,desc=D/PLN.desc,R=[plTop(),...plRows()];
+  const seg=plSeg(T,acc,sf,r);
+  const up=(D-stop)/PLN.asc+(stop?PLN.stopMin+stop/PLN.asc:0);   // every ascent, between levels included, comes out of this
+  let left=Tt-up-desc;
+  if(left<0)return{short:Math.ceil(desc+up),levels:[],pts:[],over:0};
+  seg(0,D,desc);
+  const levels=[],pts=[[0,0],[desc,D]];let t=desc,d=D,over=0;
+  for(;;){
+    const can=plStay(T,pa(d),sf),first=!levels.length;
+    const higher=R.filter(x=>x<d-1e-6).sort((a,b)=>b-a);
+    let k=Math.min(left,can);
+    if(left>k&&left-k<PLN.lvMin&&higher.length)k=Math.max(0,left-PLN.lvMin);   // never a level of a minute or two: leave the next one a few
+    if(left>can&&!higher.length){k=left;over=Math.ceil(left-can)}   // nowhere shallower on the table: the rest is spent here, past the limit
+    seg(d,d,k);left-=k;t+=k;pts.push([t,d]);
+    if(k>0||first)levels.push({d,t:k+(first?desc:0)});
+    if(left<=1e-6||!higher.length)break;
+    let next=null;   // the deepest that takes the rest of the dive, or at least a few minutes of it
+    for(const c of higher){const x=cloneT(T);step(x,sf+(d+c)/2*r,g,'oc',0,(d-c)/PLN.asc);if(plStay(x,pa(c),sf)>=Math.min(left,PLN.lvMin)){next=c;break}}
+    const c=next!=null?next:higher[higher.length-1],dt=(d-c)/PLN.asc;
+    seg(d,c,dt);t+=dt;pts.push([t,c]);d=c;
+  }
+  if(d>stop){const dt=(d-stop)/PLN.asc;seg(d,stop,dt);t+=dt;pts.push([t,stop])}
+  if(stop){seg(stop,stop,PLN.stopMin);t+=PLN.stopMin;pts.push([t,stop]);seg(stop,0,stop/PLN.asc);t+=stop/PLN.asc;pts.push([t,0])}
+  return{levels,pts,over,run:t};
+}
+/* Runs a dive through levels the diver chose, in their order: down to the first (its time counted from leaving the surface),
+   on to each next at the ascent rate (the descent rate if deeper), then the safety stop. Each level is held to the no-stop limit
+   it meets on arrival. Same result as plMulti, with each level's limit beside it. */
+function plCustom(T,lv,sf,acc){
+  const g=plGas(),r=rho(PLAN.water),L=lv.map((l,k)=>({...l,k})).filter(l=>l.depth>0&&l.time>0);if(!L.length)return null;
+  const seg=plSeg(T,acc,sf,r);
+  const levels=[],pts=[[0,0]];let t=0,prev=0,over=0,deep=0;
+  L.forEach((l,i)=>{const d=l.depth,move=d>prev?(d-prev)/PLN.desc:(prev-d)/PLN.asc;
+    seg(prev,d,move);t+=move;pts.push([t,d]);
+    const can=plStay(T,sf+d*r,sf),stay=Math.max(0,i?l.time:l.time-move),o=can===Infinity?0:Math.max(0,Math.ceil(stay-can));
+    seg(d,d,stay);t+=stay;pts.push([t,d]);if(!over)over=o;deep=Math.max(deep,d);   // past the limit from the first level that goes over
+    levels.push({d,k:l.k,t:i?stay:stay+move,up:can===Infinity?Infinity:can+(i?0:move),over:o});prev=d});
+  const stop=deep>PLN.stop?PLN.stop:0;
+  if(prev>stop){const dt=(prev-stop)/PLN.asc;seg(prev,stop,dt);t+=dt;pts.push([t,stop])}
+  if(stop){seg(stop,stop,PLN.stopMin);t+=PLN.stopMin;pts.push([t,stop]);seg(stop,0,stop/PLN.asc);t+=stop/PLN.asc;pts.push([t,0])}
+  return{levels,pts,over,run:t,custom:true,deep};
 }
 /* The last logged scuba dive, when it ended within a day: the plan starts with its nitrogen still on board. */
 function plLast(){
-  const L=sorted().filter(d=>disc(d)==='scuba'&&d.profile&&d.profile.length>2).pop(),an=L&&analysisFor(L);
+  const L=sorted().filter(d=>disc(d)==='scuba'&&d.maxDepth>0&&d.duration>0).pop();if(!L)return null;
+  let an=null,square=false;
+  if(L.profile&&L.profile.length>2)an=analysisFor(L);
+  else{   // logged by hand, with no computer's record: counted at its deepest until the ascent and a safety stop, the most it could have been
+    const sf=plSf(),g0=(L.gases||[])[0]||{},g={o2:g0.o2||21,he:g0.he||0},T=newT(sf),r=rho(L.water),D=L.maxDepth,dur=L.duration;
+    const stop=D>PLN.stop?PLN.stop:0,up=(D-stop)/PLN.asc+(stop?PLN.stopMin+stop/PLN.asc:0),pts=[[0,D]];let cns=0,t=0;
+    const seg=(d0,d1,dt)=>{if(!(dt>0))return;const p=sf+(d0+d1)/2*r;step(T,p,g,'oc',0,dt);cns+=cnsRate(p*g.o2/100)*dt;t+=dt;pts.push([t,d1])};
+    if(dur>up){seg(D,D,dur-up);seg(D,stop,(D-stop)/PLN.asc);if(stop){seg(stop,stop,PLN.stopMin);seg(stop,0,stop/PLN.asc)}}
+    else{seg(D,D,dur-D/PLN.asc);seg(D,0,Math.min(dur,D/PLN.asc))}   // too short for a stop: straight up
+    an={endT:T,durMin:dur,cns,pts};square=true}
   if(!an||!an.endT)return null;
   const gap=(Date.now()-dObj(L.start).getTime())/60000-an.durMin;
-  return gap>=0&&gap<1440?{d:L,an,gap}:null;
+  return gap>=0&&gap<1440?{d:L,an,gap,square}:null;
 }
 function plSac(){
   const v=sorted().filter(d=>disc(d)==='scuba').slice(-30).map(d=>breathing(d,analysisFor(d))).filter(Boolean).slice(-10);
   return v.length>=3?{l:mean(v.map(b=>b.l)),mine:true}:{l:20,mine:false};
 }
 function planCalc(){
-  const P=planLoad(),sf=plSf(),r=rho(P.water),air={o2:21,he:0},last=P.last?plLast():null,gf=plGf();plHi=gf.hi;
+  const P=planLoad(),sf=plSf(),r=rho(P.water),air={o2:21,he:0},last=P.last?plLast():null,gf=plGf();plHi=P.gfHi||gf.hi;
   let T=newT(sf);const acc={gas:0,cns:0,otu:0};
   if(last){T=cloneT(last.an.endT);step(T,sf,air,'oc',0,last.gap);acc.cns=(last.an.cns||0)*Math.pow(.5,last.gap/90)}
   const fresh=newT(sf),mod=Math.max(0,(1.4/(P.gas/100)-sf)/r),sac=plSac(),tank=usualTank();
   let prevEnd=null;const start=cloneT(T);
   const dives=P.dives.map((dv,i)=>{
-    const depth=dv.depth>0?dv.depth:0,time=dv.time>0?dv.time:0;
+    const lv=dv.lv&&dv.lv.length?dv.lv:null,depth=lv?Math.max(0,...lv.map(l=>l.depth||0)):dv.depth>0?dv.depth:0,time=lv?0:dv.time>0?dv.time:0;
+    const go=(x,a)=>lv?plCustom(x,lv,sf,a):depth>0&&time>0?plMulti(x,depth,time,sf,a):null;
     if(i>0){const si=dv.si>0?dv.si:0;step(T,sf,air,'oc',0,si);acc.cns*=Math.pow(.5,si/90)}
     const T0=cloneT(T),limit=plNdl(T0,depth,sf),clean=plNdl(fresh,depth,sf);
     const rnt=(i>0||last)&&isFinite(clean)&&isFinite(limit)?Math.max(0,clean-limit):null;
-    const over=depth>0&&time>limit;
+    const m=go(cloneT(T),{gas:0,cns:0,otu:0}),over=!!(m&&m.over);
     // The shortest surface interval before this dive that brings its limit up to the planned time.
     let minSi=null;
-    if(over&&i>0&&prevEnd&&time<=clean){
-      let lo=0,hi=1440;const at=s=>{const x=cloneT(prevEnd);step(x,sf,air,'oc',0,s);return plNdl(x,depth,sf)};
-      if(at(hi)>=time){while(hi-lo>1){const m=(lo+hi)>>1;if(at(m)>=time)hi=m;else lo=m}minSi=hi}
+    if(over&&i>0&&prevEnd){
+      let lo=0,hi=1440;const fits=s=>{const x=cloneT(prevEnd);step(x,sf,air,'oc',0,s);return !go(x,{gas:0,cns:0,otu:0}).over};
+      if(fits(hi)){while(hi-lo>1){const k=(lo+hi)>>1;if(fits(k))hi=k;else lo=k}minSi=hi}
     }
-    const a={gas:0,cns:0,otu:0};plRun(T,depth,time,sf,a);acc.cns+=a.cns;acc.otu+=a.otu;
+    const lim=Math.max(0,tank[2]-RES())*tank[1]/sac.l,a={gas:0,cns:0,otu:0,lim},run=go(T,a);acc.cns+=a.cns;acc.otu+=a.otu;
+    if(run)run.at=a.at;
+    // with the depth and time set, the longest dive the gas allows: its tank still at reserve on surfacing
+    let gasMax=null;
+    if(run&&!lv&&!run.short&&a.at!=null){const ok=tt=>{const b={gas:0,cns:0,otu:0,lim},q=plMulti(cloneT(T0),depth,tt,sf,b);return !q.short&&b.at==null};
+      let lo=0,hi=Math.floor(time);while(hi-lo>1){const k=(lo+hi)>>1;if(ok(k))lo=k;else hi=k}gasMax=lo&&ok(lo)?lo:null}
     prevEnd=cloneT(T);
     const used=sac.l*a.gas/tank[1];   // bar from the usual tank
-    return{T0,depth,time,limit,rnt,over,minSi,deep:depth>mod,po:(sf+depth*r)*P.gas/100,used,left:tank[2]-used};
+    return{T0,depth,time,run,gasMax,si:i>0&&dv.si>0?dv.si:0,limit,rnt,over,minSi,deep:depth>mod,po:(sf+depth*r)*P.gas/100,used,left:tank[2]-used};
   });
   const n=dives.length+(last?1:0),deco=dives.some(d=>d.over);
-  return{dives,start,last,mod,sac,tank,gf,cns:acc.cns,otu:acc.otu,fly:deco?24:n>1?18:12,sf};
+  return{dives,start,last,off:plDone(last),mod,sac,tank,gf:{...gf,hi:plHi},cns:acc.cns,otu:acc.otu,fly:deco?24:n>1?18:12,sf};
 }
+/* With the last dive carried in, the plan's dives are numbered on from the dives logged today. */
+function plDone(last){if(!last)return 0;const day=new Date().toDateString();return sorted().filter(d=>disc(d)==='scuba'&&dObj(d.start).toDateString()===day).length}
+const plNo=(c,i)=>'Dive '+(i+1+(c.off||0));
 const plMin=m=>m===Infinity?'No limit':fMin(m);
 const plHm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0');
 function planRows(c,i){
-  const x=c.dives[i],row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`;
-  if(!(x.depth>0&&x.time>0))return row('No-stop limit','–');
-  const spare=x.limit===Infinity?null:x.limit-x.time;
-  return row('No-stop limit',plMin(x.limit))+
-    (spare==null?'':row(x.over?'Past the limit':'Time to spare',x.over?'by '+fMin(-spare):fMin(spare),x.over?'pl-bad':'pl-ok'))+
+  const x=c.dives[i],row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`,R=x.run;
+  if(!R)return row('No-stop limit','–');
+  if(R.short)return row('Dive time','At least '+fMin(R.short),'pl-bad');
+  const n=R.levels.length,m=v=>fMin(Math.max(0,Math.round(v)));
+  const lv=R.custom?row('Dive time',m(R.run))
+    :R.levels.map((l,k)=>row(fD(l.d),(k<n-1?'Up to ':'')+m(l.t),k===n-1&&R.over?'pl-bad':'')).join('');
+  return lv+(x.depth>PLN.stop?row('Safety stop',(imp()?'15 ft':PLN.stop+' m')+' · '+PLN.stopMin+' min'):'')+
+    (R.over?row('Past the limit','by '+fMin(R.over),'pl-bad'):'')+
     (x.rnt?row('Residual nitrogen',fMin(x.rnt)):'')+
     (x.deep?row('ppO₂ at depth',x.po.toFixed(2)+' bar','pl-bad'):'')+
-    row('Gas used',fP(x.used),x.left<S.settings.reserve?'pl-bad':'');
+    row('Gas used',x.left<0?'More than the tank holds':fP(x.used),x.left<RES()?'pl-bad':'')+
+    (R.at==null?'':R.custom?row('Reserve reached','At '+fMin(Math.floor(R.at)),'pl-bad'):row('Gas allows',x.gasMax?'A '+fMin(x.gasMax)+' dive':'Not this dive','pl-bad'));
+}
+/* beside each level the diver chose: how long its limit allows there, or how far past it the plan goes */
+function planLvHint(c,i,k){
+  const l=(c.dives[i].run&&c.dives[i].run.levels||[]).find(x=>x.k===k);if(!l)return '';
+  if(l.over)return `<span class="pl-bad">${fMin(l.over)} past the limit</span>`;
+  return l.up===Infinity||l.up>=120?'No limit here':'Up to '+fMin(Math.floor(l.up))+' here';
 }
 function planSiNote(c,i){
   const x=c.dives[i];
@@ -3956,31 +4044,68 @@ function planSiNote(c,i){
 }
 function planTable(c){
   const rows=plRows(),cols=c.dives.length?c.dives.map((x,i)=>({i,T0:x.T0,at:rows.find(r=>r>=x.depth-1e-6)})):[{i:-1,T0:c.start}];
-  const head=`<tr><th>${imp()?'Depth (ft)':'Depth (m)'}</th>${cols.map(k=>`<th>${k.i<0?'Limit':'Dive '+(k.i+1)}</th>`).join('')}</tr>`;
+  const head=`<tr><th>${imp()?'Depth (ft)':'Depth (m)'}</th>${cols.map(k=>`<th>${k.i<0?'Limit':plNo(c,k.i)}</th>`).join('')}</tr>`;
   const body=rows.map(d=>`<tr><td>${imp()?Math.round(d*FT):d}</td>${cols.map(k=>{
     const mark=k.i>=0&&k.at===d&&c.dives[k.i].depth>0?' class="pl-at"':'';
     if(d>c.mod+1e-6)return `<td${mark}><span class="muted" aria-label="Past the gas’s depth limit">—</span></td>`;
     const v=plNdl(k.T0,d,c.sf);return `<td${mark}>${v===Infinity?'<span aria-label="No limit">∞</span>':v}</td>`}).join('')}</tr>`).join('');
   return `<table class="t pl-tbl">${head}${body}</table>`;
 }
+/* The planned dives drawn as the planner works them out, laid over each other from leaving the surface. Dashed: a plan, not a trace. */
+const PLCOL=['var(--accent)','var(--m-po)','var(--m-tmp)','var(--amber)'];
+/* depth at minute t along a drawn line of [minute, depth] points; null once it has surfaced */
+const plAt=(pts,t)=>{if(t>pts[pts.length-1][0])return null;for(let j=1;j<pts.length;j++)if(pts[j][0]>=t){const [a,b]=pts[j-1],[c,d]=pts[j];return c>a?b+(d-b)*(t-a)/(c-a):d}return pts[pts.length-1][1]};
+let PLCH=null;   // the chart as drawn, for reading it under a finger
+function planProfile(c){
+  const L=c.dives.map((x,i)=>({x,i})).filter(o=>o.x.run&&o.x.run.pts.length);if(!L.length){PLCH=null;return ''}
+  /* the dive already done, under the plan: what its computer recorded, or, logged by hand, the shape it counts as */
+  const ld=c.last&&c.last.d,lp=!ld?null:c.last.square?[[0,0],...c.last.an.pts]:ld.profile.map(r=>[r[0]/60,r[1]]);
+  const W=340,H=150,top=8,bot=22,left=30,right=6,run=Math.max(...L.map(o=>o.x.run.run),lp?lp[lp.length-1][0]:0),deep=Math.max(...L.map(o=>o.x.depth),lp?Math.max(...lp.map(q=>q[1])):0);
+  const step=[3,5,10,15,20].map(v=>imp()?v/FT*2:v).find(v=>deep/v<=4)||10,maxY=Math.ceil(deep/step)*step,tick=[5,10,15,20,30].find(v=>run/v<=5)||60,maxX=run;
+  const X=t=>(left+t*(W-left-right)/maxX).toFixed(1),Y=d=>(top+d*(H-top-bot)/maxY).toFixed(1);
+  const grid=[];for(let v=0;v<=maxY+1e-6;v+=step)grid.push(`<line x1="${left}" x2="${W-right}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${left-6}" y="${(+Y(v)+4).toFixed(1)}" text-anchor="end">${imp()?Math.round(v*FT):Math.round(v)}</text>`);
+  for(let t=0;+X(t)<=W-right-34;t+=tick)grid.push(`<text x="${X(t)}" y="${H-6}" text-anchor="${t?'middle':'start'}">${t}</text>`);   // clear of the unit at the end
+  grid.push(`<text x="${W-right}" y="${H-6}" text-anchor="end">min</text>`);
+  const col=(x,i)=>x.over?'var(--bad-ink)':PLCOL[i%4];
+  const lines=L.map(({x,i})=>`<path class="plp-l" style="stroke:${col(x,i)}" d="${x.run.pts.map(([a,b],j)=>(j?'L':'M')+X(a)+' '+Y(b)).join('')}"/>`).reverse().join('');   // the first dive drawn last, on top
+  const res=L.filter(o=>o.x.run.at!=null).map(({x})=>{const d=plAt(x.run.pts,x.run.at);return d==null?'':`<circle class="plp-res" cx="${X(x.run.at)}" cy="${Y(d)}" r="4"/>`}).join('');   // where the tank reaches reserve
+  const done=lp?`<path class="plp-done${c.last.square?' sq':''}" d="${lp.map(([a,b],j)=>(j?'L':'M')+X(a)+' '+Y(b)).join('')}"/>`:'';
+  const key=L.length>1||lp||res?`<div class="plp-key">${lp?`<span><i class="done"></i>${esc(ld.site||'Last dive')}</span>`:''}${L.length>1||lp?L.map(({x,i})=>`<span><i style="background:${col(x,i)}"></i>${plNo(c,i)}</span>`).join(''):''}${res?'<span><i class="res"></i>Reserve</span>':''}</div>`:'';
+  PLCH={W,left,right,maxX,X,series:[...(lp?[{pts:lp,col:'var(--ink2)'}]:[]),...L.map(({x,i})=>({pts:x.run.pts,col:col(x,i)}))]};
+  return `<div class="plp-wrap"><div class="plp-ro" aria-live="off"></div><svg class="plprof" viewBox="0 0 ${W} ${H}" role="img" aria-label="The planned dives as the planner works them out">${grid.join('')}${done}${lines}${res}<line class="plp-cur" x1="0" x2="0" y1="${top}" y2="${H-bot}"/></svg></div>${key}`;
+}
+/* a finger on the chart: the minute under it and each dive's depth then, in its own colour */
+function planRead(e){
+  const w=$('#pl-prof'),sv=w&&w.querySelector('svg'),ro=w&&w.querySelector('.plp-ro'),cur=sv&&sv.querySelector('.plp-cur');if(!PLCH||!sv||!ro||!cur)return;
+  const b=sv.getBoundingClientRect(),C=PLCH,x=(e.clientX-b.left)/b.width*C.W,t=clamp((x-C.left)/(C.W-C.left-C.right)*C.maxX,0,C.maxX);
+  const v=C.series.map(q=>{const d=plAt(q.pts,t);return d==null?'':`<b style="color:${q.col}">${esc(fD(d))}</b>`}).filter(Boolean);
+  cur.setAttribute('x1',C.X(t));cur.setAttribute('x2',C.X(t));w.classList.add('reading');
+  ro.innerHTML=`<span>${Math.round(t)} min</span>${v.join('')}`;
+}
 function planSummary(c){
   const row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`;
   return row('Fly after',c.fly+' hours')+row('Oxygen clock',c.cns>100?'Over 100%':Math.round(c.cns)+'%',c.cns>80?'pl-bad':'')+
-    row(c.sac.mine?'Your breathing':'Typical breathing',fSAC(c.sac.l))+row('Tank',esc(c.tank[0]))+row('Gradient factor high',Math.round(c.gf.hi));
+    row(c.sac.mine?'Your breathing':'Typical breathing',fSAC(c.sac.l))+row('Tank',esc(c.tank[0]));
 }
 function plannerSheet(){
   const P=planLoad(),c=planCalc(),fld=(id,label,val,extra)=>`<label class="f">${label}<input type="number" inputmode="decimal" id="${id}" value="${val==null?'':val}" ${extra||''}></label>`;
   const show=m=>m==null?'':imp()?Math.round(m*FT):r1(m);
-  const help=`Slate works these out with the Bühlmann ZHL-16C model it uses for your logged dives, at a gradient factor high of ${Math.round(plGf().hi)}${plGf().from?', the one '+esc(plGf().from)+' used on your last dive':', from Settings'}. Bottom time counts from leaving the surface, descending at ${imp()?'60 ft':'18 m'} a minute. Each dive ascends at ${imp()?'30 ft':'9 m'} a minute with a 3-minute stop at ${imp()?'15 ft':'5 m'}. Repeat dives start with the nitrogen left from the dives before, which is the residual nitrogen tables add. Gas use is worked out from your breathing rate over your last logged dives and your usual tank. These are estimates for planning; your dive computer or tables have the final say.`;
+  const help=`Slate works these out with the Bühlmann ZHL-16C model it uses for your logged dives, at the gradient factor high set above. It starts at ${Math.round(plGf().hi)}${plGf().from?', the one '+esc(plGf().from)+' used on your last dive':', from Settings'}; a lower number is more conservative. Dive time runs from leaving the surface to surfacing, descending at ${imp()?'60 ft':'18 m'} a minute. Each dive stays at its depth as long as the no-stop limit allows, then moves up only as far as it must to stay within it, ascending at ${imp()?'30 ft':'9 m'} a minute, with a 3-minute stop at ${imp()?'15 ft':'5 m'}. A dive logged by hand counts as all of it at its deepest until the ascent and a safety stop. Repeat dives start with the nitrogen left from the dives before, which is the residual nitrogen tables add. Gas use is worked out from your breathing rate over your last logged dives and your usual tank, keeping your reserve for the ascent. These are estimates for planning; your dive computer or tables have the final say.`;
   const dives=P.dives.map((x,i)=>`${i?`<div class="fgrid pl-si"><label class="f">Surface interval (min)<input type="number" inputmode="numeric" id="pl-s-${i}" value="${x.si==null?'':x.si}"></label></div><div id="pl-n-${i}">${planSiNote(c,i)}</div>`:''}
-<fieldset><legend>Dive ${i+1}</legend><button class="icon-btn pl-x" data-act="plan-rm" data-i="${i}" aria-label="Remove dive ${i+1}">×</button><div class="fgrid">
-${fld('pl-d-'+i,'Depth ('+du()+')',show(x.depth))}${fld('pl-t-'+i,'Bottom time (min)',x.time==null?'':x.time)}</div>
-<dl class="rows" id="pl-r-${i}">${planRows(c,i)}</dl></fieldset>`).join('');
+<fieldset><legend>${plNo(c,i)}</legend><button class="icon-btn pl-x" data-act="plan-rm" data-i="${i}" aria-label="Remove ${plNo(c,i)}">×</button>${x.lv&&x.lv.length?
+`${x.lv.map((l,k)=>`<div class="fgrid pl-lv">${fld('pl-ld-'+i+'-'+k,k?'':'Depth ('+du()+')',show(l.depth),k?`aria-label="Level ${k+1} depth"`:'')}${fld('pl-lt-'+i+'-'+k,k?'':'Time (min)',l.time==null?'':l.time,k?`aria-label="Level ${k+1} time"`:'')}${x.lv.length>1?`<button type="button" class="icon-btn pl-lx" data-act="plan-lv-rm" data-i="${i}" data-k="${k}" aria-label="Remove level ${k+1}">×</button>`:'<span></span>'}</div><div class="pl-lh" id="pl-lh-${i}-${k}">${planLvHint(c,i,k)}</div>`).join('')}
+${x.lv.length<6?`<button type="button" class="btn sm pl-lvadd" data-act="plan-lv-add" data-i="${i}">${ICON.plus} Add level</button>`:''}`
+:`<div class="fgrid">${fld('pl-d-'+i,'Depth ('+du()+')',show(x.depth))}${fld('pl-t-'+i,'Dive time (min)',x.time==null?'':x.time)}</div>`}
+<dl class="rows" id="pl-r-${i}">${planRows(c,i)}</dl>
+<div class="pl-mode"><button type="button" class="btn sm" data-act="${x.lv&&x.lv.length?'plan-auto':'plan-lv'}" data-i="${i}">${x.lv&&x.lv.length?'Plan levels for me':'Choose levels'}</button></div></fieldset>`).join('');
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Dive planner">${sheetBar('Dive planner','',DONE)}<div class="body"><div class="stack form">
 <section class="fsec"><div class="fgrid pl-set"><label class="f">Gas<select id="pl-gas">${PLN.gases.map(o=>`<option value="${o}" ${P.gas===o?'selected':''}>${o===21?'Air':'EAN'+o}</option>`).join('')}</select></label>
 <label class="f">Water<select id="pl-water"><option value="salt" ${P.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${P.water==='fresh'?'selected':''}>Fresh</option></select></label>
-${fld('pl-alt','Altitude ('+du()+')',P.alt?Math.round(imp()?P.alt*FT:P.alt):0)}</div>${plLast()?`<div class="sr pl-last"><span>After your dive at ${esc(plLast().d.site||'your last site')}<small>Ended ${plHm(plLast().gap)} ago</small></span><button role="switch" data-act="plan-last" aria-label="Start with the nitrogen from your last dive" aria-checked="${!!P.last}"></button></div>`:''}</section>
-<section class="fsec"><h3 class="fh">Dives</h3>${dives}${P.dives.length<4?`<button class="btn sm" data-act="plan-add">${ICON.plus} Add dive</button>`:''}</section>
+${fld('pl-alt','Altitude ('+du()+')',P.alt?Math.round(imp()?P.alt*FT:P.alt):0)}
+<label class="f">GF high<select id="pl-gf">${[...new Set([Math.round(c.gf.hi),Math.round(plGf().hi),50,55,60,65,70,75,80,85,90,95,100])].sort((a,b)=>a-b).map(v=>`<option value="${v}" ${Math.round(c.gf.hi)===v?'selected':''}>${v}</option>`).join('')}</select></label></div>${plLast()?`<div class="sr pl-last"><span>After your dive at ${esc(plLast().d.site||'your last site')}<small>Ended ${plHm(plLast().gap)} ago${plLast().square?' · counted at '+esc(fD(plLast().d.maxDepth))+' until a safety stop':''}</small></span><button role="switch" data-act="plan-last" aria-label="Start with the nitrogen from your last dive" aria-checked="${!!P.last}"></button></div>`:''}</section>
+<section class="fsec"><h3 class="fh">Dives</h3>${dives}${P.dives.length<4?`<button class="btn sm" data-act="plan-add">${ICON.plus} Add dive</button>`:''}
+</section>
+<section class="fsec" id="pl-pw"${c.dives.some(x=>x.depth>0&&x.time>0)?'':' hidden'}><h3 class="fh">Profile</h3><div id="pl-prof">${planProfile(c)}</div></section>
 <section class="fsec"><h3 class="fh">No-stop limits (min)${helpQ('No-stop limits',help)}</h3><div id="pl-tbl">${planTable(c)}</div></section>
 ${P.dives.length?`<section class="fsec"><h3 class="fh">After the dives</h3><dl class="rows" id="pl-sum">${planSummary(c)}</dl></section>`:''}
 </div></div></div>`;
@@ -3988,20 +4113,24 @@ ${P.dives.length?`<section class="fsec"><h3 class="fh">After the dives</h3><dl c
 function planPaint(){
   if(!$('#pl-tbl'))return;
   const c=planCalc();
-  c.dives.forEach((_,i)=>{const r=$('#pl-r-'+i);if(r)r.innerHTML=planRows(c,i);const n=$('#pl-n-'+i);if(n)n.innerHTML=planSiNote(c,i)});
-  $('#pl-tbl').innerHTML=planTable(c);if($('#pl-sum'))$('#pl-sum').innerHTML=planSummary(c);
+  c.dives.forEach((_,i)=>{const r=$('#pl-r-'+i);if(r)r.innerHTML=planRows(c,i);const n=$('#pl-n-'+i);if(n)n.innerHTML=planSiNote(c,i);
+    $$(`[id^="pl-lh-${i}-"]`).forEach(h=>h.innerHTML=planLvHint(c,i,+h.id.split('-').pop()))});
+  $('#pl-tbl').innerHTML=planTable(c);if($('#pl-prof')){const h=planProfile(c);$('#pl-prof').innerHTML=h;$('#pl-pw').hidden=!h}if($('#pl-sum'))$('#pl-sum').innerHTML=planSummary(c);
 }
 function planOpen(keep){
   planLoad();SH={view:1};
   const sc=keep&&$('#sheetRoot .sheet')?$('#sheetRoot .sheet').scrollTop:0;
   openSheet(plannerSheet());
+  const w=$('#pl-prof');if(w){w.onpointerdown=w.onpointermove=e=>{if(e.pointerType==='mouse'||e.type==='pointerdown'||w.classList.contains('reading'))planRead(e)};w.onpointerleave=()=>w.classList.remove('reading')}
   if(keep)$('#sheetRoot .sheet').scrollTop=sc;
 }
 function planInput(t){
-  const P=planLoad(),v=t.value.trim()===''?null:num(t.value),m=/^pl-([dts])-(\d+)$/.exec(t.id);
+  const P=planLoad(),v=t.value.trim()===''?null:num(t.value),m=/^pl-([dts])-(\d+)$/.exec(t.id),lm=/^pl-l([dt])-(\d+)-(\d+)$/.exec(t.id);
   if(t.id==='pl-gas')P.gas=+t.value;
+  else if(t.id==='pl-gf'){const v=+t.value;if(v===Math.round(plGf().hi))delete P.gfHi;else P.gfHi=clamp(v,30,100)}   // for this plan only: the next starts from your computer's again
   else if(t.id==='pl-water')P.water=t.value==='fresh'?'fresh':'salt';
   else if(t.id==='pl-alt')P.alt=v==null?0:clamp(imp()?v/FT:v,0,5000);
+  else if(lm){const l=P.dives[+lm[2]]?.lv?.[+lm[3]];if(!l)return;if(lm[1]==='d')l.depth=v==null?null:clamp(dIn(v),0,60);else l.time=v==null?null:clamp(v,0,PLN.cap)}
   else if(m){const x=P.dives[+m[2]];if(!x)return;
     if(m[1]==='d')x.depth=v==null?null:clamp(dIn(v),0,60);
     else if(m[1]==='t')x.time=v==null?null:clamp(v,0,PLN.cap);
@@ -7760,8 +7889,14 @@ const ACT={
       if(drop.feedId)try{await FEED.remove(drop.feedId,drop.id)}catch{toast('Could not remove the second post');return}
       const before=snapDives([a.id,b.id]);touch(m);S.dives=S.dives.filter(v=>v.id!==drop.id).map(v=>v.id===keep.id?m:v);clearAC();save();confirmBox.close();go('dive-'+keep.id);render();toast('Dives merged',()=>{clearAC();undoTo(before)})})},
   planner:()=>planOpen(),
-  'plan-add':()=>{const P=planLoad(),l=P.dives[P.dives.length-1];if(P.dives.length>=4)return;P.dives.push(l?{depth:l.depth,time:l.time,si:60}:{depth:null,time:null,si:0});planOpen(true)},
+  'plan-add':()=>{const P=planLoad(),l=P.dives[P.dives.length-1];if(P.dives.length>=4)return;P.dives.push(l?{depth:l.depth,time:l.time,...(l.lv?{lv:l.lv.map(x=>({...x}))}:{}),si:60}:{depth:null,time:null,si:0});planOpen(true)},
   'plan-rm':el=>{const P=planLoad();P.dives.splice(+el.dataset.i,1);if(P.dives[0])P.dives[0].si=0;planOpen(true)},
+  'plan-lv':el=>{const P=planLoad(),i=+el.dataset.i,x=P.dives[i];if(!x)return;const R=planCalc().dives[i].run;   // start from what the planner would do
+    x.lv=R&&R.levels&&R.levels.length?R.levels.map(l=>({depth:l.d,time:Math.max(1,Math.floor(l.t))})):[{depth:x.depth||null,time:x.time||null}];planOpen(true)},
+  'plan-auto':el=>{const P=planLoad(),x=P.dives[+el.dataset.i];if(!x)return;const c=planCalc().dives[+el.dataset.i];if(c&&c.run&&c.run.run){x.depth=c.depth;x.time=Math.round(c.run.run)}delete x.lv;planOpen(true)},
+  'plan-lv-add':el=>{const x=planLoad().dives[+el.dataset.i];if(!x||!x.lv||x.lv.length>=6)return;const l=x.lv[x.lv.length-1],st=imp()?20/FT:6;
+    x.lv.push({depth:l&&l.depth>0?Math.max(plTop(),l.depth-st):null,time:10});planOpen(true)},
+  'plan-lv-rm':el=>{const x=planLoad().dives[+el.dataset.i];if(!x||!x.lv||x.lv.length<2)return;x.lv.splice(+el.dataset.k,1);planOpen(true)},
   'plan-last':()=>{const P=planLoad();P.last=!P.last;planSave();planOpen(true)},
   sites:()=>{EDITMAP=false;BOOK.open={};BOOK.sc=0;BOOK.q='';BOOK.ret=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
