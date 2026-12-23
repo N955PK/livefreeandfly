@@ -1,22 +1,24 @@
 # Conditions at dive sites — plan
 
-Wind, swell, current, water temperature, and tide for any dive site: the last five days and the next five, from free
-data, drawn on the phone. Plus an honest answer on visibility.
+Wind, swell, current, water temperature, and tide for any dive site: the last three days and the next five, from free
+data, drawn on the phone as a living map of the water around the site. Plus an honest answer on visibility.
 
 Status: researched, not built.
 
 ## What the free data can give
 
 **Open-Meteo** (open-meteo.com) has the most useful free data. There is no key, it is global, and the phone can call it
-directly: it sends `Access-Control-Allow-Origin: *`, checked from here. One call per site covers both windows:
-`past_days=5&forecast_days=6`.
+directly: it sends `Access-Control-Allow-Origin: *`, checked from here. One call covers both windows:
+`past_days=3&forecast_days=6`.
 
 - **Marine API** (`marine-api.open-meteo.com/v1/marine`), hourly. A test call for a Bonaire point returned data.
   - Swell: `swell_wave_height`, `swell_wave_period`, `swell_wave_direction`.
   - Wind waves: `wind_wave_height`, `wind_wave_period`, `wind_wave_direction`.
   - Total waves: `wave_height`.
   - Current: `ocean_current_velocity` and `ocean_current_direction` (the direction the water is heading).
-    The current model runs at about 8 km.
+    The current model runs at about 8 km. In km/h it comes back rounded to whole numbers, too coarse for knots, so ask
+    for m/s (`wind_speed_unit=ms`) and convert.
+  - The current is open-water current, offshore of the site, never the current on the reef. It is labelled that way.
   - Water temperature: `sea_surface_temperature`.
   - Tide: `sea_level_height_msl`, sea level including tides. It is measured from mean sea level, not chart datum, so
     show the shape of the tide (high and low times), not depths.
@@ -57,18 +59,50 @@ No free service forecasts underwater visibility. There are three ways to come cl
 
 ## In the app
 
-**A conditions slate on a site.** It goes in the site guide (map → site), and on a dive's Details tab for dives logged
-in the last 92 days.
+**The Conditions page** opens from the Tools slate, from a site in the site guide (map → site), and from a dive's
+Details tab for dives logged in the last 92 days. Its first view is a map.
 
-- A row of eleven days, today in the middle and marked.
-- Small multiples share one time axis:
+**Header**, laid out like the Critters header:
+- Title "Conditions", with the place under it as a dropdown (like Critters' region).
+  - The dropdown: **My location** first, then the site shown, the sites nearby, and "Any dive site…".
+- Under it, one row: the **Map | Forecast** switch, then two round buttons.
+  - **Pin**: opens the same site list.
+  - **Location arrow**: goes to My location, and turns green while it is on.
+
+**Map**: the app's own map, zoomed on the site's island or coast, about 30 km across.
+- **The place mark.**
+  - A site shows as a green pin, its point on the site.
+  - With My location on, there is no pin: a green dot with a slow pulsing ring marks where the diver is.
+  - Beside it, the name and, when the site is sheltered from the swell, a green "In the lee".
+- **Three layers**, drawn over the water only, moving with the data for the hour shown:
+  - **Swell**: long thin blue crest lines travelling the way the swell goes, spaced by the period, brighter and thicker
+    with height. They bend around the island and fade out in its lee. On the exposed coast, a soft surf glow breathes
+    with each set.
+  - **Current**: about 14 long purple streams that follow the current, curving where it curves, faster and longer with
+    speed. A fading tail, no head.
+  - **Wind**: faint white streaks of air over the water, faster and longer with the wind, gusting, slower in the
+    island's shadow.
+- Calm and minimal: no arrows, no barbs, no grid, no labels on the water.
+
+**Panel** at the bottom, one card:
+- Three figures, each a button: **Wind**, **Swell**, **Current**, with a small key line in the layer's colour.
+  - Big number: "12 kn", "0.3 ft", "2.0 kn".
+  - Under it, standard notation: wind "NE · G15", swell "NE · 6 s" (where it comes from, and the period), current
+    "Set WNW" (where it goes).
+  - Tap one to fade its layer out; it dims. Tap again to bring it back.
+  - The figures are for the site itself, not the open sea around it (see "Site, not region" below).
+- A day track: nine days, three back and five ahead, today marked. A thin glowing playhead marks the hour shown, with
+  "Today · 13:00" under the track. It opens at now; drag along the track to move through the days, and the map and
+  figures follow.
+
+**Forecast** (the switch's other side): the detail, as small multiples on one time axis, over the same nine days.
   - **Wind**: a line in knots, with arrows every 6 hours pointing downwind.
   - **Swell**: height as a filled area; period and direction as an arrow with seconds.
   - **Current**: speed in knots, with arrows.
   - **Water**: temperature line, using the same 55 °F (cold) to 80 °F (warm) colours as the depth chart's temperature
     lines.
   - **Tide**: a smooth curve with high and low times.
-- Tap a day to scrub it; the figures above read that hour, like the depth chart's cursor.
+- Drag to scrub; the figures above read that hour, like the depth chart's cursor.
 - Wind and current are always in knots. Swell follows Settings (ft or m), and so does water temperature (°F or °C).
 - Look and feel: one card in the slate style, light lines, no gauges. **Fun bits:**
   - Sunrise, sunset, and moon phase on each day, worked out on the phone from the date and position.
@@ -83,7 +117,7 @@ in the last 92 days.
 - Under them, a row of five days, each with its own summary: the day's name, a word chosen by code from fixed
   thresholds (Calm, Light, Moderate, Rough, set by the worst of wind, swell, and current), and its wind and swell in
   small figures, for example "Thu · Light · 9 kn · 0.6 m".
-- Tap anywhere to open the full card.
+- Tap anywhere to open the Conditions page.
 
 **On a dive, automatically.** When a dive within the last 92 days has a position, Slate fetches the conditions for the
 dive's hour on its own, once, and stores them on the dive.
@@ -97,10 +131,21 @@ dive's hour on its own, once, and stores them on the dive.
 
 **The dive planner** shows no weather or conditions.
 
+## Site, not region
+
+The open sea around an island is not what a site feels. So Slate fetches a region, and works out the site:
+- **The region**: a grid of points over the map, about 9 km apart (77 points covered Bonaire), in one marine call and
+  one weather call. This drives the moving layers, so the swell visibly wraps and weakens around the coast.
+- **The site**: the grid blended to the site's position, then sheltered: Slate looks upswell from the site over the
+  app's own land shapes; land close upswell cuts the height (Salt Pier: about 0.3 ft against 3–4 ft on the windward
+  side). Wind is cut the same way in the lee of land. That is when "In the lee" shows.
+- The day's word (Calm, Light, Moderate, Rough) uses wind and swell at the site. The offshore current is shown, never
+  counted, since it is not the current on the reef.
+
 ## How it is built
 
-1. `cond(lat, lon)` makes two calls (marine and weather), each with
-   `past_days=5&forecast_days=6&timezone=auto&cell_selection=sea`.
+1. `cond(lat, lon)` makes two calls (marine and weather) for the grid around the place, each with
+   `past_days=3&forecast_days=6&timezone=auto&cell_selection=sea`; current in m/s, converted to knots.
 2. It keeps the results by a rounded position (0.05°, about 5 km) and the hour.
    - Keep for 1 hour for the forecast and indefinitely for past days.
    - Store in IndexedDB beside the photo cache, so a site viewed on the boat shows offline later, marked "as of 9:40".
@@ -116,8 +161,8 @@ dive's hour on its own, once, and stores them on the dive.
 ## Privacy
 
 Slate contacts no outside data service today, so this needs care.
-- Only a site's position goes out, rounded to about 5 km, with no identifiers. The phone's own location is used only
-  to pick the nearest site and is never sent.
+- Only positions go out, rounded to about 5 km, with no identifiers: the grid around a site, or, with My location
+  on, the grid around the diver, centred on their rounded position.
 - It goes out only when a conditions card is on screen.
 - The privacy page gets a new paragraph saying what is sent, to whom, and when, with a link to Open-Meteo's terms.
 - A switch in Settings → Privacy: "Conditions for dive sites", on by default once the paragraph is live. Off hides the
@@ -125,7 +170,7 @@ Slate contacts no outside data service today, so this needs care.
 
 ## Build order
 
-1. Site guide card: wind, swell, current, water, and tide, five days each way, with caching.
+1. The Conditions page: the map with its three layers, the panel, the day track, and the Forecast view, with caching.
 2. "Your visibility here" on the site card, from the dive form's Visibility.
 3. The Tools slate.
 4. Conditions saved on dives automatically.
@@ -137,3 +182,6 @@ Slate contacts no outside data service today, so this needs care.
 - Conditions on a dive are filled in automatically.
 - The Tools slate shows a summary for each of the next five days, not one word for all five.
 - The free Open-Meteo API: Slate is non-profit.
+- The page opens on the map. Three days back, five ahead.
+- Standard notation, assuming the diver knows it: wind from and gusts, swell from and period, current set.
+- A pin for a site; the pulsing dot only for the diver's own location.
