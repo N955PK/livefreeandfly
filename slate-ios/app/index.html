@@ -1541,6 +1541,9 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .tcn .hc-head b{color:#fff}.tcn .hc-head i{color:rgba(255,255,255,.7)}
 .hcard.tcn{isolation:isolate}
 .tcn-land{position:absolute;z-index:-1;pointer-events:none;opacity:0;transition:opacity .5s;--fade:radial-gradient(closest-side,#000 20%,#0009 55%,transparent),linear-gradient(#000 var(--cut0,80%),transparent var(--cut,100%));-webkit-mask-image:var(--fade);mask-image:var(--fade);-webkit-mask-composite:source-in;mask-composite:intersect}.tcn-land.ok{opacity:1}
+.cmapw{position:relative;height:180px;margin:10px 0 6px;border-radius:14px;overflow:hidden;background:linear-gradient(165deg,var(--oc1),var(--oc2))}
+.cmapw canvas{position:absolute;inset:0;opacity:0;transition:opacity .3s}.cmapw.ok canvas{opacity:1}
+.cmapw .tcn-rose{left:calc(50% - 75px)!important;right:auto!important;top:calc(50% - 75px)!important;width:150px!important;height:150px!important}
 .tcn-rose .fl{animation:tcnfl 1.2s linear infinite}@keyframes tcnfl{to{stroke-dashoffset:-4.8}}@media (prefers-reduced-motion:reduce){.tcn-rose .fl{animation:none}}
 .tcn-rose{display:block!important;position:absolute!important;right:44px;top:10px;width:72px;height:72px;pointer-events:none}.tcn-rose svg{display:block;width:100%;height:100%;overflow:visible}
 .tcn-at{display:flex!important;flex-direction:column;align-items:flex-start;gap:0;margin:-9px 0 0;padding-right:96px}   /* 3 under the title, as the critter's name */
@@ -4653,7 +4656,7 @@ function diveFace(d,t){
   const an=analysisFor(d),keep=UI.dt,ph=PH,slh=SLH;let html='';UI.dt=t;try{html=viewDive(d)}finally{UI.dt=keep}
   const el=document.createElement('div');el.id='pgin';el.setAttribute('aria-hidden','true');el.style.top=$('#top').getBoundingClientRect().bottom+'px';
   el.innerHTML=`<main class="page">${html}</main>`;stage().appendChild(el);
-  const pg=el.firstChild;diveSiteFill(pg);fitSlate(d,pg);
+  const pg=el.firstChild;diveSiteFill(pg);fitSlate(d,pg);condMapDraw(pg);
   if(an){drawHeat(an,pg);cursorAt(an,an.depth.indexOf(an.maxDepth),$$('svg g.cur',pg),$$('[data-mv]',pg));
     if($('#tissue',pg)){const pi=tissuePeak(an).pi;tissueAt(an,pi,pg);$('#tb-lbl',pg).textContent='Fullest point · '+mmss(an.t[pi])+' · '+fD(an.depth[pi])}}
   const fit={PH,SLH};PH=ph;SLH=slh;return{el,pg,t,fit}}
@@ -4790,7 +4793,7 @@ function render(){
   if(r.name==='conditions')cndEnter();
   document.documentElement.classList.toggle('cvlock',r.name==='conditions'&&CND.tab==='map'&&CNDON()&&!!CND.at);if(r.name==='conditions'&&CND.tab==='map')scrollTo(0,0);
   if(r.name==='species')spcMap();
-  if(r.name==='dive'){diveSiteFill();preDive();buddyDivesEnter();diveCond(dive)}
+  if(r.name==='dive'){diveSiteFill();preDive();buddyDivesEnter();diveCond(dive);condMapDraw()}
   if(BUDR.includes(r.name)){drawBuddyTraces(app);budEnter();buddyDivesEnter()}
   thumbs(NOENTER&&TAB_ORDER.includes(r.name));
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
@@ -5639,7 +5642,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
     ['Equipment',[['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],...gases.map((g,k)=>[gases.length>1?'Tank '+(k+1)+(g.name?' ('+g.name+')':''):'Tank',tankName(g)]),['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')]]],
     ['Dive computer',[['Model',c.model],['Profile',d.buddyProf?'From a buddy’s computer':null],['Logging rate',logRate(d.profile)],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null,dcEd(d,'gfLo')||dcEd(d,'gfHi')],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial,dcEd(d,'serial')],['Firmware',c.fw,dcEd(d,'fw')]]]
   ].map(([t,rows])=>[t,rows.filter(x=>x[1]!=null&&x[1]!=='')]).filter(x=>x[1].length);
-  const detailsCard=groups.map(([t,rows])=>`<div class="card"><h3>${t}</h3><dl class="rows">${rows.map(([k,v,m])=>`<div><dt>${k}</dt><dd>${esc(v)}${m||''}</dd></div>`).join('')}</dl></div>`).join('');
+  const detailsCard=groups.map(([t,rows])=>`<div class="card"><h3>${t}</h3>${t==='Model conditions'?condMapHtml(d):''}<dl class="rows">${rows.map(([k,v,m])=>`<div><dt>${k}</dt><dd>${esc(v)}${m||''}</dd></div>`).join('')}</dl></div>`).join('');
   const sig=d.sig?`<div class="card"><h3>Buddy sign-off</h3><img class="sigimg" src="${esc(d.sig)}" alt="Signature" style="margin-top:8px"><div class="muted small" style="margin-top:6px">${esc(d.sigName||'')}</div></div>`:'';
 
   /* the first thing on each tab is a slate, like those on Home, that ends just above the tab bar; charts in it take the room left */
@@ -7214,7 +7217,7 @@ function cndForecast(d,V){
   paint()}
 /* the slate on Tools: the next place to dive, now and for the next five days */
 /* wind, swell, and current at a glance: each points the way it goes, longer when stronger */
-function cndRose(f){   // where each is going: a fine line from the middle, longer when stronger, with an open head; the swell's line a wave, the current's flowing
+function cndRose(f,pal={w:'#fff',s:'#a8deff',c:'#e6d6ff'}){   // where each is going: a fine line from the middle, longer when stronger, with an open head; the swell's line a wave, the current's flowing
   const id='cr'+(cndRose.n=(cndRose.n||0)+1),P=(x,y)=>x.toFixed(2)+' '+y.toFixed(2),U=d=>{const a=d*Math.PI/180;return[Math.sin(a),-Math.cos(a)]};
   let defs='',body='';
   const ray=(key,dir,k,col,kind)=>{if(dir==null||k==null)return;const L=11+11*Math.sqrt(clamp(k,0,1)),[x,y]=U(dir),px=-y,py=x,r0=4.5;
@@ -7223,10 +7226,10 @@ function cndRose(f){   // where each is going: a fine line from the middle, long
     else d=`M${P(x*r0,y*r0)}L${P(x*(L-.6),y*(L-.6))}`;
     body+=`<path${kind==='c'?' class="fl"':''} d="${d}" fill="none" stroke="url(#${id}${key})" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"${kind==='c'?' stroke-dasharray="2.2 2.6"':''}/>`+
       `<path d="M${P(x*(L-4.2)+px*3.3,y*(L-4.2)+py*3.3)}L${P(x*L,y*L)}L${P(x*(L-4.2)-px*3.3,y*(L-4.2)-py*3.3)}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`};
-  ray('c',f.cd,f.cv==null?null:f.cv/1.5,'#e6d6ff','c');
-  ray('s',f.sd==null?null:f.sd+180,f.sh==null?null:f.sh/2,'#a8deff','s');
-  ray('w',f.wd==null?null:f.wd+180,f.ws==null?null:f.ws/25,'#fff','w');
-  return `<span class="tcn-rose" aria-hidden="true"><svg viewBox="-24 -24 48 48"><defs>${defs}</defs>${body}<circle r="2.3" fill="#fff"/></svg></span>`}
+  ray('c',f.cd,f.cv==null?null:f.cv/1.5,pal.c,'c');
+  ray('s',f.sd==null?null:f.sd+180,f.sh==null?null:f.sh/2,pal.s,'s');
+  ray('w',f.wd==null?null:f.wd+180,f.ws==null?null:f.ws/25,pal.w,'w');
+  return `<span class="tcn-rose" aria-hidden="true"><svg viewBox="-24 -24 48 48"><defs>${defs}</defs>${body}<circle r="2.3" fill="${pal.w}"/></svg></span>`}
 const cndDr=x=>x==null?'':`<small class="dr">${C16(x)}</small>`;
 function toolCond(){
   if(!CNDON())return '';
@@ -7288,6 +7291,14 @@ function condFill(){
 window.addEventListener('online',()=>setTimeout(condFill,1500));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(condFill,3000)});
 setTimeout(condFill,8000);
+/* the coast round the site, with where the wind, swell, and current were going, for reading the directions at a glance */
+function condMapHtml(d){const g=siteGeo(d),c=d.cond;if(!g||!c||c.src!==condSrc(d))return'';return `<div class="cmapw" data-lat="${+g.lat}" data-lon="${+g.lon}" aria-hidden="true"><canvas></canvas>${cndRose(c,(()=>{const cs=getComputedStyle(document.documentElement),v=k=>cs.getPropertyValue(k).trim();return{w:v('--ink')||'#fff',s:v('--m-tmp')||'#4aa3ff',c:v('--m-po')||'#b18cff'}})())}</div>`}
+async function condMapDraw(root=document){
+  const w=$('.cmapw',root);if(!w)return;const cv=$('canvas',w),W=w.clientWidth,H=w.clientHeight,dpr=Math.min(2,devicePixelRatio||1),lat=+w.dataset.lat,lon=+w.dataset.lon;
+  const kx=111.32*Math.cos(lat*Math.PI/180),s=W/9,V={W,H,s,kx,lat,lon,px:W/2,py:H/2,dLon:(W/2+20)/s/kx,dLat:(H/2+20)/s/110.57};
+  if(!W||!H)return;const paths=await cndLandPaths(V).catch(()=>[]);   // drawn even if a tab drawn ahead has been put away for now
+  cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+'px';cv.style.height=H+'px';const x=cv.getContext('2d');x.scale(dpr,dpr);
+  const cs=getComputedStyle(document.documentElement);cndLandDraw(x,V,paths,cs.getPropertyValue('--land').trim(),cs.getPropertyValue('--coast').trim());w.classList.add('ok')}
 /* the model's rows for a dive's Details, in a card of their own beside what the diver logged */
 function condRows(d){
   const c=d.cond;if(!c||c.src!==condSrc(d))return[];
@@ -8902,7 +8913,7 @@ const ACT={
   'feed-review':el=>{closePop();FEED.preview(S.dives.find(d=>d.id===el.dataset.id))},
   'dive-menu':el=>{if($('#pop')){closePop();return}const m=$('.dmenu');if(!m)return;openPop('Dive',m.innerHTML,el)},
   ttab:el=>{if(el.dataset.t!==TR.tab)trTab(el.dataset.t)},
-  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}subFade(()=>{$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();buddyDivesEnter()})},
+  dtab:el=>{UI.dt=el.dataset.t;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;    {const w=$('#top .dtabs-wrap');if(w)w.outerHTML=dtabsHtml(d)}subFade(()=>{$('#app').innerHTML=viewDive(d);document.documentElement.scrollTop=0;diveSiteFill();fitSlate(d);bindDive(d);preDive();buddyDivesEnter();condMapDraw()})},
   rate:el=>{collectForm();const v=+el.dataset.v;SH.draft.rating=SH.draft.rating===v?0:v;showDiveSheet(true)},
   'draft-photo':el=>FEED.gallery(SH.draft.photos,+el.dataset.i),
   'add-photo':()=>pickDraftPhotos(),
