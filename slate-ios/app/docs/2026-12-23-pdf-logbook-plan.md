@@ -34,6 +34,14 @@ Status: sample pages were mocked up and reviewed. Not built yet.
   should be added to `ISLES` as PYF.
 - The app's `.sig` class is the signature pad: the print styles must use other class names.
 - Points for the map come from `mapData().groups`.
+- Places are grouped by their short form (`placeShort`), so "Turneffe Atoll, Belize" and "Turneffe
+  Atoll, BLZ" are one place. A dive's coordinates come from its site, else its own lat/lon.
+- A US state on its own ("Hawaii") should read as USA.
+- Buddies are the typed names plus the Slate buddies on the dive, without repeats.
+- The table needs fixed column widths and one line per row (long names are cut with an ellipsis),
+  or rows wrap and run into the footer.
+- Photos sit in a row of three under the notes on the one-per-page layout. A saved buddy sign-off
+  replaces the empty signature lines.
 
 ## The export sheet
 
