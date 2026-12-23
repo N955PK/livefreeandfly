@@ -25,6 +25,9 @@ directly: it sends `Access-Control-Allow-Origin: *`, checked from here. One call
   - Past days: up to 92 back. Forecast: up to 8 days.
 - **Weather API** (`api.open-meteo.com/v1/forecast`), hourly: `wind_speed_10m`, `wind_direction_10m`, and
   `wind_gusts_10m`. Past days up to 92, forecast up to 16. It takes `wind_speed_unit=kn`.
+  - Sky and air in the same call: `temperature_2m`, `weather_code` (the WMO code: clear, partly cloudy, fog, drizzle,
+    rain, showers, thunderstorms), `cloud_cover`, `precipitation`, and `is_day`. Daily: `temperature_2m_max`,
+    `temperature_2m_min`, `weather_code`, `uv_index_max`. It takes `temperature_unit=fahrenheit`.
 - **Several sites in one call.** Coordinates are comma-separated, so a trip's sites can come in one request.
 - **The coast caveat**, in their words: "Accuracy at coastal areas is limited." Models choose the nearest sea cell: the
   Bonaire test snapped about 4 km offshore. That is fine for "is a swell coming", but not a promise about a cove.
@@ -91,7 +94,10 @@ Details tab for dives logged in the last 92 days. Its first view is a map.
     "Set WNW" (where it goes).
   - Tap one to fade its layer out; it dims. Tap again to bring it back.
   - The figures are for the site itself, not the open sea around it (see "Site, not region" below).
-- A day track: nine days, three back and five ahead, today marked. A thin glowing playhead marks the hour shown, with
+- Above the three figures, one quiet line for the hour shown: a small sky icon, the sky in a word, and the air
+  temperature, for example "Partly cloudy · 84 °F". Not a layer, so not a button.
+- A day track: nine days, three back and five ahead, today marked. Each day has a small sky icon above its name, for
+  that day's weather. A thin glowing playhead marks the hour shown, with
   "Today · 13:00" under the track. It opens at now; drag along the track to move through the days, and the map and
   figures follow.
 
@@ -102,8 +108,10 @@ Details tab for dives logged in the last 92 days. Its first view is a map.
   - **Water**: temperature line, using the same 55 °F (cold) to 80 °F (warm) colours as the depth chart's temperature
     lines.
   - **Tide**: a smooth curve with high and low times.
+  - **Air**: temperature line, with the day's sky icons along the top and rain as light bars.
 - Drag to scrub; the figures above read that hour, like the depth chart's cursor.
-- Wind and current are always in knots. Swell follows Settings (ft or m), and so does water temperature (°F or °C).
+- Wind and current are always in knots. Swell follows Settings (ft or m), and so do water and air temperature (°F or
+  °C).
 - Look and feel: one card in the slate style, light lines, no gauges. **Fun bits:**
   - Sunrise, sunset, and moon phase on each day, worked out on the phone from the date and position.
   - A night-dive moon marks full and new moons, which bring the strongest tides.
@@ -113,16 +121,16 @@ Details tab for dives logged in the last 92 days. Its first view is a map.
 **A Tools slate: "Conditions".**
 - It shows the next dive spot: the site you dived most recently if you are still near it, otherwise the place nearest
   your location (if allowed).
-- Big figures: wind, swell, and current now.
+- Big figures: wind, swell, and current now, with the sky and air temperature on one small line above them.
 - Under them, a row of five days, each with its own summary: the day's name, a word chosen by code from fixed
   thresholds (Calm, Light, Moderate, Rough, set by the worst of wind, swell, and current), and its wind and swell in
-  small figures, for example "Thu · Light · 9 kn · 0.6 m".
+  small figures, with the day's sky icon and high, for example "Thu · Light · 9 kn · 0.6 m · 86°".
 - Tap anywhere to open the Conditions page.
 
 **On a dive, automatically.** When a dive within the last 92 days has a position, Slate fetches the conditions for the
 dive's hour on its own, once, and stores them on the dive.
 - Stored apart from the diver's fields, as `d.cond`: wind, gusts, swell (height, period, direction), current, surface
-  water temperature, and tide state.
+  water temperature, tide state, air temperature, and sky.
 - What the diver entered (Visibility, Current, water temperature) always wins; the model's values are shown beside it,
   labelled "Model".
 - A dive moved to a new site or time is fetched again. With no connection, it waits and tries the next time the dive
@@ -175,6 +183,15 @@ Slate contacts no outside data service today, so this needs care.
 3. The Tools slate.
 4. Conditions saved on dives automatically.
 5. Look at the satellite clarity data and NOAA US data (research).
+
+## Sky icons
+
+Line icons drawn in the app's own style, the same weight as the header buttons, never emoji. The WMO codes fold into
+eight: Clear, Mostly sunny, Partly cloudy, Cloudy, Fog, Rain (drizzle and rain), Showers, and Thunderstorms. At night
+(`is_day` 0) Clear and Mostly sunny show a moon in the moon's phase. One table maps codes to icon and word.
+
+The sky does not go into the day's word (Calm, Light, Moderate, Rough). Thunderstorms add a small warning mark on that
+day instead.
 
 ## Decided
 
