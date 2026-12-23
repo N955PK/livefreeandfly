@@ -4524,6 +4524,7 @@ document.addEventListener('touchstart',e=>{
   if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n)}}
   else if(n==='dive'&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&diveTabAt()>=0)PD={...base,dv:diveTabAt()}   // a dive's tabs follow the finger as the main pages do; the screen's edge still goes back
   else if(n==='trends'&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&TR.tabs.includes(TR.tab))PD={...base,tv:TR.tabs.indexOf(TR.tab)}   // Trends' slates too
+  else if((n==='profile'||n==='activity')&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&$('#budsw'))PD={...base,bv:n==='profile'?0:1}   // your profile and its activity, side by side
   else if(LEVEL[n]>0&&!TRN&&motionOK()&&(t.clientX<=28||!takesDrag(e.target)))PD={...base,back:true}   // from the screen's edge it always works; elsewhere it leaves charts and maps their own drags
 },{passive:true});
 document.addEventListener('touchmove',e=>{
@@ -4531,12 +4532,12 @@ document.addEventListener('touchmove',e=>{
   if(!PD.on){
     if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)*1.2){PD=null;return}   // up and down is the page scrolling
     if(PD.back?(dx<6||dx<1.1*Math.abs(dy)):(Math.abs(dx)<6||Math.abs(dx)<1.1*Math.abs(dy))){if(PD.back&&dx<-12)PD=null;return}
-    if((PD.dv===0||PD.tv===0)&&dx>0)PD.back=true;   // right from the first tab is back
+    if((PD.dv===0||PD.tv===0||PD.bv===0)&&dx>0)PD.back=true;   // right from the first tab is back
     PD.on=true;PD.x=t.clientX-Math.sign(dx)*Math.min(Math.abs(dx),6);if(PD.back)backOpen()}
   PD.h.push([t.clientX,e.timeStamp]);while(PD.h.length>2&&e.timeStamp-PD.h[0][1]>90)PD.h.shift();   // speed over about the last 90 ms
   const move=t.clientX-PD.x;PD.move=move;
   if(PD.back){backMove(Math.max(0,move));return}
-  if(PD.dv!=null||PD.tv!=null){tabDrag(move);return}
+  if(PD.dv!=null||PD.tv!=null||PD.bv!=null){tabDrag(move);return}
   const here=PD.here,want=move?TAB_ORDER[here+(move<0?1:-1)]:null;
   if(PG&&PG.to!==want){if(PG.raf)cancelAnimationFrame(PG.raf);nameFade(PG,true,false);paint(PG,0);releaseCap(PG.cap);PG.inn.remove();for(const el of PG.out){el.style.transition='';el.style.transform=''}stripHold(false);PG=null}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
@@ -4603,15 +4604,27 @@ function trOpen(t,sign){
   const c=TPRE[t];let f;if(c&&c.k===tkey(t)){f=c;delete TPRE[t];stage().appendChild(f.el)}else{f=trFace(t);f.k=tkey(t)}
   const g={...f,kind:'trend',sign,w:innerWidth,inn:f.el,out:[$('#app')],cap:tabCap($('#top .dtabs'),t),dx:0,raf:0,busy:false};
   paint(g,0);return g}
+/* Your profile and its activity: the other rides in under the finger, and the title crossfades */
+function budFace(t){
+  const keep=BUD.tab,pgb=PGB;BUD.tab=t==='profile'?'buddies':'requests';
+  try{const el=document.createElement('div');el.id='pgin';el.setAttribute('aria-hidden','true');el.style.top=$('#top').getBoundingClientRect().bottom+'px';
+    el.innerHTML=`<main class="page">${viewBuddies()}</main>`;stage().appendChild(el);return{el,pg:el.firstChild,t}}
+  finally{BUD.tab=keep;PGB=pgb}}
+function budOpen(t,sign){
+  const f=budFace(t),g={...f,kind:'bud',from:route().name,sign,w:innerWidth,inn:f.el,out:[$('#app')],cap:tabCap($('#budsw'),t),dx:0,raf:0,busy:false};
+  const a=$('#top .ttl2>b');if(a){const b=a.cloneNode(false);b.textContent=PAGETITLE[t];b.style.cssText='position:absolute;left:0;right:0;top:0;text-align:center;opacity:0';a.parentNode.style.position='relative';a.after(b);g.t0=a;g.t1=b}
+  paint(g,0);return g}
 function dgSettle(go){settleSwipe(DG,go,dgClose)}
 function dgDrop(g){   // a page that rode in and was not taken: put away (a dive's tab is kept, ready for next time)
   releaseCap(g.cap);g.out.forEach(e=>{if(e){e.style.transition=e.style.transform=''}});g.el.remove();g.el.style.transition=g.el.style.transform='';
+  if(g.t1){g.t0.style.opacity=g.t0.style.transition='';g.t1.remove();g.t1=null}
   if(g.kind==='dive'&&g.k&&!DPRE[g.t])DPRE[g.t]=g;
   if(g.kind==='trend'&&g.k&&!TPRE[g.t])TPRE[g.t]=g}
 function dgClose(go){
   const g=DG;if(!g)return;DG=null;
   if(g.raf){cancelAnimationFrame(g.raf);paint(g,go?-g.sign*g.w:0)}
-  go=go&&route().name===(g.kind==='dive'?'dive':'trends');
+  go=go&&route().name===(g.kind==='dive'?'dive':g.kind==='bud'?g.from:'trends');
+  if(go&&g.kind==='bud'){const app=$('#app');app.style.transition=app.style.transform='';g.el.remove();releaseCap(g.cap);SWIPED='tab';history.replaceState(history.state,'','#'+g.t);onHash();thumbs(true);return}   // drawn again as it stands, with nothing more to move
   if(go&&g.kind==='dive'){const app=$('#app');app.style.transition=app.style.transform='';
     UI.dt=g.t;PH=g.fit.PH;SLH=g.fit.SLH;
     document.documentElement.scrollTop=0;app.replaceChildren(...g.pg.childNodes);g.el.remove();bindDive(g.d);preDive()}
@@ -4625,12 +4638,12 @@ function dgClose(go){
   thumbs(true,g.cap?.bar)
 }
 function tabDrag(move){
-  let ts,here=PD.dv??PD.tv,d=null;
-  if(PD.dv!=null){const r=route();d=S.dives.find(x=>x.id===r.id);if(!d)return;ts=dtabsFor(d,analysisFor(d)).map(x=>x[0])}else ts=TR.tabs;
+  let ts,here=PD.dv??PD.tv??PD.bv,d=null;
+  if(PD.dv!=null){const r=route();d=S.dives.find(x=>x.id===r.id);if(!d)return;ts=dtabsFor(d,analysisFor(d)).map(x=>x[0])}else ts=PD.bv!=null?['profile','activity']:TR.tabs;
   const j=here+(move<0?1:-1),want=move&&j>=0&&j<ts.length?ts[j]:null;
   if(DG&&DG.t!==want){if(DG.raf)cancelAnimationFrame(DG.raf);const g=DG;DG=null;dgDrop(g);thumbs(true)}
   if(want&&PD.give){PD.give.forEach(el=>{el.style.transform=''});PD.give=null}
-  if(!DG&&want)DG=d?dgOpen(d,want,move<0?1:-1):trOpen(want,move<0?1:-1);
+  if(!DG&&want)DG=d?dgOpen(d,want,move<0?1:-1):PD.bv!=null?budOpen(want,move<0?1:-1):trOpen(want,move<0?1:-1);
   if(DG)swipeMove(DG,move);
   else{const g=[$('#app')].filter(Boolean);g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no tab on that side: the page gives a little
 }
@@ -10575,7 +10588,7 @@ function viewBuddies(){
   const recent=BUD.tab==='requests'?activityRows():'';
   const inbox=(recent?`<section class="gsec"><div class="card">${recent}</div></section>`:'')+buddySection('Sent requests',sent);
   PGB=BUD.tab==='feed'?{}:{icon:`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Profile actions">${ICON.dots}</button>`,
-    actions:`<div class="sw discsw" role="group" aria-label="Profile and activity">${[['profile','Profile','buddies'],['activity','Activity','requests']].map(([to,l,t])=>`<button class="btn ${BUD.tab===t?'on':''}" aria-pressed="${BUD.tab===t}" data-act="bud-tab" data-to="${to}">${l}${to==='activity'&&budNew()?'<i class="pdot over" role="img" aria-label="New"></i>':''}</button>`).join('')}</div>`};
+    actions:`<div class="sw discsw" id="budsw" role="group" aria-label="Profile and activity">${[['profile','Profile','buddies'],['activity','Activity','requests']].map(([to,l,t])=>`<button class="btn ${BUD.tab===t?'on':''}" aria-pressed="${BUD.tab===t}" data-act="bud-tab" data-to="${to}" data-t="${to}">${l}${to==='activity'&&budNew()?'<i class="pdot over" role="img" aria-label="New"></i>':''}</button>`).join('')}</div>`};
   const diveErr=BDIVE.error&&buddyDiveAvailable()?fishOff(BDIVE.error):'';
   return `<div class="stack buddies">
 ${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||diveErr||(L?'<p class="muted small buddy-status">No activity yet</p>':''):
