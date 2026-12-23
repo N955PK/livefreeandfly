@@ -6815,7 +6815,17 @@ function cndField(d,h,keep){
   return d.g.map((p,i)=>{if(keep&&!keep[i])return null;const sh=cndAt(p.sh,h),sd=cndAng(p.sd,h),cv=cndAt(p.cv,h),cd=cndAng(p.cd,h);
     if(sh==null&&cv==null)return null;
     const a=(sd==null?0:sd+180)*Math.PI/180,b=(cd||0)*Math.PI/180;return{lat:p.lat,lon:p.lon,sh:sh||0,sp:cndAt(p.sp,h)||0,sx:Math.sin(a),sy:-Math.cos(a),cx:Math.sin(b)*(cv||0),cy:-Math.cos(b)*(cv||0)}}).filter(Boolean)}
-/* the site: the field where it is, the swell cut by land close upswell of it, and the wind by land upwind */
+/* how much of a swell reaches the site: a fan of rays upswell of it, wider the longer the period, as long swell bends round points.
+   Each ray is cut by land the closer it lies, the rays weighted to the middle; 1 is open water, near 0 deep in the lee. */
+function cndOpen(V,from,per){
+  if(!V||!V.land||from==null)return 1;
+  const ck=Math.round(from/3)+'|'+Math.round(Math.min(16,per||8)),C=V.opn||(V.opn=new Map());if(C.has(ck))return C.get(ck);
+  const half=Math.max(20,Math.min(65,(per||8)*5-10));let W=0,K=0;
+  for(let t=-half;t<=half;t+=5){const w=Math.cos(t/half*Math.PI/2)**2+.02,a=(from+t)*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);let k=1;
+    for(let km=.6;km<20;km+=.4)if(V.land(V.px+sx*km*V.s,V.py+sy*km*V.s)){k=1-.9*Math.max(0,1-km/24);break}
+    W+=w;K+=k*w}
+  const r=K/W;C.set(ck,r);return r}
+/* the site: the field where it is, the swell cut by land upswell of it, and the wind by land upwind */
 function cndSite(d,h,V){
   if(V)cndKeepFor(V,d);
   const lat=V?V.lat:d.la,lon=V?V.lon:d.lo,P=cndField(d,h,V&&V.keep);if(!P.length)return null;
@@ -6823,14 +6833,13 @@ function cndSite(d,h,V){
   for(const q of P){const k2=((q.lon-lon)*kx)**2+((q.lat-lat)*110.57)**2+4,w=1/(k2*k2);W+=w;for(const k in o)o[k]+=q[k]*w}
   for(const k in o)o[k]/=W;
   const n=Math.hypot(o.sx,o.sy)||1;o.sx/=n;o.sy/=n;
-  const leeOf=(sx,sy)=>{if(V&&V.land)for(let km=.6;km<20;km+=.4)if(V.land(V.px-sx*km*V.s,V.py-sy*km*V.s))return Math.max(0,1-km/24);return 0};
-  const lee=leeOf(o.sx,o.sy);
+  const sd=(Math.atan2(o.sx,-o.sy)*180/Math.PI+180+360)%360,op=cndOpen(V,sd,o.sp);
   // the second swell, where it counts: a foot or so, or long enough in period to be felt on the bottom
-  const S2=d.s2,h2=S2&&cndAt(S2.h,h),d2=S2&&cndAng(S2.d,h),p2=S2&&cndAt(S2.p,h);let sh2=null,lee2=0;
-  if(h2!=null&&d2!=null){const a=(d2+180)*Math.PI/180;lee2=leeOf(Math.sin(a),-Math.cos(a));const x=h2*(1-lee2*.9);if(x>=.3||(p2||0)>=13&&x>=.15)sh2=x}
+  const S2=d.s2,h2=S2&&cndAt(S2.h,h),d2=S2&&cndAng(S2.d,h),p2=S2&&cndAt(S2.p,h);let sh2=null,op2=1;
+  if(h2!=null&&d2!=null){op2=cndOpen(V,d2,p2);const x=h2*op2;if(x>=.3||(p2||0)>=13&&x>=.15)sh2=x}
   const wx=d.wx,ws=wx&&cndAt(wx.ws,h),wd=wx&&cndAng(wx.wd,h),wg=wx&&cndAt(wx.wg,h);
   let wf=1;if(V&&V.land&&wd!=null){const a=wd*Math.PI/180,ux=Math.sin(a),uy=-Math.cos(a);for(let km=.6;km<12;km+=.4)if(V.land(V.px+ux*km*V.s,V.py+uy*km*V.s)){wf=.72+km/42;break}}
-  return{sh:o.sh*(1-lee*.9),sp:o.sp,sd:(Math.atan2(o.sx,-o.sy)*180/Math.PI+180+360)%360,sh2,sp2:sh2==null?null:p2,sd2:sh2==null?null:d2,cv:Math.hypot(o.cx,o.cy),cd:(Math.atan2(o.cx,-o.cy)*180/Math.PI+360)%360,lee:lee>.2&&(sh2==null||lee2>.2),
+  return{sh:o.sh*op,sp:o.sp,sd,sh2,sp2:sh2==null?null:p2,sd2:sh2==null?null:d2,cv:Math.hypot(o.cx,o.cy),cd:(Math.atan2(o.cx,-o.cy)*180/Math.PI+360)%360,lee:op<.6&&(sh2==null||op2<.6),
     ws:ws==null?null:ws*Math.min(1,wf),wg:wg==null?null:wg*Math.min(1,wf),wd,ta:wx&&cndAt(wx.ta,h),code:wx&&wx.code[Math.round(Math.min(h,d.t.length-1))],day:wx?wx.day[Math.round(Math.min(h,d.t.length-1))]:1,
     sst:cndAt(d.sst,h)}}
 const fSw=m=>m==null?'–':imp()?(m*FT<10?(m*FT).toFixed(1):Math.round(m*FT))+' ft':(m<10?m.toFixed(1):Math.round(m))+' m';
@@ -7281,11 +7290,10 @@ function diveCond(d){
     const h=+d.start.slice(11,13)+(+d.start.slice(14,16)||0)/60,M=m&&m.hourly,Wh=w&&w.hourly,at=a=>a?cndAt(a,h):null,ix=Math.min(23,Math.round(h));
     const c={src,v:1};
     if(M){const sd=cndAng(M.swell_wave_direction,h),sh=at(M.swell_wave_height);
-      let lee=0;if(V&&V.land&&sd!=null){const a=(sd+180)*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);for(let km=.6;km<20;km+=.4)if(V.land(V.px-sx*km*V.s,V.py-sy*km*V.s)){lee=Math.max(0,1-km/24);break}}
-      Object.assign(c,{sh:sh==null?null:sh*(1-lee*.9),sp:at(M.swell_wave_period),sd,cv:at(M.ocean_current_velocity)==null?null:at(M.ocean_current_velocity)*1.94384,cd:cndAng(M.ocean_current_direction,h),sst:at(M.sea_surface_temperature)});
-      {const d2=cndAng(M.secondary_swell_wave_direction,h),h2=at(M.secondary_swell_wave_height),p2=at(M.secondary_swell_wave_period);   // the second swell, where it counts, cut by land upswell of it
-        if(h2!=null&&d2!=null){let l2=0;if(V&&V.land){const a=(d2+180)*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);for(let km=.6;km<20;km+=.4)if(V.land(V.px-sx*km*V.s,V.py-sy*km*V.s)){l2=Math.max(0,1-km/24);break}}
-          const x=h2*(1-l2*.9);if(x>=.3||(p2||0)>=13&&x>=.15)Object.assign(c,{sh2:x,sp2:p2,sd2:d2})}}
+      const sp=at(M.swell_wave_period);
+      Object.assign(c,{sh:sh==null?null:sh*cndOpen(V,sd,sp),sp,sd,cv:at(M.ocean_current_velocity)==null?null:at(M.ocean_current_velocity)*1.94384,cd:cndAng(M.ocean_current_direction,h),sst:at(M.sea_surface_temperature)});
+      {const d2=cndAng(M.secondary_swell_wave_direction,h),h2=at(M.secondary_swell_wave_height),p2=at(M.secondary_swell_wave_period);   // the second swell, where it counts, cut by land upswell of it as the first
+        if(h2!=null&&d2!=null){const x=h2*cndOpen(V,d2,p2);if(x>=.3||(p2||0)>=13&&x>=.15)Object.assign(c,{sh2:x,sp2:p2,sd2:d2})}}
       const T=M.sea_level_height_msl;if(T&&T.some(x=>x!=null)){const v=T.filter(x=>x!=null),hi=Math.max(...v),lo2=Math.min(...v),x=at(T),r=hi-lo2,dx=(cndAt(T,h+.5)??x)-(cndAt(T,h-.5)??x);
         c.tide=r<.05?null:x>hi-r*.12?'High':x<lo2+r*.12?'Low':dx>0?'Rising':'Falling'}}
     if(Wh){const wd=cndAng(Wh.wind_direction_10m,h);let wf=1;
