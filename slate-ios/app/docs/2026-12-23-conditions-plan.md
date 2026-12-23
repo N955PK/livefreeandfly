@@ -46,10 +46,8 @@ falls through.
 
 No free service forecasts underwater visibility. There are three ways to come close, best first:
 
-1. **Divers' own numbers.** Imported dives can already carry visibility (`d.vis`, from UDDF), but the dive editor has
-   no field for it.
-   - Add a Visibility field to the dive form, next to water temperature.
-   - Then a site's card can say "Visibility on your dives here: usually 15–20 m (6 dives)".
+1. **Divers' own numbers.** The dive editor already has Visibility (`d.vis`), and Current (`d.current`).
+   - A site's card can say "Visibility on your dives here: usually 15–20 m (6 dives)", from the dives logged there.
    - Later, buddies' dives at the same site, through the feed, if the poster shares it.
    - This is the only number a diver would trust.
 2. **A clarity hint from conditions.** A big swell or strong wind in the last two days usually stirs things up.
@@ -74,7 +72,7 @@ in the last 92 days.
     lines.
   - **Tide**: a smooth curve with high and low times.
 - Tap a day to scrub it; the figures above read that hour, like the depth chart's cursor.
-- Units follow Settings: knots for wind and current, ft or m for swell, °F or °C.
+- Wind and current are always in knots. Swell follows Settings (ft or m), and so does water temperature (°F or °C).
 - Look and feel: one card in the slate style, light lines, no gauges. **Fun bits:**
   - Sunrise, sunset, and moon phase on each day, worked out on the phone from the date and position.
   - A night-dive moon marks full and new moons, which bring the strongest tides.
@@ -84,13 +82,20 @@ in the last 92 days.
 **A Tools slate: "Conditions".**
 - It shows the next dive spot: the site you dived most recently if you are still near it, otherwise the place nearest
   your location (if allowed).
-- Big figures: wind, swell, and current now, plus one word for each of the next five days, chosen by code from fixed
-  thresholds: Calm, Light, Moderate, Rough.
+- Big figures: wind, swell, and current now.
+- Under them, a row of five days, each with its own summary: the day's name, a word chosen by code from fixed
+  thresholds (Calm, Light, Moderate, Rough, set by the worst of wind, swell, and current), and its wind and swell in
+  small figures, for example "Thu · Light · 9 kn · 0.6 m".
 - Tap anywhere to open the full card.
 
-**On a dive.** For a new dive within the last 92 days, Slate can fill in the conditions the diver didn't record:
-- Store a small summary on the dive: wind, swell, current, and surface water temperature at the dive's hour.
-- Mark it as "from the forecast model" so it is never confused with what the diver noted.
+**On a dive, automatically.** When a dive within the last 92 days has a position, Slate fetches the conditions for the
+dive's hour on its own, once, and stores them on the dive.
+- Stored apart from the diver's fields, as `d.cond`: wind, gusts, swell (height, period, direction), current, surface
+  water temperature, and tide state.
+- What the diver entered (Visibility, Current, water temperature) always wins; the model's values are shown beside it,
+  labelled "Model".
+- A dive moved to a new site or time is fetched again. With no connection, it waits and tries the next time the dive
+  is opened.
 - This feeds Trends later, for example visibility against swell at a site.
 
 **The dive planner.** When the planned site is known, show tomorrow's current next to the no-stop limits.
@@ -103,7 +108,7 @@ in the last 92 days.
    - Keep for 1 hour for the forecast and indefinitely for past days.
    - Store in IndexedDB beside the photo cache, so a site viewed on the boat shows offline later, marked "as of 9:40".
 3. Only what is on screen is fetched: one site, or a trip's sites in one call. Nothing is fetched in the background.
-4. Thresholds and words live in one table, so they can be tuned.
+4. Thresholds and words live in one table, so they can be tuned. Wind and current are in knots everywhere.
    - Wind (kn): Calm < 7, Light < 12, Moderate < 18, Rough ≥ 18.
    - Swell (m): < 0.5, < 1, < 2, ≥ 2.
    - Current (kn): < 0.3, < 0.7, < 1.2, ≥ 1.2.
@@ -125,13 +130,17 @@ Slate contacts no outside data service today, so this needs care.
 
 1. Settle the licence with Open-Meteo.
 2. Site guide card: wind, swell, current, water, and tide, five days each way, with caching.
-3. Visibility field in the dive form, and "your visibility here" on the site card.
+3. "Your visibility here" on the site card, from the dive form's Visibility.
 4. The Tools slate.
-5. Conditions saved on new dives, then the planner hint.
+5. Conditions saved on dives automatically, then the planner hint.
 6. Look at the satellite clarity data and NOAA US data (research).
 
-## Open decisions
+## Decided
 
-- Open on day one, or wait for Open-Meteo's answer on the free API?
-- Knots for wind and current everywhere, or km/h for metric users? Divers mostly use knots.
-- Should "fill in conditions" on a dive be automatic, or a button?
+- Knots for wind and current everywhere.
+- Conditions on a dive are filled in automatically.
+- The Tools slate shows a summary for each of the next five days, not one word for all five.
+
+## Open decision
+
+- Build on the free API now, or wait for Open-Meteo's answer?
