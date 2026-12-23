@@ -1525,7 +1525,7 @@ html.cvlock,html.cvlock body{overflow:hidden;overscroll-behavior:none}.cvmap{tou
 .cfc header>b{font-size:.8125rem;font-weight:600;color:var(--ink2)}
 .cfc header span{display:flex;align-items:baseline;gap:8px}.cfc header span b{font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums}.cfc header span i{font-style:normal;font-size:.75rem;color:var(--ink2)}
 .cfc svg{display:block;width:100%;height:auto;aspect-ratio:340/110;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none}
-.cfc .nt rect{fill:var(--ink);opacity:.035}.cfc .past{fill:var(--bg);opacity:.25}.cfc .dl{stroke:var(--line);stroke-width:1}
+.cfc .nt rect{fill:var(--ink);opacity:.035}.cfc .bd{fill:var(--c)}.cfc .past{fill:var(--bg);opacity:.25}.cfc .dl{stroke:var(--line);stroke-width:1}
 .cfc .ca{fill:var(--c);opacity:.18}.cfc .cl{fill:none;stroke:var(--c);stroke-width:1.8;stroke-linejoin:round}.cfc .cl2{fill:none;stroke:var(--c);stroke-width:1;opacity:.45;stroke-dasharray:2 3}
 .cfc .ar{fill:var(--c);opacity:.65}.cfc .rb{fill:var(--m-tmp);opacity:.3}.cfc .tk{font-size:7.5px;fill:var(--ink2)}.cfc .tp{fill:var(--c)}.cfc .sks{color:var(--ink2)}
 .cfc .now{stroke:var(--accent);stroke-width:1;stroke-dasharray:2 2}.cfc .cur{stroke:var(--ink);stroke-width:1.2}
@@ -4404,7 +4404,7 @@ const TAB_ORDER=['home','dives','tools','buddies'];
 const BUDR=['buddies','activity','profile'],budOn=()=>BUDR.includes(route().name);
 let PG=null,PD=null;
 const takesDrag=el=>{
-  if(el.closest('dialog,#sheetRoot,#modalRoot,#pop,#popback,input,select,textarea,canvas,.mapctl,.mapwrap,.chartwrap,.tbars,.sig'))return true;
+  if(el.closest('dialog,#sheetRoot,#modalRoot,#pop,#popback,input,select,textarea,canvas,.mapctl,.mapwrap,.chartwrap,.tbars,.sig,.cfc svg,.cvtrack,.fcd'))return true;
   for(let n=el;n&&n!==document.body;n=n.parentElement){if(n.scrollWidth>n.clientWidth+1&&/auto|scroll/.test(getComputedStyle(n).overflowX))return true}
   return false};
 const PRE={};let preT=0,saveV=0;
@@ -6797,6 +6797,7 @@ function cndSite(d,h,V){
 const fSw=m=>m==null?'–':imp()?(m*FT<10?(m*FT).toFixed(1):Math.round(m*FT))+' ft':(m<10?m.toFixed(1):Math.round(m))+' m';
 const fKn=k=>k==null?'–':(k<10?k.toFixed(1).replace(/\.0$/,''):Math.round(k))+' kn';
 const fKnC=k=>k==null?'–':k.toFixed(1)+' kn';
+const cndCurW=k=>k==null?'':k<.5?'Light':k<1?'Moderate':k<2?'Strong':'Very strong';
 const fTa=c=>c==null?'–':Math.round(tv(c))+'°';
 /* the place: the site you dived last, if you are still near it; else the nearest site to you; else where you are */
 function cndPlaces(){   // every place with a position: the site list's, your own, and your dives'
@@ -6885,7 +6886,7 @@ function cndFigs(d,f){
   const h=CND.h;if(!f)return;
   set('cvfw',fKn(f.ws));set('cvfw2',f.wd==null?'':C16(f.wd)+(f.wg!=null?' · G'+Math.round(f.wg):''));
   set('cvfs',fSw(f.sh));set('cvfs2',f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'');
-  set('cvfc',fKnC(f.cv));set('cvfc2',f.cv!=null?'Set '+C16(f.cd):'');
+  set('cvfc',fKnC(f.cv));set('cvfc2',f.cv!=null?cndCurW(f.cv)+' · Set '+C16(f.cd):'');
   const sk=skyOf(f.code),sky=$('#cvsky');
   if(sky){const t=sk?`${skyWord(sk,f.day)} · ${fTa(f.ta)}${tu().slice(1)}`:'';if(sky.dataset.t!==t){sky.dataset.t=t;sky.innerHTML=sk?skyIcon(sk,f.day,cndDay(d,h).getTime())+`<span>${t}</span>`:''}}
   const tr=$('#cvtrack'),hd=$('#cvhead');if(tr&&hd){const w=tr.clientWidth;hd.style.transform=`translateX(${(4+(w-8)*(h/d.t.length)).toFixed(1)}px)`;tr.setAttribute('aria-valuenow',Math.round(h));tr.setAttribute('aria-valuetext',cndDayName(d,h)+' '+cndClock(d,h))}
@@ -6985,9 +6986,9 @@ function cndForecast(d,V){
   const el=$('#cndfc');if(!el)return;
   const N=d.t.length,Wd=340,X=i=>i/(N-1)*Wd,now=cndNow(d),site=[...Array(N)].map((_,i)=>cndSite(d,i,V));
   const nights=d.days&&d.days.every(Boolean)?d.days.map(D=>{const up=d.t.indexOf(D.up.slice(0,13)+':00'),dn=d.t.indexOf(D.dn.slice(0,13)+':00');return[up+ +D.up.slice(14,16)/60,dn+ +D.dn.slice(14,16)/60]}):[];
-  const chart=(key,label,ser,{fmt,col,area,ser2,arrows,h=110,lo0=true,sky,bars,ticks})=>{
+  const chart=(key,label,ser,{fmt,col,area,ser2,arrows,h=110,lo0=true,sky,bars,ticks,hiMin,bands})=>{
     const v=ser.filter(x=>x!=null);if(!v.length)return '';
-    let lo=lo0?0:Math.min(...v),hi=Math.max(...v,...(ser2||[]).filter(x=>x!=null));if(hi-lo<1e-6)hi=lo+1;const pad=(hi-lo)*.12;if(!lo0)lo-=pad;hi+=pad;
+    let lo=lo0?0:Math.min(...v),hi=Math.max(...v,...(ser2||[]).filter(x=>x!=null));if(hi-lo<1e-6)hi=lo+1;const pad=(hi-lo)*.12;if(!lo0)lo-=pad;hi+=pad;if(hiMin&&hi<hiMin)hi=hiMin;
     const top=sky?20:arrows?16:6,Y=x=>top+(1-(x-lo)/(hi-lo))*(h-top-2);
     const line=a=>{let p='',on=false;a.forEach((x,i)=>{if(x==null){on=false;return}p+=(on?'L':'M')+X(i).toFixed(1)+' '+Y(x).toFixed(1);on=true});return p};
     const ar=area?line(ser)+`L${X(N-1)} ${h}L0 ${h}z`:'';
@@ -6997,8 +6998,9 @@ function cndForecast(d,V){
     const sk=sky?(d.days||[]).map((D,k)=>{const k0=D&&skyOf(D.code);return k0?`<g transform="translate(${(X(k*24+12)-7).toFixed(1)} 2) scale(.58)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${skyIcon(k0,1,cndDay(d,k*24).getTime()).replace(/^<svg[^>]*>|<\/svg>$/g,'')}</g>`:''}).join(''):'';
     const br=bars?bars.map((x,i)=>x>0?`<rect class="rb" x="${X(i).toFixed(1)}" y="${(h-Math.min(1,x/4)*(h-top)).toFixed(1)}" width="${(Wd/N).toFixed(2)}" height="${(Math.min(1,x/4)*(h-top)).toFixed(1)}"/>`:'').join(''):'';
     const tk=ticks?ticks.map(([i,t,up])=>`<circle class="tp" cx="${X(i).toFixed(1)}" cy="${Y(ser[i]).toFixed(1)}" r="1.8"/>`).join(''):'';
+    const bd=bands?bands.map(([a,b,o])=>a>=hi?'':`<rect class="bd" x="0" y="${Y(Math.min(b,hi)).toFixed(1)}" width="${Wd}" height="${(Y(a)-Y(Math.min(b,hi))).toFixed(1)}" style="opacity:${o}"/>`).join(''):'';
     return `<section class="cfc" data-k="${key}" style="--c:${col}"><header><b>${label}</b><span><b data-v="${key}"></b><i data-v2="${key}"></i></span></header>
-<svg viewBox="0 0 ${Wd} ${h}" aria-hidden="true"><g class="nt">${nt}</g><rect class="past" x="0" y="0" width="${X(Math.floor(now)).toFixed(1)}" height="${h}"/>${days}${br}${ar?`<path class="ca" d="${ar}"/>`:''}${ser2?`<path class="cl2" d="${line(ser2)}"/>`:''}<path class="cl" d="${line(ser)}"/>${tk}<g class="ars">${arr}</g><g class="sks">${sk}</g><path class="now" d="M${X(now).toFixed(1)} 0V${h}"/><path class="cur" d="M0 0V${h}"/></svg></section>`};
+<svg viewBox="0 0 ${Wd} ${h}" aria-hidden="true"><g class="nt">${nt}</g>${bd}<rect class="past" x="0" y="0" width="${X(Math.floor(now)).toFixed(1)}" height="${h}"/>${days}${br}${ar?`<path class="ca" d="${ar}"/>`:''}${ser2?`<path class="cl2" d="${line(ser2)}"/>`:''}<path class="cl" d="${line(ser)}"/>${tk}<g class="ars">${arr}</g><g class="sks">${sk}</g><path class="now" d="M${X(now).toFixed(1)} 0V${h}"/><path class="cur" d="M0 0V${h}"/></svg></section>`};
   const ws=d.wx?d.wx.ws:null,wd=d.wx?d.wx.wd:null;
   const tide=d.tide;let tks=[];if(tide){for(let i=2;i<N-2;i++){const x=tide[i];if(x==null)continue;const a=tide[i-1],b=tide[i+1];if(a==null||b==null)continue;if(x>=a&&x>b&&x>=tide[i-2]&&x>=tide[i+2])tks.push([i,cndClock(d,i).replace(':00','').replace(' ',''),1]);else if(x<=a&&x<b&&x<=tide[i-2]&&x<=tide[i+2])tks.push([i,cndClock(d,i).replace(':00','').replace(' ',''),0])}if(tks.length>22)tks=[]}
   const tcol=c=>`color-mix(in srgb,#e0784a ${Math.round(clamp((c-13)/14,0,1)*100)}%,#3f7fd6)`;
@@ -7007,7 +7009,7 @@ function cndForecast(d,V){
   el.innerHTML=`<div class="fcbar" id="fcbar"><div class="cvt fct"><span id="cndfc-t"></span><button class="cvnow" data-act="cnd-now" hidden>Now</button></div><div class="cvdays fcd" style="--n:${nd}">${[...Array(nd)].map((_,k)=>`<span class="${k<td?'past':''}${k===td?' now':''}"><i>${cndDayName(d,k*24,1)}</i></span>`).join('')}</div></div><div class="hcard htr cfs">`+[
     ws?chart('w','Wind',ws,{col:'var(--ink)',ser2:d.wx.wg,arrows:i=>wd[i]==null?null:wd[i]+180}):'',
     chart('s','Swell',site.map(f=>f&&(imp()?f.sh*FT:f.sh)),{col:'var(--m-tmp)',area:1,arrows:i=>site[i]?site[i].sd+180:null}),
-    chart('c','Current, offshore',site.map(f=>f&&f.cv),{col:'var(--m-po)',arrows:i=>site[i]?site[i].cd:null}),
+    chart('c','Current, offshore',site.map(f=>f&&f.cv),{col:'var(--m-po)',arrows:i=>site[i]?site[i].cd:null,hiMin:1.2,bands:[[.5,1,.07],[1,2,.14],[2,99,.22]]}),
     d.wx?chart('a','Air',d.wx.ta.map(c=>c==null?null:tv(c)),{col:'#e0784a',lo0:false,sky:1,bars:d.wx.pr}):'',
     d.sst?chart('t','Water',d.sst.map(c=>c==null?null:tv(c)),{col:sstAvg==null?'var(--m-tmp)':tcol(sstAvg),lo0:false}):'',
     tide?chart('tide','Tide',tide,{col:'var(--accent)',lo0:false,area:0,ticks:tks}):''
@@ -7018,10 +7020,12 @@ function cndForecast(d,V){
     const put=(k,v,v2)=>{const a=el.querySelector(`[data-v="${k}"]`),b=el.querySelector(`[data-v2="${k}"]`);if(a)a.textContent=v;if(b)b.textContent=v2||''};
     put('w',fKn(cndAt(ws,CND.h)),wd&&wd[i]!=null?C16(wd[i])+' · G'+Math.round(d.wx.wg[i]||0):'');
     put('s',f?fSw(f.sh):'–',f&&f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'');
-    put('c',f?fKnC(f.cv):'–',f?'Set '+C16(f.cd):'');
+    put('c',f?fKnC(f.cv):'–',f?cndCurW(f.cv)+' · Set '+C16(f.cd):'');
     if(d.wx){const k=skyOf(d.wx.code[i]);put('a',d.wx.ta[i]==null?'–':Math.round(tv(d.wx.ta[i]))+' '+tu(),k?skyWord(k,d.wx.day[i]):'')}
     if(d.sst)put('t',d.sst[i]==null?'–':fT(d.sst[i]),'');
-    if(tide){let n2=null;for(const [j,t,up] of tks)if(j>i){n2=(up?'High ':'Low ')+cndDayName(d,j,1).replace('Today','')+' '+cndClock(d,j);break}put('tide',n2?n2.replace(/\s+/g,' ').trim():'','')}
+    if(tide){let n2=null;for(const [j,t,up] of tks)if(j>i){n2=(up?'High ':'Low ')+cndDayName(d,j,1).replace('Today','')+' '+cndClock(d,j);break}
+      const x=cndAt(tide,CND.h),x2=cndAt(tide,CND.h+.5),v=x==null?null:(imp()?x*FT:x),mv=x!=null&&x2!=null?(x2>x?'Rising':'Falling'):'';
+      put('tide',v==null?'–':(v<0?'−':'')+Math.abs(v).toFixed(1)+(imp()?' ft':' m'),[mv,n2&&n2.replace(/\s+/g,' ').trim()].filter(Boolean).join(' · '))}
     const t=$('#cndfc-t');if(t)t.textContent=cndDayName(d,CND.h)+' · '+cndClock(d,CND.h);
     const b=$('#fcbar .cvnow');if(b)b.hidden=Math.abs(CND.h-cndNow(d))<.75};
   CND.d=d;CND.repaint=paint;
@@ -7088,7 +7092,7 @@ function condRows(d){
     sk||c.ta!=null?['Weather',[sk?skyWord(sk,c.day):'',c.ta!=null?fTa(c.ta)+tu().slice(1):''].filter(Boolean).join(' · '),tag]:null,
     c.ws!=null?['Wind',fKn(c.ws)+(c.wd!=null?' '+C16(c.wd):'')+(c.wg!=null?' · G'+Math.round(c.wg):''),tag]:null,
     c.sh!=null?['Swell',fSw(c.sh)+(c.sp?' '+C16(c.sd)+' · '+Math.round(c.sp)+' s':''),tag]:null,
-    c.cv!=null?['Current, offshore',fKnC(c.cv)+(c.cd!=null?' · Set '+C16(c.cd):''),tag]:null,
+    c.cv!=null?['Current, offshore',fKnC(c.cv)+' · '+cndCurW(c.cv)+(c.cd!=null?' · Set '+C16(c.cd):''),tag]:null,
     c.sst!=null?['Surface water',fT(c.sst),tag]:null,
     c.tide?['Tide',c.tide,tag]:null].filter(Boolean)}
 /* the places menu: you, this site, the sites near it, and any site by name */
