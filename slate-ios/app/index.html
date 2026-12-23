@@ -6851,8 +6851,8 @@ const cndCurW=k=>k==null?'':k<.5?'Light':k<1?'Moderate':k<2?'Strong':'Very stron
 const fTa=c=>c==null?'–':Math.round(tv(c))+'°';
 /* the place: the site you dived last, if you are still near it; else the nearest site to you; else where you are */
 function cndPlaces(){   // every place with a position: the site list's, your own, and your dives'
-  const out=[],seen=new Set(),put=(name,lat,lon,id,sub)=>{if(!name||!isFinite(lat)||!isFinite(lon))return;const k=SlateSites.norm(name)+'|'+lat.toFixed(2)+lon.toFixed(2);if(seen.has(k))return;seen.add(k);out.push({name,lat,lon,id,sub})};
-  if(CAT.data){catRegs();CAT.data.sites.forEach(q=>put(q.name,q.lat,q.lon,q.id,catName(q.region)))}
+  const out=[],seen=new Set(),put=(name,lat,lon,id,sub,rg)=>{if(!name||!isFinite(lat)||!isFinite(lon))return;const k=SlateSites.norm(name)+'|'+lat.toFixed(2)+lon.toFixed(2);if(seen.has(k))return;seen.add(k);out.push({name,lat,lon,id,sub,rg})};
+  if(CAT.data){catRegs();CAT.data.sites.forEach(q=>put(q.name,q.lat,q.lon,q.id,catName(q.region),q.region))}
   ownSites().forEach(e=>put(e.name,e.lat,e.lon,'',ownWhere(e)||''));
   return out}
 function cndLast(){for(const d of sorted().reverse()){const g=siteGeo(d);if(g&&isFinite(g.lat)&&isFinite(g.lon))return{name:d.siteMatch?.name||d.site||placeShort(d.place||'')||'Last dive',lat:+g.lat,lon:+g.lon,id:d.siteMatch?.id||'',sub:d.place?placeShort(d.place):''}}return null}
@@ -6995,16 +6995,20 @@ function cndSwap(k,dx0=0){
 /* the map, and the water moving over it */
 function cndPanFit(){const box=$('#cvmap'),pan=$('#cvpanel');if(!box||!pan||innerWidth>=860)return;pan.style.bottom=Math.max(12,box.getBoundingClientRect().bottom-slateFloor())+'px'}   // 12 above the tab bar, as every slate
 window.addEventListener('resize',cndPanFit);
-/* the sites round where you are, or round the place: the five nearest, the place among them */
+/* the sites of the island or region the place is in, nearest first, the place among them; your own sites close by too.
+   Where the site list has no region, every site within 30 km. */
 function cndNear(a){
-  if(!a)return[];const me=HERE.at,o=me&&kmTo(me,a)<30?me:a,same=(p,q)=>kmTo(p,q)<.05,out=[];
-  for(const p of cndPlaces().map(p=>({p,k:kmTo(o,p)})).filter(x=>x.k<30).sort((x,y)=>x.k-y.k).map(x=>x.p)){if(out.length>=5)break;if(!out.some(q=>same(q,p)))out.push(p)}
-  if(!a.here&&!out.some(q=>same(q,a))){if(out.length>=5)out.pop();out.unshift(a)}
+  if(!a)return[];const me=HERE.at,o=me&&kmTo(me,a)<30?me:a,same=(p,q)=>kmTo(p,q)<.05,out=[],ps=cndPlaces();
+  let rg=a.rg||'';if(!rg){let bk=25;ps.forEach(p=>{if(p.rg){const k=kmTo(a,p);if(k<bk){bk=k;rg=p.rg}}})}
+  for(const p of ps.filter(p=>rg&&p.rg===rg||!p.rg&&kmTo(a,p)<30||!rg&&kmTo(a,p)<30).map(p=>({p,k:kmTo(o,p)})).sort((x,y)=>x.k-y.k).map(x=>x.p))if(!out.some(q=>same(q,p)))out.push(p);
+  if(!a.here&&!out.some(q=>same(q,a)))out.unshift(a);
   return out}
+/* a site's conditions: those kept for a point within 10 km will do, as the grid they come on is wider than that; else its own */
+function cndCover(p){let b=null,bk=10;CND.mem.forEach(m=>{if(m&&m.t&&Date.now()-m.at<3*36e5){const k=kmTo(p,{lat:m.la,lon:m.lo});if(k<bk){bk=k;b=m}}});return b?Promise.resolve(b):cndGet(p.lat,p.lon)}
 let CNDPULL='';
 function cndPull(a){   // whenever there is signal, the conditions for the sites round you come in and are kept
   if(!a||!CNDON())return;const k=a.lat.toFixed(2)+','+a.lon.toFixed(2)+'|'+Math.floor(Date.now()/9e5);if(CNDPULL===k)return;CNDPULL=k;
-  (async()=>{for(const p of cndNear(a)){try{await cndGet(p.lat,p.lon)}catch(e){}}})()}
+  (async()=>{for(const p of cndNear(a)){try{await cndCover(p)}catch(e){}}})()}
 /* the land round a place, built once: a mask in km for the water to keep off, and a picture to draw while the map moves */
 const CNDEX=60,CNDEY=90,CNDMR=6;   // 120 by 180 km round the place; the mask a point to every 1/6 km
 function cndGeo(at,fill,line){
@@ -7036,7 +7040,7 @@ async function cndMap(d){
     py=Math.max(60,top+Math.max(80,(H-Math.max(0,top)-bot)/2));s0=W/40;oh=H-bot-Math.max(0,top);   // the place sits in the middle of the open map
     [L,F].forEach(c=>{c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.width=W+'px';c.style.height=H+'px'})};
   fit();
-  if(!CND.cam||CND.cam.k!==g.k){const [x,y]=g.km(a0.lat,a0.lon),ns=cndNear(a0).map(p=>g.km(p.lat,p.lon));let z=s0;   // near enough to tell the sites round it apart
+  if(!CND.cam||CND.cam.k!==g.k){const [x,y]=g.km(a0.lat,a0.lon),ns=cndNear(a0).slice(0,6).map(p=>g.km(p.lat,p.lon));let z=s0;   // near enough to tell the sites round it apart
     if(ns.length>1){const rx=Math.max(...ns.map(q=>Math.abs(q[0]-x)))+.4,ry=Math.max(...ns.map(q=>Math.abs(q[1]-y)))+.4;z=clamp(Math.min((W/2-90)/rx,(oh/2-40)/ry),s0,s0*8)}
     CND.cam={k:g.k,x,y,z}}
   const cam=CND.cam,zmin=()=>W/60,zmax=()=>s0*10;
@@ -7081,8 +7085,9 @@ async function cndMap(d){
     ME=null;let mh='';if(me){const [x,y]=g.km(me.lat,me.lon);if(Math.abs(x)<CNDEX&&Math.abs(y)<CNDEY){ME={x,y};mh=`<button class="cvme" aria-label="My location"><i class="ring"></i><i class="dot"></i><span class="lab"><b>My location</b><span class="lee"></span></span></button>`}}
     PL.innerHTML=mh+PS.map((q,i)=>`<button class="cvp" data-i="${i}" aria-label="${esc(q.p.name)}" aria-pressed="false">${CNDPIN}<i class="dt"></i><span class="lab"><b>${esc(q.p.name)}</b><span class="lee"></span></span></button>`).join('');
     if(ME)ME.el=PL.querySelector('.cvme');PS.forEach((q,i)=>q.el=PL.querySelector(`.cvp[data-i="${i}"]`));markSel();
-    (async()=>{for(const q of PS){if(!live)return;if(!q.d)try{q.d=await cndGet(q.p.lat,q.p.lon)}catch(e){}q.lv=-1}})()};
-  const placePins=()=>{const box2=[],hit=(r)=>box2.some(b=>r[0]<b[2]&&r[2]>b[0]&&r[1]<b[3]&&r[3]>b[1]);
+    (async()=>{for(const q of PS){if(!live)return;if(!q.d)try{q.d=await cndCover(q.p)}catch(e){}q.lv=-1}})()};
+  let panT=-1,panH=-1;
+  const placePins=()=>{panT=pan.offsetTop;panH=pan.offsetHeight;const box2=[],pt=pan.isConnected?pan.getBoundingClientRect().top-box.getBoundingClientRect().top:H,hit=(r)=>r[0]<4||r[2]>W-4||r[3]>pt-6||box2.some(b=>r[0]<b[2]&&r[2]>b[0]&&r[1]<b[3]&&r[3]>b[1]);   // a name is kept off the edges, off the panel, and off the others
     const all=[...(ME?[ME]:[]),...PS].sort((p,q)=>(q.el.classList.contains('sel')?1:0)-(p.el.classList.contains('sel')?1:0));
     all.forEach(q=>{const u=SX(q.x),v=SY(q.y);q.el.style.transform=`translate(${u.toFixed(1)}px,${v.toFixed(1)}px)`;box2.push([u-7,v-7,u+7,v+7])});
     all.forEach(q=>{const lab=q.el.querySelector('.lab');if(!q.lw)q.lw=lab.offsetWidth||80;const u=SX(q.x),v=SY(q.y),sel=q.el.classList.contains('sel');let r=sel?[u+12,v-30,u+16+q.lw,v-4]:[u+9,v-10,u+13+q.lw,v+10],lf=false;
@@ -7090,7 +7095,7 @@ async function cndMap(d){
       const off=u<-40||u>W+40||v<-40||v>H+40,hide=!sel&&(off||hit(r));lab.classList.toggle('hl',hide);lab.classList.toggle('lf',lf);if(!hide)box2.push(r)})};
   const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,cndSwMax(f)):0;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className='dt ok lv'+n}})};
   const pick=q=>{const p={...q.p,here:0};CND.at=p;const sb=$('#top .yrsub');if(sb)sb.outerHTML=cndSub();$('#top [data-act="cnd-here"]')?.classList.remove('on');markSel();
-    (q.d?Promise.resolve(q.d):cndGet(p.lat,p.lon)).then(nd=>{if(!live||CND.at!==p)return;q.d=nd;const h=hOf(nd);d=nd;CND.d=nd;CND.h=h;CND.hk=nd.key;Fk='';
+    cndGet(p.lat,p.lon).catch(e=>q.d||Promise.reject(e)).then(nd=>{if(!live||CND.at!==p)return;q.d=nd;const h=hOf(nd);d=nd;CND.d=nd;CND.h=h;CND.hk=nd.key;Fk='';
       pan.innerHTML=cndPanel(nd);cndScrub($('#cvtrack'),nd,()=>{});$$('#cvtrack .cvdays button').forEach(b=>b.tabIndex=-1);cndPanFit()},()=>{if(live)toast('No conditions here right now')})};
   // the water's streaks, kept in km, moving at the same pace on the screen however near the map is
   const still=matchMedia('(prefers-reduced-motion:reduce)').matches,VIS={w:CND.lay.w?1:0,s:CND.lay.s?1:0,c:CND.lay.c?1:0};
@@ -7130,7 +7135,7 @@ async function cndMap(d){
     if(vel&&!P.size){cam.x-=vel[0]*ms/cam.z;cam.y-=vel[1]*ms/cam.z;const k=Math.pow(.94,dt);vel[0]*=k;vel[1]*=k;lim();dirty=true;if(Math.hypot(vel[0],vel[1])<.02)vel=null}
     if(anim){const t=Math.min(1,(now-anim.t)/320),e2=1-Math.pow(1-t,3),A=anim.from,B=anim.to;cam.z=A.z*Math.pow(B.z/A.z,e2);cam.x=A.x+(B.x-A.x)*e2;cam.y=A.y+(B.y-A.y)*e2;lim();dirty=true;if(t>=1)anim=null}
     if(dirty){drawLand();placePins();dirty=false;rest=now}
-    else if(pinsDirty){placePins()}
+    else if(pinsDirty||pan.offsetTop!==panT||pan.offsetHeight!==panH){placePins()}
     pinsDirty=false;
     if(!P.size&&!vel&&!anim&&(!crisp||crisp.x!==cam.x||crisp.y!==cam.y||crisp.z!==cam.z)&&now-rest>120)sharp();
     for(const k in VIS)VIS[k]+=((CND.lay[k]?1:0)-VIS[k])*Math.min(1,.12*dt);
