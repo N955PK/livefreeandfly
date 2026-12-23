@@ -1541,6 +1541,7 @@ html.cvlock,html.cvlock body{overflow:hidden;overscroll-behavior:none}.cvmap{tou
 .tcn-figs b small{font-size:.7em;font-weight:600;opacity:.72;margin-left:2px}.tcn-figs>span:nth-child(1){background:rgba(255,255,255,.16)}.tcn-figs>span:nth-child(2){background:rgba(159,216,255,.24)}.tcn-figs>span:nth-child(3){background:rgba(212,184,255,.24)}.tcn-figs b small.dr{margin-left:5px;opacity:.85}.tcn-figs b{white-space:nowrap}
 .tcn-days{display:grid!important;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:auto;padding-top:12px;border-top:1px solid rgba(255,255,255,.14)}
 .tcn-figs{margin-bottom:12px}.tcn-days.wait{opacity:.55}
+.tcn.f1 .tcd small:nth-of-type(3){display:none}.tcn.f2 .tcd small{display:none}.tcn.f3 .tcd b{display:none}.tcn.f2 .tcn-figs{margin-bottom:4px}.tcn.f2 .tcn-days{padding-top:8px}.tcn.f2 .tcn-at{margin-bottom:6px}.tcn.f4 .tcn-days{display:none!important}   /* on a short screen the days give up their lines, last first */
 .tcd{display:flex!important;flex-direction:column;align-items:center;gap:2px;text-align:center;min-width:0}
 .tcd i{font-style:normal;font-size:.7rem;color:rgba(255,255,255,.75)}.tcd .sky{display:block;width:22px;height:22px;margin:1px 0}
 .tcd b{font-size:.75rem;font-weight:700}.tcd small{font-size:.66rem;color:rgba(255,255,255,.78);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -5384,11 +5385,13 @@ function homeBub(){
 function homeFit(root){   // root: a copy of Home riding in under the finger, at the top of its page; else Home itself
   const st=root?root.querySelector('.stack.hg'):$('#app .stack.hg');if(!st)return;st.style.gridAutoRows='';
   const cs=[...st.children].filter(e=>!e.classList.contains('hbub'));if(cs.length<2||cs[1].offsetTop<cs[0].offsetTop+cs[0].offsetHeight)return;   // side by side
-  st.style.gridAutoRows='min-content';const need=Math.max(...cs.map(e=>e.offsetHeight));   // the least each card can take
+  st.style.gridAutoRows='min-content';const need=Math.max(...cs.filter(e=>!e.classList.contains('tcn')).map(e=>e.offsetHeight));   // the least each card can take; the conditions slate sheds rows to fit instead
   const gap=parseFloat(getComputedStyle(st).rowGap)||0,fit=(slateFloor()-(cs[0].getBoundingClientRect().top+(root?0:scrollY))-gap)/2;
-  st.style.gridAutoRows=Math.floor(Math.max(fit,need))+'px'}
+  st.style.gridAutoRows=Math.floor(Math.max(fit,need))+'px';
+  const tc=st.querySelector('.tcn');if(tc){tc.classList.remove('f1','f2','f3','f4');for(const c of ['f1','f2','f3','f4']){if(tc.scrollHeight<=tc.clientHeight+1)break;tc.classList.add(c)}}}
 window.addEventListener('resize',()=>{if($('#app .stack.hg')){homeFit();homeBub()}});
 new ResizeObserver(()=>{if($('#app .stack.hg')){homeFit();homeBub()}}).observe($('#topTint'));
+document.addEventListener('touchmove',e=>{if(e.cancelable&&document.documentElement.classList.contains('cvlock')&&!e.target.closest('#pop,#popback,#sheetRoot,#modalRoot,dialog'))e.preventDefault()},{passive:false});   // the conditions map holds still: the phone ignores overflow on the page and would bounce it
 new ResizeObserver(()=>pinHeight()).observe($('#top'));   // the header can change height after the page is drawn (a name or a font arriving); what pins under it follows   // the phone gives the safe areas a moment after the first paint, and no resize with them
 function homeMapLand(){const l=$('#hmland');if(!l)return;
   if(l.getAttribute('d'))return globeSpin();
@@ -6737,7 +6740,7 @@ async function cndGet(lat,lon){
   })().finally(()=>CND.p.delete(key));
   CND.p.set(key,p);return p}
 /* hours, as the site's own clock reads them */
-const cndNow=d=>{const s=new Date(Date.now()+d.off*1000).toISOString().slice(0,13);const i=d.t.findIndex(x=>x.slice(0,13)===s);return i<0?Math.min(d.t.length-1,48):i+new Date().getMinutes()/60};
+const cndNow=d=>{const s=new Date(Date.now()+d.off*1000).toISOString().slice(0,13);const i=d.t.findIndex(x=>x.slice(0,13)===s);return i<0?(s>d.t[d.t.length-1].slice(0,13)?d.t.length-1:0):i+new Date().getMinutes()/60};   // kept data that has run out shows its last hour
 const cndAt=(a,h)=>{if(!a)return null;const k=Math.max(0,Math.min(a.length-1,Math.floor(h))),f=h-k,x=a[k],y=a[Math.min(k+1,a.length-1)];return x==null?y:y==null?x:x+(y-x)*f};
 const cndAng=(a,h)=>{if(!a)return null;const k=Math.max(0,Math.min(a.length-1,Math.floor(h))),f=h-k,x=a[k],y=a[Math.min(k+1,a.length-1)];if(x==null)return y;if(y==null)return x;const d=((y-x+540)%360)-180;return (x+d*f+360)%360};
 const C16=b=>['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(((b%360)+360)%360/22.5)%16];
