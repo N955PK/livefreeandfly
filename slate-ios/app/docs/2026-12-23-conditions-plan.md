@@ -1,6 +1,6 @@
 # Conditions at dive sites — plan
 
-Wind, swell, current, water temperature, and tide for any dive site: the last three days and the next five, from free
+Wind, swell, current, water temperature, and tide for any dive site: the last two days and the next five, from free
 data, drawn on the phone as a living map of the water around the site. Plus an honest answer on visibility.
 
 Status: the Conditions page (map and forecast), the Tools slate, the site guide's Conditions button, the Settings switch, and the privacy
@@ -11,7 +11,7 @@ site card.
 
 **Open-Meteo** (open-meteo.com) has the most useful free data. There is no key, it is global, and the phone can call it
 directly: it sends `Access-Control-Allow-Origin: *`, checked from here. One call covers both windows:
-`past_days=3&forecast_days=6`.
+`past_days=2&forecast_days=6`.
 
 - **Marine API** (`marine-api.open-meteo.com/v1/marine`), hourly. A test call for a Bonaire point returned data.
   - Swell: `swell_wave_height`, `swell_wave_period`, `swell_wave_direction`.
@@ -155,7 +155,7 @@ The open sea around an island is not what a site feels. So Slate fetches a regio
 ## How it is built
 
 1. `cond(lat, lon)` makes two calls (marine and weather) for the grid around the place, each with
-   `past_days=3&forecast_days=6&timezone=auto&cell_selection=sea`; current in m/s, converted to knots.
+   `past_days=2&forecast_days=6&timezone=auto&cell_selection=sea`; current in m/s, converted to knots.
 2. It keeps the results by a rounded position (0.05°, about 5 km) and the hour.
    - Keep for 1 hour for the forecast and indefinitely for past days.
    - Store in IndexedDB beside the photo cache, so a site viewed on the boat shows offline later, marked "as of 9:40".
@@ -201,6 +201,6 @@ day instead.
 - Conditions on a dive are filled in automatically.
 - The Tools slate shows a summary for each of the next five days, not one word for all five.
 - The free Open-Meteo API: Slate is non-profit.
-- The page opens on the map. Three days back, five ahead.
+- The page opens on the map. Two days back, five ahead.
 - Standard notation, assuming the diver knows it: wind from and gusts, swell from and period, current set.
 - A pin for a site; the pulsing dot only for the diver's own location.
