@@ -1539,6 +1539,8 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .hcard.tcn{padding:16px;display:flex;flex-direction:column;justify-content:flex-start;gap:12px}
 .tcn.htr{color:#fff;background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 62%,#00131a) 0%,color-mix(in srgb,var(--accent) 28%,#00131a) 100%);box-shadow:0 10px 26px -14px color-mix(in srgb,var(--accent) 70%,#000);isolation:isolate}
 .tcn .hc-head b{color:#fff}.tcn .hc-head i{color:rgba(255,255,255,.7)}
+.hcard.tcn{isolation:isolate}
+.tcn-land{position:absolute;z-index:-1;pointer-events:none;opacity:0;transition:opacity .5s;--fade:radial-gradient(closest-side,#000 20%,#0009 55%,transparent),linear-gradient(#000 var(--cut0,80%),transparent var(--cut,100%));-webkit-mask-image:var(--fade);mask-image:var(--fade);-webkit-mask-composite:source-in;mask-composite:intersect}.tcn-land.ok{opacity:1}
 .tcn-rose .fl{animation:tcnfl 1.2s linear infinite}@keyframes tcnfl{to{stroke-dashoffset:-4.8}}@media (prefers-reduced-motion:reduce){.tcn-rose .fl{animation:none}}
 .tcn-rose{display:block!important;position:absolute!important;right:44px;top:10px;width:72px;height:72px;pointer-events:none}.tcn-rose svg{display:block;width:100%;height:100%;overflow:visible}
 .tcn-at{display:flex!important;flex-direction:column;align-items:flex-start;gap:0;margin:-9px 0 0;padding-right:96px}   /* 3 under the title, as the critter's name */
@@ -5403,7 +5405,19 @@ function homeFit(root){   // root: a copy of Home riding in under the finger, at
 function tcnRose(tc){   // the arrows take the room between the top of the slate and the figures, beside the name
   const r=tc.querySelector('.tcn-rose'),f=tc.querySelector('.tcn-figs'),a=tc.querySelector('.tcn-at');if(!r||!f)return;
   const t=10,av=f.offsetTop-12-t,sz=Math.round(clamp(Math.min(av,tc.clientWidth*.4),40,220));
-  r.style.width=r.style.height=sz+'px';r.style.top=Math.round(t+Math.max(0,av-sz)/2)+'px';if(a)a.style.paddingRight=(sz+48)+'px'}
+  r.style.width=r.style.height=sz+'px';r.style.top=Math.round(t+Math.max(0,av-sz)/2)+'px';if(a)a.style.paddingRight=(sz+48)+'px';
+  tcnLand(tc,tc.clientWidth-44-sz/2,t+Math.max(0,av-sz)/2+sz/2,sz,f.offsetTop)}
+async function tcnLand(tc,cx,cy,sz,fy){   // a little of the coast round the site, under the arrows, fading out into the slate as a post's map does
+  const c=tc.querySelector('.tcn-land');if(!c)return;const D=Math.round(Math.min(sz*2.3,tc.clientWidth*.7)),lat=+c.dataset.lat,lon=+c.dataset.lon,dpr=Math.min(2,devicePixelRatio||1);
+  const top=Math.round(cy-D/2),cut=clamp((fy-6-top)/D,0,1);   // gone before the figures
+  c.style.cssText=`width:${D}px;height:${D}px;left:${Math.round(cx-D/2)}px;top:${top}px;--cut:${(cut*100).toFixed(1)}%;--cut0:${(Math.max(0,cut-.22)*100).toFixed(1)}%`;
+  const k=[lat,lon,D,dpr].join('|');if(c.dataset.k===k)return;c.dataset.k=k;
+  const kx=111.32*Math.cos(lat*Math.PI/180),s=D/2/4.5,V={W:D,H:D,s,kx,lat,lon,px:D/2,py:D/2,dLon:(D/2+10)/s/kx,dLat:(D/2+10)/s/110.57};   // 9 km across
+  const paths=await cndLandPaths(V).catch(()=>[]);if(!c.isConnected||c.dataset.k!==k)return;
+  const m=TLAND.get(k);if(m){c.width=m.width;c.height=m.height;c.getContext('2d').drawImage(m,0,0);c.classList.add('ok');return}
+  c.width=D*dpr;c.height=D*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);cndLandDraw(x,V,paths,'rgba(255,255,255,.13)','rgba(255,255,255,.42)');
+  const keep=document.createElement('canvas');keep.width=c.width;keep.height=c.height;keep.getContext('2d').drawImage(c,0,0);TLAND.clear();TLAND.set(k,keep);c.classList.add('ok')}
+const TLAND=new Map();
 window.addEventListener('resize',()=>{if($('#app .stack.hg')){homeFit();homeBub()}});
 new ResizeObserver(()=>{if($('#app .stack.hg')){homeFit();homeBub()}}).observe($('#topTint'));
 document.addEventListener('touchmove',e=>{if(e.cancelable&&document.documentElement.classList.contains('cvlock')&&!e.target.closest('#pop,#popback,#sheetRoot,#modalRoot,dialog'))e.preventDefault()},{passive:false});   // the conditions map holds still: the phone ignores overflow on the page and would bounce it
@@ -7229,7 +7243,7 @@ function toolCond(){
   const html=`<button class="hcard htr tcn" data-act="cnd-open" aria-label="Conditions${at?' at '+esc(at.name):''}">
 <span class="hc-head"><b>Conditions</b><i aria-hidden="true">›</i></span>
 <span class="tcn-at"><b>${at?esc(at.name):'Choose a dive site'}</b>${sk?`<span>${skyIcon(sk,f.day)}${fTa(f.ta)}</span>`:''}</span>
-${f?cndRose(f):'<span class="tcn-rose"></span>'}<span class="tgl-figs tcn-figs">${fig(f?unitSm(fKn(f.ws))+cndDr(f.wd):'–','Wind',f&&cndLv.w(f.ws))}${fig(f?unitSm(fSw(f.sh))+cndDr(f.sd):'–','Swell'+(f&&f.sp?' '+Math.round(f.sp)+' s':''),f&&cndLv.s(f.sh))}${fig(f?unitSm(fKnC(f.cv))+cndDr(f.cv!=null?f.cd:null):'–','Current',f&&cndLv.c(f.cv))}</span>
+${at?`<canvas class="tcn-land" data-lat="${at.lat}" data-lon="${at.lon}" aria-hidden="true"></canvas>`:''}${f?cndRose(f):'<span class="tcn-rose"></span>'}<span class="tgl-figs tcn-figs">${fig(f?unitSm(fKn(f.ws))+cndDr(f.wd):'–','Wind',f&&cndLv.w(f.ws))}${fig(f?unitSm(fSw(f.sh))+cndDr(f.sd):'–','Swell'+(f&&f.sp?' '+Math.round(f.sp)+' s':''),f&&cndLv.s(f.sh))}${fig(f?unitSm(fKnC(f.cv))+cndDr(f.cv!=null?f.cd:null):'–','Current',f&&cndLv.c(f.cv))}</span>
 <span class="tcn-days${d?'':' wait'}">${days}</span></button>`;
   // drawn at once next time from the last one, while the new figures are worked out
   const mk=at?at.lat+','+at.lon:'';
