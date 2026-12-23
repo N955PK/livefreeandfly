@@ -12,11 +12,11 @@ Status: sample pages were mocked up and reviewed. Not built yet.
    years, each over a thin accent rule. A world map, drawn from `land.txt` (x = (lon+180)·200,
    y = (84−lat)·200), with a dot for each place on the map. The date range under it. Depth is a plain
    fact like the others and is never singled out.
-2. **Summary.** Dives and hours by year. Certifications, drawn with `certCard`. Places grouped by
+2. **Summary.** Dives and hours by year. Certifications in plain text: agency and level, then the date certified and the card number. Places grouped by
    country, with each country's flag and three-letter code. Computers used.
 3. **Dives**, in one of three layouts:
    - **One per page.** Number, site, place, date, and entry time; the depth chart from `profChart`
-     (light theme, vector, temperature lines included); a grid of nine facts (max and average depth,
+     (light theme, vector, temperature lines included; the diver's own profile only, no buddies' profiles); a grid of nine facts (max and average depth,
      duration, water, gas, pressure, breathing rate, gradient factors, computer); buddies; notes, or
      ruled lines when there are none; up to three photos in the space below; and signature lines
      (buddy or instructor, signature, cert number). A dive that already has a buddy sign-off
@@ -42,6 +42,10 @@ Status: sample pages were mocked up and reviewed. Not built yet.
   or rows wrap and run into the footer.
 - Photos sit in a row of three under the notes on the one-per-page layout. A saved buddy sign-off
   replaces the empty signature lines.
+
+- Dives run in increasing order everywhere: oldest first, dive 1 at the front.
+- The logbook is made by code from the logbook's own data, the same every time. Nothing is written
+  or summarized by AI.
 
 ## The export sheet
 
