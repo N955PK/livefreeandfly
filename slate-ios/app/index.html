@@ -4773,7 +4773,7 @@ function render(){
   if(r.name==='emergency')emFresh()
   if(r.name==='conditions')cndEnter();
   if(r.name==='species')spcMap();
-  if(r.name==='dive'){diveSiteFill();preDive();buddyDivesEnter()}
+  if(r.name==='dive'){diveSiteFill();preDive();buddyDivesEnter();diveCond(dive)}
   if(BUDR.includes(r.name)){drawBuddyTraces(app);budEnter();buddyDivesEnter()}
   thumbs(NOENTER&&TAB_ORDER.includes(r.name));
   // a dive's profile draws itself when the dive is opened, not each time its page is drawn again
@@ -5596,6 +5596,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
   const groups=[
     ['Conditions',[['Type',MODES[d.mode]||null],['Water',d.water==='fresh'?'Fresh':'Salt'],['Visibility',d.vis!=null?fD(d.vis,0):null],['Current',d.current?d.current.charAt(0).toUpperCase()+d.current.slice(1):null],['Entry',d.entry],['Surface pressure',d.surfP?Math.round(d.surfP*1000)+' mbar':null,dcEd(d,'surfP')],
       ['Discipline',d.mode==='free'?d.fdDisc:null],['Dives in session',d.mode==='free'?d.fdCount:null],['Longest breath-hold',d.mode==='free'&&d.fdHold?holdText(d.fdHold):null]]],
+    ['Model conditions',condRows(d)],
     ['Equipment',[['Suit',d.suit],['Weight',d.weight!=null?Math.round(wv(d.weight)*10)/10+' '+wu():null],...gases.map((g,k)=>[gases.length>1?'Tank '+(k+1)+(g.name?' ('+g.name+')':''):'Tank',tankName(g)]),['Gear',gearOf(d).filter(g=>!isSuit(g)).map(g=>g.name).join(', ')]]],
     ['Dive computer',[['Model',c.model],['Profile',d.buddyProf?'From a buddy’s computer':null],['Logging rate',logRate(d.profile)],['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):null,dcEd(d,'gfLo')||dcEd(d,'gfHi')],['Battery',c.bat0!=null?c.bat0+'%'+(c.bat1!=null?' → '+c.bat1+'%':''):null],['Serial number',c.serial,dcEd(d,'serial')],['Firmware',c.fw,dcEd(d,'fw')]]]
   ].map(([t,rows])=>[t,rows.filter(x=>x[1]!=null&&x[1]!=='')]).filter(x=>x[1].length);
@@ -7029,6 +7030,43 @@ function toolCondLoad(at){
   const k=at.lat+','+at.lon;if(CND.tile&&CND.tile.at===k)return;CND.tile={at:k};
   Promise.all([cndGet(at.lat,at.lon),cndView(at)]).then(([d,V])=>{if(CND.tile.at!==k)return;CND.tile={at:k,d,V};toolCondPaint()},()=>{if(CND.tile.at===k){CND.tile={at:k,err:1};toolCondPaint()}})}
 function toolCondPaint(){const c=$('#app .tgc');if(c&&route().name==='tools'){c.outerHTML=toolCond();homeFit()}}
+/* On a dive: the model's conditions for the hour it started, fetched once when the dive is opened and kept on it as d.cond.
+   Within the last 92 days and with a position; a dive moved to another place or time is fetched again. What the diver entered wins. */
+const condSrc=d=>{const g=siteGeo(d);return g&&isFinite(g.lat)&&isFinite(g.lon)?d.start.slice(0,13)+'|'+cndRound(+g.lat).toFixed(2)+','+cndRound(+g.lon).toFixed(2):''};
+const COND_ASK=new Set();
+function diveCond(d){
+  if(!CNDON()||!d||!d.start)return;const src=condSrc(d);if(!src||d.cond&&d.cond.src===src||COND_ASK.has(d.id+src))return;
+  const day=d.start.slice(0,10),age=(Date.now()-new Date(d.start).getTime())/864e5;if(!(age>0.08&&age<92))return;   // over, and still within the models' reach
+  COND_ASK.add(d.id+src);
+  const g=siteGeo(d),la=cndRound(+g.lat),lo=cndRound(+g.lon),q=`&start_date=${day}&end_date=${day}&timezone=auto`,J=u=>fetch(u).then(r=>r.ok?r.json():Promise.reject(r.status));
+  Promise.all([J(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction,sea_surface_temperature,sea_level_height_msl&wind_speed_unit=ms&cell_selection=sea${q}`).catch(()=>null),
+    J(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn${q}`).catch(()=>null),
+    cndView({lat:+g.lat,lon:+g.lon}).catch(()=>null)]).then(([m,w,V])=>{
+    if(!m&&!w)return;   // no signal: tried again the next time the dive is opened
+    const h=+d.start.slice(11,13)+(+d.start.slice(14,16)||0)/60,M=m&&m.hourly,Wh=w&&w.hourly,at=a=>a?cndAt(a,h):null,ix=Math.min(23,Math.round(h));
+    const c={src,v:1};
+    if(M){const sd=cndAng(M.swell_wave_direction,h),sh=at(M.swell_wave_height);
+      let lee=0;if(V&&V.land&&sd!=null){const a=(sd+180)*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);for(let km=.6;km<20;km+=.4)if(V.land(V.px-sx*km*V.s,V.py-sy*km*V.s)){lee=Math.max(0,1-km/24);break}}
+      Object.assign(c,{sh:sh==null?null:sh*(1-lee*.9),sp:at(M.swell_wave_period),sd,cv:at(M.ocean_current_velocity)==null?null:at(M.ocean_current_velocity)*1.94384,cd:cndAng(M.ocean_current_direction,h),sst:at(M.sea_surface_temperature)});
+      const T=M.sea_level_height_msl;if(T&&T.some(x=>x!=null)){const v=T.filter(x=>x!=null),hi=Math.max(...v),lo2=Math.min(...v),x=at(T),r=hi-lo2,dx=(cndAt(T,h+.5)??x)-(cndAt(T,h-.5)??x);
+        c.tide=r<.05?null:x>hi-r*.12?'High':x<lo2+r*.12?'Low':dx>0?'Rising':'Falling'}}
+    if(Wh){const wd=cndAng(Wh.wind_direction_10m,h);let wf=1;
+      if(V&&V.land&&wd!=null){const a=wd*Math.PI/180,ux=Math.sin(a),uy=-Math.cos(a);for(let km=.6;km<12;km+=.4)if(V.land(V.px+ux*km*V.s,V.py+uy*km*V.s)){wf=Math.min(1,.72+km/42);break}}
+      Object.assign(c,{ws:at(Wh.wind_speed_10m)==null?null:at(Wh.wind_speed_10m)*wf,wg:at(Wh.wind_gusts_10m)==null?null:at(Wh.wind_gusts_10m)*wf,wd,ta:at(Wh.temperature_2m),code:Wh.weather_code[ix],day:Wh.is_day[ix]})}
+    const x=S.dives.find(y=>y.id===d.id);if(!x||condSrc(x)!==src)return;
+    x.cond=c;save();
+    if(route().name==='dive'&&route().id===x.id&&UI.dt==='details')render()})}
+/* the model's rows for a dive's Details, in a card of their own beside what the diver logged */
+function condRows(d){
+  const c=d.cond;if(!c||c.src!==condSrc(d))return[];
+  const tag='',sk=skyOf(c.code);
+  return[
+    sk||c.ta!=null?['Weather',[sk?skyWord(sk,c.day):'',c.ta!=null?fTa(c.ta)+tu().slice(1):''].filter(Boolean).join(' · '),tag]:null,
+    c.ws!=null?['Wind',fKn(c.ws)+(c.wd!=null?' '+C16(c.wd):'')+(c.wg!=null?' · G'+Math.round(c.wg):''),tag]:null,
+    c.sh!=null?['Swell',fSw(c.sh)+(c.sp?' '+C16(c.sd)+' · '+Math.round(c.sp)+' s':''),tag]:null,
+    c.cv!=null?['Current, offshore',fKnC(c.cv)+(c.cd!=null?' · Set '+C16(c.cd):''),tag]:null,
+    c.sst!=null?['Surface water',fT(c.sst),tag]:null,
+    c.tide?['Tide',c.tide,tag]:null].filter(Boolean)}
 /* the places menu: you, this site, the sites near it, and any site by name */
 function cndMenu(){
   const a=CND.at,ps=cndPlaces(),here=cndHere();
