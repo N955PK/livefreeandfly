@@ -27,13 +27,10 @@ directly: it sends `Access-Control-Allow-Origin: *`, checked from here. One call
 - **The coast caveat**, in their words: "Accuracy at coastal areas is limited." Models choose the nearest sea cell: the
   Bonaire test snapped about 4 km offshore. That is fine for "is a swell coming", but not a promise about a cove.
 
-**Licence: one thing to settle first.**
-- The data is CC BY 4.0, so it may be used, commercial use included, with credit.
-- The free API, though, is for non-commercial use only. Open-Meteo's own example of non-commercial use is
-  "private or non-profit apps that do not have subscriptions or advertising". Slate has neither, but it is on the App
-  Store.
-- Ask info@open-meteo.com before building. If they say it needs a plan, API Standard is 1M calls a month on
-  `customer-api.open-meteo.com` with a key. That key would live in the app.
+**Licence: settled.**
+- The data is CC BY 4.0, used with credit.
+- Slate uses the free API: it is a non-profit app with no subscriptions or advertising, which Open-Meteo's terms count
+  as non-commercial.
 - Free limits are per IP, and so per phone: 600 calls a minute and 10,000 a day. Slate would use a handful a day.
 - **Attribution:** a line on the conditions card, "Data: Open-Meteo, Copernicus, NOAA, DWD, ECMWF", linking to their
   page.
@@ -128,19 +125,15 @@ Slate contacts no outside data service today, so this needs care.
 
 ## Build order
 
-1. Settle the licence with Open-Meteo.
-2. Site guide card: wind, swell, current, water, and tide, five days each way, with caching.
-3. "Your visibility here" on the site card, from the dive form's Visibility.
-4. The Tools slate.
-5. Conditions saved on dives automatically.
-6. Look at the satellite clarity data and NOAA US data (research).
+1. Site guide card: wind, swell, current, water, and tide, five days each way, with caching.
+2. "Your visibility here" on the site card, from the dive form's Visibility.
+3. The Tools slate.
+4. Conditions saved on dives automatically.
+5. Look at the satellite clarity data and NOAA US data (research).
 
 ## Decided
 
 - Knots for wind and current everywhere.
 - Conditions on a dive are filled in automatically.
 - The Tools slate shows a summary for each of the next five days, not one word for all five.
-
-## Open decision
-
-- Build on the free API now, or wait for Open-Meteo's answer?
+- The free Open-Meteo API: Slate is non-profit.
