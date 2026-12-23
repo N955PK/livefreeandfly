@@ -301,6 +301,7 @@ table.t tr:last-child td{border-bottom:0}
 .note.warn{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent)}
 .meter{height:8px;border-radius:5px;background:var(--surface2);overflow:hidden}
 .meter i{display:block;height:100%;background:var(--accent)}
+.lbk{margin-bottom:14px}.lbk .sw .btn{padding:5px 14px}.lbw b{display:block;margin-bottom:10px}
 .meter.dl{margin-top:12px}.meter.dl i{transition:width .3s ease}
 .empty{text-align:center;padding:30px 12px}
 .empty h2{margin:10px 0 6px}
@@ -4947,8 +4948,8 @@ const DANR=(()=>{const m=new Map(),put=(k,l)=>l.split(' ').forEach(c=>m.set(c,k)
   put('sa','ZAF NAM BWA ZWE MOZ MDG MUS SYC TZA KEN REU MYT COM AGO ZMB MWI LSO SWZ');return m})();
 const danZone=(lat,lon)=>lon<-30?(lat>=24.5?'us':'lac'):lat>34&&lon<45?'eu':lat>=10&&lon<60?'eu':lat<10&&lon>-20&&lon<55?'sa':'ap';   // for a country not listed above
 const iso3Of=label=>{const k=x=>x.trim().toLowerCase().replace(/[’']/g,"'"),a=String(label||'').split(','),t=a[a.length-1].trim();
-  if(/^[A-Z]{3}$/.test(t))return t;if(/^[A-Z]{2}$/.test(t)&&a.length>1&&[...USST.values()].includes(t))return 'USA';if(a.length>1&&USST.has(k(t)))return 'USA';return CTRY.get(k(t))||ISLES.get(k(t))||null};   // two letters are a US state, never a country: countries go by three
-const ISLES=new Map([['grand cayman','CYM'],['turks & caicos','TCA'],['st. lucia','LCA'],['galápagos','ECU'],['bora bora','PYF'],['malta & gozo','MLT'],['azores','PRT']]);   // the map's own places that name no country
+  if(/^[A-Z]{3}$/.test(t))return t;if(/^[A-Z]{2}$/.test(t)&&a.length>1&&[...USST.values()].includes(t))return 'USA';if(a.length>1&&USST.has(k(t)))return 'USA';return CTRY.get(k(t))||ISLES.get(k(t))||(USST.has(k(t))?'USA':null)};   // two letters are a US state, never a country: countries go by three
+const ISLES=new Map([['grand cayman','CYM'],['turks & caicos','TCA'],['st. lucia','LCA'],['galápagos','ECU'],['bora bora','PYF'],['malta & gozo','MLT'],['azores','PRT'],['tahiti','PYF'],['tahiti iti','PYF']]);   // the map's own places that name no country
 /* Where the phone is: asked for only from a tap, or once it is allowed, and kept on the phone */
 const HERE={at:null,t:0,state:null};
 const FIX_AGE=5*60*1000;
@@ -7771,7 +7772,8 @@ function batchAction(){
   <div class="batch-places"></div>
   <div class="opt"><b class="sp">Dive site</b><button class="btn sm" data-act="batch-site">Change site</button></div>
   ${shared?`<p class="small muted">Location and site changes update ${shared} shared ${shared===1?'post':'posts'}.</p>`:''}
-  <div class="opt"><b class="sp">Buddies</b><div class="row"><button class="btn sm" data-act="batch-add" aria-label="Add buddies">Add</button><button class="btn sm" data-act="batch-remove" aria-label="Remove buddies">Remove</button></div></div></div></div>`)
+  <div class="opt"><b class="sp">Buddies</b><div class="row"><button class="btn sm" data-act="batch-add" aria-label="Add buddies">Add</button><button class="btn sm" data-act="batch-remove" aria-label="Remove buddies">Remove</button></div></div>
+  <div class="opt"><b class="sp">Logbook</b><button class="btn sm" data-act="batch-pdf">PDF</button></div></div></div>`)
   const input=$('#batch-place'),suggestions=$('.batch-places'),apply=$('[data-act=batch-apply]');
   const recent=[...new Set(sorted().reverse().map(d=>d.place||d.loc||d.siteMatch?.regionName).filter(Boolean))];
   const places=[...new Set([...recent,...GAZ.map(g=>g[0])])];
@@ -8191,7 +8193,12 @@ const ACT={
     saveFile('slate-example.csv',rows.map(r=>r.map(x=>/[",\n]/.test(String(x))?'"'+String(x).replace(/"/g,'""')+'"':x).join(',')).join('\r\n')+'\r\n')},
   'cloud-on':()=>{if(S.settings.cloud)return;if(!CL.avail){toast('iCloud Drive is off for Slate on this device');return}S.settings.cloud=true;CL.at=0;CL.err='';save();render();cloudSync()},
   'cloud-off':()=>{if(!S.settings.cloud)return;S.settings.cloud=false;clearTimeout(CL.t);CL.t=0;save();render()},
-  'export':()=>tericDlg('Export',`<div class="exl"><button class="btn${backupAge()===0?'':' primary'}" data-act="export-json"><b>Slate backup</b><i>.json</i></button><button class="btn" data-act="export-uddf"><b>UDDF</b><i>.uddf</i></button><button class="btn" data-act="export-csv"><b>Spreadsheet</b><i>.csv</i></button></div>`),
+  'export':()=>tericDlg('Export',`<div class="exl"><button class="btn${backupAge()===0?'':' primary'}" data-act="export-json"><b>Slate backup</b><i>.json</i></button><button class="btn" data-act="export-uddf"><b>UDDF</b><i>.uddf</i></button><button class="btn" data-act="export-csv"><b>Spreadsheet</b><i>.csv</i></button><button class="btn" data-act="export-pdf"><b>Logbook</b><i>.pdf</i></button></div>`),
+  'export-pdf':()=>lbOpen(),
+  'batch-pdf':()=>{const ids=[...SH.ids];closeSheet();lbOpen(ids)},
+  'lb-set':el=>{LBK.dv=$('#lb-d')?.value??LBK.dv;LBK[el.dataset.k]=el.dataset.v;lbDlg()},
+  'lb-tog':el=>{const k=el.dataset.k;LBK[k]=!LBK[k];el.setAttribute('aria-checked',LBK[k])},
+  'lb-make':()=>lbMake(),
   'export-json':async()=>{exDone();if(!await saveFile('slate-backup-'+fileStamp()+'.json',await backupWithPhotos()))return;S.settings.lastBackup=new Date().toISOString();S.settings.backupSnooze=0;save();render()},
   'export-uddf':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.uddf',toUDDF())},
   'export-csv':()=>{exDone();saveFile('slate-dives-'+fileStamp()+'.csv',toCSV())},
@@ -8477,6 +8484,132 @@ async function dcDone(got,fps,failed){
   tericDlg('Dive computer',trBody(msg,`<div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">${failed?'<button class="btn" data-act="teric-copy">Copy details</button>':''}<button class="btn primary" data-act="modal-cancel">Done</button></div>`));
 }
 function exDone(){if($('#modalRoot .exl'))confirmBox.close()}
+/* ---- the logbook as a PDF: a cover, a summary, then the dives, oldest first. Made by code from the logbook's own data, the same
+   every time. Each page is a fixed-size .pg section; the iPhone app captures them one by one, a browser prints them. */
+let LBK={lay:'one',ph:true,sg:true,dv:'',paper:''};
+const lbAll=()=>sorted().filter(d=>disc(d)==='scuba');
+function lbOpen(ids){
+  LBK.ids=ids||null;LBK.dv=ids?'sel':'';
+  if(!LBK.paper){let r='';try{r=new Intl.Locale(navigator.language).maximize().region||''}catch(e){}LBK.paper=['US','CA','MX','PH','CL','CO','VE','GT','PR','CR','DO','SV','NI','PA','HN'].includes(r)?'Letter':'A4'}
+  lbDlg()}
+function lbDlg(){
+  const yrs=[...new Set(lbAll().map(d=>d.start.slice(0,4)))].reverse();
+  const sw=(k,o)=>`<div class="sw">${o.map(([v,l])=>`<button class="btn ${LBK[k]===v?'on':''}" data-act="lb-set" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const tg=(k,l)=>`<div class="sr"><span>${l}</span><button role="switch" aria-label="${l}" data-act="lb-tog" data-k="${k}" aria-checked="${!!LBK[k]}"></button></div>`;
+  tericDlg('Logbook',`<div class="sf-settings lbk"><div class="sr"><span>Dives</span><select id="lb-d" aria-label="Dives">${LBK.ids?`<option value="sel"${LBK.dv==='sel'?' selected':''}>${LBK.ids.length} selected</option>`:''}<option value=""${LBK.dv===''?' selected':''}>All</option>${yrs.map(y=>`<option${LBK.dv===y?' selected':''}>${y}</option>`).join('')}</select></div>
+<div class="sr"><span>Layout</span>${sw('lay',[['one','Full'],['two','Half'],['table','Table']])}</div>
+${LBK.lay==='one'?tg('ph','Photos')+tg('sg','Signature lines'):''}<div class="sr"><span>Paper</span>${sw('paper',[['Letter','Letter'],['A4','A4']])}</div></div>
+<button class="btn primary wide" data-act="lb-make">Make PDF</button>`)}
+async function lbMake(){
+  const v=$('#lb-d')?.value??LBK.dv;LBK.dv=v;
+  const all=lbAll(),ds=v==='sel'?all.filter(d=>LBK.ids.includes(d.id)):v?all.filter(d=>d.start.startsWith(v)):all;
+  if(!ds.length){toast('No dives to put in it');return}
+  const P=nativePlugin('SlateInbox'),C=window.Capacitor,native=!!(C&&C.isNativePlatform&&C.isNativePlatform());
+  if(native&&!(P&&typeof P.pdf==='function')){toast('Update Slate to make a PDF');return}
+  tericDlg('Logbook','<div class="lbw"><b>Making your logbook</b><div class="meter dl"><i id="lb-m" style="width:0%"></i></div></div>');
+  let html;try{html=await logbookHtml(ds,LBK,f=>{const m=$('#lb-m');if(m)m.style.width=Math.round(f*100)+'%'})}
+  catch(e){confirmBox.close();toast('Could not make the logbook');return}
+  const name='slate-logbook-'+fileStamp()+'.pdf';
+  if(native){try{const r=await P.pdf({html,name});confirmBox.close();if(r?.done)toast('Saved '+name)}catch(e){confirmBox.close();toast('Could not make the PDF'+(e?.message?': '+e.message:''))}return}
+  confirmBox.close();
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  f.onload=()=>setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('Could not print')}setTimeout(()=>f.remove(),60000)},300);
+  document.body.appendChild(f);f.srcdoc=html}
+const lbShrink=src=>new Promise(ok=>{const i=new Image();i.onload=()=>{const k=Math.min(1,900/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.naturalWidth*k));c.height=Math.max(1,Math.round(i.naturalHeight*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};i.onerror=()=>ok(null);i.src=src});
+async function lbPhoto(v){try{if(isRef(v))v=await PHOTO.data(v,900,.82);return v?await lbShrink(v):null}catch(e){return null}}
+async function logbookHtml(ds,o,prog=()=>{}){
+  const nums=diveNums(),name=S.settings.fullName||S.certs.find(c=>c.name)?.name||ME()?.name||'',a4=o.paper==='A4';
+  const buds=d=>[...new Set([...(d.buddy||'').split(',').map(x=>x.trim()),...(d.slateBuddies||[]).map(b=>b&&b.name)].filter(Boolean))].join(', ');
+  const where=d=>placeShort(d.siteMatch?sitePlace(d):(d.place||''));
+  const co=d=>{const m=d.siteMatch;return m&&m.lat!=null?m:d.lat!=null?{lat:d.lat,lon:d.lon}:null};
+  const ids=new Set(ds.map(d=>d.id)),tot=ds.reduce((a,d)=>a+(d.duration||0),0),yrs=[...new Set(ds.map(d=>d.start.slice(0,4)))];
+  const places=new Map(),pc=new Map();
+  ds.forEach(d=>{const w=where(d);if(!w)return;places.set(w,(places.get(w)||0)+1);if(!pc.get(w)){const m=co(d);pc.set(w,iso3Of(w)||(m&&nearCountry(m)?.c)||'')}});
+  const ctry=new Map();for(const [w,n] of places){const c=pc.get(w)||'';ctry.set(c,(ctry.get(c)||[]).concat([[w,n]]))}
+  const flag=iso=>{const c=iso&&[...ISO2].find(([,v])=>v===iso)?.[0];return c?Array.from(c,ch=>String.fromCodePoint(127397+ch.charCodeAt(0))).join(''):''};
+  const land=await landFetch()||'',pts=mapData().groups.filter(g=>g.dives.some(d=>ids.has(d.id))).map(g=>[+g.lat,+g.lon]).filter(([a,b])=>isFinite(a)&&isFinite(b));
+  const map=`<svg class="wmap" viewBox="0 1600 72000 26400" preserveAspectRatio="xMidYMid meet"><path d="${land}" fill="#dfe7ea"/>${pts.map(([la,lo])=>`<circle cx="${((lo+180)*200).toFixed(0)}" cy="${((84-la)*200).toFixed(0)}" r="560" fill="#087A75" fill-opacity=".85" stroke="#fff" stroke-width="120"/>`).join('')}</svg>`;
+  let pn=1;const foot=()=>`<div class="ft"><span>${esc(name?name+' · ':'')}Slate logbook</span><span>${++pn}</span></div>`;
+  const facts=(d,an,compact)=>{const br=breathing(d,an),g=(d.gases||[])[0]||{};
+    const avg=an&&an.depth&&an.depth.length?an.depth.reduce((a,v)=>a+v,0)/an.depth.length:d.avgDepth;
+    const rows=[['Max depth',fD(d.maxDepth,0)],['Average depth',fD(avg,0)],['Duration',fMin(d.duration)],['Water',fT(an&&an.tMin!=null?an.tMin:d.tMin)],
+      ['Gas',g.o2?(g.o2===21&&!g.he?'Air':g.he?g.o2+'/'+g.he:'EAN'+g.o2):'–'],['Pressure',g.p0!=null?fP(g.p0)+' → '+fP(g.p1):'–'],['Breathing',br?fSAC(br.l):'–'],
+      ['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):'–'],['Computer',d.computer?.model||'–']];
+    return `<dl class="facts${compact?' c':''}">${(compact?rows.slice(0,6):rows).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`};
+  const head=d=>`<div class="dh"><div class="dn">${nums.get(d.id)||''}</div><div class="dt"><b>${esc(d.site||'Untitled dive')}</b><span>${esc([where(d),fDate(d.start)+' · '+fTime(d.start)].filter(Boolean).join(' · '))}</span></div></div>`;
+  let ck=0;const chart=(d,an)=>{if(!an||!(d.profile||[]).length)return '';const g=grpProfiles,k=++ck;grpProfiles=()=>[];   // the diver's own profile only
+    try{return profChart(an,d).replace(/\sid="pc"/,'').replace(/id="([^"]+)"/g,(m,a)=>`id="${a}-${k}"`).replace(/url\(#([^)]+)\)/g,(m,a)=>`url(#${a}-${k})`).replace(/href="#([^"]+)"/g,(m,a)=>`href="#${a}-${k}"`)}catch(e){return ''}finally{grpProfiles=g}};
+  const sign=`<div class="sgn"><div><span>Buddy or instructor</span></div><div><span>Signature</span></div><div><span>Cert number</span></div></div>`;
+  const pages=[];
+  pages.push(`<section class="pg cover"><div class="mk"></div><div class="kick">Dive logbook</div>${name?`<h1>${esc(name)}</h1>`:'<h1></h1>'}
+<div class="cstats"><div><b>${ds.length}</b><i>${ds.length===1?'Dive':'Dives'}</i></div><div><b>${Math.round(tot/60)} h</b><i>Underwater</i></div><div><b>${places.size}</b><i>${places.size===1?'Place':'Places'}</i></div><div><b>${yrs[0]===yrs[yrs.length-1]?yrs[0]:yrs[0]+'–'+yrs[yrs.length-1]}</b><i>${yrs.length===1?'Year':'Years'}</i></div></div>
+${map}<div class="cdates">${fDate(ds[0].start)} to ${fDate(ds[ds.length-1].start)}</div></section>`);
+  const byY=yrs.map(y=>{const a=ds.filter(d=>d.start.startsWith(y));return[y,a.length,Math.round(a.reduce((s,d)=>s+(d.duration||0),0)/6)/10]});
+  const certs=certsSorted().slice().reverse(),cmax=Math.max(3,9-byY.length);
+  let room=30,more=0;const plHtml=[...ctry].sort((a,b)=>b[1].reduce((s,x)=>s+x[1],0)-a[1].reduce((s,x)=>s+x[1],0)).map(([c,l])=>{
+    if(room<3){more+=l.length;return ''}room-=1.5;const rows=l.sort((a,b)=>b[1]-a[1]),fit=rows.slice(0,Math.floor(room));more+=rows.length-fit.length;room-=fit.length;
+    return `<div class="pl"><div class="plc">${c?flag(c)+' '+c:'Other'}</div>${fit.map(([w,n])=>`<div class="plr"><span>${esc(w)}</span><span>${n}</span></div>`).join('')}</div>`}).join('');
+  const comps=[...ds.reduce((m,d)=>{const k=d.computer?.model;if(k)m.set(k,(m.get(k)||0)+1);return m},new Map())].sort((a,b)=>b[1]-a[1]).slice(0,6);
+  pages.push(`<section class="pg"><h2>Summary</h2><div class="cols"><div><h3>By year</h3><table class="t"><tr><th>Year</th><th>Dives</th><th>Hours</th></tr>${byY.slice(-12).map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>
+${certs.length?`<h3>Certifications</h3>${certs.slice(0,cmax).map(c=>`<div class="crt"><b>${esc([c.agency,c.level].filter(Boolean).join(' '))}</b>${c.num?`<span>No. ${esc(c.num)}</span>`:''}${c.date?`<span>Certified ${esc(fDate(c.date))}</span>`:''}</div>`).join('')}${certs.length>cmax?`<div class="more">${certs.length-cmax} more</div>`:''}`:''}</div>
+<div>${places.size?`<h3>Places</h3>${plHtml}${more?`<div class="more">${more} more ${more===1?'place':'places'}</div>`:''}`:''}
+${comps.length?`<h3>Computers</h3>${comps.map(([k,n])=>`<div class="plr"><span>${esc(k)}</span><span>${n}</span></div>`).join('')}`:''}</div></div>${foot()}</section>`);
+  const step=async i=>{if(i%8===0){prog(i/ds.length);await new Promise(r=>setTimeout(r))}};
+  if(o.lay==='one')for(let i=0;i<ds.length;i++){await step(i);const d=ds[i],A=analysisFor(d);
+    const ph=o.ph?(await Promise.all((d.photos||[]).slice(0,3).map(lbPhoto))).filter(Boolean):[];
+    pages.push(`<section class="pg one${ph.length?' hasph':''}">${head(d)}<div class="ch">${chart(d,A)}</div>${facts(d,A)}
+<div class="nb"><div><h3>Buddies</h3><p>${esc(buds(d)||'–')}</p></div><div><h3>Notes</h3>${d.notes?`<p class="nt">${esc(d.notes)}</p>`:'<p class="lines"></p>'}</div></div>${ph.length?`<div class="ph">${ph.map(u=>`<img src="${u}" alt="">`).join('')}</div>`:''}${d.sig?`<div class="sgimg"><img src="${esc(d.sig)}" alt=""><span>${esc(d.sigName||'')}</span></div>`:o.sg?sign:''}${foot()}</section>`)}
+  else if(o.lay==='two')for(let i=0;i<ds.length;i+=2){await step(i);
+    pages.push(`<section class="pg two">${ds.slice(i,i+2).map(d=>{const a=analysisFor(d);return `<div class="half">${head(d)}<div class="ch">${chart(d,a)}</div>${facts(d,a,1)}<div class="bud"><b>Buddies</b> ${esc(buds(d)||'–')}</div></div>`}).join('<hr>')}${foot()}</section>`)}
+  else{const per=a4?28:26;for(let i=0;i<ds.length;i+=per){await step(i);
+    pages.push(`<section class="pg"><h2>Dives</h2><table class="t big"><tr><th>No.</th><th>Date</th><th>Site</th><th>Place</th><th>Depth</th><th>Time</th><th>Water</th><th>Buddies</th></tr>${ds.slice(i,i+per).map(d=>{const a=analysisFor(d);return `<tr><td>${nums.get(d.id)||''}</td><td>${fDate(d.start)}</td><td>${esc(d.site||'–')}</td><td>${esc(where(d)||'–')}</td><td>${fD(d.maxDepth,0)}</td><td>${fMin(d.duration)}</td><td>${fT(a&&a.tMin!=null?a.tMin:d.tMin)}</td><td>${esc(buds(d).split(',')[0])}</td></tr>`}).join('')}</table>${foot()}</section>`)}}
+  prog(1);
+  const chartCss=[...document.styleSheets].flatMap(x=>{try{return[...x.cssRules]}catch(e){return[]}}).filter(r=>r.selectorText&&/(^|[\s,(])(svg)?\.chart\b/.test(r.selectorText)).map(r=>r.cssText).join('\n');
+  const logo=getComputedStyle(document.documentElement).getPropertyValue('--logo').trim();
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name?name+' · ':'')}Slate logbook</title><style>
+@page{size:${a4?'A4':'letter'};margin:0}
+:root{--pw:${a4?'210mm':'8.5in'};--ph:${a4?'297mm':'11in'};--accent:#087A75;--ink:#14222b;--ink2:#4b5560;--muted:#626c78;--line:rgba(15,23,32,.10);--surface:#fff;--surface2:#eceff2;--bg:#fff;--amber:#B86E00;--coral:#CF3F34;--m-tmp:#2378CC;color-scheme:light}
+html,body{background:#fff;margin:0;padding:0;color:#14222b}
+body{font-family:"Avenir Next","Inter",system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:none}
+${chartCss}
+.chart .tip,.chart .cur{display:none}
+.pg{width:var(--pw);height:var(--ph);box-sizing:border-box;padding:.6in .65in .7in;position:relative;break-after:page;page-break-after:always;overflow:hidden}
+.pg:last-child{break-after:auto;page-break-after:auto}
+.ft{position:absolute;left:.65in;right:.65in;bottom:.4in;display:flex;justify-content:space-between;font-size:8.5pt;color:#7a8a93;border-top:1px solid #e3e9ec;padding-top:6px}
+h2{font-size:20pt;margin:0 0 18px;color:var(--accent);letter-spacing:-.01em}
+h3{font-size:8pt;text-transform:uppercase;letter-spacing:.08em;color:#7a8a93;margin:18px 0 8px;font-weight:600}
+.cover{display:flex;flex-direction:column;padding-top:1.5in}.cover .wmap{margin-top:.3in}
+.mk{width:54px;height:54px;background:var(--accent);-webkit-mask:${logo} center/contain no-repeat;mask:${logo} center/contain no-repeat}
+.kick{margin-top:28px;font-size:10pt;text-transform:uppercase;letter-spacing:.14em;color:#7a8a93;font-weight:600}
+.cover h1{font-size:40pt;margin:6px 0 34px;letter-spacing:-.02em;min-height:1px}
+.cstats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:46px}
+.cstats div{border-top:2px solid var(--accent);padding-top:8px}.cstats b{display:block;font-size:20pt}.cstats i{font-style:normal;font-size:9pt;color:#7a8a93}
+.wmap{width:100%;height:auto}.cdates{margin-top:18px;font-size:10pt;color:#7a8a93}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:36px}.cols h3:first-child{margin-top:0}
+table.t{width:100%;border-collapse:collapse;font-size:10pt}table.t th{text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:.06em;color:#7a8a93;font-weight:600;border-bottom:1px solid #cfd9de;padding:4px 6px 6px 0}
+table.t td{padding:6px 6px 6px 0;border-bottom:1px solid #edf1f3}table.t.big{table-layout:fixed}table.t.big td{font-size:8.5pt;padding:6.5px 6px 6.5px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.t.big th:nth-child(1){width:.35in}table.t.big th:nth-child(2){width:1in}table.t.big th:nth-child(3){width:1.75in}table.t.big th:nth-child(4){width:1.25in}table.t.big th:nth-child(5),table.t.big th:nth-child(6),table.t.big th:nth-child(7){width:.55in}
+.crt{padding:5px 0;border-bottom:1px solid #edf1f3;font-size:10pt}.crt b{display:block;font-weight:600}.crt span{display:block;font-size:9pt;color:#5b6b74;word-break:break-all}
+.more{font-size:9pt;color:#7a8a93;padding-top:6px}
+.pl{margin-bottom:12px}.plc{font-weight:700;font-size:10.5pt;margin-bottom:3px}.plr{display:flex;justify-content:space-between;gap:10px;font-size:10pt;padding:3px 0;border-bottom:1px solid #edf1f3}
+.plr span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh{display:flex;gap:16px;align-items:center;margin-bottom:14px}.dn{font-size:28pt;font-weight:700;color:var(--accent);min-width:.7in}
+.dt{min-width:0}.dt b{display:block;font-size:17pt;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dt span{font-size:10pt;color:#5b6b74}
+.ch .chart{width:100%;height:auto;display:block}.ch{margin:0 -4px 12px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:0 18px;margin:6px 0 4px}.facts div{border-bottom:1px solid #edf1f3;padding:7px 0;min-width:0}
+.facts dt{font-size:8pt;text-transform:uppercase;letter-spacing:.06em;color:#7a8a93;font-weight:600}.facts dd{margin:2px 0 0;font-size:12pt;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.facts.c{grid-template-columns:repeat(6,1fr);gap:0 10px}.facts.c dd{font-size:10.5pt}
+.nb{display:grid;grid-template-columns:1fr 2fr;gap:24px}.nb p{font-size:10.5pt;margin:0;white-space:pre-line}
+.nt{max-height:2.3in;overflow:hidden}.hasph .nt{max-height:1.1in}
+.lines{height:1.3in;background:repeating-linear-gradient(#fff 0 25px,#e3e9ec 25px 26px)}.hasph .lines{height:.8in}
+.sgn{display:grid;grid-template-columns:1.2fr 1.2fr 1fr;gap:16px;margin-top:22px}.sgn div{border-bottom:1px solid #9fb0b8;height:34px;position:relative}
+.sgn span{position:absolute;bottom:-16px;font-size:7.5pt;color:#7a8a93;text-transform:uppercase;letter-spacing:.06em}
+.two .half{height:4.6in;overflow:hidden}.two hr{border:0;border-top:1px dashed #cfd9de;margin:.15in 0 .2in}
+.two .dn{font-size:22pt}.two .dt b{font-size:14pt}.two .ch{margin-bottom:6px}
+.bud{font-size:9.5pt;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bud b{font-size:8pt;text-transform:uppercase;letter-spacing:.06em;color:#7a8a93;margin-right:6px}
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.ph img{width:100%;height:1.9in;object-fit:cover;border-radius:10px;display:block}
+.sgimg{margin-top:18px}.sgimg img{height:50px}.sgimg span{display:block;font-size:9pt;color:#5b6b74}
+</style></head><body>${pages.join('')}</body></html>`}
 function tericDlg(title,body){
   setPopB();
   const side=popSide(TAPPED&&document.contains(TAPPED)&&Date.now()-TAPPEDAT<1500?TAPPED:document.activeElement);

@@ -4,7 +4,7 @@ A printable logbook built on the phone from the diver's own dives: a cover, a su
 It should look like a well-made paper logbook and be good enough to show a dive shop as proof of
 experience. Nothing is uploaded.
 
-Status: sample pages were mocked up and reviewed. Not built yet.
+Status: built. Export → Logbook (.pdf), or Select dives → Next → Logbook.
 
 ## Contents
 
@@ -58,14 +58,15 @@ Starts from: the Export dialog ("Logbook (.pdf)") and the Select dives bar.
 
 1. Slate writes the logbook as one print-styled page (always light, Avenir Next), reusing the chart,
    card, and formatting code.
-2. iPhone: a small native addition lays the page out at the chosen paper size with real page breaks
-   (`UIPrintPageRenderer` with the web view's print formatter), draws the footers and page numbers,
-   and hands the PDF to the share sheet. Needs an Xcode rebuild.
+2. iPhone: `SlateInbox.pdf` loads the page in a web view kept out of sight, captures each `.pg` section
+   with `createPDF`, draws the pages at 72 points to the inch, and hands the PDF to the share sheet.
+   Needs an Xcode rebuild.
 3. Web: the same page in the browser's print dialog.
 4. Big logbooks are built in pieces with a progress bar; photos are shrunk first.
 
-## Open decisions
+## Defaults
 
-- Signature lines on by default?
-- Default layout: one per page or two?
-- Photos on by default?
+- Layout: one dive per page (Full). Half and Table are the other choices.
+- Photos and signature lines: on.
+- Paper: Letter in the Americas that use it, A4 elsewhere; the last choice is kept until the app closes.
+- Freedives are left out: their numbering is separate.

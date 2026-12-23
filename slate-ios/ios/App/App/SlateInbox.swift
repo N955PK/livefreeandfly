@@ -3,6 +3,7 @@ import PhotosUI
 import ImageIO
 import UniformTypeIdentifiers
 import Capacitor
+import WebKit
 
 /// Files shared into Slate from Files, iCloud Drive, Mail, or any share sheet ("Open in Slate"). The file is copied
 /// into the app's temporary folder and handed to the web app, which imports it the same way as the Import button.
@@ -18,6 +19,7 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
         CAPPluginMethod(name: "take", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tap", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "theme", returnType: CAPPluginReturnPromise)
     ]
 
@@ -172,6 +174,11 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
             call.reject("Nothing to save.")
             return
         }
+        offer(data, name: name, call: call)
+    }
+
+    /// Writes the file to the temporary folder and opens the share sheet on it.
+    private func offer(_ data: Data, name: String, call: CAPPluginCall) {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("slate-export", isDirectory: true)
         let url = folder.appendingPathComponent(name.replacingOccurrences(of: "/", with: "-"))
         do {
@@ -190,6 +197,27 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
             }
             vc.view.endEditing(true)
             vc.present(sheet, animated: true)
+        }
+    }
+
+    /// The logbook: a printable page made by the web app, one `.pg` section to a page, turned into a PDF and handed to the share sheet.
+    @objc func pdf(_ call: CAPPluginCall) {
+        guard let html = call.getString("html"), let name = call.getString("name") else {
+            call.reject("Nothing to save.")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let host = self.bridge?.viewController?.view else {
+                call.reject("Could not make the PDF.")
+                return
+            }
+            SlatePDFMaker(html: html).make(in: host) { data in
+                guard let data else {
+                    call.reject("Could not make the PDF.")
+                    return
+                }
+                self.offer(data, name: name, call: call)
+            }
         }
     }
 
@@ -236,6 +264,97 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
         }
         pending.append(["name": url.lastPathComponent, "path": dest.path])
         current?.notifyListeners("fileOpened", data: [:])
+    }
+}
+
+/// Lays the page out in a web view kept out of sight, captures each page, and draws the pages at print size: a page 96 CSS
+/// pixels to the inch becomes 72 points to the inch, so Letter is 612 by 792 points and A4 595 by 842.
+final class SlatePDFMaker: NSObject, WKNavigationDelegate {
+    private static var making = Set<SlatePDFMaker>()   // kept alive until done
+    private let html: String
+    private var web: WKWebView?
+    private var done: ((Data?) -> Void)?
+
+    init(html: String) {
+        self.html = html
+    }
+
+    func make(in host: UIView, done: @escaping (Data?) -> Void) {
+        self.done = done
+        SlatePDFMaker.making.insert(self)
+        let web = WKWebView(frame: CGRect(x: -2000, y: 0, width: 816, height: 1056), configuration: WKWebViewConfiguration())
+        web.navigationDelegate = self
+        web.isUserInteractionEnabled = false
+        host.insertSubview(web, at: 0)
+        self.web = web
+        web.loadHTMLString(html, baseURL: nil)
+    }
+
+    private func finish(_ data: Data?) {
+        web?.removeFromSuperview()
+        web = nil
+        let done = self.done
+        self.done = nil
+        SlatePDFMaker.making.remove(self)
+        done?(data)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finish(nil) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { finish(nil) }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // every picture drawn and the fonts in, then where each page sits
+        let js = """
+        await document.fonts.ready;
+        await Promise.all([...document.images].map(i => i.decode().catch(() => 0)));
+        return JSON.stringify([...document.querySelectorAll('.pg')].map(e => { const r = e.getBoundingClientRect(); return [r.left + scrollX, r.top + scrollY, r.width, r.height]; }));
+        """
+        webView.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { [weak self] result in
+            guard let self else { return }
+            guard case .success(let value) = result, let text = value as? String, let json = text.data(using: .utf8),
+                  let list = try? JSONSerialization.jsonObject(with: json) as? [[Double]], !list.isEmpty else {
+                self.finish(nil)
+                return
+            }
+            self.capture(list.map { CGRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }, into: [])
+        }
+    }
+
+    private func capture(_ rects: [CGRect], into pages: [Data]) {
+        guard let web else { return }
+        guard let rect = rects.first else {
+            finish(SlatePDFMaker.join(pages))
+            return
+        }
+        let config = WKPDFConfiguration()
+        config.rect = rect
+        web.createPDF(configuration: config) { [weak self] result in
+            guard let self else { return }
+            guard case .success(let data) = result else {
+                self.finish(nil)
+                return
+            }
+            self.capture(Array(rects.dropFirst()), into: pages + [data])
+        }
+    }
+
+    private static func join(_ pages: [Data]) -> Data? {
+        let out = NSMutableData()
+        var none = CGRect.zero
+        guard let consumer = CGDataConsumer(data: out as CFMutableData), let ctx = CGContext(consumer: consumer, mediaBox: &none, nil) else { return nil }
+        let k: CGFloat = 72.0 / 96.0
+        for data in pages {
+            guard let provider = CGDataProvider(data: data as CFData), let doc = CGPDFDocument(provider), let page = doc.page(at: 1) else { continue }
+            let src = page.getBoxRect(.mediaBox)
+            var box = CGRect(x: 0, y: 0, width: (src.width * k).rounded(), height: (src.height * k).rounded())
+            ctx.beginPage(mediaBox: &box)
+            ctx.scaleBy(x: box.width / src.width, y: box.height / src.height)
+            ctx.translateBy(x: -src.minX, y: -src.minY)
+            ctx.drawPDFPage(page)
+            ctx.endPage()
+        }
+        ctx.closePDF()
+        return out.length > 0 ? out as Data : nil
     }
 }
 
