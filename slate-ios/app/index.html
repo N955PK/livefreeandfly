@@ -3857,7 +3857,7 @@ function renderNav(r){
 const budNew=()=>(BUD.links?.asks.length||0)+pendingBuddyDives().length+FEED.unread();
 function budHead(){
   const me=ME(),n=budNew();
-  return `<button class="sy pm me" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Buddies: profile and activity${n?', '+n+' new':''}">${buddyAvatar(me.name||'',me.photo)}${n?'<i class="sdot"></i>':''}</button>`;
+  return `<button class="sy pm me" data-act="nav" data-to="profile" aria-label="Your profile${n?', '+n+' new':''}">${buddyAvatar(me.name||'',me.photo)}${n?'<i class="sdot"></i>':''}</button>`;
 }
 function updateBuddyDot(){
   const tab=$('#nav [data-to=buddies]');
@@ -4228,8 +4228,7 @@ function pageMenu(n){
     +it('about-tissue','M4 18h16M4 13h11M4 8h6','Decompression')
     +it('refs','M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM9 7h7M9 11h5','References')
    :!ME()?''
-   :(n==='buddies'?it('nav','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0','Profile',' data-to="profile"'):it('bud-me','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0','Edit profile'))
-    +it('nav','M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',budNew()?'Activity<i class="mdot" role="img" aria-label="New"></i>':'Activity',' data-to="activity"')
+   :it('bud-me','M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0','Edit profile')
     +it('feed-privacy','M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4','Feed privacy')
 }
 const toolsHtml=n=>`<div class="tools"><button class="sy search" data-act="search-slate" aria-label="Search Slate">${ICON.find}</button>${n==='home'?`<button class="sy pm" data-act="settings" aria-label="Settings">${ICON.cog}</button>`:n==='buddies'&&ME()?budHead():!pageMenu(n)?'':`<button class="sy pm" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="${PAGETITLE[n]} actions">${ICON.dots}</button>`}</div>`;
@@ -7954,6 +7953,7 @@ const ACT={
   'add-menu':el=>{if($('#pop')){closePop();return}
     const sv=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;   // the ways to log a dive first, then the other things to add
     openPop('Log a dive',`${BT.on?`<button role="menuitem" data-act="teric">${sv('M7 7l10 10-5 5V2l5 5L7 17')}<span>From a dive computer</span></button>`:''}<button role="menuitem" data-act="import">${sv('M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14')}<span>From a file</span></button><button role="menuitem" data-act="new-dive">${sv('M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4')}<span>By hand</span></button><hr><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="new-cert">${CARDI}<span>Add certification</span></button>${pubP()?`<button role="menuitem" data-act="add-buddy">${ICON.buddies}<span>Add buddy</span></button>`:''}`,el)},
+  'bud-tab':el=>{const to=el.dataset.to;if(route().name===to)return;NOTRANS=true;location.replace('#'+to)},
   'page-menu':el=>{if($('#pop')){closePop();return}openPop(PAGETITLE[route().name],pageMenu(route().name),el)},
   'select-dives':()=>{closePop();openSiteCleanup(0,{ids:new Set(),query:'',review:false,sel:true})},
   'feed-privacy':()=>{closePop();addEventListener('hashchange',()=>setTimeout(()=>{const e=$('#app [data-sec="feed-privacy"]');if(e)e.scrollIntoView({block:'start'})},60),{once:true});go('settings')},
@@ -10574,7 +10574,8 @@ function viewBuddies(){
   const waiting=L?'':BUD.err?fishOff(BUD.err):fishLoad('Loading');
   const recent=BUD.tab==='requests'?activityRows():'';
   const inbox=(recent?`<section class="gsec"><div class="card">${recent}</div></section>`:'')+buddySection('Sent requests',sent);
-  PGB=BUD.tab==='buddies'?{icon:`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Profile actions">${ICON.dots}</button>`}:{};
+  PGB=BUD.tab==='feed'?{}:{icon:BUD.tab==='buddies'?`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Profile actions">${ICON.dots}</button>`:'',
+    pills:`<div class="sw dtabs" role="tablist" aria-label="Profile and activity">${[['profile','Profile','buddies'],['activity','Activity','requests']].map(([to,l,t])=>`<button class="btn ${BUD.tab===t?'on':''}" role="tab" aria-selected="${BUD.tab===t}" data-act="bud-tab" data-to="${to}">${l}${to==='activity'&&budNew()?'<i class="pdot over" role="img" aria-label="New"></i>':''}</button>`).join('')}</div>`};
   const diveErr=BDIVE.error&&buddyDiveAvailable()?fishOff(BDIVE.error):'';
   return `<div class="stack buddies">
 ${BUD.tab==='feed'?FEED.list():BUD.tab==='requests'?inbox||waiting||diveErr||(L?'<p class="muted small buddy-status">No activity yet</p>':''):
