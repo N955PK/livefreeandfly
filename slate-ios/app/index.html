@@ -1505,6 +1505,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .cvfig .k i{display:block;width:12px;height:3px;border-radius:2px}.cvfig .kw{background:var(--ink);opacity:.55}.cvfig .ks{background:var(--m-tmp)}.cvfig .kc{background:var(--m-po)}
 .cvfig b{display:block;margin-top:3px;font-size:1.35rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .cvfig small{display:block;min-height:1.2em;margin-top:1px;font-size:.75rem;color:var(--ink2);font-variant-numeric:tabular-nums}
+.cvfig #cvfs3{min-height:0;margin-top:0;color:var(--ink3,var(--ink2));opacity:.85}.cvfig #cvfs3:empty{display:none}
 .cvtrack{position:relative;margin-top:8px;padding:4px;border-radius:16px;background:var(--wash);touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none}
 .cvtrack:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .cvdays{display:grid;grid-template-columns:repeat(var(--n),1fr)}
@@ -6729,7 +6730,7 @@ function toolPlan(){
 const CND={at:null,from:null,tab:'map',h:null,lay:{w:1,s:1,c:1},mem:new Map(),p:new Map(),raf:0,cleanup:null,tile:null};
 const CNDON=()=>S.settings.cond!==false;
 const CNDKM=6,CNDR=5,CNDC=3;   // the grid: points 6 km apart, 11 rows by 7 columns
-const cndKey=(la,lo)=>'2:'+la.toFixed(2)+','+lo.toFixed(2);   // 2: two days back
+const cndKey=(la,lo)=>'3:'+la.toFixed(2)+','+lo.toFixed(2);   // 3: two days back, and the second swell
 const cndRound=x=>Math.round(x*20)/20;
 function cndIdb(k,v){   // the last few places, kept for when there is no signal
   return new Promise(res=>{if(!IDBX.db)return res(null);try{const tx=IDBX.db.transaction('kv',v===undefined?'readonly':'readwrite'),st=tx.objectStore('kv');
@@ -6753,19 +6754,19 @@ async function cndGet(lat,lon){
     try{
       const [g,s,w]=await Promise.all([
         J(`https://marine-api.open-meteo.com/v1/marine?latitude=${LA}&longitude=${LO}&hourly=swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction&wind_speed_unit=ms&cell_selection=sea${q}`),
-        J(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=sea_surface_temperature,sea_level_height_msl&cell_selection=sea${q}`).catch(()=>null),
+        J(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=sea_surface_temperature,sea_level_height_msl,secondary_swell_wave_height,secondary_swell_wave_period,secondary_swell_wave_direction&cell_selection=sea${q}`).catch(()=>null),
         J(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,weather_code,precipitation,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&wind_speed_unit=kn${q}`).catch(()=>null)]);
       const G=Array.isArray(g)?g:[g],t=G[0].hourly.time,ix=a=>{if(!a)return null;const at=new Map(a.hourly.time.map((x,i)=>[x,i]));return k=>t.map(x=>{const i=at.get(x);return i==null?null:a.hourly[k][i]})};
       const ws=ix(w),ss=ix(s),D=w&&w.daily;
       const d={at:Date.now(),key,la,lo,off:G[0].utc_offset_seconds||0,t,
         g:G.map((x,i)=>{const h=x.hourly;return{lat:+LA[i],lon:+LO[i],sh:h.swell_wave_height,sp:h.swell_wave_period,sd:h.swell_wave_direction,cv:h.ocean_current_velocity.map(v=>v==null?null:v*1.94384),cd:h.ocean_current_direction}}),
-        sst:ss?ss('sea_surface_temperature'):null,tide:ss?ss('sea_level_height_msl'):null,
+        sst:ss?ss('sea_surface_temperature'):null,tide:ss?ss('sea_level_height_msl'):null,s2:ss?{h:ss('secondary_swell_wave_height'),p:ss('secondary_swell_wave_period'),d:ss('secondary_swell_wave_direction')}:null,
         wx:ws?{ta:ws('temperature_2m'),code:ws('weather_code'),pr:ws('precipitation'),day:ws('is_day'),ws:ws('wind_speed_10m'),wd:ws('wind_direction_10m'),wg:ws('wind_gusts_10m')}:null,
         days:D?D.time.map((x,i)=>({d:x,code:D.weather_code[i],hi:D.temperature_2m_max[i],lo:D.temperature_2m_min[i],up:D.sunrise[i],dn:D.sunset[i]})):null};
       if(old&&old.t){   // a part that failed this time keeps what came last time, moved to the new hours
         const at=new Map(old.t.map((x,i)=>[x,i])),mv=a=>a&&t.map(x=>{const i=at.get(x);return i==null?null:a[i]});
         if(!d.wx&&old.wx){d.wx={};for(const k in old.wx)d.wx[k]=mv(old.wx[k]);const dm=new Map((old.days||[]).map(x=>[x.d,x]));d.days=[...Array(t.length/24|0)].map((_,k)=>dm.get(t[k*24].slice(0,10))||null)}
-        if(!d.sst&&old.sst){d.sst=mv(old.sst);d.tide=mv(old.tide)}}
+        if(!d.sst&&old.sst){d.sst=mv(old.sst);d.tide=mv(old.tide);if(old.s2)d.s2={h:mv(old.s2.h),p:mv(old.s2.p),d:mv(old.s2.d)}}}
       d.miss=!w||!s;
       CND.mem.set(key,d);cndIdb(key,d);cndKeep(key);return d}
     catch(e){if(old){CND.mem.set(key,old);return old}throw e}
@@ -6822,15 +6823,21 @@ function cndSite(d,h,V){
   for(const q of P){const k2=((q.lon-lon)*kx)**2+((q.lat-lat)*110.57)**2+4,w=1/(k2*k2);W+=w;for(const k in o)o[k]+=q[k]*w}
   for(const k in o)o[k]/=W;
   const n=Math.hypot(o.sx,o.sy)||1;o.sx/=n;o.sy/=n;
-  let lee=0;if(V&&V.land){for(let km=.6;km<20;km+=.4)if(V.land(V.px-o.sx*km*V.s,V.py-o.sy*km*V.s)){lee=Math.max(0,1-km/24);break}}
+  const leeOf=(sx,sy)=>{if(V&&V.land)for(let km=.6;km<20;km+=.4)if(V.land(V.px-sx*km*V.s,V.py-sy*km*V.s))return Math.max(0,1-km/24);return 0};
+  const lee=leeOf(o.sx,o.sy);
+  // the second swell, where it counts: a foot or so, or long enough in period to be felt on the bottom
+  const S2=d.s2,h2=S2&&cndAt(S2.h,h),d2=S2&&cndAng(S2.d,h),p2=S2&&cndAt(S2.p,h);let sh2=null,lee2=0;
+  if(h2!=null&&d2!=null){const a=(d2+180)*Math.PI/180;lee2=leeOf(Math.sin(a),-Math.cos(a));const x=h2*(1-lee2*.9);if(x>=.3||(p2||0)>=13&&x>=.15)sh2=x}
   const wx=d.wx,ws=wx&&cndAt(wx.ws,h),wd=wx&&cndAng(wx.wd,h),wg=wx&&cndAt(wx.wg,h);
   let wf=1;if(V&&V.land&&wd!=null){const a=wd*Math.PI/180,ux=Math.sin(a),uy=-Math.cos(a);for(let km=.6;km<12;km+=.4)if(V.land(V.px+ux*km*V.s,V.py+uy*km*V.s)){wf=.72+km/42;break}}
-  return{sh:o.sh*(1-lee*.9),sp:o.sp,sd:(Math.atan2(o.sx,-o.sy)*180/Math.PI+180+360)%360,cv:Math.hypot(o.cx,o.cy),cd:(Math.atan2(o.cx,-o.cy)*180/Math.PI+360)%360,lee:lee>.2,
+  return{sh:o.sh*(1-lee*.9),sp:o.sp,sd:(Math.atan2(o.sx,-o.sy)*180/Math.PI+180+360)%360,sh2,sp2:sh2==null?null:p2,sd2:sh2==null?null:d2,cv:Math.hypot(o.cx,o.cy),cd:(Math.atan2(o.cx,-o.cy)*180/Math.PI+360)%360,lee:lee>.2&&(sh2==null||lee2>.2),
     ws:ws==null?null:ws*Math.min(1,wf),wg:wg==null?null:wg*Math.min(1,wf),wd,ta:wx&&cndAt(wx.ta,h),code:wx&&wx.code[Math.round(Math.min(h,d.t.length-1))],day:wx?wx.day[Math.round(Math.min(h,d.t.length-1))]:1,
     sst:cndAt(d.sst,h)}}
 const fSw=m=>m==null?'–':imp()?(m*FT<10?(m*FT).toFixed(1):Math.round(m*FT))+' ft':(m<10?m.toFixed(1):Math.round(m))+' m';
 const fKn=k=>k==null?'–':(k<10?k.toFixed(1).replace(/\.0$/,''):Math.round(k))+' kn';
 const fKnC=k=>k==null?'–':k.toFixed(1)+' kn';
+const cndSwMax=f=>f?Math.max(f.sh||0,f.sh2||0):null;   // the swell that counts for how rough it is
+const fSw2=f=>f&&f.sh2!=null?'+ '+fSw(f.sh2)+' '+C16(f.sd2)+(f.sp2?' · '+Math.round(f.sp2)+' s':''):'';
 const cndCurW=k=>k==null?'':k<.5?'Light':k<1?'Moderate':k<2?'Strong':'Very strong';
 const fTa=c=>c==null?'–':Math.round(tv(c))+'°';
 /* the place: the site you dived last, if you are still near it; else the nearest site to you; else where you are */
@@ -6913,16 +6920,16 @@ function cndPanel(d){
   const n=d.t.length/24|0,today=Math.floor(cndNow(d)/24);
   const days=[...Array(n)].map((_,k)=>{const D=d.days&&d.days[k],sk=D&&skyOf(D.code);return `<button class="${k<today?'past':''}${k===today?' now':''}" data-k="${k}" aria-label="${esc(cndDayName(d,k*24))}"><i>${cndDayName(d,k*24,1)}</i>${sk?skyIcon(sk,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${D?fTa(D.hi):cndDay(d,k*24).getUTCDate()}</b></button>`}).join('');
   return `<div class="cvsky" id="cvsky"></div>
-<div class="cvfig" role="group" aria-label="Layers">${[['w','Wind'],['s','Swell'],['c','Current']].map(([k,l])=>`<button data-act="cnd-lay" data-k="${k}" class="${CND.lay[k]?'':'off'}" aria-pressed="${!!CND.lay[k]}"><span class="k"><i class="k${k}"></i>${l}</span><b id="cvf${k}">–</b><small id="cvf${k}2"></small></button>`).join('')}</div>
+<div class="cvfig" role="group" aria-label="Layers">${[['w','Wind'],['s','Swell'],['c','Current']].map(([k,l])=>`<button data-act="cnd-lay" data-k="${k}" class="${CND.lay[k]?'':'off'}" aria-pressed="${!!CND.lay[k]}"><span class="k"><i class="k${k}"></i>${l}</span><b id="cvf${k}">–</b><small id="cvf${k}2"></small>${k==='s'?'<small id="cvfs3"></small>':''}</button>`).join('')}</div>
 <div class="cvtrack" id="cvtrack" role="slider" aria-label="Time" tabindex="0" aria-valuemin="0" aria-valuemax="${d.t.length-1}"><div class="cvdays" style="--n:${n}">${days}</div><i id="cvhead"></i></div>
 <div class="cvt"><span id="cvt"></span><button class="cvnow" data-act="cnd-now" hidden>Now</button></div>`}
 function cndFigs(d,f){
   const set=(id,v)=>{const e=document.getElementById(id);if(e&&e.textContent!==v)e.textContent=v};
   const h=CND.h;if(!f)return;
   set('cvfw',fKn(f.ws));set('cvfw2',f.wd==null?'':C16(f.wd)+(f.wg!=null?' · G'+Math.round(f.wg):''));
-  set('cvfs',fSw(f.sh));set('cvfs2',f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'');
+  set('cvfs',fSw(f.sh));set('cvfs2',f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'');set('cvfs3',fSw2(f));
   set('cvfc',fKnC(f.cv));
-  [['cvfw',cndLv.w(f.ws)],['cvfs',cndLv.s(f.sh)],['cvfc',cndLv.c(f.cv)]].forEach(([id,n])=>{const e=document.getElementById(id);if(e){e.classList.toggle('lv2',n===2);e.classList.toggle('lv3',n===3)}});set('cvfc2',f.cv!=null?'Set '+C16(f.cd):'');
+  [['cvfw',cndLv.w(f.ws)],['cvfs',cndLv.s(cndSwMax(f))],['cvfc',cndLv.c(f.cv)]].forEach(([id,n])=>{const e=document.getElementById(id);if(e){e.classList.toggle('lv2',n===2);e.classList.toggle('lv3',n===3)}});set('cvfc2',f.cv!=null?'Set '+C16(f.cd):'');
   const sk=skyOf(f.code),sky=$('#cvsky');
   if(sky){const t=sk?`${skyWord(sk,f.day)} · ${fTa(f.ta)}${tu().slice(1)}`:'';if(sky.dataset.t!==t){sky.dataset.t=t;sky.innerHTML=sk?skyIcon(sk,f.day,cndDay(d,h).getTime())+`<span>${t}</span>`:''}}
   const tr=$('#cvtrack'),hd=$('#cvhead');if(tr&&hd){const w=tr.clientWidth;hd.style.transform=`translateX(${(4+(w-8)*(h/d.t.length)).toFixed(1)}px)`;tr.setAttribute('aria-valuenow',Math.round(h));tr.setAttribute('aria-valuetext',cndDayName(d,h)+' '+cndClock(d,h))}
@@ -7072,7 +7079,7 @@ async function cndMap(d){
     all.forEach(q=>{const lab=q.el.querySelector('.lab');if(!q.lw)q.lw=lab.offsetWidth||80;const u=SX(q.x),v=SY(q.y),sel=q.el.classList.contains('sel');let r=sel?[u+12,v-30,u+16+q.lw,v-4]:[u+9,v-10,u+13+q.lw,v+10],lf=false;
       if(!sel&&hit(r)){const r2=[u-13-q.lw,v-10,u-9,v+10];if(!hit(r2)){r=r2;lf=true}}   // the other side, when this one is taken
       const off=u<-40||u>W+40||v<-40||v>H+40,hide=!sel&&(off||hit(r));lab.classList.toggle('hl',hide);lab.classList.toggle('lf',lf);if(!hide)box2.push(r)})};
-  const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,f.sh):0;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className='dt ok lv'+n}})};
+  const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,cndSwMax(f)):0;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className='dt ok lv'+n}})};
   const pick=q=>{const p={...q.p,here:0};CND.at=p;const sb=$('#top .yrsub');if(sb)sb.outerHTML=cndSub();$('#top [data-act="cnd-here"]')?.classList.remove('on');markSel();
     (q.d?Promise.resolve(q.d):cndGet(p.lat,p.lon)).then(nd=>{if(!live||CND.at!==p)return;q.d=nd;const h=hOf(nd);d=nd;CND.d=nd;CND.h=h;CND.hk=nd.key;Fk='';
       pan.innerHTML=cndPanel(nd);cndScrub($('#cvtrack'),nd,()=>{});$$('#cvtrack .cvdays button').forEach(b=>b.tabIndex=-1);cndPanFit()},()=>{if(live)toast('No conditions here right now')})};
@@ -7193,7 +7200,7 @@ function cndForecast(d,V){
   el.innerHTML=`<div class="fcbar" id="fcbar"><div class="cvt fct"><span id="cndfc-t"></span><button class="cvnow" data-act="cnd-now" hidden>Now</button></div><div class="cvdays fcd" style="--n:${nd}">${[...Array(nd)].map((_,k)=>`<span class="${k<td?'past':''}${k===td?' now':''}"><i>${cndDayName(d,k*24,1)}</i></span>`).join('')}</div></div><div class="hcard htr cfs">`+[
     d.wx?chart('a','Weather',d.wx.ta.map(c=>c==null?null:tv(c)),{col:'#e0784a',lo0:false,sky:1,bars:d.wx.pr}):'',
     ws?chart('w','Wind',ws,{col:'var(--ink)',ser2:d.wx.wg,arrows:i=>wd[i]==null?null:wd[i]+180}):'',
-    chart('s','Swell',site.map(f=>f&&(imp()?f.sh*FT:f.sh)),{col:'var(--m-tmp)',area:1,arrows:i=>site[i]?site[i].sd+180:null}),
+    chart('s','Swell',site.map(f=>f&&(imp()?f.sh*FT:f.sh)),{col:'var(--m-tmp)',area:1,ser2:site.some(f=>f&&f.sh2!=null)?site.map(f=>f&&f.sh2!=null?(imp()?f.sh2*FT:f.sh2):null):null,arrows:i=>site[i]?site[i].sd+180:null}),
     chart('c','Current, offshore',site.map(f=>f&&f.cv),{col:'var(--m-po)',arrows:i=>site[i]?site[i].cd:null,hiMin:1.2,bands:[[.5,1,.07],[1,2,.14],[2,99,.22]]}),
     d.sst?chart('t','Water',d.sst.map(c=>c==null?null:tv(c)),{col:sstAvg==null?'var(--m-tmp)':tcol(sstAvg),lo0:false}):'',
     tide?chart('tide','Tide',tide.map(x=>x==null?null:imp()?x*FT:x),{col:'var(--accent)',lo0:false,area:0,ticks:tks}):''
@@ -7203,7 +7210,7 @@ function cndForecast(d,V){
     $$('.cfc .cur',el).forEach(p=>p.setAttribute('d',`M${X(CND.h).toFixed(1)} 0V200`));
     const put=(k,v,v2,n)=>{const a=el.querySelector(`[data-v="${k}"]`),b=el.querySelector(`[data-v2="${k}"]`);if(a){a.textContent=v;a.classList.toggle('lv2',n===2);a.classList.toggle('lv3',n===3)}if(b)b.textContent=v2||''};
     put('w',fKn(cndAt(ws,CND.h)),wd&&wd[i]!=null?C16(wd[i])+' · G'+Math.round(d.wx.wg[i]||0):'',cndLv.w(cndAt(ws,CND.h)));
-    put('s',f?fSw(f.sh):'–',f&&f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'',f&&cndLv.s(f.sh));
+    put('s',f?fSw(f.sh):'–',[f&&f.sp?C16(f.sd)+' · '+Math.round(f.sp)+' s':'',fSw2(f)].filter(Boolean).join('  '),f&&cndLv.s(cndSwMax(f)));
     put('c',f?fKnC(f.cv):'–',f?cndCurW(f.cv)+' · Set '+C16(f.cd):'',f&&cndLv.c(f.cv));
     if(d.wx){const k=skyOf(d.wx.code[i]);put('a',d.wx.ta[i]==null?'–':Math.round(tv(d.wx.ta[i]))+' '+tu(),k?skyWord(k,d.wx.day[i]):'')}
     if(d.sst)put('t',d.sst[i]==null?'–':fT(d.sst[i]),'');
@@ -7228,6 +7235,7 @@ function cndRose(f,pal={w:'#fff',s:'#a8deff',c:'#e6d6ff'}){   // where each is g
       `<path d="M${P(x*(L-4.2)+px*3.3,y*(L-4.2)+py*3.3)}L${P(x*L,y*L)}L${P(x*(L-4.2)-px*3.3,y*(L-4.2)-py*3.3)}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`};
   ray('c',f.cd,f.cv==null?null:f.cv/1.5,pal.c,'c');
   ray('s',f.sd==null?null:f.sd+180,f.sh==null?null:f.sh/2,pal.s,'s');
+  if(f.sh2!=null){const b=body.length;ray('s2',f.sd2+180,f.sh2/2,pal.s,'s');body=body.slice(0,b)+`<g opacity=".55">${body.slice(b)}</g>`}
   ray('w',f.wd==null?null:f.wd+180,f.ws==null?null:f.ws/25,pal.w,'w');
   return `<span class="tcn-rose" aria-hidden="true"><svg viewBox="-24 -24 48 48"><defs>${defs}</defs>${body}<circle r="2.3" fill="${pal.w}"/></svg></span>`}
 const cndDr=x=>x==null?'':`<small class="dr">${C16(x)}</small>`;
@@ -7239,14 +7247,14 @@ function toolCond(){
   const sk=f&&skyOf(f.code);
   const days=[...Array(5)].map((_,j)=>{
     if(!d){const t=new Date(Date.now()+(j+1)*864e5);return `<span class="tcd"><i>${t.toLocaleDateString(undefined,{weekday:'short'})}</i><span class="sky"></span><b>–</b><small>–</small><small>–</small><small>–</small></span>`}
-    const k=Math.floor(i/24)+1+j;if((k+1)*24>d.t.length)return '<span class="tcd"></span>';let mw=0,ms=0,mc=null;for(let h=k*24+7;h<k*24+19;h++){const x=cndSite(d,h,V);if(!x)continue;mw=Math.max(mw,x.ws||0);ms=Math.max(ms,x.sh||0);if(x.cv!=null)mc=Math.max(mc||0,x.cv)}
+    const k=Math.floor(i/24)+1+j;if((k+1)*24>d.t.length)return '<span class="tcd"></span>';let mw=0,ms=0,mc=null;for(let h=k*24+7;h<k*24+19;h++){const x=cndSite(d,h,V);if(!x)continue;mw=Math.max(mw,x.ws||0);ms=Math.max(ms,cndSwMax(x));if(x.cv!=null)mc=Math.max(mc||0,x.cv)}
     const lv=cndLvl(mw,ms),D=d.days&&d.days[k],s0=D&&skyOf(D.code);
     return `<span class="tcd l${lv}"><i>${cndDayName(d,k*24,1)}</i>${s0?skyIcon(s0,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${CNDLV[lv][0]}</b><small class="lv${cndLv.w(mw)}">${Math.round(mw)} kn</small><small class="lv${cndLv.s(ms)}">${fSw(ms)}</small><small class="lv${cndLv.c(mc)}">${fKnC(mc)}</small></span>`}).join('');
   const fig=(v,l,n)=>`<span><b class="lv${n||0}">${v}</b><i>${l}</i></span>`;
   const html=`<button class="hcard htr tcn" data-act="cnd-open" aria-label="Conditions${at?' at '+esc(at.name):''}">
 <span class="hc-head"><b>Conditions</b><i aria-hidden="true">›</i></span>
 <span class="tcn-at"><b>${at?esc(at.name):'Choose a dive site'}</b>${sk?`<span>${skyIcon(sk,f.day)}${fTa(f.ta)}</span>`:''}</span>
-${at?`<canvas class="tcn-land" data-lat="${at.lat}" data-lon="${at.lon}" aria-hidden="true"></canvas>`:''}${f?cndRose(f):'<span class="tcn-rose"></span>'}<span class="tgl-figs tcn-figs">${fig(f?unitSm(fKn(f.ws))+cndDr(f.wd):'–','Wind',f&&cndLv.w(f.ws))}${fig(f?unitSm(fSw(f.sh))+cndDr(f.sd):'–','Swell'+(f&&f.sp?' '+Math.round(f.sp)+' s':''),f&&cndLv.s(f.sh))}${fig(f?unitSm(fKnC(f.cv))+cndDr(f.cv!=null?f.cd:null):'–','Current',f&&cndLv.c(f.cv))}</span>
+${at?`<canvas class="tcn-land" data-lat="${at.lat}" data-lon="${at.lon}" aria-hidden="true"></canvas>`:''}${f?cndRose(f):'<span class="tcn-rose"></span>'}<span class="tgl-figs tcn-figs">${fig(f?unitSm(fKn(f.ws))+cndDr(f.wd):'–','Wind',f&&cndLv.w(f.ws))}${fig(f?unitSm(fSw(f.sh))+cndDr(f.sd):'–','Swell'+(f&&f.sp?' '+Math.round(f.sp)+' s':''),f&&cndLv.s(cndSwMax(f)))}${fig(f?unitSm(fKnC(f.cv))+cndDr(f.cv!=null?f.cd:null):'–','Current',f&&cndLv.c(f.cv))}</span>
 <span class="tcn-days${d?'':' wait'}">${days}</span></button>`;
   // drawn at once next time from the last one, while the new figures are worked out
   const mk=at?at.lat+','+at.lon:'';
@@ -7266,7 +7274,7 @@ function diveCond(d){
   const day=d.start.slice(0,10),age=(Date.now()-new Date(d.start).getTime())/864e5;if(!(age>0.08&&age<92))return;   // over, and still within the models' reach
   const ak=d.id+src;COND_ASK.add(ak);
   const g=siteGeo(d),la=cndRound(+g.lat),lo=cndRound(+g.lon),q=`&start_date=${day}&end_date=${day}&timezone=auto`,J=u=>fetch(u).then(r=>r.ok?r.json():Promise.reject(r.status));
-  return Promise.all([J(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction,sea_surface_temperature,sea_level_height_msl&wind_speed_unit=ms&cell_selection=sea${q}`).catch(()=>null),
+  return Promise.all([J(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=swell_wave_height,swell_wave_period,swell_wave_direction,secondary_swell_wave_height,secondary_swell_wave_period,secondary_swell_wave_direction,ocean_current_velocity,ocean_current_direction,sea_surface_temperature,sea_level_height_msl&wind_speed_unit=ms&cell_selection=sea${q}`).catch(()=>null),
     J(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn${q}`).catch(()=>null),
     cndView({lat:+g.lat,lon:+g.lon}).catch(()=>null)]).then(([m,w,V])=>{
     if(!m&&!w){COND_ASK.delete(ak);return}   // no signal: tried again once there is
@@ -7275,6 +7283,9 @@ function diveCond(d){
     if(M){const sd=cndAng(M.swell_wave_direction,h),sh=at(M.swell_wave_height);
       let lee=0;if(V&&V.land&&sd!=null){const a=(sd+180)*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);for(let km=.6;km<20;km+=.4)if(V.land(V.px-sx*km*V.s,V.py-sy*km*V.s)){lee=Math.max(0,1-km/24);break}}
       Object.assign(c,{sh:sh==null?null:sh*(1-lee*.9),sp:at(M.swell_wave_period),sd,cv:at(M.ocean_current_velocity)==null?null:at(M.ocean_current_velocity)*1.94384,cd:cndAng(M.ocean_current_direction,h),sst:at(M.sea_surface_temperature)});
+      {const d2=cndAng(M.secondary_swell_wave_direction,h),h2=at(M.secondary_swell_wave_height),p2=at(M.secondary_swell_wave_period);   // the second swell, where it counts, cut by land upswell of it
+        if(h2!=null&&d2!=null){let l2=0;if(V&&V.land){const a=(d2+180)*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a);for(let km=.6;km<20;km+=.4)if(V.land(V.px-sx*km*V.s,V.py-sy*km*V.s)){l2=Math.max(0,1-km/24);break}}
+          const x=h2*(1-l2*.9);if(x>=.3||(p2||0)>=13&&x>=.15)Object.assign(c,{sh2:x,sp2:p2,sd2:d2})}}
       const T=M.sea_level_height_msl;if(T&&T.some(x=>x!=null)){const v=T.filter(x=>x!=null),hi=Math.max(...v),lo2=Math.min(...v),x=at(T),r=hi-lo2,dx=(cndAt(T,h+.5)??x)-(cndAt(T,h-.5)??x);
         c.tide=r<.05?null:x>hi-r*.12?'High':x<lo2+r*.12?'Low':dx>0?'Rising':'Falling'}}
     if(Wh){const wd=cndAng(Wh.wind_direction_10m,h);let wf=1;
@@ -7306,7 +7317,7 @@ function condRows(d){
   return[
     sk||c.ta!=null?['Weather',[sk?skyWord(sk,c.day):'',c.ta!=null?fTa(c.ta)+tu().slice(1):''].filter(Boolean).join(' · '),tag]:null,
     c.ws!=null?['Wind',fKn(c.ws)+(c.wd!=null?' '+C16(c.wd):'')+(c.wg!=null?' · G'+Math.round(c.wg):''),tag]:null,
-    c.sh!=null?['Swell',fSw(c.sh)+(c.sp?' '+C16(c.sd)+' · '+Math.round(c.sp)+' s':''),tag]:null,
+    c.sh!=null?['Swell',fSw(c.sh)+(c.sp?' '+C16(c.sd)+' · '+Math.round(c.sp)+' s':'')+(c.sh2!=null?' '+fSw2(c):''),tag]:null,
     c.cv!=null?['Current, offshore',fKnC(c.cv)+' · '+cndCurW(c.cv)+(c.cd!=null?' · Set '+C16(c.cd):''),tag]:null,
     c.sst!=null?['Surface water',fT(c.sst),tag]:null,
     c.tide?['Tide',c.tide,tag]:null].filter(Boolean)}
