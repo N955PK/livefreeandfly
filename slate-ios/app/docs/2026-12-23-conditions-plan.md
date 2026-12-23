@@ -98,7 +98,7 @@ dive's hour on its own, once, and stores them on the dive.
   is opened.
 - This feeds Trends later, for example visibility against swell at a site.
 
-**The dive planner.** When the planned site is known, show tomorrow's current next to the no-stop limits.
+**The dive planner** shows no weather or conditions.
 
 ## How it is built
 
@@ -132,7 +132,7 @@ Slate contacts no outside data service today, so this needs care.
 2. Site guide card: wind, swell, current, water, and tide, five days each way, with caching.
 3. "Your visibility here" on the site card, from the dive form's Visibility.
 4. The Tools slate.
-5. Conditions saved on dives automatically, then the planner hint.
+5. Conditions saved on dives automatically.
 6. Look at the satellite clarity data and NOAA US data (research).
 
 ## Decided
