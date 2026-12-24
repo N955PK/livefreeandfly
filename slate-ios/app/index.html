@@ -6153,7 +6153,7 @@ function satFill(){
   /* a site's own picture is a chart of the shore round it, about four miles across, with its neighbours: sharp at any size */
   const cs=$$('.sitehero:is([data-id],[data-sid]):not(.ok)');if(!cs.length)return;
   if(!SHORE.regs){shoreFetch().then(t=>{if(t)satFill()});return}
-  cs.forEach(el=>{const o=el.dataset.sid&&S.sites.find(x=>x.id===el.dataset.sid),q=o?{lat:o.lat,lon:o.lon,region:ownDest(o)}:catSite(el.dataset.id),r=q&&SHORE.regs.find(x=>x.k===q.region),W=el.clientWidth,H=el.clientHeight;if(!r||!W){if(!r)el.remove();return}
+  cs.forEach(el=>{const o=el.dataset.sid&&S.sites.find(x=>x.id===el.dataset.sid),q=o?{lat:o.lat,lon:o.lon,region:ownDest(o)}:catSite(el.dataset.id),r=q&&SHORE.regs.find(x=>x.k===q.region),W=el.clientWidth,H=el.clientHeight;if(!W)return;if(!r||q.lon<r.x0/20-180||q.lon>r.x1/20-180||q.lat>84-r.y0/20||q.lat<84-r.y1/20){satWorld(el,q,W,H);return}   // beyond the destinations' own charts: the world's coast
     const U=2000,X=c=>(mX(c.lon)-r.x0)*U,Y=c=>(mY(c.lat)-r.y0)*U,w=2400,h=w*H/W,px=w/W;
     el.classList.add('ok');
     el.innerHTML=`<svg viewBox="${(X(q)-w/2).toFixed(0)} ${(Y(q)-h/2).toFixed(0)} ${w} ${h.toFixed(0)}" aria-hidden="true"><path class="ld" d="${r.d}"/>${(catRegs()[q.region]||{sites:[]}).sites.filter(o=>o!==q&&Math.abs(X(o)-X(q))<w&&Math.abs(Y(o)-Y(q))<h).map(o=>`<circle class="nb" cx="${X(o).toFixed(0)}" cy="${Y(o).toFixed(0)}" r="${(3.5*px).toFixed(1)}"/>`).join('')}<circle class="me" cx="${X(q).toFixed(0)}" cy="${Y(q).toFixed(0)}" r="${(7.5*px).toFixed(1)}"/></svg>`});
@@ -6165,6 +6165,14 @@ function siteSheet(id,fromBook){BOOK.from=!!fromBook;
   openSheet(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(q.name)}">${sheetBar(siteNm(q),BOOKBACK(),DONE)}<div class="body">${siteGuide(q,true)}</div></div>`);
   satFill();
 }
+/* the picture of a site no destination's chart covers, from the coast the map draws close in: the same four miles across */
+async function satWorld(el,q,W,H){
+  el.classList.add('ok');const lat=+q.lat,lon=+q.lon,kx=111.32*Math.cos(lat*Math.PI/180),s=W/6.4,dpr=Math.min(2,devicePixelRatio||1);
+  const V={W,H,s,kx,lat,lon,px:W/2,py:H/2,dLon:(W/2+10)/s/kx,dLat:(H/2+10)/s/110.57};
+  const paths=await cndLandPaths(V).catch(()=>[]);if(!el.isConnected)return;
+  const c=document.createElement('canvas');c.width=W*dpr;c.height=H*dpr;c.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+  const x=c.getContext('2d'),cs=getComputedStyle(el);x.scale(dpr,dpr);cndLandDraw(x,V,paths,cs.getPropertyValue('--land').trim()||'#fff',cs.getPropertyValue('--coast').trim()||'#999');
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" style="position:relative"><circle class="me" cx="${W/2}" cy="${H/2}" r="7.5"/></svg>`;el.prepend(c)}
 /* One of your own sites, as the site list's are shown: its picture, your dives there, and the ways on */
 function ownSheet(sid){BOOK.from=false;
   const e=S.sites.find(x=>x.id===sid);if(!e){toast('This site is no longer in your sites');return}
