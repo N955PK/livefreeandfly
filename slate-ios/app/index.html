@@ -7342,10 +7342,18 @@ function cndMenu(){
   const last=cndLast();CND.mn={cur:a,last,near};
   return row('cnd-here','My location','',here)+'<hr>'+(a&&!here?row('cnd-pick',a.name,a.sub||'',1,` data-i="cur"`):'')+(last&&(!a||here||kmTo(a,last)>.2)?row('cnd-pick',last.name,'Last dive',0,` data-i="last"`):'')+
     near.map((p,i)=>row('cnd-pick',p.name,p.sub||'',0,` data-i="n${i}"`)).join('')+'<hr>'+row('cnd-find','Any dive site…','',0)}
+/* any dive site, on the same page the dive's own Location uses: the sites round the place, nearest first, or those a search finds */
 function cndFindHtml(q){
-  const n=SlateSites.norm(q||''),ps=cndPlaces(),hit=n?ps.filter(p=>SlateSites.norm(p.name).includes(n)||SlateSites.norm(p.sub||'').includes(n)).slice(0,40):ps.slice(0,0);
-  CND.found=hit;
-  return hit.map((p,i)=>`<button data-act="cnd-pick" data-i="f${i}"><span class="mdl"><b>${esc(p.name)}</b>${p.sub?`<small>${esc(p.sub)}</small>`:''}</span></button>`).join('')||(n?'<p class="muted small" style="padding:8px 14px">No sites match.</p>':'')}
+  if(!CAT.data)return '';const N=SlateSites.norm,v=N(q||''),cat=new Map(CAT.data.sites.map(x=>[x.id,x]));
+  const row=(p,i)=>{const x=p.id&&cat.get(p.id);return `<button type="button" class="srow" data-act="cnd-pick" data-i="f${i}">${x?sitePin(x):PINO}<div class="nm"><b>${x?siteNm(x):esc(p.name)}</b></div><span>${esc(p.sub||'')}</span></button>`};
+  let hit;
+  if(v.length>=2){const ps=cndPlaces(),by=new Map(ps.filter(p=>p.id).map(p=>[p.id,p]));
+    hit=[...ps.filter(p=>!p.id&&N(p.name).includes(v)),...SlateSites.search(CAT.data,q).map(x=>by.get(x.id)).filter(Boolean)];
+    const rg=CND.at&&cndNear(CND.at).find(p=>p.rg)?.rg;if(rg)hit=[...hit.filter(p=>p.rg===rg),...hit.filter(p=>p.rg!==rg)];hit=hit.slice(0,40);   // the island you are on first
+    CND.found=hit;return hit.length?`<div class="sug">${hit.map(row).join('')}</div>`:'<p class="muted small" style="margin:12px 2px">Nothing by that name.</p>'}
+  const a=CND.at;hit=a?cndNear(a).filter(p=>!(p.name===a.name&&kmTo(p,a)<.2)).slice(0,60):[];CND.found=hit;
+  const rg=hit.find(p=>p.rg)?.rg;
+  return hit.length?`<h2 class="gh eyebrow">${esc(rg?catName(rg):'Nearby')}</h2><div class="sug">${hit.map(row).join('')}</div>`:''}
 function cndGo(at){if(!at)return;CND.at=at;CND.h=null;CND.cam=null;CND.tab=CND.tab||'map';if(route().name==='conditions')render();else go('conditions')}
 
 /* ----- more ----- */
@@ -8733,8 +8741,9 @@ const ACT={
   'cnd-open':()=>{CND.at=cndHome();CND.h=null;CND.cam=null;go('conditions')},
   'cnd-tab':el=>{const k=el.dataset.to;if(CND.tab!==k)cndSwap(k)},
   'cnd-menu':el=>{if($('#pop')){closePop();return}if(!CAT.data)catalogLoad().then(()=>{if($('#pop')&&openPop.from===el)$('#pop .popbody').innerHTML=cndMenu()});openPop('Place',cndMenu(),el.closest('#top')?($('#top .yrsub')||el):el)},
-  'cnd-pick':el=>{const i=el.dataset.i,M=CND.mn||{},p=i==='cur'?M.cur:i==='last'?M.last:i[0]==='n'?(M.near||[])[+i.slice(1)]:(CND.found||[])[+i.slice(1)];cndGo(p&&{...p,here:0})},
-  'cnd-find':()=>{setTimeout(()=>{openPop('Dive site',`<div class="qbox cndq">${ICON.find}<input type="text" id="cnd-q" inputmode="search" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Search dive sites" aria-label="Search dive sites"></div><div id="cnd-res" role="menu"></div>`,$('#top .yrsub'));const q=$('#cnd-q');if(q)q.focus()},0)},
+  'cnd-pick':el=>{const i=el.dataset.i,M=CND.mn||{},p=i==='cur'?M.cur:i==='last'?M.last:i[0]==='n'?(M.near||[])[+i.slice(1)]:(CND.found||[])[+i.slice(1)];if(i[0]==='f'&&p)closeSheet();cndGo(p&&{...p,here:0})},
+  'cnd-find':()=>{closePop();catalogLoad().then(c=>{if(!c){toast('The site list could not be loaded');return}
+    openSheet(`<div class="sheet spick" role="dialog" aria-modal="true" aria-label="Dive site">${sheetBar('Dive site','<button class="btn ghost" data-act="close-sheet">Cancel</button>','')}<div class="body">${searchPill('cnd-q','Search dive sites')}<div id="cnd-res">${cndFindHtml('')}</div></div></div>`)})},
   'cnd-now':()=>{if(!CND.d)return;CND.h=cndNow(CND.d);if(CND.repaint)CND.repaint()},
   'cnd-here':()=>{if(cndHere()){const h=cndHome();cndGo(h&&!h.here?h:cndLast()||CND.at);return}hereNow().then(p=>{if(!p){hereState().then(s=>toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable'));return}cndGo({name:'My location',lat:p.lat,lon:p.lon,here:1})})},
   'cnd-lay':el=>{const k=el.dataset.k;CND.lay[k]=CND.lay[k]?0:1;el.classList.toggle('off',!CND.lay[k]);el.setAttribute('aria-pressed',String(!!CND.lay[k]))},
