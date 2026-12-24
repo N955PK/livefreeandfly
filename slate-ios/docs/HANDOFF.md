@@ -110,7 +110,8 @@ These came from the owner's feedback during the build. Follow them unless the ow
 
 **Phase 2: accounts, buddies, and group dives.**
 - **Accounts:** the person's iCloud account is their Slate account, with no sign-up. A profile is a `Diver` record
-  named `u.<username>`, with fields `name`, `username`, and `user` (the app-scoped iCloud id). It's kept locally in
+  named `u.<username>`, with fields `name`, `username`, and `user` (the app-scoped iCloud id), plus `full`, the full name, kept only so
+  search finds it and never shown. It's kept locally in
   `S.settings.me`.
 - **Buddies:**
   - A request is a `Link` record named `b.<from>.<to>`. Two people are buddies once each has a link to the other.

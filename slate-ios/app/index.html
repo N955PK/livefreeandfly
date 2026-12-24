@@ -2241,7 +2241,7 @@ function cleanSettings(o){
   x.units=x.units==='metric'?'metric':'imperial';delete x.accent;delete x.accentCustom;x.theme=['auto','light','dark'].includes(x.theme)?x.theme:'auto';
   x.gfLo=nOr(x.gfLo,5,100)||d.gfLo;x.gfHi=nOr(x.gfHi,20,120)||d.gfHi;x.startNum=Math.max(0,Math.round(nOr(x.startNum,0,1e5)||0));x.reserve=nOr(x.reserve,10,150)||d.reserve;x.lastBackup=typeof x.lastBackup==='string'&&!isNaN(Date.parse(x.lastBackup))?x.lastBackup:null;x.backupSnooze=nOr(x.backupSnooze,0,4e12)||0;delete x.autoBackup;x.cloud=x.cloud===true;x.clock=x.clock==='24'||x.clock==='12'?x.clock:CLOCK0;
   if(!(typeof x.born==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.born)))delete x.born;   // your birthday, for your certifications
-  if(typeof x.fullName==='string'&&x.fullName.trim())x.fullName=x.fullName.trim().slice(0,80);else delete x.fullName;   // your full name, for your certifications; never published
+  if(typeof x.fullName==='string'&&x.fullName.trim())x.fullName=x.fullName.trim().slice(0,80);else delete x.fullName;   // your full name, for your certifications, and published with your buddy profile only so search finds it
   return x;
 }
 let LSHAD=false,IDBONLY=false,SZ=0;
@@ -8914,7 +8914,7 @@ const ACT={
     if(await budFindMe())return;
     const P=pubP(),{user}=await P.me();
     const username=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('');
-    const fields={name,username,user,diveCount:S.dives.length,...(hometown?{hometown}:{}),...(photo?{photo}:{})};
+    const fields={name,username,user,full,diveCount:S.dives.length,...(hometown?{hometown}:{}),...(photo?{photo}:{})};   // the full name only so search finds it; Slate never shows it
     await P.save({type:'Diver',name:'u.'+username,create:true,fields});
     S.settings.me=fields;BUD.divers.set(username,fields);PF={};save();FEED.ensureAlerts()}),
   'clear-search':el=>{
@@ -9600,7 +9600,7 @@ const diveTotalText=n=>n.toLocaleString('en-US')+(n===1?' logged dive':' logged 
 function buddyProfile(record){
   const f=record.fields||{};
   if(record.type!=='Diver'||!PROFILE_KEY.test(f.username||'')||record.name!=='u.'+f.username||!record.creator)return null;
-  return {username:f.username,name:String(f.name||'').trim().slice(0,40)||'Diver',user:record.creator,hometown:String(f.hometown||'').slice(0,60),photo:buddyPhoto(f.photo),diveCount:hasDiveTotal(f.diveCount)?f.diveCount:null};
+  return {username:f.username,name:String(f.name||'').trim().slice(0,40)||'Diver',user:record.creator,hometown:String(f.hometown||'').slice(0,60),full:String(f.full||'').trim().slice(0,80),photo:buddyPhoto(f.photo),diveCount:hasDiveTotal(f.diveCount)?f.diveCount:null};
 }
 async function diversOf(names,refresh=false){   // username to profile, for each that exists
   const need=[...new Set(names)].filter(n=>n&&(refresh||!BUD.divers.has(n)));
@@ -9627,6 +9627,11 @@ function budLoad(){
   const job={me};BUD.fetching=job;
   return job.promise=fetchBuddyLinks().finally(()=>{if(BUD.fetching===job)BUD.fetching=null})
 }
+/* A profile made before full names were searchable gets its full name published once, so buddies can find it by that */
+async function budFullSync(){
+  const me=ME(),full=(S.settings.fullName||'').trim().slice(0,80);if(!me||!full||me.full===full||BUD.fullSync)return;BUD.fullSync=1;
+  const fields={name:me.name,username:me.username,user:me.user,diveCount:me.diveCount??S.dives.length,full};if(me.hometown)fields.hometown=me.hometown;if(me.photo)fields.photo=me.photo;
+  try{await pubP().save({type:'Diver',name:'u.'+me.username,fields});if(ME()===me){me.full=full;save()}}catch(e){}finally{BUD.fullSync=0}}
 async function fetchBuddyLinks(){
   const me=ME();if(!me)return;const P=pubP();
   const [inn,out]=await Promise.all([P.query({type:'Link',filters:[{f:'to',op:'==',v:me.username}],limit:100}),P.query({type:'Link',filters:[{f:'from',op:'==',v:me.username}],limit:100})]);
@@ -9639,7 +9644,7 @@ async function fetchBuddyLinks(){
   const I=new Set(fromOk),O=new Set(outs),no=S.settings.budNo||[];
   BUD.askAt=new Map(ins.map(x=>[x.fields.from,x.modified||0]));
   BUD.links={buddies:[...I].filter(n=>O.has(n)).sort((a,b)=>budName(a).localeCompare(budName(b))),asks:[...I].filter(n=>!O.has(n)&&!no.includes(n)),sent:[...O].filter(n=>!I.has(n))};
-  BUD.loaded=Date.now();queueDiveTotal();
+  BUD.loaded=Date.now();queueDiveTotal();budFullSync();
   const before=S.settings.buddies;
   if(Array.isArray(before))for(const n of BUD.links.buddies)if(!before.includes(n))actAdd({who:n,text:'Now buddies'});
   arcSave();const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;refreshBuddyChoices();if(JSON.stringify(budNames())!==was){FEED.reset();save();setTimeout(()=>FEED.syncTimes(true))}}   // a new buddy can read your dive times at once, so dives made together pair without waiting
@@ -9710,7 +9715,7 @@ function profileForm(me){
 <label>Display name <span class="muted">(optional)</span><input type="text" id="bd-name" maxlength="40" autocomplete="nickname" value="${esc(disp)}"></label>
 <label>Hometown <span class="muted">(optional)</span><input type="text" id="bd-town" maxlength="60" value="${v('bd-town',me?.hometown)}"></label>
 <label>Birthday<input type="date" id="bd-born" autocomplete="bday" max="${new Date().toISOString().slice(0,10)}" value="${v('bd-born',S.settings.born)}"></label>
-<p class="muted small">Your display name, or your full name if it’s blank, is public with your dive count, photo, and hometown. Your birthday isn’t shared.</p>
+<p class="muted small">Your display name, or your full name if it’s blank, is public with your dive count, photo, and hometown. Buddies can also find you by your full name, which Slate doesn’t show. Your birthday isn’t shared.</p>
 ${me?'<button class="btn primary wide" data-act="bud-rename">Save</button><button class="btn textdanger wide" data-act="bud-delete">Delete profile</button>':'<button class="btn primary wide" data-act="bud-create">Make my profile</button>'}</div>`;
 }
 function paintBuddyPhoto(edit){
@@ -9811,10 +9816,11 @@ async function saveBuddyProfile(el){
   if(!name){toast('Add your name');return}
   const born=bornOk(edit.querySelector('#bd-born')?.value);if(born===false){toast('The birthday is in the future');return}
   const hometown=edit.querySelector('#bd-town').value.trim().slice(0,60),photo=profilePhotoValue(edit);
-  const profile={...me,name:name.slice(0,40),hometown,photo,diveCount:S.dives.length};
+  const profile={...me,name:name.slice(0,40),hometown,photo,full,diveCount:S.dives.length};
   const fields={name:profile.name,username:me.username,user:me.user,diveCount:profile.diveCount};
   if(hometown||me.hometown)fields.hometown=hometown;
   if(photo||me.photo)fields.photo=photo;
+  if(full||me.full)fields.full=full;
   el.disabled=true;
   try{
     await pubP().save({type:'Diver',name:'u.'+me.username,fields});
@@ -11417,11 +11423,11 @@ function budSearch(value){
     try{
       const r=await pubP().query({type:'Diver',filters:[{f:'name',op:'text',v:q}],limit:100});
       if(!current())return;
-      // CloudKit searches all searchable fields. Only show matches in the display name.
+      // CloudKit searches all searchable fields. Only show matches in the display name or the full name (which is never shown).
       const fold=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase();
       const terms=fold(q).split(' ');
       BUD.res=(r.records||[]).map(buddyProfile).filter(x=>x&&x.user!==account&&x.username!==ME()?.username&&
-        terms.every(term=>fold(x.name).includes(term)))
+        terms.every(term=>fold(x.name+' '+x.full).includes(term)))
         .sort((a,b)=>a.name.localeCompare(b.name)||a.hometown.localeCompare(b.hometown));
       BUD.res.forEach(x=>BUD.divers.set(x.username,x));
     }catch(e){if(current())BUD.searchError=e?.message||'Could not search'}
