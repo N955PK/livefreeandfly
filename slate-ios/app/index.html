@@ -4914,6 +4914,7 @@ const SWIMMER=`<svg viewBox="0 0 48 48" aria-hidden="true">
     <circle cx="7" cy="20" r="1.2"/><circle cx="10" cy="14" r="1.7"/>
     <path fill-rule="evenodd" d="M18 7 13 3q-1 4 1 9l4-3q8 7 17-1-7-9-17-1Zm11-1a1.15 1.15 0 1 0 0 2.3A1.15 1.15 0 0 0 29 6Z"/>
    </g></svg>`;
+let PULLERR='';   // while a pull to refresh is out, the bowl and its words stay: the pulled-down fish is the one that swims
 const fishOff=msg=>`<div class="card empty fish-off">${BOWL}<h2>${esc(String(msg||'Could not connect').replace(/\.$/,''))}</h2><p class="muted">Pull down to refresh</p></div>`;
 let SWIM0=0;
 const swimAt=()=>'-'+Math.round((performance.now()-SWIM0)%1150)+'ms';
@@ -6126,10 +6127,10 @@ function mapPanel(){
   {const u=$('#mapunplaced');if(u)u.hidden=!!(g||site||reg)}
   const link=$('#map-link');if(link){const n=siteSure().length;link.disabled=!n;link.setAttribute('aria-label',n?'Review '+n+' site '+(n===1?'match':'matches'):'No site matches')}
   if(!g){put(site?siteGuide(site):reg?(MAPV.dv===reg.key?dvCard(reg):destCard(reg)):'');return}
-  const ds=g.dives,reg0=R[MAPV.dest];
+  const ds=g.dives,reg0=R[MAPV.dest],own=g.kind==='own'&&(S.sites||[]).find(e=>ownGi(M,e)>=0&&M.groups[ownGi(M,e)]===g);   // one of your own sites can be edited from here
   put(`<div class="card siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>${reg0?`<span class="sreg"><button data-act="map-dest" data-r="${esc(reg0.key)}">${esc(reg0.name)}</button> · ${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`:''}</div><button class="sx" data-act="map-back" aria-label="Close">×</button></div>
 
-<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div></div>`);
+<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>${own?`<div class="sacts"><button class="btn sm" data-act="map-own" data-sid="${esc(own.id)}">Edit site</button></div>`:''}</div>`);
 }
 /* The guide to a site: where it is, seen from above; how deep it goes; the diver's own dives there; and the way to the full guide
    its source keeps. dive is the dive it was opened from, if any, and sheet whether it stands alone (off the map). */
@@ -8643,7 +8644,8 @@ function batchAction(){
   <div class="opt"><b class="sp">Dive site</b><button class="btn sm" data-act="batch-site">Change site</button></div>
   ${shared?`<p class="small muted">Location and site changes update ${shared} shared ${shared===1?'post':'posts'}.</p>`:''}
   <div class="opt"><b class="sp">Buddies</b><div class="row"><button class="btn sm" data-act="batch-add" aria-label="Add buddies">Add</button><button class="btn sm" data-act="batch-remove" aria-label="Remove buddies">Remove</button></div></div>
-  <div class="opt"><b class="sp">Logbook</b><button class="btn sm" data-act="batch-pdf">PDF</button></div></div></div>`)
+  <div class="opt"><b class="sp">Logbook</b><button class="btn sm" data-act="batch-pdf">PDF</button></div>
+  <div style="margin-top:8px;text-align:center"><button type="button" class="btn textdanger" data-act="batch-del">Delete ${ids.size===1?'this dive':'these '+ids.size+' dives'}</button></div></div></div>`)
   const input=$('#batch-place'),suggestions=$('.batch-places'),apply=$('[data-act=batch-apply]');
   const recent=[...new Set(sorted().reverse().map(d=>d.place||d.loc||d.siteMatch?.regionName).filter(Boolean))];
   const places=[...new Set([...recent,...GAZ.map(g=>g[0])])];
@@ -9083,6 +9085,11 @@ const ACT={
   'cloud-off':()=>{if(!S.settings.cloud)return;S.settings.cloud=false;clearTimeout(CL.t);CL.t=0;save();render()},
   'export':()=>tericDlg('Export',`<div class="exl"><button class="btn${backupAge()===0?'':' primary'}" data-act="export-json"><b>Slate backup</b><i>.json</i></button><button class="btn" data-act="export-uddf"><b>UDDF</b><i>.uddf</i></button><button class="btn" data-act="export-csv"><b>Spreadsheet</b><i>.csv</i></button><button class="btn" data-act="export-pdf"><b>Logbook</b><i>.pdf</i></button></div>`),
   'export-pdf':()=>lbOpen(),
+  'batch-del':()=>{const ids=new Set(SH.ids),ds=S.dives.filter(d=>ids.has(d.id)),n=ds.length,pub=ds.some(d=>d.pub);if(!n)return;
+    confirmBox(n===1?'Delete this dive?':`Delete ${n} dives?`,(n===1?'It':'They')+' will be removed from this logbook'+(pub?', and shared profiles will be removed':'')+'. Export a backup first if you might want '+(n===1?'it':'them')+' back.',n===1?'Delete dive':`Delete ${n} dives`,async()=>{
+      for(const d of ds)if(d.feedId)try{await FEED.remove(d.feedId,d.id)}catch(e){toast('Could not remove your post');return}
+      ds.forEach(d=>pubDrop(d));const before=snapDives(ids);S.dives=S.dives.filter(x=>!ids.has(x.id));clearAC();save();confirmBox.close();closeSheet();render();
+      toast(n===1?'Dive deleted':n+' dives deleted',()=>{clearAC();undoTo(before)})})},
   'batch-pdf':()=>{const ids=[...SH.ids];closeSheet();lbOpen(ids)},
   'lb-set':el=>{LBK.dv=$('#lb-d')?.value??LBK.dv;LBK[el.dataset.k]=el.dataset.v;lbDlg()},
   'lb-tog':el=>{const k=el.dataset.k;LBK[k]=!LBK[k];el.setAttribute('aria-checked',LBK[k])},
@@ -11054,7 +11061,7 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
     Object.entries(options).map(([k,label])=>'<div class="sr"><span>'+label+'</span><button role="switch" aria-label="'+label+'" data-feed="privacy" data-key="'+k+'" aria-checked="'+(state[k]!==false&&(k!=='site'||state.location!==false))+'" '+(!prefsReady||k==='site'&&state.location===false?'disabled':'')+'></button></div>').join('')+
     (S.settings.feedBlocked||[]).filter(valid).map(n=>buddyPageRow(name(n),'',button('unblock','Unblock',n,'lnk'),fn(n)?.photo)).join('')+'</div></section>':'')+dataHtml()+aboutHtml()+'</div>'
  }
- const status=()=>failure?fishOff(failure):fishLoad('Loading feed');
+ const status=()=>failure||PULLERR?fishOff(failure||PULLERR):fishLoad('Loading feed');
  function list(){
   if(!current())reset();
   if(syncing||pending())return privacyStatus();
@@ -11144,14 +11151,14 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
  }
  // Buddies, dive requests, and the feed, all again; the fish swims until every one has answered.
  function pullAll(){
-  const jobs=[];BUD.err='';BUD.loaded=0;
+  PULLERR=BUD.err||failure||'';const jobs=[];BUD.err='';BUD.loaded=0;
   const b=budEnter();if(b)jobs.push(b);
   if(ME()){jobs.push(buddyDivesEnter(true),syncTimes(true),checkSent());const f=refresh(true)||loading||syncing||editing;if(f)jobs.push(f)}
-  if(!jobs.length)return null;
+  if(!jobs.length){PULLERR='';return null}
   pullJob=true;
   return Promise.allSettled(jobs).then(()=>{
    pullJob=false;if(pullTo)pullTo(0);
-   setTimeout(()=>{pulling=false;if(budOn())render()},300)   // glide back first, then draw what came in
+   setTimeout(()=>{pulling=false;PULLERR='';if(budOn())render()},300)   // glide back first, then draw what came in
   });
  }
  function after(r){
@@ -11464,7 +11471,7 @@ function viewBuddies(){
   if(!pubP())return `<div class="stack"><div class="card"><p class="muted">Buddies are in the iPhone app.</p></div></div>`;
   const me=ME(),L=BUD.links;
   if(!me){
-    if(BUD.busy)return `<div class="stack">${fishLoad('Loading buddies')}</div>`;
+    if(BUD.busy)return PULLERR?`<div class="stack buddies">${fishOff(PULLERR)}</div>`:`<div class="stack">${fishLoad('Loading buddies')}</div>`;
     if(BUD.err)return `<div class="stack buddies">${fishOff(BUD.err)}</div>`;
     return `<div class="stack">${profileForm(null)}</div>`}
   const search=`<div class="logbar buddy-searchbox">${searchPill('bd-q','Find a buddy by name','Find a buddy by name',BUD.q)}</div>`;
@@ -11474,7 +11481,7 @@ function viewBuddies(){
   }).join('');
   const sent=L?.sent.map(n=>buddyPersonRow(n,`<button class="btn sm" data-act="bud-off" data-u="${esc(n)}" aria-label="Cancel request to ${esc(budName(n))}">Cancel</button>`)).join('');
   const dives=buddyDiveInbox();
-  const waiting=L?'':BUD.err?fishOff(BUD.err):fishLoad('Loading');
+  const waiting=L?'':BUD.err||PULLERR?fishOff(BUD.err||PULLERR):fishLoad('Loading');
   const recent=BUD.tab==='requests'?activityRows():'';
   const got=(L?.asks||[]).map(n=>{const at=BUD.askAt?.get(n)||0;return buddyPageRow(budName(n),`<small>Wants to be buddies${actAge(at)}</small>`,buddyResponse(n),BUD.divers.get(n)?.photo)}).join('');
   const inbox=buddySection('Received requests',got)+buddySection('Sent requests',sent)+(recent?buddySection('Recent',recent):'');   // requests first, each kind under its own heading
