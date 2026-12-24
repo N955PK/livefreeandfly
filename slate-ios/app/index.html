@@ -2781,15 +2781,14 @@ function bookSites(){
   return{regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>(a.key==='mine')-(b.key==='mine')||a.name.localeCompare(b.name))};   // one list, A to Z: the app's destinations and your own places alike
 }
 const siteDups=L=>{const g={};L.forEach(r=>{if(noName(r.name))return;const k=siteKey(r.name);if(k)(g[k]=g[k]||[]).push(r)});return Object.values(g).filter(x=>x.length>1)};   // names that look like the same place
-function sitesSheet(){
+function viewSites(){
+  if(!CAT.data)catalogLoad().then(c=>{if(c&&route().name==='sites')render()});
+  PGB={pills:`<div class="logbar">${searchPill('sb-q','Search sites','Search sites',BOOK.q||'')}</div>`};
   const B=bookSites(),dn=n=>n+(n===1?' dive':' dives');
-  SH={view:1};
   const key=(...a)=>esc(SlateSites.norm(a.filter(Boolean).join(' ')));
   const dups=siteDups(siteList()).length;
   const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b>${x.n?`<span>${dn(x.n)}</span>`:''}</span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
-  return `<div class="sheet book" role="dialog" aria-modal="true" aria-label="Site directory"><div class="bkstick">${sheetBar('Site directory','',DONE)}
-<div class="bksearch">${searchPill('sb-q','Search sites','Search sites',BOOK.q||'')}</div></div>
-<div class="body">
+  return `<div class="stack book"><div class="body">
 <section class="gsec bks"><h2 class="gh eyebrow">Destinations</h2><div class="bkregs">${regS.join('')}</div></section>
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>
 ${dups?`<div class="opt bkdups"><div class="ot"><b>Names that look alike</b></div><button class="btn sm" data-act="book-dups">Review</button></div>`:''}
@@ -2821,7 +2820,7 @@ document.addEventListener('touchend',e=>{if(!DSW)return;const t=e.changedTouches
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;
   const ts=dtabsFor(d,analysisFor(d)),i=diveTabAt(),j=i+(dx<0?1:-1);if(i<0||j<0||j>=ts.length)return;ACT.dtab({dataset:{t:ts[j][0]}})},{passive:true});
 function bookFilter(v){BOOK.q=v;
-  const q=SlateSites.norm(v),b=$('#sheetRoot .book');if(!b)return;b.classList.toggle('finding',!!q);
+  const q=SlateSites.norm(v),b=$('#app .book');if(!b)return;b.classList.toggle('finding',!!q);
   b.querySelectorAll('.bkr').forEach(r=>{r.hidden=!!q&&!r.dataset.k.includes(q)});
   b.querySelectorAll('.bks').forEach(s=>{s.hidden=!!q&&!s.querySelector('.bkr:not([hidden])')});
   const none=b.querySelector('.bknone');if(none)none.hidden=!q||!!b.querySelector('.bkr:not([hidden])');
@@ -3943,11 +3942,11 @@ const ICON={
   find:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500"/></svg>',
   logo:'<span class="logomark" role="img" aria-label="Slate"></span>'
 };
-function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('slate-'))return{name:'slate',id:h.slice(6)};if(h.startsWith('species-'))return{name:'species',id:h.slice(8)};if(h.startsWith('buddy-')){let id=h.slice(6);try{id=decodeURIComponent(id)}catch(e){}return{name:'buddy',id}}if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','tools','gear','trends','glossary','settings','buddies','life','emergency','cards','activity','profile','myprofile','conditions'].includes(h)?h:'home'}}
+function route(){const h=location.hash.slice(1)||'home';if(h.startsWith('slate-'))return{name:'slate',id:h.slice(6)};if(h.startsWith('species-'))return{name:'species',id:h.slice(8)};if(h.startsWith('buddy-')){let id=h.slice(6);try{id=decodeURIComponent(id)}catch(e){}return{name:'buddy',id}}if(h.startsWith('dive-')){let id=h.slice(5);try{id=decodeURIComponent(id)}catch(e){}return{name:'dive',id}}return{name:['home','dives','map','tools','gear','trends','glossary','settings','buddies','life','emergency','cards','activity','profile','myprofile','conditions','planner','sites'].includes(h)?h:'home'}}
 const go=n=>{if(location.hash.slice(1)===n)render();else location.hash=n};
 function renderNav(r){
   if(PG&&PG.from===r.name)return; // keep the live swipe indicator attached during background refreshes
-  const t=r.name==='emergency'?'tools':r.name==='settings'?'home':r.name==='slate'||r.name==='activity'||r.name==='profile'||r.name==='myprofile'?'buddies':r.name==='buddy'?(nameOf(BUDBACK)==='dive'?'dives':'buddies'):r.name==='dive'?'dives':r.name==='trends'?'home':r.name==='glossary'?'tools':r.name==='life'||r.name==='species'?(LIFE.from==='map'?'map':'tools'):r.name==='gear'?'tools':r.name==='cards'?(CARDBACK==='buddies'?'buddies':'tools'):r.name;
+  const t=r.name==='emergency'||r.name==='planner'||r.name==='sites'?'tools':r.name==='settings'?'home':r.name==='slate'||r.name==='activity'||r.name==='profile'||r.name==='myprofile'?'buddies':r.name==='buddy'?(nameOf(BUDBACK)==='dive'?'dives':'buddies'):r.name==='dive'?'dives':r.name==='trends'?'home':r.name==='glossary'?'tools':r.name==='life'||r.name==='species'?(LIFE.from==='map'?'map':'tools'):r.name==='gear'?'tools':r.name==='cards'?(CARDBACK==='buddies'?'buddies':'tools'):r.name;
   const items=[['home','Home'],['dives','Log'],['add','Add'],['map','Explore'],['tools','Tools'],['buddies','Buddies']];
   /* gear that needs service shows as a dot on the Gear tab: red when overdue, amber when coming due */
   const due=gearDue(),dot=due.length?`<i class="ndot${due.some(g=>gearStatus(g).level==='over')?'':' soon'}" role="img" aria-label="${due.some(g=>gearStatus(g).level==='over')?'Gear needs service':'Gear is coming due'}"></i>`:'';
@@ -3982,13 +3981,13 @@ function navThumb(snap){
   NAVT=r;
 }
 let PGB=null;   // what the page being drawn wants in its pinned bar: {sub, actions, pills}
-const PAGETITLE={conditions:'Conditions',emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide',cards:'Certifications',activity:'Activity',profile:'Profile',myprofile:'Edit profile'};
+const PAGETITLE={planner:'Dive planner',sites:'Site directory',conditions:'Conditions',emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide',cards:'Certifications',activity:'Activity',profile:'Profile',myprofile:'Edit profile'};
 const jumpPills=(items,label)=>items.length<2?'':`<div class="sw dtabs jmp" role="group" aria-label="${label}" data-jump>${items.map(([k,l],i)=>`<button class="btn ${i===0?'on':''}" data-act="jump" data-s="${k}">${l}</button>`).join('')}</div>`;
 function pageBar(r){
   const pb=PGB||{};
   if(r.name==='map'&&PICK)return `<div class="top ctr pickbar"><span class="tl"><button class="btn ghost" data-act="pick-cancel">Cancel</button></span><div class="ttl2"><b>Choose on map</b></div><span class="tr"><button class="btn primary" data-act="pick-done">Done</button></span></div>`;
   if(TAB_ORDER.includes(r.name)){const x=(pb.pills||'')+(pb.actions||'');return x?`<div class="top2">${x}</div>`:''}   // a main page's name is in the strip; only its pills go here
-  const back=r.name==='map'?'<button class="icon-btn" data-act="back-home" aria-label="Back">'+ICON.back+'</button>':['trends','settings','slate','glossary','life','species','buddy','gear','emergency','cards','activity','profile','myprofile','conditions'].includes(r.name)?'<button class="icon-btn" data-act="back" aria-label="Back">'+ICON.back+'</button>':'';
+  const back=r.name==='map'?'<button class="icon-btn" data-act="back-home" aria-label="Back">'+ICON.back+'</button>':['trends','settings','slate','glossary','life','species','buddy','gear','emergency','cards','activity','profile','myprofile','conditions','planner','sites'].includes(r.name)?'<button class="icon-btn" data-act="back" aria-label="Back">'+ICON.back+'</button>':'';
   return `<div class="top ctr"><span class="tl">${back}</span><div class="ttl2${pb.wrap?' wrap':''}"><b>${pb.title||PAGETITLE[r.name]||''}</b>${pb.sub?`<div class="sub">${pb.sub}</div>`:''}</div><span class="tr">${pb.icon||''}</span></div>`+(pb.pills||pb.actions?`<div class="top2 sub2">${pb.pills||''}${pb.actions||''}</div>`:'');
 }
 const COG='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>';
@@ -4244,7 +4243,7 @@ function planSummary(c){
   return row('Fly after',c.fly+' hours')+row('Oxygen clock',c.cns>100?'Over 100%':Math.round(c.cns)+'%',c.cns>80?'pl-bad':'')+
     row(c.sac.mine?'Your breathing':'Typical breathing',fSAC(c.sac.l));
 }
-function plannerSheet(){
+function planBody(){
   const P=planLoad(),c=planCalc(),fld=(id,label,val,extra)=>`<label class="f">${label}<input type="number" inputmode="decimal" id="${id}" value="${val==null?'':val}" ${extra||''}></label>`;
   const show=m=>m==null?'':imp()?Math.round(m*FT):r1(m);
   const help=`Slate works these out with the Bühlmann ZHL-16C model it uses for your logged dives, at the gradient factor high set above. It starts at ${Math.round(plGf().hi)}${plGf().from?', the one '+esc(plGf().from)+' used on your last dive':', from Settings'}; a lower number is more conservative. Dive time runs from leaving the surface to surfacing, descending at ${imp()?'60 ft':'18 m'} a minute. Each dive stays at its depth as long as the no-stop limit allows, then moves up only as far as it must to stay within it, ascending at ${imp()?'30 ft':'9 m'} a minute, with a 3-minute stop at ${imp()?'15 ft':'5 m'}. A dive logged by hand counts as all of it at its deepest until the ascent and a safety stop. Repeat dives start with the nitrogen left from the dives before, which is the residual nitrogen tables add. Gas left is worked out from your breathing rate over your last logged dives, from a full tank, and turns red below your reserve. Plan for gas moves each dive up to shallower levels sooner, where a breath lasts longer, so it surfaces with the reserve left, and shortens a dive the gas can’t stretch to. The tank and reserve start from Settings. These are estimates for planning; your dive computer or tables have the final say.`;
@@ -4255,7 +4254,7 @@ ${x.lv.length<6?`<button type="button" class="btn sm pl-lvadd" data-act="plan-lv
 :`<div class="fgrid">${fld('pl-d-'+i,'Depth ('+du()+')',show(x.depth))}${fld('pl-t-'+i,'Dive time (min)',x.time==null?'':x.time)}</div>`}
 <dl class="rows" id="pl-r-${i}">${planRows(c,i)}</dl>
 <div class="pl-mode">${!(x.lv&&x.lv.length)&&x.skip&&x.skip.length?`<button type="button" class="btn sm" data-act="plan-unskip" data-i="${i}">Show all levels</button>`:''}<button type="button" class="btn sm" data-act="${x.lv&&x.lv.length?'plan-auto':'plan-lv'}" data-i="${i}">${x.lv&&x.lv.length?'Plan levels for me':'Choose levels'}</button></div></fieldset>`).join('');
-  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Dive planner">${sheetBar('Dive planner','',DONE)}<div class="body"><div class="stack form">
+  return `<div class="stack form plan">
 <section class="fsec"><div class="fgrid pl-set"><label class="f">Gas<select id="pl-gas">${PLN.gases.map(o=>`<option value="${o}" ${P.gas===o?'selected':''}>${o===21?'Air':'EAN'+o}</option>`).join('')}</select></label>
 <label class="f">Water<select id="pl-water"><option value="salt" ${P.water!=='fresh'?'selected':''}>Salt</option><option value="fresh" ${P.water==='fresh'?'selected':''}>Fresh</option></select></label>
 ${fld('pl-alt','Altitude ('+du()+')',P.alt?Math.round(imp()?P.alt*FT:P.alt):0)}
@@ -4267,7 +4266,7 @@ ${fld('pl-res','Reserve ('+pu()+')',Math.round(pv(c.res)))}
 <section class="fsec" id="pl-pw"${c.dives.some(x=>x.depth>0&&x.time>0)?'':' hidden'}><h3 class="fh">Profile</h3><div id="pl-prof">${planProfile(c)}</div></section>
 <section class="fsec"><h3 class="fh">No-stop limits (min)${helpQ('No-stop limits',help)}</h3><div id="pl-tbl">${planTable(c)}</div></section>
 ${P.dives.length?`<section class="fsec"><h3 class="fh">After the dives</h3><dl class="rows" id="pl-sum">${planSummary(c)}</dl></section>`:''}
-</div></div></div>`;
+</div>`;
 }
 function planPaint(){
   if(!$('#pl-tbl'))return;
@@ -4292,14 +4291,42 @@ function plSwipe(root){
     c.style.transform='';w.style.removeProperty('--sw');w.classList.toggle('open',o+(e.clientX-x)<-32)};
   root.addEventListener('pointerup',end);root.addEventListener('pointercancel',end);
 }
-function planOpen(keep){
-  planLoad();SH={view:1};
-  const sc=keep&&$('#sheetRoot .sheet')?$('#sheetRoot .sheet').scrollTop:0;
-  openSheet(plannerSheet());
-  plSwipe($('#sheetRoot .sheet'));
-  const w=$('#pl-prof');if(w){w.onpointerdown=w.onpointermove=e=>{if(e.pointerType==='mouse'||e.type==='pointerdown'||w.classList.contains('reading'))planRead(e)};w.onpointerleave=()=>w.classList.remove('reading')}
-  if(keep)$('#sheetRoot .sheet').scrollTop=sc;
-}
+const PLANPDF='M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14';
+function viewPlanner(){planLoad();PGB={icon:`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Planner actions">${ICON.dots}</button>`};return planBody()}
+function planOpen(keep){   // the plan drawn afresh where it stands, after a change to its shape
+  planLoad();if(route().name!=='planner'){go('planner');return}
+  const y=scrollY;render();if(keep)scrollTo(0,y)}
+function planBind(){
+  plSwipe($('#app .plan'));
+  const w=$('#pl-prof');if(w){w.onpointerdown=w.onpointermove=e=>{if(e.pointerType==='mouse'||e.type==='pointerdown'||w.classList.contains('reading'))planRead(e)};w.onpointerleave=()=>w.classList.remove('reading')}}
+/* the plan on paper: what it was planned on, each dive, its profile, the limits, and what follows */
+function planPdfHtml(){
+  const c=planCalc(),P=planLoad(),css=[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n');
+  const root=(css.match(/:root\{[^}]*\}/)||[''])[0],own=css.split('}').filter(r=>{const sel=r.split('{')[0];return r.includes('{')&&!sel.includes('@')&&/\.pl|plprof|plp-/.test(sel)}).map(r=>r+'}').join('\n');
+  const set=[P.gas===21?'Air':'EAN'+P.gas,P.water==='fresh'?'Fresh water':'Salt water',P.alt?'Altitude '+fD(P.alt,0):'',c.tank&&c.tank[0],'Reserve '+Math.round(pv(c.res))+' '+pu(),'GF high '+Math.round(c.gf.hi)].filter(Boolean).map(esc).join(' · ');
+  const lv=x=>x.lv&&x.lv.length?x.lv.map(l=>fD(l.depth,0)+' for '+fMin(l.time)).join(', then '):x.depth!=null?fD(x.depth,0)+(x.time!=null?' for '+fMin(x.time):''):'';
+  const dives=P.dives.map((x,i)=>`<section><h2>${plNo(c,i)}</h2>${i&&x.si!=null?`<p class="m">After ${plHm(x.si)} on the surface</p>`:''}<p>${esc(lv(x))}</p><dl class="rows">${planRows(c,i)}</dl>${planSiNote(c,i)}</section>`).join('');
+  const prof=planProfile(c);
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dive plan</title><style>${root}
+${own}
+@page{margin:16mm}*{box-sizing:border-box}body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#0f1720;margin:0}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:0 0 4px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#4b5560;margin:0 0 8px}
+.m{color:#626c78;margin:0 0 4px}p{margin:0 0 6px}section{break-inside:avoid;margin:0 0 18px;padding-top:14px;border-top:1px solid #e3e7eb}
+dl.rows{margin:6px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}dl.rows>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #eef1f3;padding:3px 0}dt{color:#4b5560}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.pl-bad{color:#CF3F34}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #eef1f3}th{color:#4b5560;font-weight:600}
+svg{max-width:100%;height:auto}.plp-ro,.plp-cur{display:none}button{display:none}</style></head><body>
+<h1>Dive plan</h1><p class="m">${esc(fDate(new Date().toISOString()))} · ${set}</p>
+${dives}${prof?`<section><h3>Profile</h3>${prof}</section>`:''}<section><h3>No-stop limits (min)</h3>${planTable(c)}</section>${P.dives.length?`<section><h3>After the dives</h3><dl class="rows">${planSummary(c)}</dl></section>`:''}
+<p class="m">Bühlmann ZHL-16C, GF high ${Math.round(c.gf.hi)}. Made with Slate.</p></body></html>`}
+async function planPdf(){
+  const P=nativePlugin('SlateInbox'),C=window.Capacitor,native=!!(C&&C.isNativePlatform&&C.isNativePlatform());
+  if(native&&!(P&&typeof P.pdf==='function')){toast('Update Slate to make a PDF');return}
+  let html;try{html=planPdfHtml()}catch(e){toast('Could not make the plan');return}
+  const name='slate-plan-'+fileStamp()+'.pdf';
+  if(native){try{const r=await P.pdf({html,name});if(r?.done)toast('Saved '+name)}catch(e){toast('Could not make the PDF'+(e?.message?': '+e.message:''))}return}
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  f.onload=()=>setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){toast('Could not print')}setTimeout(()=>f.remove(),60000)},300);
+  document.body.appendChild(f);f.srcdoc=html}
 function planInput(t){
   const P=planLoad(),v=t.value.trim()===''?null:num(t.value),m=/^pl-([dts])-(\d+)$/.exec(t.id),lm=/^pl-l([dt])-(\d+)-(\d+)$/.exec(t.id);
   if(t.id==='pl-gas')P.gas=+t.value;
@@ -4326,6 +4353,8 @@ function pageMenu(n){
     +(S.dives.length?it('nav','M3 20h18M6 16v-5M11 16V6M16 16v-8',PAGETITLE.trends,' data-to="trends"'):'')
    :n==='map'?(MAPV.M?.groups.length?it('map-card','M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12','Share as an image'):'')
     +it('sites','M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z','Site directory')
+   :n==='planner'?it('plan-pdf',PLANPDF,'Save plan')
+   :n==='sites'?''
    :n==='tools'?it('gloss','M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z','Glossary',' data-t="gl"')
     +it('about-tissue','M4 18h16M4 13h11M4 8h6','Decompression')
     +it('refs','M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2zM9 7h7M9 11h5','References')
@@ -4424,7 +4453,7 @@ const TAB_ORDER=['home','dives','tools','buddies'];
 const BUDR=['buddies','activity','profile'],budOn=()=>BUDR.includes(route().name);
 let PG=null,PD=null;
 const takesDrag=el=>{
-  if(el.closest('dialog,#sheetRoot,#modalRoot,#pop,#popback,input,select,textarea,canvas,.mapctl,.mapwrap,.chartwrap,.tbars,.sig,.cfc svg,.cvtrack,.fcd,.cvmap'))return true;
+  if(el.closest('dialog,#sheetRoot,#modalRoot,#pop,#popback,input,select,textarea,canvas,#pl-prof,.mapctl,.mapwrap,.chartwrap,.tbars,.sig,.cfc svg,.cvtrack,.fcd,.cvmap'))return true;
   for(let n=el;n&&n!==document.body;n=n.parentElement){if(n.scrollWidth>n.clientWidth+1&&/auto|scroll/.test(getComputedStyle(n).overflowX))return true}
   return false};
 const PRE={};let preT=0,saveV=0;
@@ -4532,9 +4561,9 @@ function pagerSettle(go){settleSwipe(PG,go,pagerClose)}
 
 /* ---- a page opened from another (a dive from the list, the map from Home) slides in over it, and slides back off it:
    by the back button, or by dragging it away to the right, with the page it came from waiting underneath, as on iPhone */
-const LEVEL={home:0,dives:0,tools:0,gear:1,map:1,trends:1,dive:2,glossary:3,settings:2,emergency:1,slate:1,buddies:0,life:1,species:3,buddy:3,cards:1,activity:1,profile:1,myprofile:2,conditions:1},PARENT={};
+const LEVEL={home:0,dives:0,tools:0,gear:1,map:1,trends:1,dive:2,glossary:3,settings:2,emergency:1,slate:1,buddies:0,life:1,species:3,buddy:3,cards:1,activity:1,profile:1,myprofile:2,conditions:1,planner:1,sites:1},PARENT={};
 const nameOf=h=>{const x=String(h||'').replace(/^#/,'')||'home';return x.startsWith('species-')?'species':x.startsWith('buddy-')?'buddy':x.startsWith('slate-')?'slate':x.startsWith('dive-')?'dive':(x in LEVEL?x:'home')};
-const parentOf=n=>n==='conditions'?CND.from||'tools':n==='species'?SPBACK||'life':n==='cards'?CARDBACK||'tools':n==='buddy'?BUDBACK||'buddies':n==='slate'||n==='activity'||n==='profile'?'buddies':n==='myprofile'?'profile':PARENT[n]||(n==='emergency'?'tools':n==='settings'?'home':n==='dive'?'dives':n==='glossary'?'tools':n==='life'?LIFE.from||'tools':n==='gear'?'tools':'home');
+const parentOf=n=>n==='conditions'?CND.from||'tools':n==='species'?SPBACK||'life':n==='cards'?CARDBACK||'tools':n==='buddy'?BUDBACK||'buddies':n==='slate'||n==='activity'||n==='profile'?'buddies':n==='myprofile'?'profile':PARENT[n]||(n==='emergency'?'tools':n==='settings'?'home':n==='dive'?'dives':n==='glossary'?'tools':n==='life'?LIFE.from||'tools':n==='gear'||n==='planner'||n==='sites'?'tools':'home');
 const PGKEY=h=>String(h||'').replace(/^#\/?/,'')||'home';   // a page by its full address: one dive is not another
 const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!!document.body.animate;
 let SHOT=null,TRN=null,BK=null;
@@ -4629,6 +4658,7 @@ document.addEventListener('touchstart',e=>{
   else if(n==='trends'&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&TR.tabs.includes(TR.tab))PD={...base,tv:TR.tabs.indexOf(TR.tab)}   // Trends' slates too
   else if((n==='profile'||n==='activity')&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&$('#budsw'))PD={...base,bv:n==='profile'?0:1}   // your profile and its activity, side by side
   else if(n==='conditions'&&CND.tab==='forecast'&&t.clientX>28){}
+  else if(n==='conditions'&&!TRN&&motionOK()&&e.target.closest('#cvpanel')&&!e.target.closest('.cfc svg,.fcd,.cvtrack,input,select'))PD={...base,back:true}   // the map's panel: right is back, left is the forecast
   else if(LEVEL[n]>0&&!TRN&&motionOK()&&(t.clientX<=28||!takesDrag(e.target)))PD={...base,back:true}   // from the screen's edge it always works; elsewhere it leaves charts and maps their own drags
 },{passive:true});
 document.addEventListener('touchmove',e=>{
@@ -4773,6 +4803,8 @@ function render(){
   else if(r.name==='gear')html=viewGear();
   else if(r.name==='emergency')html=viewEmergency();
   else if(r.name==='cards')html=viewCards();
+  else if(r.name==='planner')html=viewPlanner();
+  else if(r.name==='sites')html=viewSites();
   else if(r.name==='settings')html=FEED.settings();
   else if(r.name==='slate')html=FEED.detail(r.id);
   else if(r.name==='glossary')html=viewGlossary();
@@ -4798,6 +4830,8 @@ function render(){
   if(r.name==='trends'){trFit(app);if(TR.go)trGo(app);TR.go=false;preTrend()}
   if(dive){fitSlate(dive);bindDive(dive)}
   if(r.name==='map')initMap();
+  if(r.name==='planner')planBind();
+  if(r.name==='sites'&&BOOK.q)bookFilter(BOOK.q);
   if(r.name==='home'){homeFit();homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
   if(r.name==='tools'){homeFit();toolLifePaint();emFresh()}
   if(r.name==='emergency')emFresh()
@@ -7076,7 +7110,7 @@ function cndSwap(k,dx0=0){
     if(t.clientX<=28||e.target.closest('.cfc svg,.fcd,.cvtrack,#top,#nav,#pop,#popback,#sheetRoot,#modalRoot,dialog')||e.target.closest('#cvmap')&&!e.target.closest('#cvpanel'))return;
     sw={x:t.clientX,y:t.clientY,t:e.timeStamp,on:false,to:CND.tab==='map'?'forecast':'map',dir:CND.tab==='map'?-1:1,m:0}},{passive:true});
   document.addEventListener('touchmove',e=>{if(!sw)return;const t=e.touches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;
-    if(!sw.on){if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)){sw=null;return}if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.5)return;
+    if(!sw.on){if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)){sw=null;return}if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.5)return;if(sw.dir<0&&dx>0&&motionOK()){sw=null;return}   // right, from the map, is back
       sw.on=true;sw.x=t.clientX-Math.sign(dx)*10;sw.still=!motionOK();if(!sw.still){sw.c=cap(sw.to);sw.app=$('#app')}}
     const m=t.clientX-sw.x;sw.m=m;sw.ts=e.timeStamp;if(sw.still||!sw.app)return;
     const ok=m*sw.dir>0;sw.d=ok?m:m*.22;sw.app.style.transition='none';sw.app.style.transform=`translate3d(${sw.d}px,0,0)`;
@@ -8841,7 +8875,7 @@ const ACT={
     else{fs.value=d.site=el.dataset.name;if(el.dataset.place&&!(d.place||'').trim())d.place=el.dataset.place;
       const src=S.dives.find(o=>o.site===el.dataset.name&&o.lat!=null);if(src&&d.lat==null&&!d.siteMatch){d.lat=src.lat;d.lon=src.lon;d.llBy='hand'}}
     SH.dirty=true;$('#site-sug').innerHTML='';{const e=$('#f-loc');if(e)e.outerHTML=formLoc(d)}buzz('select')},
-  'site-sheet':el=>{const id=el.dataset.id,fb=!!el.closest('.book');if(fb)BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;catalogLoad().then(c=>{if(c)siteSheet(id,fb);else toast('The site list could not be loaded')})},
+  'site-sheet':el=>{const id=el.dataset.id,fb=!!el.closest('#sheetRoot .book');if(fb)BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;catalogLoad().then(c=>{if(c)siteSheet(id,fb);else toast('The site list could not be loaded')})},
   'map-find':()=>{openSheet(`<div class="sheet spick" role="dialog" aria-modal="true" aria-label="Search the map"><div class="bkstick">${sheetBar('Search','',DONE)}<div class="bksearch">${searchPill('site-q','Place or site')}</div></div><div class="body"><div id="site-res">${findRes('')}</div></div></div>`)},   // the list is there to be picked from; the keyboard comes when the box is touched
   'find-go':el=>{const r=el.dataset.r,id=el.dataset.id,i=el.dataset.i;closeSheet();if(route().name!=='map'){MAPV.want=id||null;location.hash='map';return}mapStop(true);
     if(r)mapDest(r);else if(id)mapSite(id);else if(i!=null)mapSelect(+i,true);else mapGlobe0()},
@@ -8924,7 +8958,8 @@ const ACT={
     confirmBox('Merge these dives?',`Dive ${nums.get(a.id)} and Dive ${nums.get(b.id)} become one dive of ${fMin(m.duration)}.${gap>0?` The ${gap} minute${gap===1?'':'s'} between them stays in the profile as time at the surface.`:''}${sharing} Back up first if you are not sure, because this cannot be undone.`,'Merge dives',async()=>{
       if(drop.feedId)try{await FEED.remove(drop.feedId,drop.id)}catch{toast('Could not remove the second post');return}
       const before=snapDives([a.id,b.id]);touch(m);S.dives=S.dives.filter(v=>v.id!==drop.id).map(v=>v.id===keep.id?m:v);clearAC();save();confirmBox.close();go('dive-'+keep.id);render();toast('Dives merged',()=>{clearAC();undoTo(before)})})},
-  planner:()=>planOpen(),
+  planner:()=>{if(route().name!=='planner')go('planner')},
+  'plan-pdf':()=>{closePop();planPdf()},
   'plan-add':()=>{const P=planLoad(),l=P.dives[P.dives.length-1];if(P.dives.length>=4)return;P.dives.push(l?{depth:l.depth,time:l.time,...(l.skip?{skip:[...l.skip]}:{}),...(l.lv?{lv:l.lv.map(x=>({...x}))}:{}),si:60}:{depth:null,time:null,si:0});planOpen(true)},
   'plan-rm':el=>{const P=planLoad();P.dives.splice(+el.dataset.i,1);if(P.dives[0])P.dives[0].si=0;planOpen(true)},
   'plan-lv':el=>{const P=planLoad(),i=+el.dataset.i,x=P.dives[i];if(!x)return;const R=planCalc().dives[i].run;   // start from what the planner would do
@@ -8937,7 +8972,7 @@ const ACT={
   'plan-unskip':el=>{const x=planLoad().dives[+el.dataset.i];if(!x)return;delete x.skip;planOpen(true)},
   'plan-fit':()=>{const P=planLoad();P.fit=!P.fit;planSave();planOpen(true)},
   'plan-last':()=>{const P=planLoad();P.last=!P.last;planSave();planOpen(true)},
-  sites:()=>{EDITMAP=false;BOOK.open={};BOOK.sc=0;BOOK.q='';BOOK.ret=null;catalogLoad().then(()=>openSheet(sitesSheet()))},
+  sites:()=>{closePop();if(route().name==='sites')return;EDITMAP=false;BOOK.open={};BOOK.sc=0;BOOK.q='';BOOK.ret=null;go('sites')},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
   'join-open':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(joinSheet(n))},
   'join-back':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(siteEditSheet(n,SH.sid))},
@@ -8970,7 +9005,7 @@ const ACT={
     d.site=name;touch(d);clearAC();
     if(!save()){S.dives=S.dives.map(x=>before.get(x.id)||x);S.sites=before.sites;noteSeen();return}
     confirmBox.close();render();openSiteCleanup(scroll);toast('Site saved',()=>undoTo(before))},
-  'book-back':()=>{if(EDITMAP){EDITMAP=false;closeSheet();render();return}const sc=BOOK.sc||0;openSheet(sitesSheet());if(BOOK.q)bookFilter(BOOK.q);const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=sc},
+  'book-back':()=>{EDITMAP=false;closeSheet();if(route().name==='sites'){const y=scrollY;render();scrollTo(0,y)}else render()},   // back to the page it was opened over
   'match-dive':el=>{if(el.dataset.many){const id=el.dataset.id,l=el.closest('.mrow').nextElementSibling,on=l.hidden;l.hidden=!on;el.setAttribute('aria-expanded',on);BOOK.mx[on?'add':'delete'](id);return}
     BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.ret={id:el.dataset.id,from:location.hash.slice(1),sheet:'matches'};closeSheet();go('dive-'+el.dataset.id)},
 
