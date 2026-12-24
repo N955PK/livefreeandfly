@@ -6757,7 +6757,7 @@ function cndIdb(k,v){   // the last places, kept for when there is no signal
     else{st.put(v,'cond:'+k);tx.oncomplete=()=>res(true);tx.onerror=tx.onabort=()=>res(null)}}catch(e){res(null)}})}
 function cndKeep(k){
   let ks=[];try{ks=JSON.parse(localStorage.getItem('slate-cond')||'[]')}catch(e){}
-  ks=[k,...ks.filter(x=>x!==k)];const gone=ks.slice(24);ks=ks.slice(0,24);   // enough for a few whole islands
+  ks=[k,...ks.filter(x=>x!==k)];const gone=ks.slice(160);ks=ks.slice(0,160);   // every site in the list, and the places you have looked at besides
   try{localStorage.setItem('slate-cond',JSON.stringify(ks))}catch(e){}
   if(IDBX.db&&gone.length)try{const st=IDBX.db.transaction('kv','readwrite').objectStore('kv');gone.forEach(g=>st.delete('cond:'+g))}catch(e){}}
 async function cndGet(lat,lon){
@@ -7023,10 +7023,10 @@ function cndNear(a){
   return out}
 /* a site's conditions: those kept for a point within 10 km will do, as the grid they come on is wider than that; else its own */
 const cndKept=()=>{try{return JSON.parse(localStorage.getItem('slate-cond')||'[]')}catch(e){return[]}};
-/* the nearest place within 10 km that has conditions kept, in memory or on the phone */
-function cndNearKey(p,km=10){const pre=cndKey(0,0).split(':')[0]+':';let b=null,bk=km;
+/* the nearest place within 15 km that has conditions kept, in memory or on the phone */
+function cndNearKey(p,km=15){const pre=cndKey(0,0).split(':')[0]+':';let b=null,bk=km;
   new Set([...CND.mem.keys(),...cndKept()]).forEach(k=>{const m=k.startsWith(pre)&&/:(-?[\d.]+),(-?[\d.]+)$/.exec(k);if(!m)return;const q={lat:+m[1],lon:+m[2]},d=kmTo(p,q);if(d<bk){bk=d;b=q}});return b}
-/* a site's conditions: those kept for a point within 10 km will do, as the grid they come on is wider than that, freshened when
+/* a site's conditions: those kept for a point within 15 km will do, as the grid they come on is wider than that, freshened when
    there is signal and as they were when there is not; else its own */
 function cndCover(p){const q=cndNearKey(p);return q?cndGet(q.lat,q.lon):cndGet(p.lat,p.lon)}
 /* a site's own conditions, or with no signal, those kept nearest it */
@@ -7343,6 +7343,27 @@ function condFill(){
 window.addEventListener('online',()=>setTimeout(condFill,1500));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(condFill,3000)});
 setTimeout(condFill,8000);
+/* whenever there is signal, the conditions for every site come in and are kept for when there is not: one forecast covers the
+   sites within 15 km of it, so the whole list is a few dozen. Each is asked for again once it is twelve hours old or a new day
+   has begun, one at a time and spaced out, to keep within the free forecast's limits. */
+let CNDSW=null;
+function cndSweep(){
+  if(CNDSW||!CNDON()||navigator.onLine===false||!IDBX.db)return;
+  CNDSW=(async()=>{
+    if(!CAT.data)await catalogLoad();
+    const me=HERE.at,cs=[];
+    for(const p of cndPlaces().sort((a,b)=>me?kmTo(me,a)-kmTo(me,b):0))if(!cs.some(c=>kmTo(c,p)<15))cs.push(cndNearKey(p)||{lat:p.lat,lon:p.lon});
+    for(const c of cs){
+      if(document.hidden||!CNDON())break;
+      const key=cndKey(cndRound(c.lat),cndRound(c.lon)),x=CND.mem.get(key)||await cndIdb(key);
+      if(x&&!x.miss&&Date.now()-x.at<12*36e5&&cndNow(x)<72){cndKeep(key);continue}
+      try{await cndGet(c.lat,c.lon)}catch(e){break}   // no signal, or the forecast asks us to slow down: the rest wait for next time
+      if(!(CND.at&&kmTo(CND.at,c)<=15)&&!(CND.tile&&CND.tile.d&&CND.tile.d.key===key))CND.mem.delete(key);   // kept on the phone, not held in memory
+      await new Promise(r=>setTimeout(r,10000))}
+  })().catch(()=>{}).finally(()=>{CNDSW=null})}
+window.addEventListener('online',()=>setTimeout(cndSweep,5000));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(cndSweep,6000)});
+setTimeout(cndSweep,15000);
 /* the coast round the site, with where the wind, swell, and current were going, for reading the directions at a glance */
 function condMapHtml(d){const g=siteGeo(d),c=d.cond;if(!g||!c||c.src!==condSrc(d))return'';return `<div class="cmapw" data-lat="${+g.lat}" data-lon="${+g.lon}" aria-hidden="true"><canvas></canvas>${cndRose(c,(()=>{const cs=getComputedStyle(document.documentElement),v=k=>cs.getPropertyValue(k).trim();return{w:v('--ink')||'#fff',s:v('--m-tmp')||'#4aa3ff',c:v('--m-po')||'#b18cff'}})())}</div>`}
 async function condMapDraw(root=document){
