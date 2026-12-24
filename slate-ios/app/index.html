@@ -5969,7 +5969,7 @@ function mapPaint(){
      amber pin, a site not dived yet a grey outline, a spot of the diver's own an accent pin, and dives known only by the name of the place are counted
      on the destination's name. */
   const cat=!!CAT.data&&!m.play,farV=v.s>=.6,RG=cat?catRegs():{},mineK=new Set(),dcnt={};
-  if(cat&&M.regd!==CAT.data){M.regd=CAT.data;M.groups.forEach(g=>{const r=catRegOf(g.lat,g.lon);g.reg=r?r.key:''})}
+  if(cat&&M.regd!==CAT.data){M.regd=CAT.data;M.groups.forEach(g=>{const r=gReg(g);g.reg=r?r.key:''})}
   const inr=g=>cat&&!!g.reg&&!!RG[g.reg];
   if(cat)M.groups.forEach(g=>{if(inr(g))dcnt[g.reg]=(dcnt[g.reg]||0)+g.dives.length});
   let P=M.groups.map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,n:m.play?seen.get(g)||0:g.dives.length,X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03);
@@ -6163,7 +6163,7 @@ function findRes(v){   // everything the map can go to, in two lists: where the 
   const row=(attr,name,sub,pin,num)=>`<button class="dive" data-act="find-go" ${attr}><span class="mid"><b>${pin?PINM:''}${esc(name)}${num?`<sup class="snum">${esc(num)}</sup>`:''}</b>${sub?`<span>${sub}</span>`:''}</span></button>`;
   const by={},mine=[];
   const PR=placeRegs(),gp=new Map();for(const k in PR)PR[k].own.forEach(e=>{const gi=ownGi(M,e);if(gi>=0)gp.set(gi,k)});   // your places hold their sites' dives
-  M.groups.forEach((g,i)=>{const r=CAT.data&&catRegOf(g.lat,g.lon),pk=gp.get(i);
+  M.groups.forEach((g,i)=>{const r=CAT.data&&gReg(g),pk=gp.get(i);
     if(r)by[r.key]=(by[r.key]||0)+g.dives.length;else{if(pk)by[pk]=(by[pk]||0)+g.dives.length;if(pk?q&&N(g.label).includes(q):!q||N(g.label).includes(q))mine.push([g.label,row(`data-i="${i}"`,g.label,dn(g.dives.length))])}
   });
   for(const k in by){const r=R[k]||PR[k];if(!q||N(r.name).includes(q))mine.push([r.name,row(`data-r="${esc(k)}"`,r.name,dn(by[k]))])}
@@ -6176,7 +6176,7 @@ function findRes(v){   // everything the map can go to, in two lists: where the 
 function mapGlobe0(){const m=MAPV;mapStop(true);m.stack=[];m.sel=m.site=m.dest=m.grp=m.dv=null;m.from=null;m.sig='';mapPanel();mapFit()}   // the whole logbook on the globe, nothing open
 /* Every dive logged in a destination: the total, then the ones paired with a site and the ones that are not. */
 function dvCard(r){
-  const M=MAPV.M,gs=M.groups.map((g,i)=>[g,i]).filter(([g])=>catRegOf(g.lat,g.lon)===r),by=(a,b)=>b[0].dives.length-a[0].dives.length||a[0].label.localeCompare(b[0].label);
+  const M=MAPV.M,gs=M.groups.map((g,i)=>[g,i]).filter(([g])=>gReg(g)===r),by=(a,b)=>b[0].dives.length-a[0].dives.length||a[0].label.localeCompare(b[0].label);
   const paired=gs.filter(([g])=>catSite(g.key)).sort(by),other=gs.filter(([g])=>!catSite(g.key)).sort(by),n=l=>l.reduce((a,[g])=>a+g.dives.length,0),total=n(paired)+n(other);
   const unk=[];other.forEach(([g,i])=>{const by=new Map();g.dives.forEach(d=>{const k=(d.site||'').trim()||g.label;by.set(k,(by.get(k)||0)+1)});by.forEach((c,k)=>unk.push({k,c,i,g}))});
   unk.sort((a,b)=>b.c-a.c||a.k.localeCompare(b.k));
@@ -6191,7 +6191,7 @@ function destCard(r){
   const M=MAPV.M,at=new Map(M.groups.map((g,i)=>[g.key,i])),n=q=>at.has(q.id)?M.groups[at.get(q.id)].dives.length:0;
   const rate=q=>at.has(q.id)?rateOf(M.groups[at.get(q.id)].dives):'';
   const rows=[...r.sites].sort((a,b)=>n(b)-n(a)||a.name.localeCompare(b.name)),done=rows.filter(q=>n(q)).length;
-  const all=r.place?r.own.map(e=>M.groups[ownGi(M,e)]).filter(Boolean):M.groups.filter(g=>catRegOf(g.lat,g.lon)===r),total=all.reduce((a,g)=>a+g.dives.length,0);
+  const all=r.place?r.own.map(e=>M.groups[ownGi(M,e)]).filter(Boolean):M.groups.filter(g=>gReg(g)===r),total=all.reduce((a,g)=>a+g.dives.length,0);
   /* your sites here are listed with the rest, but the count and the bar are of the site list's alone */
   const own=(r.place?r.own:ownSites().filter(e=>ownDest(e)===r.key)).map(e=>{const gi=ownGi(M,e);return{own:e,gi,name:e.name,k:gi>=0?M.groups[gi].dives.length:0}});
   const list=[...rows.map(q=>({q,name:q.name,k:n(q)})),...own].sort((a,b)=>b.k-a.k||a.name.localeCompare(b.name));
@@ -6400,7 +6400,7 @@ function initMap(){
 }
 window.addEventListener('resize',()=>{if($('#mapwrap')){mapSheet();mapPaint()}});
 function mapSelect(i,own){MAPV.dv=null;   // own: open the place's own dives even where it lies in a known destination
-  const g=MAPV.M.groups[i];if(!g)return;if(catSite(g.key)){mapSite(g.key);return}{const r=!own&&CAT.data&&catRegOf(g.lat,g.lon);if(r){mapDest(r.key);return}}mapPush('g'+g.key);MAPV.sel=g.key;MAPV.site=null;{const r=catRegOf(g.lat,g.lon);MAPV.dest=r?r.key:null}mapPanel();
+  const g=MAPV.M.groups[i];if(!g)return;if(catSite(g.key)){mapSite(g.key);return}{const r=!own&&CAT.data&&gReg(g);if(r){mapDest(r.key);return}}mapPush('g'+g.key);MAPV.sel=g.key;MAPV.site=null;{const r=gReg(g);MAPV.dest=r?r.key:null}mapPanel();
   const pw=($('#mapwrap')||{}).clientWidth||600;let near=1e9;
   MAPV.M.groups.forEach(o=>{if(o!==g)near=Math.min(near,Math.hypot(mX(o.lon)-mX(g.lon),mY(o.lat)-mY(g.lat)))});
   {const t=mapAim(mX(g.lon),mY(g.lat),Math.min(MAPV.w,320,Math.max(MAPMIN,near/48*pw)));mapFly(t.cx,t.cy,t.w)}mapPaint();
@@ -8176,6 +8176,7 @@ function placeRegs(){   // your places beyond the site list's destinations, Kona
 const mapReg=k=>k?catRegs()[k]||(String(k).startsWith('p:')?placeRegs()[k]:null)||null:null;   // a destination the map can open: the site list's, or one of your places
 const ownGi=(M,e)=>M.groups.findIndex(g=>g.kind==='own'&&g.label===e.name&&Math.abs(g.lat-e.lat)<1e-4&&Math.abs(g.lon-e.lon)<1e-4);   // the dives at one of your sites, as the map holds them
 const catRegOf=(lat,lon)=>{const x=mX(lon),y=mY(lat),R=catRegs();for(const k in R){const r=R[k];if(x>r.x0-1&&x<r.x1+1&&y>r.y0-1&&y<r.y1+1)return r}return null};
+const gReg=g=>{if(g.kind!=='site'&&g.place){const R=catRegs(),k=destOf(g.place,R);if(k)return R[k]}return catRegOf(g.lat,g.lon)};   // the destination a place on the map belongs to: the one its dives name, however far offshore, else the one it lies in
 const catName=k=>{const c=CAT.data||{},n=(c.regions||{})[k]||k,w=(c.countries||{})[k];return w?n+', '+w:n};   // a destination as it is shown: Cozumel, Mexico
 const catSite=id=>{if(!CAT.data||!id)return null;const to=(CAT.data.moved||{})[id]||id;return CAT.data.sites.find(q=>q.id===to)||null};   // a site the list once had twice answers to both
 /* A site the list once had twice, under two names, is now one site with both. Dives linked to the one that went are linked to the one kept. */
@@ -8349,11 +8350,16 @@ function ownSites(not){   // your sites, with how many dives are at each
   return S.sites.filter(e=>ownKey(e.name,e.lat,e.lon)!==skip).map(e=>({...e,n:c.get(ownKey(e.name,e.lat,e.lon))||0}));
 }
 const ownIds=e=>new Set(S.dives.filter(d=>ownSite(d)&&ownKey(d.site,d.lat,d.lon)===ownKey(e.name,e.lat,e.lon)).map(d=>d.id));
-function ownDest(e,R){R=R||catRegs();let best=null,bk=30;for(const k in R)R[k].sites.forEach(q=>{if(q.lat==null)return;const km=kmTo(q,e);if(km<bk){bk=km;best=k}});return best}   // the destination one of your sites is in: the one with a site within 30 km, nearest first
+function ownDest(e,R){R=R||catRegs();{const p=ownSaid(e),k=p&&destOf(p,R);if(k)return k}   // the place you gave it first, however far offshore its pin is
+  let best=null,bk=30;for(const k in R)R[k].sites.forEach(q=>{if(q.lat==null)return;const km=kmTo(q,e);if(km<bk){bk=km;best=k}});return best}   // the destination one of your sites is in: the one with a site within 30 km, nearest first
+const destOf=(p,R)=>{const N=SlateSites.norm,a=N(placeShort(p)),f=N(String(p).split(',')[0]);if(!a)return null;   // the destination a place names: Bonaire, or Curaçao, CUW
+  for(const k in R){const n=N((CAT.data?.regions||{})[k]||k);if(a===n||f===n||a===N(catName(k)))return k}return null};
 const ownWhere=e=>{const k=ownDest(e);return k?catName(k):ownPlace(e)};   // where one of your sites is, named as the site list names its destinations
-function ownPlace(e){   // the place one of your sites is in: what its dives say most, else what it was saved with, else the destination it is near
+function ownSaid(e){   // the place given for one of your sites: what its dives say most, else what it was saved with
   const c=new Map(),k=ownKey(e.name,e.lat,e.lon);S.dives.forEach(d=>{if(ownSite(d)&&d.place&&ownKey(d.site,d.lat,d.lon)===k){const p=placeShort(d.place);c.set(p,(c.get(p)||0)+1)}});
-  if(c.size)return [...c].sort((a,b)=>b[1]-a[1])[0][0];if(e.place)return placeShort(e.place);
+  return c.size?[...c].sort((a,b)=>b[1]-a[1])[0][0]:e.place?placeShort(e.place):''}
+function ownPlace(e){   // the place one of your sites is in: the one given for it, else the destination it is near
+  {const p=ownSaid(e);if(p)return p}
   let best='',bk=60;GAZ.forEach(g=>{const km=kmTo({lat:g[1],lon:g[2]},e);if(km<bk){bk=km;best=placeShort(g[0])}});return best}
 function siteRename(from,to,place){   // your sites follow a rename; two that end up the same become one
   S.sites.forEach(e=>{if(e.name===from&&(e.name!==to||place&&e.place!==place)){e.name=to;if(place)e.place=place;touch(e)}});
@@ -9124,7 +9130,7 @@ const ACT={
     // open the bubble: frame every place in it, with room around them for their names
     const G=el.dataset.i.split(',').map(i=>MAPV.M.groups[+i]),xs=G.map(g=>mX(g.lon)),ys=G.map(g=>mY(g.lat));
     const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),w=$('#mapwrap'),ar=w.clientHeight/w.clientWidth||1;
-    {const rs=new Set(G.map(g=>CAT.data?catRegOf(g.lat,g.lon):null));if(rs.size===1&&!rs.has(null)){mapDest([...rs][0].key);return}}
+    {const rs=new Set(G.map(g=>CAT.data?gReg(g):null));if(rs.size===1&&!rs.has(null)){mapDest([...rs][0].key);return}}
     mapFly((x0+x1)/2,(y0+y1)/2,Math.max(MAPMIN,(x1-x0)*2.2,(y1-y0)*2.2/ar));
   },
   'map-locate':()=>hereNow().then(p=>{if(!p){hereState().then(s=>{HERE.state=s;toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable')});return}
@@ -9610,7 +9616,7 @@ async function trendCards(){
 async function destShareCard(r){
   const M=MAPV.M,at=new Map(M.groups.map((g,i)=>[g.key,i])),n=q=>at.has(q.id)?M.groups[at.get(q.id)].dives.length:0;
   const own=(r.place?r.own:ownSites().filter(e=>ownDest(e)===r.key)).map(e=>{const gi=ownGi(M,e);return{lat:e.lat,lon:e.lon,k:gi>=0?M.groups[gi].dives.length:0}});
-  const done=r.sites.filter(q=>n(q)).length,groups=r.place?r.own.map(e=>M.groups[ownGi(M,e)]).filter(Boolean):M.groups.filter(g=>catRegOf(g.lat,g.lon)===r);
+  const done=r.sites.filter(q=>n(q)).length,groups=r.place?r.own.map(e=>M.groups[ownGi(M,e)]).filter(Boolean):M.groups.filter(g=>gReg(g)===r);
   const pts=[...r.sites.filter(q=>!n(q)).map(q=>({lat:q.lat,lon:q.lon,k:0})),...own.filter(e=>!e.k),...groups.map(g=>({lat:g.lat,lon:g.lon,k:g.dives.length}))];   // every place dived, and the sites not yet
   const ds=groups.flatMap(g=>g.dives).sort((a,b)=>a.start<b.start?-1:1);
   const [land]=await Promise.all([landFetch(),r.place?null:shoreFetch()]),shore=!r.place&&SHORE.regs&&SHORE.regs.find(x=>x.k===r.key);
