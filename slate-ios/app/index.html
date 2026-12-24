@@ -2353,7 +2353,7 @@ function celebrate(big,line,sub){
   el.addEventListener('click',async e=>{if(e.target.closest('.cs')){e.stopPropagation();if(hold)return;hold=true;close();cardsShow(async()=>[[await mileCard(big,line,sub),'milestone']],'Slate','Share your milestone',big+' '+line);return}close()});
   document.body.appendChild(el);buzz('success');setTimeout(()=>{if(!hold)close()},6500);
 }
-function save(){saveV++;ownReg();stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok){queueCloud();queueDiveTotal();FEED.schedule();if(PHOTO.P&&!PHOTO.moving)setTimeout(()=>PHOTO.move(),0)}return ok}
+function save(){saveV++;ownReg();spicSoon();stampTanks();if(CELE){CELE=false;mileCheck()}else MST=mileStats();trackChanges();const ok=persist();if(ok){queueCloud();queueDiveTotal();FEED.schedule();if(PHOTO.P&&!PHOTO.moving)setTimeout(()=>PHOTO.move(),0)}return ok}
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
@@ -6153,7 +6153,7 @@ function satFill(){
   /* a site's own picture is a chart of the shore round it, about four miles across, with its neighbours: sharp at any size */
   const cs=$$('.sitehero:is([data-id],[data-sid]):not(.ok)');if(!cs.length)return;
   if(!SHORE.regs){shoreFetch().then(t=>{if(t)satFill()});return}
-  cs.forEach(el=>{const o=el.dataset.sid&&S.sites.find(x=>x.id===el.dataset.sid),q=o?{lat:o.lat,lon:o.lon,region:ownDest(o)}:catSite(el.dataset.id),r=q&&SHORE.regs.find(x=>x.k===q.region),W=el.clientWidth,H=el.clientHeight;if(!W)return;if(!r||q.lon<r.x0/20-180||q.lon>r.x1/20-180||q.lat>84-r.y0/20||q.lat<84-r.y1/20){satWorld(el,q,W,H);return}   // beyond the destinations' own charts: the world's coast
+  cs.forEach(el=>{const o=el.dataset.sid&&S.sites.find(x=>x.id===el.dataset.sid);if(o){if(el.clientWidth)spicDraw(el,o);return}const q=catSite(el.dataset.id),r=q&&SHORE.regs.find(x=>x.k===q.region),W=el.clientWidth,H=el.clientHeight;if(!W)return;if(!r||q.lon<r.x0/20-180||q.lon>r.x1/20-180||q.lat>84-r.y0/20||q.lat<84-r.y1/20){satWorld(el,q,W,H);return}   // beyond the destinations' own charts: the world's coast
     const U=2000,X=c=>(mX(c.lon)-r.x0)*U,Y=c=>(mY(c.lat)-r.y0)*U,w=2400,h=w*H/W,px=w/W;
     el.classList.add('ok');
     el.innerHTML=`<svg viewBox="${(X(q)-w/2).toFixed(0)} ${(Y(q)-h/2).toFixed(0)} ${w} ${h.toFixed(0)}" aria-hidden="true"><path class="ld" d="${r.d}"/>${(catRegs()[q.region]||{sites:[]}).sites.filter(o=>o!==q&&Math.abs(X(o)-X(q))<w&&Math.abs(Y(o)-Y(q))<h).map(o=>`<circle class="nb" cx="${X(o).toFixed(0)}" cy="${Y(o).toFixed(0)}" r="${(3.5*px).toFixed(1)}"/>`).join('')}<circle class="me" cx="${X(q).toFixed(0)}" cy="${Y(q).toFixed(0)}" r="${(7.5*px).toFixed(1)}"/></svg>`});
@@ -6173,6 +6173,40 @@ async function satWorld(el,q,W,H){
   const c=document.createElement('canvas');c.width=W*dpr;c.height=H*dpr;c.style.cssText='position:absolute;inset:0;width:100%;height:100%';
   const x=c.getContext('2d'),cs=getComputedStyle(el);x.scale(dpr,dpr);cndLandDraw(x,V,paths,cs.getPropertyValue('--land').trim()||'#fff',cs.getPropertyValue('--coast').trim()||'#999');
   el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" style="position:relative"><circle class="me" cx="${W/2}" cy="${H/2}" r="7.5"/></svg>`;el.prepend(c)}
+/* Each of your sites has its picture made once, when it is made or moved, and kept on the phone with the logbook: the land and its
+   coast as two masks, coloured as they are shown, so they suit the light and the dark alike */
+const SPIC={idx:null,busy:false,t:0,again:false};
+const spicKey=e=>'sitepic:'+e.id+'|'+(+e.lat).toFixed(5)+'|'+(+e.lon).toFixed(5);
+const SPW=640,SPH=320,SPKM=6.4;   // a picture 6.4 km across, drawn twice as fine as it is shown
+async function spicMake(e){
+  const lat=+e.lat,lon=+e.lon;if(!isFinite(lat)||!isFinite(lon))return null;
+  const kx=111.32*Math.cos(lat*Math.PI/180),sc=SPW/SPKM,V={W:SPW,H:SPH,s:sc,kx,lat,lon,px:SPW/2,py:SPH/2,dLon:(SPW/2+10)/sc/kx,dLat:(SPH/2+10)/sc/110.57};
+  const paths=await cndLandPaths(V).catch(()=>null);if(!paths)return null;
+  const layer=(fill,line)=>{const c=document.createElement('canvas');c.width=SPW*2;c.height=SPH*2;const x=c.getContext('2d');x.scale(2,2);cndLandDraw(x,V,paths,fill,line);return c.toDataURL('image/png')};
+  return{w:SPW,h:SPH,km:SPKM,land:layer('#fff'),coast:layer('rgba(0,0,0,0)','#fff')}}
+async function spicSync(){
+  if(!IDBX.db||!S.sites)return;if(SPIC.busy){SPIC.again=true;return}SPIC.busy=true;
+  try{if(!SPIC.idx)SPIC.idx=new Set(await kvGet('sitepics')||[]);
+    const idx=SPIC.idx,want=new Map(S.sites.map(e=>[spicKey(e),e]));let ch=false;
+    for(const [k,e] of want)if(!idx.has(k)){const p=await spicMake(e);if(p){kvSet(k,p);idx.add(k);ch=true}}
+    for(const k of [...idx])if(!want.has(k)){kvSet(k,null);idx.delete(k);ch=true}
+    if(ch)kvSet('sitepics',[...idx])}
+  catch(e){}finally{SPIC.busy=false;if(SPIC.again){SPIC.again=false;spicSync()}}}
+const spicSoon=()=>{clearTimeout(SPIC.t);SPIC.t=setTimeout(spicSync,600)};
+setTimeout(spicSync,8000);
+async function spicDraw(el,e){
+  el.classList.add('ok');const k=spicKey(e);
+  let p=await kvGet(k);if(!p){p=await spicMake(e);if(p&&IDBX.db){kvSet(k,p);if(SPIC.idx){SPIC.idx.add(k);kvSet('sitepics',[...SPIC.idx])}}}
+  if(!el.isConnected)return;if(!p){el.classList.remove('ok');return}
+  const W=el.clientWidth,H=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1),f=Math.max(W/p.w,H/p.h),dw=p.w*f,dh=p.h*f;
+  const img=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src});
+  const [L,C]=await Promise.all([img(p.land),img(p.coast)]);if(!el.isConnected||!L)return;
+  const cs=getComputedStyle(el),tint=(i,col)=>{const c=document.createElement('canvas');c.width=W*dpr;c.height=H*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);x.drawImage(i,(W-dw)/2,(H-dh)/2,dw,dh);x.globalCompositeOperation='source-in';x.fillStyle=col;x.fillRect(0,0,W,H);return c};
+  const out=tint(L,cs.getPropertyValue('--land').trim()||'#fff');if(C){const o=out.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.drawImage(tint(C,cs.getPropertyValue('--coast').trim()||'#999'),0,0)}
+  out.style.cssText='position:absolute;inset:0;width:100%;height:100%';
+  const lat=+e.lat,lon=+e.lon,kx=111.32*Math.cos(lat*Math.PI/180),s=p.w/p.km*f,X=o=>W/2+(o.lon-lon)*kx*s,Y=o=>H/2-(o.lat-lat)*110.57*s;
+  const nb=CAT.data?CAT.data.sites.filter(o=>o.lat!=null&&Math.abs(X(o)-W/2)<W/2+8&&Math.abs(Y(o)-H/2)<H/2+8&&(X(o)-W/2)**2+(Y(o)-H/2)**2>36):[];   // the listed sites round it
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" style="position:relative">${nb.map(o=>`<circle class="nb" cx="${X(o).toFixed(1)}" cy="${Y(o).toFixed(1)}" r="3.5"/>`).join('')}<circle class="me" cx="${W/2}" cy="${H/2}" r="7.5"/></svg>`;el.prepend(out)}
 /* One of your own sites, as the site list's are shown: its picture, your dives there, and the ways on */
 function ownSheet(sid){BOOK.from=false;
   const e=S.sites.find(x=>x.id===sid);if(!e){toast('This site is no longer in your sites');return}
