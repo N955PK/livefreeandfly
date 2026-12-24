@@ -6907,7 +6907,7 @@ function viewConditions(){
   if(['tools','map','dive'].includes(lastTab))CND.from=lastTab==='dive'&&UI.lastDive?'dive-'+UI.lastDive:lastTab;
   if(!CND.at)CND.at=cndHome();
   const here=cndHere();
-  PGB={title:'Conditions',sub:cndSub(),pills:`<div class="logbar"><div class="sw dtabs" role="group" aria-label="Map or forecast">${[['map','Map'],['forecast','Forecast']].map(([k,l])=>`<button class="btn ${CND.tab===k?'on':''}" data-act="cnd-tab" data-to="${k}" aria-pressed="${CND.tab===k}">${l}</button>`).join('')}</div><button class="btn ctl" data-act="cnd-menu" aria-haspopup="menu" aria-label="Dive site">${PINI}</button><button class="btn ctl${here?' on':''}" data-act="cnd-here" aria-label="My location" aria-pressed="${!!here}">${locationPointer()}</button></div>`};
+  PGB={title:'Conditions',sub:cndSub(),pills:`<div class="logbar"><div class="sw dtabs" role="group" aria-label="Map or forecast">${[['map','Map'],['forecast','Forecast']].map(([k,l])=>`<button class="btn ${CND.tab===k?'on':''}" data-act="cnd-tab" data-to="${k}" aria-pressed="${CND.tab===k}">${l}</button>`).join('')}</div><button class="btn ctl" data-act="cnd-find" aria-haspopup="dialog" aria-label="Search sites and places">${ICON.find}</button><button class="btn ctl${here?' on':''}" data-act="cnd-here" aria-label="My location" aria-pressed="${!!here}">${locationPointer()}</button></div>`};
   if(!CNDON())return `<div class="stack"><div class="card empty"><h2>Conditions are off</h2><button class="btn primary" data-act="cnd-on">Turn on</button></div></div>`;
   if(!CND.at)return `<div class="stack"><div class="card empty"><h2>Choose a dive site</h2><div class="actions"><button class="btn primary" data-act="cnd-menu">Dive sites</button><button class="btn" data-act="cnd-here">${locationPointer()}My location</button></div></div></div>`;
   if(CND.tab==='forecast')return `<div class="stack"><div id="cndfc" class="cndfc">${cndLoading()}</div></div>`;
@@ -7351,7 +7351,11 @@ function cndFindHtml(q){
   if(v.length>=2){const ps=cndPlaces(),by=new Map(ps.filter(p=>p.id).map(p=>[p.id,p]));
     hit=[...ps.filter(p=>!p.id&&N(p.name).includes(v)),...SlateSites.search(CAT.data,q).map(x=>by.get(x.id)).filter(Boolean)];
     const rg=CND.at&&cndNear(CND.at).find(p=>p.rg)?.rg;if(rg)hit=[...hit.filter(p=>p.rg===rg),...hit.filter(p=>p.rg!==rg)];hit=hit.slice(0,40);   // the island you are on first
-    CND.found=hit;return hit.length?`<div class="sug">${hit.map(row).join('')}</div>`:'<p class="muted small" style="margin:12px 2px">Nothing by that name.</p>'}
+    CND.found=hit;   // and the places: the site list's destinations, then the rest of the world's diving places
+    const RG=catRegs(),pl=[...Object.values(RG).filter(r=>N(r.name).includes(v)).map(r=>({name:r.name,lat:r.lat,lon:r.lon,rg:r.key,sub:''})),
+      ...GAZ.filter(g=>N(g[0]).includes(v)&&!Object.values(RG).some(r=>N(g[0]).startsWith(N(r.name)))).map(g=>({name:g[0],lat:g[1],lon:g[2],sub:''}))].slice(0,8);
+    CND.places=pl;const prow=(p,i)=>`<button type="button" class="srow" data-act="cnd-pick" data-i="p${i}">${SPIN}<div class="nm"><b>${esc(p.name)}</b></div></button>`;
+    return (pl.length?`<h2 class="gh eyebrow">Places</h2><div class="sug">${pl.map(prow).join('')}</div>`:'')+(hit.length?`${pl.length?'<h2 class="gh eyebrow">Dive sites</h2>':''}<div class="sug">${hit.map(row).join('')}</div>`:'')||'<p class="muted small" style="margin:12px 2px">Nothing by that name.</p>'}
   const a=CND.at;hit=a?cndNear(a).filter(p=>!(p.name===a.name&&kmTo(p,a)<.2)).slice(0,60):[];CND.found=hit;
   const rg=hit.find(p=>p.rg)?.rg;
   return hit.length?`<h2 class="gh eyebrow">${esc(rg?catName(rg):'Nearby')}</h2><div class="sug">${hit.map(row).join('')}</div>`:''}
@@ -8742,9 +8746,9 @@ const ACT={
   'cnd-open':()=>{CND.at=cndHome();CND.h=null;CND.cam=null;go('conditions')},
   'cnd-tab':el=>{const k=el.dataset.to;if(CND.tab!==k)cndSwap(k)},
   'cnd-menu':el=>{if($('#pop')){closePop();return}if(!CAT.data)catalogLoad().then(()=>{if($('#pop')&&openPop.from===el)$('#pop .popbody').innerHTML=cndMenu()});openPop('Place',cndMenu(),el.closest('#top')?($('#top .yrsub')||el):el)},
-  'cnd-pick':el=>{const i=el.dataset.i,M=CND.mn||{},p=i==='cur'?M.cur:i==='last'?M.last:i[0]==='n'?(M.near||[])[+i.slice(1)]:(CND.found||[])[+i.slice(1)];if(i[0]==='f'&&p)closeSheet();cndGo(p&&{...p,here:0})},
+  'cnd-pick':el=>{const i=el.dataset.i,M=CND.mn||{},p=i==='cur'?M.cur:i==='last'?M.last:i[0]==='n'?(M.near||[])[+i.slice(1)]:i[0]==='p'?(CND.places||[])[+i.slice(1)]:(CND.found||[])[+i.slice(1)];if((i[0]==='f'||i[0]==='p')&&p)closeSheet();cndGo(p&&{...p,here:0})},
   'cnd-find':()=>{closePop();catalogLoad().then(c=>{if(!c){toast('The site list could not be loaded');return}
-    openSheet(`<div class="sheet spick" role="dialog" aria-modal="true" aria-label="Dive site">${sheetBar('Dive site','<button class="btn ghost" data-act="close-sheet">Cancel</button>','')}<div class="body">${searchPill('cnd-q','Search dive sites')}<div id="cnd-res">${cndFindHtml('')}</div></div></div>`)})},
+    openSheet(`<div class="sheet spick" role="dialog" aria-modal="true" aria-label="Search sites and places">${sheetBar('Search','<button class="btn ghost" data-act="close-sheet">Cancel</button>','')}<div class="body">${searchPill('cnd-q','Search sites and places')}<div id="cnd-res">${cndFindHtml('')}</div></div></div>`)})},
   'cnd-now':()=>{if(!CND.d)return;CND.h=cndNow(CND.d);if(CND.repaint)CND.repaint()},
   'cnd-here':()=>{if(cndHere()){const h=cndHome();cndGo(h&&!h.here?h:cndLast()||CND.at);return}hereNow().then(p=>{if(!p){hereState().then(s=>toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable'));return}cndGo({name:'My location',lat:p.lat,lon:p.lon,here:1})})},
   'cnd-lay':el=>{const k=el.dataset.k;CND.lay[k]=CND.lay[k]?0:1;el.classList.toggle('off',!CND.lay[k]);el.setAttribute('aria-pressed',String(!!CND.lay[k]))},
