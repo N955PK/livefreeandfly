@@ -7075,12 +7075,14 @@ async function cndMap(d){
   const SX=x=>W/2+(x-cam.x)*cam.z,SY=y=>py+(y-cam.y)*cam.z,KX=u=>cam.x+(u-W/2)/cam.z,KY=v=>cam.y+(v-py)/cam.z;
   // the land: the whole of it at a coarse grain while the map moves, then sharp where it comes to rest
   let crisp=null,dirty=true,rest=0;
+  const near=()=>cam.z>g.RB*1.25;   // nearer in than the coarse picture can show: the land is drawn sharp as it moves, so no rock or shore smudges
   const drawLand=()=>{const c=lc;c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,L.width,L.height);c.setTransform(dpr,0,0,dpr,0,0);
+    if(near()){cndLandDraw(c,{W,H,s:cam.z,kx:g.kx,lat:g.at.lat,lon:g.at.lon,px:W/2-cam.x*cam.z,py:py-cam.y*cam.z},g.paths,g.fill,g.line);return}
     let r=null;if(crisp){const k=cam.z/crisp.z;r=[SX(crisp.x-crisp.W/2/crisp.z),SY(crisp.y-crisp.py/crisp.z),crisp.W*k,crisp.H*k]}
     if(!r||r[0]>0||r[1]>0||r[0]+r[2]<W||r[1]+r[3]<H){c.save();if(r){c.beginPath();c.rect(0,0,W,H);c.rect(r[0]+1,r[1]+1,r[2]-2,r[3]-2);c.clip('evenodd')}
       const k=cam.z/g.RB;c.drawImage(g.B,SX(-CNDEX),SY(-CNDEY),g.B.width*k,g.B.height*k);c.restore()}
     if(r)c.drawImage(crisp.cv,r[0],r[1],r[2],r[3])};
-  const sharp=()=>{const cv=crisp?crisp.cv:document.createElement('canvas');cv.width=L.width;cv.height=L.height;const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+  const sharp=()=>{if(near()){crisp=null;return}const cv=crisp?crisp.cv:document.createElement('canvas');cv.width=L.width;cv.height=L.height;const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
     cndLandDraw(c,{W,H,s:cam.z,kx:g.kx,lat:g.at.lat,lon:g.at.lon,px:W/2-cam.x*cam.z,py:py-cam.y*cam.z},g.paths,g.fill,g.line);
     crisp={cv,x:cam.x,y:cam.y,z:cam.z,py,W,H};drawLand()};
   // the field: each grid point's swell and current for the hour, blended onto a grid in km
