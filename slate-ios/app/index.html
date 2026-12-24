@@ -5085,6 +5085,15 @@ function hereNow(){
   const ask=P?P.here():new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lon:p.coords.longitude}),no,{timeout:15000,maximumAge:FIX_AGE}):no());
   return Promise.race([ask,new Promise(r=>setTimeout(()=>r(null),60000))]).then(p=>{if(!p||!isFinite(p.lat)||!isFinite(p.lon))return null;HERE.at={lat:+p.lat,lon:+p.lon};HERE.t=Date.now();HERE.state='allowed';updatePointers();setTimeout(updatePointers,FIX_AGE);return HERE.at},()=>null)}
 hereState().then(s=>{HERE.state=s});
+/* While a map is showing, and Slate may already use the location, the phone's position follows you; it stops when the map goes */
+const HW={on:0,h:null,last:0};
+function hereSet(p){if(!p||!isFinite(p.lat)||!isFinite(p.lon))return;HERE.at={lat:+p.lat,lon:+p.lon};HERE.t=Date.now();HERE.state='allowed';updatePointers();
+  if(CND.onHere)CND.onHere(HERE.at);if($('#mapwrap')&&Date.now()-HW.last>1000){HW.last=Date.now();try{mapPaint()}catch(e){}}}
+function hereSync(){
+  const want=document.visibilityState==='visible'&&HERE.state==='allowed'&&!!($('#mapwrap')||$('#cvmap')),P=nativePlugin('SlateWhere');
+  if(want&&!HW.on){HW.on=1;if(P){HW.h=P.addListener('here',hereSet);P.watch().catch(()=>{})}}
+  else if(!want&&HW.on){HW.on=0;if(P){Promise.resolve(HW.h).then(h=>h&&h.remove&&h.remove()).catch(()=>{});HW.h=null;P.unwatch().catch(()=>{})}}}
+setInterval(hereSync,1500);document.addEventListener('visibilitychange',hereSync);
 /* the country each time zone is in, for where the phone is when no known place is near */
 const TZS='AD:Europe/Andorra|AE:Asia/Dubai|AF:Asia/Kabul|AG:America/Antigua|AI:America/Anguilla|AL:Europe/Tirane|AM:Asia/Yerevan|AO:Africa/Luanda|AQ:Antarctica/Casey,Davis,DumontDUrville,Mawson,McMurdo,Palmer,Rothera,South_Pole,Syowa,Troll,Vostok|AR:America/Argentina/Buenos_Aires,Argentina/Catamarca,Argentina/ComodRivadavia,Argentina/Cordoba,Argentina/Jujuy,Argentina/La_Rioja,Argentina/Mendoza,Argentina/Rio_Gallegos,Argentina/Salta,Argentina/San_Juan,Argentina/San_Luis,Argentina/Tucuman,Argentina/Ushuaia,Buenos_Aires,Catamarca,Cordoba,Jujuy,Mendoza,Rosario|AS:Pacific/Pago_Pago,Samoa|AT:Europe/Vienna|AU:Antarctica/Macquarie,Australia/ACT,Adelaide,Brisbane,Broken_Hill,Canberra,Currie,Darwin,Eucla,Hobart,LHI,Lindeman,Lord_Howe,Melbourne,NSW,North,Perth,Queensland,South,Sydney,Tasmania,Victoria,West,Yancowinna|AW:America/Aruba|AX:Europe/Mariehamn|AZ:Asia/Baku|BA:Europe/Sarajevo|BB:America/Barbados|BD:Asia/Dacca,Dhaka|BE:Europe/Brussels|BF:Africa/Ouagadougou|BG:Europe/Sofia|BH:Asia/Bahrain|BI:Africa/Bujumbura|BJ:Africa/Porto-Novo|BL:America/St_Barthelemy|BM:Atlantic/Bermuda|BN:Asia/Brunei|BO:America/La_Paz|BQ:America/Kralendijk|BR:America/Araguaina,Bahia,Belem,Boa_Vista,Campo_Grande,Cuiaba,Eirunepe,Fortaleza,Maceio,Manaus,Noronha,Porto_Acre,Porto_Velho,Recife,Rio_Branco,Santarem,Sao_Paulo|BS:America/Nassau|BT:Asia/Thimbu,Thimphu|BW:Africa/Gaborone|BY:Europe/Minsk|BZ:America/Belize|CA:America/Atikokan,Blanc-Sablon,Cambridge_Bay,Coral_Harbour,Creston,Dawson,Dawson_Creek,Edmonton,Fort_Nelson,Glace_Bay,Goose_Bay,Halifax,Inuvik,Iqaluit,Moncton,Montreal,Nipigon,Pangnirtung,Rainy_River,Rankin_Inlet,Regina,Resolute,St_Johns,Swift_Current,Thunder_Bay,Toronto,Vancouver,Whitehorse,Winnipeg,Yellowknife|CC:Indian/Cocos|CD:Africa/Kinshasa,Lubumbashi|CF:Africa/Bangui|CG:Africa/Brazzaville|CH:Europe/Zurich|CI:Africa/Abidjan|CK:Pacific/Rarotonga|CL:America/Coyhaique,Punta_Arenas,Santiago,Pacific/Easter|CM:Africa/Douala|CN:Asia/Chongqing,Chungking,Harbin,Kashgar,Shanghai,Urumqi|CO:America/Bogota|CR:America/Costa_Rica|CU:America/Havana|CV:Atlantic/Cape_Verde|CW:America/Curacao|CX:Indian/Christmas|CY:Asia/Famagusta,Nicosia,Europe/Nicosia|CZ:Europe/Prague|DE:Europe/Berlin,Busingen|DJ:Africa/Djibouti|DK:Europe/Copenhagen|DM:America/Dominica|DO:America/Santo_Domingo|DZ:Africa/Algiers|EC:America/Guayaquil,Pacific/Galapagos|EE:Europe/Tallinn|EG:Africa/Cairo|EH:Africa/El_Aaiun|ER:Africa/Asmara,Asmera|ES:Africa/Ceuta,Atlantic/Canary,Europe/Madrid|ET:Africa/Addis_Ababa|FI:Europe/Helsinki|FJ:Pacific/Fiji|FK:Atlantic/Stanley|FM:Pacific/Chuuk,Kosrae,Pohnpei,Ponape,Truk,Yap|FO:Atlantic/Faeroe,Faroe|FR:Europe/Paris|GA:Africa/Libreville|GB:Europe/Belfast,London|GD:America/Grenada|GE:Asia/Tbilisi|GF:America/Cayenne|GG:Europe/Guernsey|GH:Africa/Accra|GI:Europe/Gibraltar|GL:America/Danmarkshavn,Godthab,Nuuk,Scoresbysund,Thule|GM:Africa/Banjul|GN:Africa/Conakry|GP:America/Guadeloupe|GQ:Africa/Malabo|GR:Europe/Athens|GS:Atlantic/South_Georgia|GT:America/Guatemala|GU:Pacific/Guam|GW:Africa/Bissau|GY:America/Guyana|HK:Asia/Hong_Kong|HN:America/Tegucigalpa|HR:Europe/Zagreb|HT:America/Port-au-Prince|HU:Europe/Budapest|ID:Asia/Jakarta,Jayapura,Makassar,Pontianak,Ujung_Pandang|IE:Europe/Dublin|IL:Asia/Jerusalem,Tel_Aviv|IM:Europe/Isle_of_Man|IN:Asia/Calcutta,Kolkata|IO:Indian/Chagos|IQ:Asia/Baghdad|IR:Asia/Tehran|IS:Atlantic/Reykjavik|IT:Europe/Rome|JE:Europe/Jersey|JM:America/Jamaica|JO:Asia/Amman|JP:Asia/Tokyo|KE:Africa/Nairobi|KG:Asia/Bishkek|KH:Asia/Phnom_Penh|KI:Pacific/Enderbury,Kanton,Kiritimati,Tarawa|KM:Indian/Comoro|KN:America/St_Kitts|KP:Asia/Pyongyang|KR:Asia/Seoul|KW:Asia/Kuwait|KY:America/Cayman|KZ:Asia/Almaty,Aqtau,Aqtobe,Atyrau,Oral,Qostanay,Qyzylorda|LA:Asia/Vientiane|LB:Asia/Beirut|LC:America/St_Lucia|LI:Europe/Vaduz|LK:Asia/Colombo|LR:Africa/Monrovia|LS:Africa/Maseru|LT:Europe/Vilnius|LU:Europe/Luxembourg|LV:Europe/Riga|LY:Africa/Tripoli|MA:Africa/Casablanca|MC:Europe/Monaco|MD:Europe/Chisinau,Tiraspol|ME:Europe/Podgorica|MF:America/Marigot|MG:Indian/Antananarivo|MH:Pacific/Kwajalein,Majuro|MK:Europe/Skopje|ML:Africa/Bamako,Timbuktu|MM:Asia/Rangoon,Yangon|MN:Asia/Choibalsan,Hovd,Ulaanbaatar,Ulan_Bator|MO:Asia/Macao,Macau|MP:Pacific/Saipan|MQ:America/Martinique|MR:Africa/Nouakchott|MS:America/Montserrat|MT:Europe/Malta|MU:Indian/Mauritius|MV:Indian/Maldives|MW:Africa/Blantyre|MX:America/Bahia_Banderas,Cancun,Chihuahua,Ciudad_Juarez,Ensenada,Hermosillo,Matamoros,Mazatlan,Merida,Mexico_City,Monterrey,Ojinaga,Santa_Isabel,Tijuana|MY:Asia/Kuala_Lumpur,Kuching|MZ:Africa/Maputo|NA:Africa/Windhoek|NC:Pacific/Noumea|NE:Africa/Niamey|NF:Pacific/Norfolk|NG:Africa/Lagos|NI:America/Managua|NL:Europe/Amsterdam|NO:Atlantic/Jan_Mayen,Europe/Oslo|NP:Asia/Kathmandu,Katmandu|NR:Pacific/Nauru|NU:Pacific/Niue|NZ:Pacific/Auckland,Chatham|OM:Asia/Muscat|PA:America/Panama|PE:America/Lima|PF:Pacific/Gambier,Marquesas,Tahiti|PG:Pacific/Bougainville,Port_Moresby|PH:Asia/Manila|PK:Asia/Karachi|PL:Europe/Warsaw|PM:America/Miquelon|PN:Pacific/Pitcairn|PR:America/Puerto_Rico|PS:Asia/Gaza,Hebron|PT:Atlantic/Azores,Madeira,Europe/Lisbon|PW:Pacific/Palau|PY:America/Asuncion|QA:Asia/Qatar|RE:Indian/Reunion|RO:Europe/Bucharest|RS:Europe/Belgrade|RU:Asia/Anadyr,Barnaul,Chita,Irkutsk,Kamchatka,Khandyga,Krasnoyarsk,Magadan,Novokuznetsk,Novosibirsk,Omsk,Sakhalin,Srednekolymsk,Tomsk,Ust-Nera,Vladivostok,Yakutsk,Yekaterinburg,Europe/Astrakhan,Kaliningrad,Kirov,Moscow,Samara,Saratov,Ulyanovsk,Volgograd|UA:Europe/Kiev,Kyiv,Simferopol,Uzhgorod,Zaporozhye|RW:Africa/Kigali|SA:Asia/Riyadh|SB:Pacific/Guadalcanal|SC:Indian/Mahe|SD:Africa/Khartoum|SE:Europe/Stockholm|SG:Asia/Singapore|SH:Atlantic/St_Helena|SI:Europe/Ljubljana|SJ:Arctic/Longyearbyen|SK:Europe/Bratislava|SL:Africa/Freetown|SM:Europe/San_Marino|SN:Africa/Dakar|SO:Africa/Mogadishu|SR:America/Paramaribo|SS:Africa/Juba|ST:Africa/Sao_Tome|SV:America/El_Salvador|SX:America/Lower_Princes|SY:Asia/Damascus|SZ:Africa/Mbabane|TC:America/Grand_Turk|TD:Africa/Ndjamena|TF:Indian/Kerguelen|TG:Africa/Lome|TH:Asia/Bangkok|TJ:Asia/Dushanbe|TK:Pacific/Fakaofo|TL:Asia/Dili|TM:Asia/Ashgabat,Ashkhabad|TN:Africa/Tunis|TO:Pacific/Tongatapu|TR:Asia/Istanbul,Europe/Istanbul|TT:America/Port_of_Spain|TV:Pacific/Funafuti|TW:Asia/Taipei|TZ:Africa/Dar_es_Salaam|UG:Africa/Kampala|UM:Pacific/Midway,Wake|US:America/Adak,Anchorage,Atka,Boise,Chicago,Denver,Detroit,Fort_Wayne,Indiana/Indianapolis,Indiana/Knox,Indiana/Marengo,Indiana/Petersburg,Indiana/Tell_City,Indiana/Vevay,Indiana/Vincennes,Indiana/Winamac,Indianapolis,Juneau,Kentucky/Louisville,Kentucky/Monticello,Knox_IN,Los_Angeles,Louisville,Menominee,Metlakatla,New_York,Nome,North_Dakota/Beulah,North_Dakota/Center,North_Dakota/New_Salem,Phoenix,Shiprock,Sitka,Yakutat,Pacific/Honolulu,Johnston|UY:America/Montevideo|UZ:Asia/Samarkand,Tashkent|VA:Europe/Vatican|VC:America/St_Vincent|VE:America/Caracas|VG:America/Tortola|VI:America/St_Thomas,Virgin|VN:Asia/Ho_Chi_Minh,Saigon|VU:Pacific/Efate|WF:Pacific/Wallis|WS:Pacific/Apia|YE:Asia/Aden|YT:Indian/Mayotte|ZA:Africa/Johannesburg|ZM:Africa/Lusaka|ZW:Africa/Harare';
 let TZC=null;
@@ -6733,13 +6742,13 @@ const CNDON=()=>S.settings.cond!==false;
 const CNDKM=6,CNDR=5,CNDC=3;   // the grid: points 6 km apart, 11 rows by 7 columns
 const cndKey=(la,lo)=>'3:'+la.toFixed(2)+','+lo.toFixed(2);   // 3: two days back, and the second swell
 const cndRound=x=>Math.round(x*20)/20;
-function cndIdb(k,v){   // the last few places, kept for when there is no signal
+function cndIdb(k,v){   // the last places, kept for when there is no signal
   return new Promise(res=>{if(!IDBX.db)return res(null);try{const tx=IDBX.db.transaction('kv',v===undefined?'readonly':'readwrite'),st=tx.objectStore('kv');
     if(v===undefined){const q=st.get('cond:'+k);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)}
     else{st.put(v,'cond:'+k);tx.oncomplete=()=>res(true);tx.onerror=tx.onabort=()=>res(null)}}catch(e){res(null)}})}
 function cndKeep(k){
   let ks=[];try{ks=JSON.parse(localStorage.getItem('slate-cond')||'[]')}catch(e){}
-  ks=[k,...ks.filter(x=>x!==k)];const gone=ks.slice(8);ks=ks.slice(0,8);
+  ks=[k,...ks.filter(x=>x!==k)];const gone=ks.slice(24);ks=ks.slice(0,24);   // enough for a few whole islands
   try{localStorage.setItem('slate-cond',JSON.stringify(ks))}catch(e){}
   if(IDBX.db&&gone.length)try{const st=IDBX.db.transaction('kv','readwrite').objectStore('kv');gone.forEach(g=>st.delete('cond:'+g))}catch(e){}}
 async function cndGet(lat,lon){
@@ -6921,7 +6930,7 @@ function cndEnter(){
   if(CND.cleanup){CND.cleanup();CND.cleanup=null}
   if(!CNDON()||!CND.at)return;
   const a=CND.at,want=a.lat+','+a.lon;
-  Promise.all([cndGet(a.lat,a.lon),CND.tab==='forecast'?cndView(a):null]).then(([d,V])=>{if(route().name!=='conditions'||!CND.at||CND.at.lat+','+CND.at.lon!==want)return;
+  Promise.all([cndFor(a),CND.tab==='forecast'?cndView(a):null]).then(([d,V])=>{if(route().name!=='conditions'||!CND.at||CND.at.lat+','+CND.at.lon!==want)return;
     if(CND.h==null||CND.hk!==d.key){CND.h=cndNow(d);CND.hk=d.key}
     if(CND.tab==='forecast')cndForecast(d,V);else cndMap(d)},
     ()=>{const p=$('#cvpanel')||$('#cndfc');if(p)p.innerHTML=cndFail()})}
@@ -7004,7 +7013,15 @@ function cndNear(a){
   if(!a.here&&!out.some(q=>same(q,a)))out.unshift(a);
   return out}
 /* a site's conditions: those kept for a point within 10 km will do, as the grid they come on is wider than that; else its own */
-function cndCover(p){let b=null,bk=10;CND.mem.forEach(m=>{if(m&&m.t&&Date.now()-m.at<3*36e5&&cndNow(m)<72){const k=kmTo(p,{lat:m.la,lon:m.lo});if(k<bk){bk=k;b=m}}});return b?Promise.resolve(b):cndGet(p.lat,p.lon)}
+const cndKept=()=>{try{return JSON.parse(localStorage.getItem('slate-cond')||'[]')}catch(e){return[]}};
+/* the nearest place within 10 km that has conditions kept, in memory or on the phone */
+function cndNearKey(p,km=10){const pre=cndKey(0,0).split(':')[0]+':';let b=null,bk=km;
+  new Set([...CND.mem.keys(),...cndKept()]).forEach(k=>{const m=k.startsWith(pre)&&/:(-?[\d.]+),(-?[\d.]+)$/.exec(k);if(!m)return;const q={lat:+m[1],lon:+m[2]},d=kmTo(p,q);if(d<bk){bk=d;b=q}});return b}
+/* a site's conditions: those kept for a point within 10 km will do, as the grid they come on is wider than that, freshened when
+   there is signal and as they were when there is not; else its own */
+function cndCover(p){const q=cndNearKey(p);return q?cndGet(q.lat,q.lon):cndGet(p.lat,p.lon)}
+/* a site's own conditions, or with no signal, those kept nearest it */
+function cndFor(p){return cndGet(p.lat,p.lon).catch(e=>{const q=cndNearKey(p);return q?cndGet(q.lat,q.lon):Promise.reject(e)})}
 let CNDPULL='';
 function cndPull(a){   // whenever there is signal, the conditions for the sites round you come in and are kept
   if(!a||!CNDON())return;const k=a.lat.toFixed(2)+','+a.lon.toFixed(2)+'|'+Math.floor(Date.now()/9e5);if(CNDPULL===k)return;CNDPULL=k;
@@ -7095,7 +7112,7 @@ async function cndMap(d){
       const off=u<-40||u>W+40||v<-40||v>H+40,hide=!sel&&(off||hit(r));lab.classList.toggle('hl',hide);lab.classList.toggle('lf',lf);if(!hide)box2.push(r)})};
   const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,cndSwMax(f)):0;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className='dt ok lv'+n}})};
   const pick=q=>{const p={...q.p,here:0};CND.at=p;const sb=$('#top .yrsub');if(sb)sb.outerHTML=cndSub();$('#top [data-act="cnd-here"]')?.classList.remove('on');markSel();
-    cndGet(p.lat,p.lon).catch(e=>q.d||Promise.reject(e)).then(nd=>{if(!live||CND.at!==p)return;q.d=nd;const h=hOf(nd);d=nd;CND.d=nd;CND.h=h;CND.hk=nd.key;Fk='';
+    cndFor(p).catch(e=>q.d||Promise.reject(e)).then(nd=>{if(!live||CND.at!==p)return;q.d=nd;const h=hOf(nd);d=nd;CND.d=nd;CND.h=h;CND.hk=nd.key;Fk='';
       pan.innerHTML=cndPanel(nd);cndScrub($('#cvtrack'),nd,()=>{});$$('#cvtrack .cvdays button').forEach(b=>b.tabIndex=-1);cndPanFit()},()=>{if(live)toast('No conditions here right now')})};
   // the water's streaks, kept in km, moving at the same pace on the screen however near the map is
   const still=matchMedia('(prefers-reduced-motion:reduce)').matches,VIS={w:CND.lay.w?1:0,s:CND.lay.s?1:0,c:CND.lay.c?1:0};
@@ -7110,6 +7127,7 @@ async function cndMap(d){
   field();fill2();
   if(has)for(const q of CU){const k=Math.random()*300;for(let i=0;i<k;i++){cstep(q,1);q.a++;q.tr.push([q.x,q.y]);if(q.tr.length>110)q.tr.shift();if(land(q.x,q.y)||out(q.x,q.y)){const [x,y]=rnd();q.x=x;q.y=y;q.a=0;q.tr=[]}}}
   setPins();if(!CAT.data)catalogLoad().then(()=>{if(live)setPins()});
+  CND.onHere=at=>{if(!live){CND.onHere=null;return}if(CND.at.here)return;const [x,y]=g.km(at.lat,at.lon);if(ME){ME.x=x;ME.y=y;pinsDirty=true}else if(Math.abs(x)<CNDEX&&Math.abs(y)<CNDEY)setPins()};   // you, moving
   // the finger: one drags, two pinch, a tap picks a site, two taps come nearer
   const P=new Map();let moved=0,downEl=null,vel=null,samp=[],anim=null,lastTap=null;
   const mid=()=>{let x=0,y=0;P.forEach(p=>{x+=p.x;y+=p.y});return[x/P.size,y/P.size]},spread=()=>{const v=[...P.values()];return v.length<2?0:Math.hypot(v[0].x-v[1].x,v[0].y-v[1].y)};
@@ -7278,7 +7296,7 @@ ${at?`<canvas class="tcn-land" data-lat="${at.lat}" data-lon="${at.lon}" aria-hi
   return html}
 function toolCondLoad(at){
   const k=at.lat+','+at.lon;if(CND.tile&&CND.tile.at===k)return;CND.tile={at:k};
-  Promise.all([cndGet(at.lat,at.lon),cndView(at)]).then(([d,V])=>{if(CND.tile.at!==k)return;CND.tile={at:k,d,V};toolCondPaint();cndPull(at)},()=>{if(CND.tile.at===k){CND.tile={at:k,err:1};toolCondPaint()}})}
+  Promise.all([cndFor(at),cndView(at)]).then(([d,V])=>{if(CND.tile.at!==k)return;CND.tile={at:k,d,V};toolCondPaint();cndPull(at)},()=>{if(CND.tile.at===k){CND.tile={at:k,err:1};toolCondPaint()}})}
 function toolCondPaint(){const c=$('#app .tcn');if(!c||route().name!=='tools')return;const h=toolCond(),t=document.createElement('template');t.innerHTML=h;const n=t.content.firstElementChild;if(n&&n.innerHTML===c.innerHTML)return;c.replaceWith(n);homeFit();tcnRose(n)}
 /* On a dive: the model's conditions for the hour it started, fetched once when the dive is opened and kept on it as d.cond.
    Within the last 92 days and with a position; a dive moved to another place or time is fetched again. What the diver entered wins. */

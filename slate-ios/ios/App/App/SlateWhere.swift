@@ -3,17 +3,21 @@ import Capacitor
 
 /// Where the phone is, for the emergency numbers where you are and for choosing a dive's site on the map near you.
 /// Asked for only when the person taps for it, or once they have allowed it. The position stays on the phone.
+/// While a map is showing, and only once allowed, `watch` follows the phone and sends each new position as `here`.
 @objc(SlateWherePlugin)
 public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     public let identifier = "SlateWherePlugin"
     public let jsName = "SlateWhere"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "here", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "here", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "watch", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "unwatch", returnType: CAPPluginReturnPromise)
     ]
 
     private var manager: CLLocationManager?
     private var waiting: [CAPPluginCall] = []
+    private var watching = false
 
     private func locator() -> CLLocationManager {
         if let m = manager { return m }
@@ -50,7 +54,34 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
         }
     }
 
+    /// Follows the phone while a map shows it; never asks for permission itself.
+    @objc func watch(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let m = self.locator()
+            self.watching = true
+            if self.state(m.authorizationStatus) == "allowed" {
+                m.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+                m.distanceFilter = 10
+                m.startUpdatingLocation()
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func unwatch(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.watching = false
+            if let m = self.manager {
+                m.stopUpdatingLocation()
+                m.desiredAccuracy = kCLLocationAccuracyHundredMeters
+                m.distanceFilter = kCLDistanceFilterNone
+            }
+            call.resolve()
+        }
+    }
+
     public func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
+        if watching && state(m.authorizationStatus) == "allowed" { m.startUpdatingLocation() }
         guard !waiting.isEmpty else { return }
         switch state(m.authorizationStatus) {
         case "allowed": m.requestLocation()
@@ -60,11 +91,13 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
     }
 
     public func locationManager(_ m: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        if let p = locations.last { finish(p) }
+        guard let p = locations.last else { return }
+        if watching { notifyListeners("here", data: ["lat": p.coordinate.latitude, "lon": p.coordinate.longitude]) }
+        if !waiting.isEmpty { finish(p) }
     }
 
     public func locationManager(_ m: CLLocationManager, didFailWithError error: Error) {
-        finish(nil)
+        if !waiting.isEmpty { finish(nil) }
     }
 
     private func finish(_ p: CLLocation?) {
