@@ -6809,8 +6809,8 @@ function skyIcon(k,day,t){
   return ''}
 /* the site's own figures for an hour */
 const CNDLV=[['Calm',0],['Light',1],['Moderate',2],['Rough',3]];
-const cndLv={w:k=>k==null?0:(k=Math.round(k))<7?0:k<12?1:k<18?2:3,s:m=>m==null?0:m<.5?0:m<1?1:m<2?2:3,c:k=>k==null?0:(k=Math.round(k*10)/10)<.5?1:k<1?2:3};   // from the figure as shown   // calm, light, moderate, rough for each
-const cndLvl=(w,s,c)=>Math.max(cndLv.w(w),cndLv.s(s),c==null||c<.5?0:cndLv.c(c));   // the worst of the three, as their figures are coloured
+const cndLv={w:k=>k==null?0:(k=Math.round(k))<7?0:k<12?1:k<18?2:3,s:m=>m==null?0:m<.5?0:m<1?1:m<2?2:3,c:()=>0};   // the current is the model's offshore one, the same for a whole island: shown, never coloured or counted   // from the figure as shown   // calm, light, moderate, rough for each
+const cndLvl=(w,s)=>Math.max(cndLv.w(w),cndLv.s(s));   // the worse of wind and swell, as their figures are coloured
 /* a field for an hour: each grid point's values, then blended over the screen; the points on land are left out */
 function cndField(d,h,keep){
   return d.g.map((p,i)=>{if(keep&&!keep[i])return null;const sh=cndAt(p.sh,h),sd=cndAng(p.sd,h),cv=cndAt(p.cv,h),cd=cndAng(p.cd,h);
@@ -7093,7 +7093,7 @@ async function cndMap(d){
     all.forEach(q=>{const lab=q.el.querySelector('.lab');if(!q.lw)q.lw=lab.offsetWidth||80;const u=SX(q.x),v=SY(q.y),sel=q.el.classList.contains('sel');let r=sel?[u+12,v-30,u+16+q.lw,v-4]:[u+9,v-10,u+13+q.lw,v+10],lf=false;
       if(!sel&&hit(r)){const r2=[u-13-q.lw,v-10,u-9,v+10];if(!hit(r2)){r=r2;lf=true}}   // the other side, when this one is taken
       const off=u<-40||u>W+40||v<-40||v>H+40,hide=!sel&&(off||hit(r));lab.classList.toggle('hl',hide);lab.classList.toggle('lf',lf);if(!hide)box2.push(r)})};
-  const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,cndSwMax(f),f.cv):0;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className='dt ok lv'+n}})};
+  const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,cndSwMax(f)):0;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className='dt ok lv'+n}})};
   const pick=q=>{const p={...q.p,here:0};CND.at=p;const sb=$('#top .yrsub');if(sb)sb.outerHTML=cndSub();$('#top [data-act="cnd-here"]')?.classList.remove('on');markSel();
     cndGet(p.lat,p.lon).catch(e=>q.d||Promise.reject(e)).then(nd=>{if(!live||CND.at!==p)return;q.d=nd;const h=hOf(nd);d=nd;CND.d=nd;CND.h=h;CND.hk=nd.key;Fk='';
       pan.innerHTML=cndPanel(nd);cndScrub($('#cvtrack'),nd,()=>{});$$('#cvtrack .cvdays button').forEach(b=>b.tabIndex=-1);cndPanFit()},()=>{if(live)toast('No conditions here right now')})};
@@ -7263,7 +7263,7 @@ function toolCond(){
   const days=[...Array(5)].map((_,j)=>{
     if(!d){const t=new Date(Date.now()+(j+1)*864e5);return `<span class="tcd"><i>${t.toLocaleDateString(undefined,{weekday:'short'})}</i><span class="sky"></span><b>–</b><small>–</small><small>–</small><small>–</small></span>`}
     const k=Math.floor(i/24)+1+j;if((k+1)*24>d.t.length)return '<span class="tcd"></span>';let mw=0,ms=0,mc=null;for(let h=k*24+7;h<k*24+19;h++){const x=cndSite(d,h,V);if(!x)continue;mw=Math.max(mw,x.ws||0);ms=Math.max(ms,cndSwMax(x));if(x.cv!=null)mc=Math.max(mc||0,x.cv)}
-    const lv=cndLvl(mw,ms,mc),D=d.days&&d.days[k],s0=D&&skyOf(D.code);
+    const lv=cndLvl(mw,ms),D=d.days&&d.days[k],s0=D&&skyOf(D.code);
     return `<span class="tcd l${lv}"><i>${cndDayName(d,k*24,1)}</i>${s0?skyIcon(s0,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${CNDLV[lv][0]}</b><small class="lv${cndLv.w(mw)}">${Math.round(mw)} kn</small><small class="lv${cndLv.s(ms)}">${fSw(ms)}</small><small class="lv${cndLv.c(mc)}">${fKnC(mc)}</small></span>`}).join('');
   const fig=(v,l,n)=>`<span><b class="lv${n||0}">${v}</b><i>${l}</i></span>`;
   const html=`<button class="hcard htr tcn" data-act="cnd-open" aria-label="Conditions${at?' at '+esc(at.name):''}">
