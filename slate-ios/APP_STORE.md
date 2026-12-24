@@ -91,11 +91,11 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 1. **Xcode:** App target, Signing & Capabilities, iCloud: tick **CloudKit** next to iCloud Documents, with the container `iCloud.org.livefreeandfly.slate` still ticked. (The entitlements file already lists CloudKit; this makes the provisioning profile match.)
 2. **CloudKit Console** (icloud.developer.apple.com), container `iCloud.org.livefreeandfly.slate`, **Development**, Schema, Record Types. Set up these types, leaving their security roles as they are (anyone reads, signed-in users create, only the creator changes or deletes):
    - **Dive:** `data` (String), `v` (Int64), `owner` (String), `start` (Int64).
-   - **Diver:** `name`, `username`, `user`, `photo`, `hometown`, and `full` (String). `full` is the full name, published only so search finds it; the app never shows it. Add `diveCount` (Int64) for the public logbook total on every profile. No index is needed for `photo`, `hometown`, or `diveCount`.
+   - **Diver:** `name`, `username`, `user`, `photo`, and `hometown` (String). `name` holds the display name and, on a second line, the full name, published only so search finds it; the app shows only the first line. Add `diveCount` (Int64) for the public logbook total on every profile. No index is needed for `photo`, `hometown`, or `diveCount`.
    - **Link:** `from` (String), `to` (String).
    - **BuddyDive:** `kind`, `from`, `to`, `state`, and `data` (String), and `start` (Int64).
 
-   In Schema → Indexes → Diver, add a **Searchable** index on `name` and on `full` for name search. Keep the existing `username` field, records, and indexes. It stores a permanent profile ID. Existing profiles retain their original key and new ones get a random key. No data migration is needed.
+   In Schema → Indexes → Diver, add a **Searchable** index on `name` for name search. Keep the existing `username` field, records, and indexes. It stores a permanent profile ID. Existing profiles retain their original key and new ones get a random key. No data migration is needed.
 
    Then Schema, Indexes, and add **Queryable** for: `recordName` on all four; Dive `owner` and `start` (and **Sortable** on `start`); Diver `username` and `user`; Link `from` and `to`; BuddyDive `kind`, `from`, and `to`, plus **Sortable** on BuddyDive `start`.
 3. **Deploy Schema Changes** to Production. TestFlight and App Store builds use Production; builds run from Xcode use Development.

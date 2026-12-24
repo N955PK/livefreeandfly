@@ -8914,9 +8914,9 @@ const ACT={
     if(await budFindMe())return;
     const P=pubP(),{user}=await P.me();
     const username=Array.from(crypto.getRandomValues(new Uint8Array(10)),b=>b.toString(16).padStart(2,'0')).join('');
-    const fields={name,username,user,full,diveCount:S.dives.length,...(hometown?{hometown}:{}),...(photo?{photo}:{})};   // the full name only so search finds it; Slate never shows it
-    await P.save({type:'Diver',name:'u.'+username,create:true,fields});
-    S.settings.me=fields;BUD.divers.set(username,fields);PF={};save();FEED.ensureAlerts()}),
+    const fields={name,username,user,diveCount:S.dives.length,...(hometown?{hometown}:{}),...(photo?{photo}:{})};
+    await P.save({type:'Diver',name:'u.'+username,create:true,fields:{...fields,name:budNameField(name,full)}});   // the full name only so search finds it; Slate never shows it
+    fields.full=full;S.settings.me=fields;BUD.divers.set(username,fields);PF={};save();FEED.ensureAlerts()}),
   'clear-search':el=>{
     const q=el.previousElementSibling;
     q.value='';q.focus({preventScroll:true});q.dispatchEvent(new Event('input',{bubbles:true}))
@@ -9590,6 +9590,9 @@ function pubDrop(d){
 }
 /* The legacy CloudKit field "username" is the immutable profile key. Keep existing values so
    links, requests and shared dives survive upgrades and renames. Names are display text only. */
+/* The profile's name field carries the display name and, on a second line, the full name: one Searchable field finds
+   either, and only the first line is ever shown */
+const budNameField=(name,full)=>full?name+'\n'+full:name;
 const ME=()=>S.settings.me||null,PROFILE_KEY=/^[a-z0-9_]{3,20}$/;
 const BUD={tab:'feed',divers:new Map(),links:null,busy:false,err:'',res:null,q:'',searchRequest:0,searching:false,searchError:'',loaded:0};
 const budNames=()=>S.settings.buddies||[];
@@ -9600,7 +9603,8 @@ const diveTotalText=n=>n.toLocaleString('en-US')+(n===1?' logged dive':' logged 
 function buddyProfile(record){
   const f=record.fields||{};
   if(record.type!=='Diver'||!PROFILE_KEY.test(f.username||'')||record.name!=='u.'+f.username||!record.creator)return null;
-  return {username:f.username,name:String(f.name||'').trim().slice(0,40)||'Diver',user:record.creator,hometown:String(f.hometown||'').slice(0,60),full:String(f.full||'').trim().slice(0,80),photo:buddyPhoto(f.photo),diveCount:hasDiveTotal(f.diveCount)?f.diveCount:null};
+  const [nm,fl]=String(f.name||'').split('\n');
+  return {username:f.username,name:nm.trim().slice(0,40)||'Diver',user:record.creator,hometown:String(f.hometown||'').slice(0,60),full:String(fl||'').trim().slice(0,80),photo:buddyPhoto(f.photo),diveCount:hasDiveTotal(f.diveCount)?f.diveCount:null};
 }
 async function diversOf(names,refresh=false){   // username to profile, for each that exists
   const need=[...new Set(names)].filter(n=>n&&(refresh||!BUD.divers.has(n)));
@@ -9630,7 +9634,7 @@ function budLoad(){
 /* A profile made before full names were searchable gets its full name published once, so buddies can find it by that */
 async function budFullSync(){
   const me=ME(),full=(S.settings.fullName||'').trim().slice(0,80);if(!me||!full||me.full===full||BUD.fullSync)return;BUD.fullSync=1;
-  const fields={name:me.name,username:me.username,user:me.user,diveCount:me.diveCount??S.dives.length,full};if(me.hometown)fields.hometown=me.hometown;if(me.photo)fields.photo=me.photo;
+  const fields={name:budNameField(me.name,full),username:me.username,user:me.user,diveCount:me.diveCount??S.dives.length};if(me.hometown)fields.hometown=me.hometown;if(me.photo)fields.photo=me.photo;
   try{await pubP().save({type:'Diver',name:'u.'+me.username,fields});if(ME()===me){me.full=full;save()}}catch(e){}finally{BUD.fullSync=0}}
 async function fetchBuddyLinks(){
   const me=ME();if(!me)return;const P=pubP();
@@ -9817,10 +9821,9 @@ async function saveBuddyProfile(el){
   const born=bornOk(edit.querySelector('#bd-born')?.value);if(born===false){toast('The birthday is in the future');return}
   const hometown=edit.querySelector('#bd-town').value.trim().slice(0,60),photo=profilePhotoValue(edit);
   const profile={...me,name:name.slice(0,40),hometown,photo,full,diveCount:S.dives.length};
-  const fields={name:profile.name,username:me.username,user:me.user,diveCount:profile.diveCount};
+  const fields={name:budNameField(profile.name,full),username:me.username,user:me.user,diveCount:profile.diveCount};
   if(hometown||me.hometown)fields.hometown=hometown;
   if(photo||me.photo)fields.photo=photo;
-  if(full||me.full)fields.full=full;
   el.disabled=true;
   try{
     await pubP().save({type:'Diver',name:'u.'+me.username,fields});
