@@ -8921,7 +8921,11 @@ const ACT={
     q.value='';q.focus({preventScroll:true});q.dispatchEvent(new Event('input',{bubbles:true}))
   },
   'bud-retry':()=>{BUD.links=null;BUD.err='';BUD.loaded=0;budEnter();render()},
-  'bud-ask':el=>budAct(el,()=>budLink(el.dataset.u,true)),
+  'bud-ask':el=>{   // shows as sent at once; iCloud is told after, and if it cannot be, the Add comes back
+    const u=el.dataset.u,L=BUD.links;if(!u||!L||L.sent.includes(u))return;
+    const res=()=>{const r=$('#app #bd-res');if(r)r.innerHTML=budResHtml()};
+    L.sent=[...L.sent,u];res();
+    budLink(u,true).then(()=>budLoad().catch(()=>{}).then(()=>{if(budOn())render()}),e=>{const M=BUD.links;if(M)M.sent=M.sent.filter(n=>n!==u);res();toast((e&&e.message)||'Could not reach iCloud')})},
   'bud-yes':el=>budAct(el,async()=>{await budLink(el.dataset.u,true);S.settings.budNo=(S.settings.budNo||[]).filter(n=>n!==el.dataset.u)}),
   'bud-no':el=>budAct(el,async()=>{S.settings.budNo=[...new Set([...(S.settings.budNo||[]),el.dataset.u])];save()}),
   'bud-off':el=>{const n=el.dataset.u,is=BUD.links&&BUD.links.buddies.includes(n);if(!is){budAct(el,()=>budLink(n,false));return}
