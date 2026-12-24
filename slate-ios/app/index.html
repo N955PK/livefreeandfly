@@ -7426,7 +7426,22 @@ function lifeList(){
   const list=LIFE.data.species.filter(x=>(!rs.length||seen(x))&&(!g||x.g===g)&&lifeHit(x,LIFE.q));
   if(rs.length)list.sort((a,b)=>seen(b)-seen(a));   // the most often seen there first
   else if(q&&LIFE.r){const r=LIFE.r;list.sort((a,b)=>(b.r[r]||0)-(a.r[r]||0))}   // a search: the chosen region's first, then the rest of the world
+  if(!q)lifeKin(list);
   return list}
+/* Kin together, A to Z: each critter goes under the last word of its name, so the blennies are one group and the damselfish
+   another; a name alone in the guide (Coney) joins the group most of its family is in (groupers), and a few a diver knows to go
+   together are put there by hand (sergeant majors with the damselfish, hinds with the groupers). */
+const lifeHead=x=>{if(!x.c)return x.s.split(' ')[0];const w=x.c.toLowerCase().replace(/['’]s\b/g,'').split(/[\s-]+/).filter(Boolean);return w.length>1&&w[w.length-2]==='sea'?'sea '+w[w.length-1]:w[w.length-1]};
+const LIFEAKA={major:'damselfish',sergeant:'damselfish',hind:'grouper'};   // names a diver knows go with these
+function lifeKeys(){
+  if(LIFE.kin)return LIFE.kin;const A=LIFE.data.species,n=new Map(),fam=new Map(),K=new Map();
+  A.forEach(x=>{const h=lifeHead(x);n.set(h,(n.get(h)||0)+1);if(x.f!=null&&x.c){const m=fam.get(x.f)||new Map();m.set(h,(m.get(h)||0)+1);fam.set(x.f,m)}});
+  A.forEach(x=>{let h=lifeHead(x);h=LIFEAKA[h]||h;const m=x.f!=null&&fam.get(x.f);   // a name alone in the guide goes with the name most of its family has
+    if(m&&n.get(h)===1){let b=null,bn=1;m.forEach((c,k)=>{if(c>bn){bn=c;b=k}});if(b)h=b}K.set(x.id,h)});
+  return LIFE.kin=K}
+const lifeKin=list=>{const K=lifeKeys(),nm=x=>lifeName(x).toLowerCase();return list.sort((a,b)=>K.get(a.id).localeCompare(K.get(b.id))||nm(a).localeCompare(nm(b)))};
+const lifePl=w=>/(fish|shrimp|squid|krill|is)$/.test(w)?w:/branch$/.test(w)?w+'s':/[^aeiou]y$/.test(w)?w.slice(0,-1)+'ies':/(s|sh|ch|x|z)$/.test(w)?w+'es':w+'s';
+const lifeGroup=x=>{const h=LIFE.kin.get(x.id);return !x.c&&h===x.s.split(' ')[0]?h:lifePl(h).replace(/\b\w/g,c=>c.toUpperCase())};
 /* The guide opens with its first photos ready, as a species page does, for a moment at most */
 function lifeOpen(go){
   let gone=false;const on=()=>{if(!gone){gone=true;go()}};
@@ -7437,7 +7452,8 @@ function lifeGrid(){
   const seen=lifeSeen(),list=lifeList();
   setTimeout(()=>{const n=$('#life-none');if(n)n.hidden=list.length>0});
   const r=LIFE.q&&LIFE.r,cut=r?list.findIndex(x=>!x.r[r]):-1,R=LIFE.data.regions[r];
-  return list.map((x,i)=>(i===cut?`<h3 class="lsep">${i?'Other regions':'Not seen in '+esc(R?R[2]:'this region')}</h3>`:'')+`<button class="lcard" data-act="life-card" data-id="${x.id}">${lifePic(x)}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span>${seen.has(x.id)?'<i class="lseen" role="img" aria-label="Seen">✓</i>':''}</button>`).join('')
+  const kin=!LIFE.q;
+  return list.map((x,i)=>(i===cut?`<h3 class="lsep">${i?'Other regions':'Not seen in '+esc(R?R[2]:'this region')}</h3>`:'')+(kin&&(!i||LIFE.kin.get(list[i-1].id)!==LIFE.kin.get(x.id))?`<h3 class="lsep">${esc(lifeGroup(x))}</h3>`:'')+`<button class="lcard" data-act="life-card" data-id="${x.id}">${lifePic(x)}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span>${seen.has(x.id)?'<i class="lseen" role="img" aria-label="Seen">✓</i>':''}</button>`).join('')
 }
 /* The kinds of sea life found in the chosen region, so no choice in the menu comes up empty; a kind it lacks is let go. */
 const lifeHave=()=>{const r=LIFE.r;return new Set(LIFE.data.species.filter(x=>!r||x.r[r]).map(x=>x.g))};
@@ -9042,6 +9058,14 @@ const ACT={
   'buddy-line':el=>{const n=el.dataset.n,on=BHIDE.has(n);if(on)BHIDE.delete(n);else BHIDE.add(n);el.setAttribute('aria-pressed',String(on));
     $$(`.buddy-depth[data-b="${el.dataset.b}"]`).forEach(l=>{l.style.display=on?'':'none'})}
 };
+/* Buddy search results answer the finger as it lifts: with the search field still typing, iOS spends a tap's click on putting the
+   keyboard away and the page shifts under it, so a button there took two taps. The click that follows is then let go. */
+{let bt=null;
+  document.addEventListener('pointerdown',e=>{const b=e.pointerType!=='mouse'&&e.target.closest?.('#bd-res button[data-act]');bt=b?{b,x:e.clientX,y:e.clientY,t:e.timeStamp}:null},true);
+  document.addEventListener('pointerup',e=>{const q=bt;bt=null;if(!q||e.target.closest?.('button')!==q.b||Math.hypot(e.clientX-q.x,e.clientY-q.y)>10||e.timeStamp-q.t>700||q.b.disabled)return;
+    const f=ACT[q.b.dataset.act];if(!f)return;BUDTAP=Date.now();f(q.b,e)},true);
+  document.addEventListener('pointercancel',()=>{bt=null},true);
+  document.addEventListener('click',e=>{if(Date.now()-BUDTAP<700&&e.target.closest?.('#bd-res button[data-act]')){e.stopPropagation();e.preventDefault()}},true)}
 document.addEventListener('click',e=>{if(e.target.closest?.('#app .tge')&&!e.target.closest('a,button'))return ACT.nav({dataset:{to:'emergency'}});   // the emergency slate opens anywhere but its calls and buttons
   const el=e.target.closest('[data-act]');if(!el)return;const f=ACT[el.dataset.act];if(f){if(SH&&el.closest('#sheetRoot')&&!/^(draft-photo|add-photo|close-sheet|save-|mp-|dc-unlock)/.test(el.dataset.act))SH.dirty=true;if(el.tagName!=='A')e.preventDefault();f(el,e)}});
 /* The suit follows the water temperature as it is typed. Only a suit that has a temperature range of its own is swapped; a suit chosen by hand stays. */
@@ -11395,6 +11419,7 @@ function budPending(el){
   if(row&&/^(bud-yes|bud-no|bud-off|buddy-dive-accept|buddy-dive-decline)$/.test(el.dataset.act||''))row.classList.add('leaving');
   else el.classList.add('busy');
 }
+let BUDTAP=0;
 async function budAct(el,fn){if(el.disabled)return;el.disabled=true;budPending(el);try{await fn();await budLoad()}catch(e){toast((e&&e.message)||'Could not reach iCloud')}el.disabled=false;if(budOn())render();else updateBuddyDot()}
 
 /* A request and its answer contain no samples. Each diver publishes their own

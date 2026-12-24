@@ -19,6 +19,7 @@ Every answer from iNaturalist and WoRMS is kept in tools/.life-cache, so a secon
 Run from slate-ios:  python3 tools/life.py      (needs Pillow with WebP)
 Run  python3 tools/life.py photos  to put in only the photos picked in tools/photo-picks.json.
 Run  python3 tools/life.py also  to put in only the species in ALSO, with their photos and maps.
+Run  python3 tools/life.py families  to put in only each species' family, which the guide groups kin by.
 """
 import hashlib, io, json, math, os, re, statistics, struct, sys, time, urllib.parse, urllib.request
 
@@ -772,6 +773,39 @@ def row_of(tid, by, t, g):
     return row, ok
 
 
+def families():
+    """Puts each species' family into the guide, so the guide can keep kin together: 'fam' lists [scientific, common, order]
+    by family, 'ord' the orders, and each species' 'f' is its place in 'fam'. Names are iNaturalist's."""
+    path = os.path.join(OUT, 'species.json')
+    guide = json.load(open(path))
+    tx = taxa({r['id'] for r in guide['species']})
+    up = taxa({a for t in tx.values() for a in (t.get('ancestor_ids') or [])})
+    fam, ords, fi, oi = [], [], {}, {}
+    nm = lambda t: (t.get('preferred_common_name') or '').strip()
+    for r in guide['species']:
+        r.pop('f', None)
+        t = tx.get(r['id'])
+        if not t:
+            continue
+        anc = [up[a] for a in (t.get('ancestor_ids') or []) if a in up]
+        f = next((a for a in anc if a.get('rank') == 'family'), None)
+        o = next((a for a in reversed(anc) if a.get('rank') in ('order', 'superorder', 'subclass', 'class')), None)
+        if not f:
+            continue
+        if f['id'] not in fi:
+            if o and o['id'] not in oi:
+                oi[o['id']] = len(ords)
+                ords.append([o['name'], nm(o)])
+            fi[f['id']] = len(fam)
+            c = nm(f)
+            fam.append([f['name'], c[:1].upper() + c[1:], oi[o['id']] if o else -1])
+        r['f'] = fi[f['id']]
+    guide['fam'], guide['ord'] = fam, ords
+    with open(path, 'w') as f:
+        json.dump(guide, f, ensure_ascii=False, separators=(',', ':'))
+    print(f'{len(fam)} families in {len(ords)} orders; {sum("f" not in r for r in guide["species"])} species without one', flush=True)
+
+
 def also():
     """Puts the species in ALSO into the guide as it is, with their photos, and their maps into range.json."""
     path = os.path.join(OUT, 'species.json')
@@ -799,6 +833,8 @@ def also():
 def main():
     if sys.argv[1:] == ['also']:   # only the species added by hand, into the guide as it is
         return also()
+    if sys.argv[1:] == ['families']:   # only the families, for the species already in the guide
+        return families()
     if sys.argv[1:] == ['ranges']:   # only the maps, for the species already in the guide
         return ranges(json.load(open(os.path.join(OUT, 'species.json')))['species'])
     if sys.argv[1:] == ['photos']:   # only the photos picked by hand, for the species already in the guide
@@ -843,6 +879,7 @@ def main():
             if fn.endswith('.webp') and int(fn[:-5]) not in have:
                 os.remove(os.path.join(OUT, d, fn))
     print(f'{len(out)} species, {missing} without a photo', flush=True)
+    families()
     ranges(out)
 
 
