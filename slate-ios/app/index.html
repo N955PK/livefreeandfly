@@ -2840,15 +2840,31 @@ function bookSites(){
   return{regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>(a.key==='mine')-(b.key==='mine')||a.name.localeCompare(b.name))};   // one list, A to Z: the app's destinations and your own places alike
 }
 const siteDups=L=>{const g={};L.forEach(r=>{if(noName(r.name))return;const k=siteKey(r.name);if(k)(g[k]=g[k]||[]).push(r)});return Object.values(g).filter(x=>x.length>1)};   // names that look like the same place
+// Keep the flat destination list for Tools and global search. Only the directory groups it.
+function bookCountries(regs){
+  const names=Intl.DisplayNames&&new Intl.DisplayNames(['en'],{type:'region'}),by=new Map(),N=SlateSites.norm;
+  const codes=new Map([...ISO2].map(([cc,iso])=>[iso,cc]));
+  const places=new Map(GAZ.map(([label])=>[N(label.split(',')[0]),iso3Of(label)]));
+  for(const g of regs){
+    // Catalog labels may end in a state or island group (California, Hawaiʻi, Azores).
+    const iso=iso3Of(g.name)||places.get(N(g.name)),cc=codes.get(iso);
+    const country=cc?(names?.of(cc)||iso):'';
+    const parts=g.name.split(','),suffix=parts.at(-1).trim();
+    if(parts.length>1&&country&&(N(suffix)===N(country)||suffix===iso))parts.pop();
+    if(!by.has(country))by.set(country,[]);
+    by.get(country).push({...g,label:g.key==='mine'?'Sites without a destination':parts.join(','),country,iso:cc?iso:''})
+  }
+  return [...by].sort(([a],[b])=>(!a)-(!b)||a.localeCompare(b))
+}
 function viewSites(){
   if(!CAT.data)catalogLoad().then(c=>{if(c&&route().name==='sites')render()});
   PGB={pills:`<div class="logbar">${searchPill('sb-q','Search sites','Search sites',BOOK.q||'')}</div>`};
   const B=bookSites(),dn=n=>n+(n===1?' dive':' dives');
   const key=(...a)=>esc(SlateSites.norm(a.filter(Boolean).join(' ')));
   const dups=siteDups(siteList()).length;
-  const regS=B.regs.map(g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.name)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b>${x.n?`<span>${dn(x.n)}</span>`:''}</span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`);
+  const destination=g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.label)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b>${x.n?`<span>${dn(x.n)}</span>`:''}</span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`;
   return `<div class="stack book"><div class="body">
-<section class="gsec bks"><h2 class="gh eyebrow">Destinations</h2><div class="bkregs">${regS.join('')}</div></section>
+${bookCountries(B.regs).map(([country,regs])=>`<section class="gsec bks"><h2 class="gh eyebrow">${esc(country||'Other destinations')}</h2><div class="bkregs">${regs.map(destination).join('')}</div></section>`).join('')}
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>
 ${dups?`<div class="opt bkdups"><div class="ot"><b>Names that look alike</b></div><button class="btn sm" data-act="book-dups">Review</button></div>`:''}
 </div></div>`;
