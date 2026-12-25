@@ -9326,7 +9326,7 @@ const ACT={
     const res=()=>{const r=$('#app #bd-res');if(r)r.innerHTML=budResHtml()};
     L.sent=[...L.sent,u];res();
     budLink(u,true).then(()=>budLoad().catch(()=>{}).then(()=>{if(budOn())render()}),e=>{const M=BUD.links;if(M)M.sent=M.sent.filter(n=>n!==u);res();toast((e&&e.message)||'Could not reach iCloud')})},
-  'bud-yes':el=>budAct(el,async()=>{await budLink(el.dataset.u,true);S.settings.budNo=(S.settings.budNo||[]).filter(n=>n!==el.dataset.u)}),
+  'bud-yes':el=>acceptBuddy(el.dataset.u),
   'bud-no':el=>budAct(el,async()=>{S.settings.budNo=[...new Set([...(S.settings.budNo||[]),el.dataset.u])];save()}),
   'bud-off':el=>{const n=el.dataset.u,is=BUD.links&&BUD.links.buddies.includes(n);if(!is){budAct(el,()=>budLink(n,false));return}
     confirmBox('Remove '+budName(n)+'?','You stop being each other’s buddies. Their depth profiles will no longer show on your charts.','Remove',async()=>{confirmBox.close();await budAct(el,()=>budLink(n,false));if(route().name==='buddy'&&!budNames().includes(n))goBack()})},
@@ -10034,29 +10034,79 @@ function budLoad(){
   const me=ME();
   if(BUD.fetching?.me===me)return BUD.fetching.promise;
   const job={me};BUD.fetching=job;
-  return job.promise=fetchBuddyLinks().finally(()=>{if(BUD.fetching===job)BUD.fetching=null})
+  return job.promise=fetchBuddyLinks(job).finally(()=>{if(BUD.fetching===job)BUD.fetching=null})
 }
 /* A profile made before full names were searchable gets its full name published once, so buddies can find it by that */
 async function budFullSync(){
   const me=ME(),full=(S.settings.fullName||'').trim().slice(0,80);if(!me||!full||me.full===full||BUD.fullSync)return;BUD.fullSync=1;
   const fields={name:budNameField(me.name,full),username:me.username,user:me.user,diveCount:me.diveCount??S.dives.length};if(me.hometown)fields.hometown=me.hometown;if(me.photo)fields.photo=me.photo;
   try{await pubP().save({type:'Diver',name:'u.'+me.username,fields});if(ME()===me){me.full=full;save()}}catch(e){}finally{BUD.fullSync=0}}
-async function fetchBuddyLinks(){
+async function fetchBuddyLinks(job){
   const me=ME();if(!me)return;const P=pubP();
   const [inn,out]=await Promise.all([P.query({type:'Link',filters:[{f:'to',op:'==',v:me.username}],limit:100}),P.query({type:'Link',filters:[{f:'from',op:'==',v:me.username}],limit:100})]);
-  const outs=(out.records||[]).filter(x=>x.creator===me.user&&x.fields.from===me.username&&x.name==='b.'+me.username+'.'+x.fields.to).map(x=>x.fields.to).filter(Boolean),ins=inn.records||[];
+  const outs=(out.records||[]).filter(x=>validBuddyLink(x,me,x.fields?.to)).map(x=>x.fields.to),ins=inn.records||[];
   await diversOf([...ins.map(x=>x.fields.from),...outs,me.username],true);
   if(ME()?.user!==me.user||ME()?.username!==me.username)return;
+  if(BUD.fetching!==job)return budLoad();
   const profile=BUD.divers.get(me.username);
   if(ME()===me&&profile?.user===me.user&&JSON.stringify(me)!==JSON.stringify(profile)){S.settings.me=profile;save()}
-  const fromOk=ins.filter(x=>{const d=BUD.divers.get(x.fields.from);return d&&d.user===x.creator&&x.name==='b.'+x.fields.from+'.'+me.username}).map(x=>x.fields.from);
-  const I=new Set(fromOk),O=new Set(outs),no=S.settings.budNo||[];
+  const fromOk=ins.filter(x=>validBuddyLink(x,BUD.divers.get(x.fields.from),me.username)).map(x=>x.fields.from);
+  const I=new Set(fromOk),O=new Set(outs);
+  // A Link can be readable by ID before the query index includes it. Recheck
+  // apparent incoming requests from existing buddies before demoting them.
+  const missing=budNames().filter(n=>I.has(n)&&!O.has(n));
+  if(missing.length){
+    const result=await P.lookup({names:missing.map(n=>'b.'+me.username+'.'+n)});
+    if(ME()?.user!==me.user||ME()?.username!==me.username)return;
+    if(BUD.fetching!==job)return budLoad();
+    for(const r of result.records||[])if(validBuddyLink(r,me,r.fields?.to))O.add(r.fields.to)
+  }
+  const no=S.settings.budNo||[];
   BUD.askAt=new Map(ins.map(x=>[x.fields.from,x.modified||0]));
-  BUD.links={buddies:[...I].filter(n=>O.has(n)).sort((a,b)=>budName(a).localeCompare(budName(b))),asks:[...I].filter(n=>!O.has(n)&&!no.includes(n)),sent:[...O].filter(n=>!I.has(n))};
-  BUD.loaded=Date.now();queueDiveTotal();budFullSync();
+  setBuddyLinks({buddies:[...I].filter(n=>O.has(n)),asks:[...I].filter(n=>!O.has(n)&&!no.includes(n)),sent:[...O].filter(n=>!I.has(n))});
+  BUD.loaded=Date.now();queueDiveTotal();budFullSync()
+}
+function setBuddyLinks(links){
+  links.buddies.sort((a,b)=>budName(a).localeCompare(budName(b)));
+  BUD.links=links;
   const before=S.settings.buddies;
-  if(Array.isArray(before))for(const n of BUD.links.buddies)if(!before.includes(n))actAdd({who:n,text:'Now buddies'});
+  for(const n of links.buddies){
+    if((Array.isArray(before)||acceptingBuddies.has(acceptanceKey(n)))&&!before?.includes(n))actAdd({who:n,text:'Now buddies'})
+  }
   arcSave();const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;refreshBuddyChoices();if(JSON.stringify(budNames())!==was){FEED.reset();save();setTimeout(()=>FEED.syncTimes(true))}}   // a new buddy can read your dive times at once, so dives made together pair without waiting
+const validBuddyLink=(r,from,to)=>!!from&&!!to&&r.type==='Link'&&r.creator===from.user&&r.name==='b.'+from.username+'.'+to&&r.fields?.from===from.username&&r.fields.to===to;
+const acceptingBuddies=new Set();
+const acceptanceKey=n=>JSON.stringify([ME()?.user,ME()?.username,n]);
+async function acceptBuddy(n){
+  const me=ME(),key=acceptanceKey(n);
+  if(!me||!BUD.links?.asks.includes(n)||acceptingBuddies.has(key))return;
+  acceptingBuddies.add(key);
+  for(const b of $$('#app [data-act="bud-yes"]'))if(b.dataset.u===n)b.closest('.oa').innerHTML=buddyResponse(n);
+  try{
+    await budLink(n,true);
+    if(key!==acceptanceKey(n))return;
+    // Verify this pair directly, independently of any list refresh already underway.
+    const {records}=await pubP().lookup({names:['u.'+n,'b.'+n+'.'+me.username,'b.'+me.username+'.'+n]});
+    if(key!==acceptanceKey(n))return;
+    const other=records.find(r=>r.name==='u.'+n),profile=other&&buddyProfile(other);
+    if(!records.some(r=>validBuddyLink(r,me,n)))throw Error('Could not confirm buddy request');
+    const mutual=records.some(r=>validBuddyLink(r,profile,me.username));
+    if(profile)BUD.divers.set(n,profile);
+    BUD.fetching=null; // Discard snapshots started before the save.
+    const L=BUD.links;if(!L){await budLoad();return}
+    const without=xs=>xs.filter(x=>x!==n);
+    S.settings.budNo=without(S.settings.budNo||[]);
+    const next={asks:without(L.asks),sent:without(L.sent),buddies:without(L.buddies)};
+    next[mutual?'buddies':'sent'].push(n);
+    setBuddyLinks(next);
+    if(!mutual)toast('Request sent')
+    return true
+  }catch(e){if(key===acceptanceKey(n))toast(e?.message||'Could not accept request')}
+  finally{
+    acceptingBuddies.delete(key);
+    if(key===acceptanceKey(n)){if(budOn())render();updateBuddyDot()}
+  }
+}
 async function budLink(them,on){const me=ME(),name='b.'+me.username+'.'+them;
   if(on)await pubP().save({type:'Link',name,fields:{from:me.username,to:them}});else await pubP().remove({names:[name]})}
 function budDrop(){   // Delete all data: the profile and the asks it made go too
@@ -11760,6 +11810,10 @@ document.addEventListener('click',e=>{
    }))
   }
   if(a==='invite')return run(b,async()=>{
+   if(BUD.links?.asks.includes(k)){
+    if(!await acceptBuddy(k))return;
+    confirmBox.close();if(budNames().includes(k))toast('Buddy added');return
+   }
    await budLink(k,true);await budLoad();confirmBox.close();render();toast(budNames().includes(k)?'Buddy added':'Request sent')
   });
   if(a==='block'||a==='unblock')return run(b,async()=>{
@@ -11797,6 +11851,7 @@ ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Dives together</h2><di
 ${nameOf(BUDBACK)==='profile'?`<div class="bpage-rm"><button class="btn textdanger" data-act="bud-off" data-u="${esc(n)}">Remove buddy</button></div>`:''}</div>`
 }
 function buddyResponse(n){
+  if(acceptingBuddies.has(acceptanceKey(n)))return '<span class="muted small" role="status">Accepting…</span>';
   const name=esc(budName(n));
   return `<button class="btn sm buddy-response" data-act="bud-no" data-u="${esc(n)}" aria-label="Dismiss request from ${name}">${XICON}</button>
     <button class="btn sm primary buddy-response" data-act="bud-yes" data-u="${esc(n)}" aria-label="Accept request from ${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></button>`;
@@ -11862,7 +11917,7 @@ function budSearch(value){
 }
 function budPending(el){
   const row=el.closest('.buddy-row');
-  if(row&&/^(bud-yes|bud-no|bud-off|buddy-dive-accept|buddy-dive-decline)$/.test(el.dataset.act||''))row.classList.add('leaving');
+  if(row&&/^(bud-no|bud-off|buddy-dive-accept|buddy-dive-decline)$/.test(el.dataset.act||''))row.classList.add('leaving');
   else el.classList.add('busy');
 }
 let BUDTAP=0;

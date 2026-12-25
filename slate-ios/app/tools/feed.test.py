@@ -740,6 +740,73 @@ def improvements(browser, theme):
 
 
 
+def accept_request(browser):
+    """Delay a save and return an older Link query, as CloudKit can do."""
+    page=browser.new_page(viewport=dict(width=390,height=844),has_touch=True,is_mobile=True)
+    page.set_default_timeout(5000)
+    page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    page.add_init_script(INIT + r"""
+      records.push({name:'b.eli.alex',creator:'eli-id',type:'Link',fields:{from:'eli',to:'alex'}});
+      const register=Capacitor.registerPlugin;
+      window.attempts=0;
+      Capacitor.registerPlugin=n=>{
+        const p=register(n);if(!p)return p;
+        const {save,query}=p;
+        p.save=async r=>{
+          if(r.name==='b.alex.eli'){
+            attempts++;
+            await new Promise(resolve=>window.releaseSave=resolve);
+            if(attempts===1)throw Error('Offline')
+          }
+          return save(r)
+        };
+        p.query=async q=>{
+          const result=await query(q);
+          if(q.type==='Link'&&q.filters[0].f==='from'&&q.filters[0].v==='alex'){
+            result.records=result.records.filter(r=>r.name!=='b.alex.eli');
+            if(window.holdQuery){window.holdQuery=false;await new Promise(resolve=>window.releaseQuery=resolve)}
+          }
+          return result
+        };
+        return p
+      }
+    """)
+    page.goto('https://slate.test/#activity')
+    page.locator('#splash').wait_for(state='hidden')
+    accept=page.locator('#app [data-act=bud-yes][data-u=eli]')
+    accept.wait_for()
+    page.wait_for_function('!BUD.fetching')
+    accept.tap()
+    page.evaluate("releaseSave()")
+    accept.wait_for()
+    page.wait_for_function("!BUD.fetching")
+    page.evaluate("window.holdQuery=true;window.slowLoad=budLoad();void 0")
+    page.wait_for_function("!!window.releaseQuery")
+    accept.tap()
+    page.evaluate("render()")
+    assert not accept.count()
+    page.evaluate("acceptBuddy('eli')")
+    assert page.evaluate("attempts===2")
+    assert not page.evaluate("budNames().includes('eli')")
+    page.locator('#app [role=status]').filter(has_text='Accepting').wait_for()
+    if 'SLATE_SHOTS' in os.environ:
+        page.wait_for_selector('#toast.on',state='hidden')
+        page.screenshot(path=str(Path(os.environ['SLATE_SHOTS'])/'accepting.png'))
+    page.evaluate("releaseSave()")
+    page.wait_for_function("budNames().includes('eli')")
+    page.evaluate("releaseQuery()")
+    page.wait_for_function("() => slowLoad.then(()=>true)")
+    page.evaluate("budLoad()")
+    page.evaluate("render()")
+    assert not accept.count()
+    assert page.evaluate("attempts===2 && budNames().includes('eli') && !budNames().includes('bad')")
+    assert page.locator('#app .buddy-row').filter(has_text='Eli Torres').filter(has_text='Now buddies').count()==1
+    page.evaluate("records.splice(records.findIndex(r=>r.name==='b.alex.eli'),1)")
+    page.evaluate("budLoad()")
+    assert page.evaluate("!budNames().includes('eli') && BUD.links.asks.includes('eli')")
+    page.close()
+
+
 def incoming_pills(browser,theme):
     page=browser.new_page(viewport=dict(width=402,height=874),has_touch=True,is_mobile=True,color_scheme=theme)
     page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
@@ -825,6 +892,7 @@ def swipe_tabs(browser):
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
+        accept_request(browser)
         swipe_tabs(browser)
         bridge_and_keyboard(browser)
         for scenario in ('existing','new','offline','web'):
