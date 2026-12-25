@@ -12,7 +12,7 @@ What to paste into App Store Connect, and what is already handled in the project
 
 - `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; seven data types for buddy and feed features; and the one system feature that must be declared (saved settings).
 - `Info.plist`: the Bluetooth and location permission text, and `ITSAppUsesNonExemptEncryption` set to false. The buddy feed encrypts posts with CryptoKit (AES-GCM, Curve25519, HKDF), which is encryption within Apple's operating system, so no export documentation is needed. If Slate ever adds its own cryptography or a third-party crypto library, revisit this.
-- A safety notice at first launch and under More → About → Safety explains the limits of the dive planner.
+- A safety notice at first launch and under Settings → About → Safety explains the limits of the dive planner.
 
 ## Listing
 
@@ -28,11 +28,12 @@ What to paste into App Store Connect, and what is already handled in the project
 
 Slate is a dive logbook that stays on your phone.
 
-Download dives from your dive computer over Bluetooth, or import files from Shearwater, Subsurface, Garmin, and any app that writes UDDF. Slate rebuilds each dive from its depth profile: ceiling, gradient factors, tissue loading, oxygen exposure, breathing rate, and ascent speed, all on charts you can drag a finger along.
+Download dives from a compatible dive computer over Bluetooth, import a logbook file, or log a dive by hand.
 
-- Bluetooth download from Shearwater and many other dive computers
-- Depth profile with deco, gas, and rate charts for every dive
-- Trends across your whole logbook: depth, time, breathing rate, and temperature
+Drag a finger along a recorded depth profile to see how your dive unfolded. Review your ascent speed, breathing rate, and gas use when the data is available.
+
+- Charts for decompression ceilings, gradient factors, tissue loading, and oxygen exposure
+- Trends in depth, dive time, breathing rate, and water temperature
 - A map of everywhere you have dived
 - Gear list with service reminders
 - iCloud sync, so your iPhone and iPad show the same logbook
@@ -65,25 +66,27 @@ Paste into App Review Information, Notes:
 
 > Slate is a dive logbook. There is no separate sign-in. The logbook stays on the device, and the optional buddy features use the person's iCloud account through CloudKit.
 >
-> To add content: tap + at the top left and choose Log a dive, or import a UDDF file under ··· (More) → Import → From file.
+> Tap + and choose By hand to log a dive or From a file to import a UDDF file.
 >
-> Bluetooth is used only to download dives from a dive computer (More → Import → From computer). It needs a physical dive computer, so it cannot be exercised in review, and no other feature needs it.
+> To download dives over Bluetooth, tap + and choose From a dive computer. Only this feature requires a physical dive computer.
 >
-> After the safety notice, Slate checks for a saved iCloud logbook without writing to it. Choose Sync my logbook to restore it or keep this iPhone separate. With no history, choose units, time, and appearance. Sync is optional during setup and in More → Settings. It keeps the logbook as one file in the app's iCloud container so the person's other devices show the same dives. No server of ours is involved.
+> After the safety notice, Slate checks iCloud for a saved logbook without changing it. Choose Sync my logbook to restore it or Keep this iPhone separate. If you’re starting fresh, choose units, time format, and appearance.
 >
+> Sync is optional. You can enable it during setup or in Settings. Slate saves one logbook file in your own iCloud container so your devices show the same dives.
+
 > Slate also checks for an existing buddy profile and identifies it by name if found. Otherwise choose Create profile or Skip for now. The Buddies tab sets up a profile at any time. A profile has a name that can be changed, an optional photo and hometown, and a public dive count. Edit, then Delete profile, deletes the profile, its posts, and its buddy links.
 >
 > Buddies has three tabs. Profile finds buddies by name and shows your own posts under Shared dives. Feed shows posts from you and your buddies. Activity lists buddy requests, comments, and reactions.
 >
-> Sharing: open a dive, tap ···, and choose Share to feed. Posts are encrypted to each buddy. More → Settings (the gear on More) → Feed privacy controls which details posts include.
+> To share, open a dive, tap ···, and choose Share to feed. Posts are encrypted to each buddy. Settings → Feed privacy controls which details posts include.
 >
-> Buddy dives: on a dive's Details tab, choose Add a buddy and send a request. Slate matches the buddy's dive that starts within 15 minutes. After the buddy accepts, each depth profile appears on the other's chart. Declining shares nothing.
+> Slate automatically matches dives with buddies using start times and approximate locations. Matched depth profiles appear together on the dive chart. Feed privacy controls which site and location details are shared.
 >
 > When you create a buddy profile or continue with an existing one, iOS asks for notification permission. Manage it in iPhone Settings → Notifications → Slate. Alerts say only that there is new activity.
 >
-> User content: the ··· menu on a post offers Report, Hide slate, and Block from feed. A profile offers Report and Block from feed. Reports are stored for the developer to review. More → About → Report a profile is a second way to report.
+> The ··· menu on a post offers Report, Hide slate, and Block from feed. A profile offers Report and Block from feed. Reports are stored for the developer to review. Settings → About → Report a profile is a second way to report.
 >
-> The planner provides estimates. Slate reconstructs logged decompression data after a dive for review only. The safety notice appears at first launch and under More → About → Safety.
+> The planner provides estimates. Slate reconstructs logged decompression data after a dive for review only. The safety notice appears at first launch and under Settings → About → Safety.
 
 ## Group dives: CloudKit setup
 
@@ -115,7 +118,7 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 
 3. Check **Security Roles** for each type before testing. For FeedItem and FeedKey allow public read, signed in create, and creator only write. Remove public database permissions for FeedSecret. The app uses only the private database for this type. For FeedReport allow signed in create and creator read, with no general read or write access. Check that a second account cannot fetch the first account’s reports or modify its posts.
 4. On the Mac run `cd slate-ios && npm run sync`. Build the App target in Xcode. Use two devices on separate iCloud accounts. On both, create profiles and open Buddies → Feed to register keys. Become buddies, then share a fictional dive from its menu. Refresh by tapping Feed again. Verify a third unrelated account cannot decrypt the post even with its record ID.
-5. Add a buddy of the poster who is outside the commenter’s buddy list. Refresh on the poster’s and commenter’s devices, then verify the thread, mentions, reactions, and photos. Test turning off Location in More → Settings, removing a buddy, deleting a post and its dependent activity, signing out, and deleting a profile. Inspect public records for plaintext, including photo metadata. Verify the private FeedSecret record appears only in the private database.
+5. Add a buddy of the poster who is outside the commenter’s buddy list. Refresh on the poster’s and commenter’s devices, then verify the thread, mentions, reactions, and photos. Test turning off Location in Settings, removing a buddy, deleting a post and its dependent activity, signing out, and deleting a profile. Inspect public records for plaintext, including photo metadata. Verify the private FeedSecret record appears only in the private database.
 6. Log a dive with a Slate buddy. Verify this alone sends no request or post. Select an iCloud photo, interrupt the download, and retry. Share the dive, then edit its notes and photos. Verify the same post updates without losing comments. Hidden fields stay hidden until restored, when their latest values may appear. Verify the feed icon follows the date in the header and the pin in the logbook. Choose Remove from feed from the dive menu and verify the second phone loses the post after refresh while the original logbook keeps the dive.
 7. Before TestFlight, select **Deploy Schema Changes** and verify types, indexes, and permissions in **Production**. Repeat the tests there. No web token is needed for the feed.
 
