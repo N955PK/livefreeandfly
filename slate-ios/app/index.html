@@ -4656,6 +4656,7 @@ function pagerOpen(to){
   // The incoming page has measurable tabs now. Draw their selection before the first swipe frame.
   thumbs(true,null,inn);
   if(to==='home'||to==='tools')homeFit(inn);   // Home's slates come in at the size they will stand
+  if(to==='home')homeBub(inn);
   PG={from,to,sign,w,inn,out:moving(true),busy:false,cap,dx:0,raf:0};nameFade(PG);paint(PG,0);return true}
 function paint(g,dx){
   const {inn,out,sign,w,cap}=g;
@@ -4704,7 +4705,8 @@ function pagerClose(go){
   if(cap){cap.a.classList.toggle('on',!go);cap.b.classList.toggle('on',go)}
   releaseCap(cap);PG=null;
   if(go){if(cap&&NAVT)NAVT={l:cap.bl,t:cap.at,w:cap.bw,h:NAVT.h};   // the capsule is already under the new tab: the bar is redrawn with it there, not sent back to slide over again
-    lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to;onHash.early=location.hash;onHash()}   // drawn now, not when the browser gets round to it, so a quick swipe back starts from this page
+    lastTab=to;PRE_USE=to;SWIPED='tab';location.hash=to;onHash.early=location.hash;onHash();
+    if(to==='home')resumeHomeBubbles(inn)}   // drawn now, not when the browser gets round to it, so a quick swipe back starts from this page
   for(const el of out){el.style.transition='';el.style.transform=''}
   requestAnimationFrame(()=>{inn.remove();if(PG)return;stripHold(false);if(!go)navThumb(true)})}   // a swipe begun since keeps the strip over its own page
 function pagerSettle(go){settleSwipe(PG,go,pagerClose)}
@@ -4775,6 +4777,7 @@ function backOpen(){
   dismissKeyboard();
   const parent=parentOf(route().name),under=backUnder(parent),bg=document.createElement('div');bg.id='pgbg';
   stage(true).append(under,bg);if(under.querySelector('.doc'))thumbs(true,null,under);
+  if(parent==='home'){if(under.querySelector('.doc'))homeFit(under);homeBub(under)}
   BK={parent,under,bg,live:[...LIVE(),bg],w:innerWidth,dim:under.querySelector('.dim'),dx:0,raf:0,busy:false};backPaint(BK,0,true)}
 function backPaint(b,dx,still){
   const k=Math.max(0,Math.min(1,dx/b.w)),tr=still?'none':'transform .3s cubic-bezier(.32,.72,0,1)';
@@ -5114,7 +5117,7 @@ function onHash(){const h=location.hash;
   lastRoute=h;NOENTER=!!(kind||sw||fade);try{render()}finally{NOENTER=false}
   if(fade&&fade.sameTop)$('#top .ttl2>b')?.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});
   if(back){const to=back;let n=0;/* the page may still be settling its height, so it holds the place for a few frames, unless a finger arrives */const put=()=>{if(PD||n&&!de.classList.contains('cvoff'))return;if(Math.abs(scrollY-to)>1)scrollTo(0,to);if(++n<6)requestAnimationFrame(put);else de.classList.remove('cvoff')};put()}
-  if(sw==='back'){backClear();SHOT=null}
+  if(sw==='back'){if(b==='home'&&BK)resumeHomeBubbles(BK.under);backClear();SHOT=null}
   // Restore the list on toolbar Back, edge swipe, or browser Back.
   if(a==='dive'&&BOOK.cleanupReturn){
     const {from,scroll,tidy}=BOOK.cleanupReturn;BOOK.cleanupReturn=null;
@@ -5662,8 +5665,13 @@ function homeMapCard(){
 /* Bubbles rise out of the Trends card, cross into the latest dive above it, and break at the surface of its profile. They are drawn
    twice over, pale inside the dark dive card and green below it, each set shown only in its own part, so one bubble seems to change
    as it crosses. Where the cards sit side by side the bubbles stay inside the dive card as before. */
-function homeBub(){
-  const st=$('#app .stack.hg'),b=st&&$('.hbub',st),hl=st&&$('.hl',st),tr=st&&$('.htr',st);if(!b||!hl||!tr)return;
+function resumeHomeBubbles(preview){
+  // Both layers start together. Keep that clock when the live page replaces the swipe preview.
+  const start=$('.hbub i',preview)?.getAnimations?.()[0]?.startTime;
+  if(start!=null)for(const bubble of $$('#app .hbub i'))for(const anim of bubble.getAnimations())anim.startTime=start
+}
+function homeBub(root=$('#app')){
+  const st=$('.stack.hg',root),b=st&&$('.hbub',st),hl=st&&$('.hl',st),tr=st&&$('.htr',st);if(!b||!hl||!tr)return;
   const up=tr.offsetTop>=hl.offsetTop+hl.offsetHeight-1;st.classList.toggle('bubup',up);if(!up)return;
   const pr=$('.hl-prof',hl),top=hl.offsetTop+(pr?Math.round(pr.getBoundingClientRect().top-hl.getBoundingClientRect().top):Math.round(hl.offsetHeight*.45)),H=tr.offsetTop+tr.offsetHeight-top,hb=hl.offsetTop+hl.offsetHeight-top;
   b.style.top=top+'px';b.style.height=H+'px';b.style.setProperty('--h',H+'px');
