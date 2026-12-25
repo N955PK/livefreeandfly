@@ -5509,12 +5509,19 @@ function globeSpin(){
 /* how long since a backup file was saved */
 const backupAge=()=>S.settings.lastBackup?Math.floor((Date.now()-Date.parse(S.settings.lastBackup))/864e5):null;
 const backupText=()=>{const a=backupAge();return a==null?'Never backed up':a<1?'Backed up today':a===1?'Backed up yesterday':'Backed up '+a+' days ago'};
+function diveClocks(d){
+  const start=fTime(d.start),m=start.match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);
+  const clock=m?`${m[1]}<small>${esc(m[2])}</small>`:esc(start);
+  const t=dObj(d.start);
+  const endClock=d.duration>0&&!isNaN(t)?fTime(new Date(+t+d.duration*6e4)):'Start';
+  return {clock,endClock}
+}
 function viewHome(){
   const ds=sorted().filter(d=>disc(d)===discNow());if(!ds.length)return emptyBlock();
   const fr=discNow()==='free',startN=fr?0:(+S.settings.startNum||0),what=fr?'freedives':'dives';
   const nums=diveNums(),last=ds[ds.length-1];
   const tot=ds.reduce((a,d)=>a+(d.duration||0),0),deepest=ds.reduce((a,d)=>Math.max(a,d.maxDepth||0),0),longest=ds.reduce((a,d)=>Math.max(a,d.duration||0),0);
-  const lan=analysisFor(last);
+  const {clock,endClock}=diveClocks(last);
   const ins=insightList(trendRows()).filter(i=>!['deep','long','tot','asc','ss','sactemp','gf'].includes(i.cat)).slice(0,3),count=startN+ds.length,hrs=tot>=600?Math.round(tot/60)+' h':tot>=60?(Math.round(tot/6)/10)+' h':Math.round(tot)+' min';
   PGB={actions:discSwitch()};
   return `<div class="stack hg">
@@ -5524,7 +5531,7 @@ function viewHome(){
 <span class="hl-site">${esc(last.site||'Untitled dive')}</span>
 ${last.place?`<span class="hl-place">${esc(placeShort(last.place))}</span>`:''}
 ${hlProf(last)}
-<span class="hl-figs"><span><b>${unitSm(fD(last.maxDepth))}</b><i>Depth</i></span><span><b>${unitSm(fMin(last.duration))}</b><i>Time</i></span><span><b>${unitSm(fT(lan&&lan.tMin!=null?lan.tMin:last.tMin))}</b><i>Water</i></span></span>
+<span class="hl-figs"><span><b>${unitSm(fD(last.maxDepth))}</b><i>Depth</i></span><span><b>${unitSm(fMin(last.duration))}</b><i>Time</i></span><span><b>${clock}</b><i>${endClock}</i></span></span>
 <span class="hl-go" aria-hidden="true">›</span>
 </button>
 <div class="hcard htr"><button class="hc-head" data-act="trends" aria-label="Open trends"><b>Trends</b><i aria-hidden="true">›</i></button>
@@ -5649,9 +5656,8 @@ function viewDive(d){
   const facts=[[tempTxt,'Water'+dcEd(d,'tMin')],ENTRYI[d.entry]?[entryIcon(d.entry),'',1]:[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k,h])=>h?`<div class="ent">${v}</div>`:v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');   // how the dive began, when it is known, in place of the gas
   // buddies, then the rating, each on a line of its own
   const meta=[bl.length?`<div class="otags" role="list" aria-label="Buddies">${bl.join('')}</div>`:'',d.rating?`<div class="otags"><span class="stars2" role="img" aria-label="Rated ${d.rating} out of 5">${stars(d.rating)}</span></div>`:''].join('');
-  const clock=(t=>{const m=String(t).match(/^(\d{1,2}[:.]\d{2})\s*(\S.*)$/);return m?`${m[1]}<small>${esc(m[2])}</small>`:esc(String(t))})(fTime(d.start));
-  const endClock=(()=>{const t=dObj(d.start);return d.duration>0&&!isNaN(t)?fTime(new Date(+t+d.duration*6e4)):''})();   // when it ended, under when it began
-  const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth${dcEd(d,'maxDepth')}</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time${dcEd(d,'duration')}</span></div><div><b>${clock}</b><span>${endClock?`${endClock}`:'Start'}${dcEd(d,'start')}</span></div></div></div>`;
+  const {clock,endClock}=diveClocks(d);
+  const hero=`<div class="card hero"><div class="big3"><div><b>${bigNum(fD(d.maxDepth))}</b><span>Max depth${dcEd(d,'maxDepth')}</span></div><div><b>${bigTime(d.duration)}</b><span>Dive time${dcEd(d,'duration')}</span></div><div><b>${clock}</b><span>${endClock}${dcEd(d,'start')}</span></div></div></div>`;
   const factsCard=facts||meta?`<div class="card">${facts?`<div class="st3">${facts}</div>`:''}${meta?`<div class="ovmeta">${meta}</div>`:''}</div>`:'';
   let profile='',tiles='';
   if(an){
