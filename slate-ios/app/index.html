@@ -1446,6 +1446,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .hdp-b i{flex:1;min-width:0;border-radius:0 0 3px 3px;background:linear-gradient(color-mix(in srgb,var(--accent) 30%,transparent),color-mix(in srgb,var(--accent) 16%,transparent))}
 .hdp-b i.dp{background:linear-gradient(color-mix(in srgb,var(--accent) 60%,transparent),color-mix(in srgb,var(--accent) 30%,transparent))}
 #app.intro .hdp-b i{transform-origin:top;animation:hdpdrop .7s cubic-bezier(.32,.72,0,1) both;animation-delay:calc(var(--i)*18ms + .15s)}
+#app.intro .htr:not(.tgp) .hdp-b i{animation-duration:1.2s;animation-delay:calc(var(--i)*27ms + .15s)}
 @keyframes hdpdrop{from{transform:scaleY(0)}}
 @media (prefers-reduced-motion:reduce){#app.intro .hdp-b i{animation:none}}
 .hcard:active{transform:scale(.985)}.htr:active{transform:none}
@@ -1475,6 +1476,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .th-pf .p{fill:none;stroke:#fff;stroke-opacity:.16;stroke-width:1.1;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
 /* as the slate opens, or the year changes, the dives draw themselves in, oldest to newest */
 .dslate.go .th-pf .p{stroke-dasharray:1;animation:pfdraw 1.5s cubic-bezier(.3,.6,.2,1) both;animation-delay:calc(var(--i,0)*9ms)}
+.dslate.go.opening .th-pf .p{animation-duration:2.5s}
 @keyframes pfdraw{from{stroke-dashoffset:1}}
 @media (prefers-reduced-motion:reduce){.th-pf .p{animation:none!important}}
 .stack.hg{position:relative}
@@ -3963,14 +3965,15 @@ function cursorAt(an,i,curs,mvs){   // the line across every chart, and the figu
 }
 /* When a dive is opened its profile is traced from the start of the dive to the end, at an even, unhurried pace: a dot runs along
    the line, and the line and the water under it appear behind the dot. The marks on the plot come in once the dot has arrived. */
+const profileDrawMs=3200,profileEase=u=>(1-Math.cos(Math.PI*u))/2;
 function drawProfile(d){
   const app=$('#app'),pc=$('#pc',app),an=analysisFor(d);if(!pc||!an||!an.t||an.t.length<3||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   const r=pc.querySelector('#pcw rect'),tip=pc.querySelector('.tip');if(!r||!tip)return;
-  const H=pc.viewBox.baseVal.height,n=an.t.length,tm=an.t[n-1]||1,top=+pc.dataset.top||an.maxDepth||1,t0=performance.now()+380,D=3200;let i=0;
+  const H=pc.viewBox.baseVal.height,n=an.t.length,tm=an.t[n-1]||1,top=+pc.dataset.top||an.maxDepth||1,t0=performance.now()+380,D=profileDrawMs;let i=0;
   const a=+pc.dataset.first||0,b=+pc.dataset.last||tm;   // the chart's span, wider than your dive where a buddy's runs longer: their lines draw in with yours
   app.classList.add('drawp');r.setAttribute('width',PL);
   const step=now=>{if(!pc.isConnected){app.classList.remove('drawp');return}   // the page was left part way: the next one must not stay hidden
-    const u=Math.max(0,Math.min(1,(now-t0)/D)),e=-(Math.cos(Math.PI*u)-1)/2,t=a+e*(b-a);
+    const u=Math.max(0,Math.min(1,(now-t0)/D)),e=profileEase(u),t=a+e*(b-a);
     while(i<n-2&&an.t[i+1]<t)i++;
     const f=Math.max(0,Math.min(1,(t-an.t[i])/((an.t[i+1]-an.t[i])||1))),dep=an.depth[i]+(an.depth[i+1]-an.depth[i])*f,x=PL+e*(PW-PL-PR);
     r.setAttribute('width',x.toFixed(1));tip.style.display=t<an.t[0]||t>tm?'none':'';tip.setAttribute('cx',x.toFixed(1));tip.setAttribute('cy',(12+dep/top*(H-12-PB)).toFixed(1));
@@ -4944,10 +4947,43 @@ function countUp(els){
     const step=now=>{if(!B.isConnected)return;const u=Math.min(1,(now-t0)/1700),e=1-Math.pow(1-u,5);   /* fast at first, the last few numbers ticking over slowly */b.textContent=u<1?m[1]+(to*e).toFixed(dec)+m[3]:full;if(u<1)requestAnimationFrame(step)};
     b.textContent=m[1]+(0).toFixed(dec)+m[3];requestAnimationFrame(step)});
 }
+// Follow the actual plotted samples. Dives without a recorded profile keep their static placeholder.
+function drawLatestProfile(app){
+  const line=$('.hl-prof polyline',app);
+  if(!line)return;
+  const svg=line.ownerSVGElement,fill=$('polygon',svg),pts=line.points,W=svg.viewBox.baseVal.width;
+  // Compensate for the chart stretching independently in each direction.
+  const tip=document.createElementNS(svg.namespaceURI,'ellipse');
+  tip.setAttribute('rx',4*W/svg.clientWidth);
+  tip.setAttribute('ry',4*svg.viewBox.baseVal.height/svg.clientHeight);
+  tip.setAttribute('fill','white');
+  fill.style.opacity='0';line.style.clipPath='inset(0 100% 0 0)';
+  const start=performance.now()+600; // wait for the splash to lift
+  let i=0;
+  function step(now){
+    if(!svg.isConnected)return;
+    const u=(now-start)/profileDrawMs;
+    if(u<0){requestAnimationFrame(step);return}
+    if(u>=1){
+      tip.remove();line.style.clipPath='';fill.style.opacity='';
+      fill.animate([{opacity:0},{opacity:1}],{duration:650,easing:'ease-out'});
+      return
+    }
+    const progress=profileEase(u),x=progress*W;
+    while(i<pts.length-2&&pts[i+1].x<x)i++;
+    const a=pts[i],b=pts[i+1],y=a.y+(b.y-a.y)*(x-a.x)/(b.x-a.x||1);
+    line.style.clipPath='inset(0 '+(1-progress)*100+'% 0 0)';
+    tip.setAttribute('cx',x);tip.setAttribute('cy',y);
+    if(!tip.isConnected)svg.appendChild(tip);
+    requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
 function homeIntro(app){   // once, when the app opens
   if(UI.introDone||!$('.htr',app))return;UI.introDone=true;
   if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
   app.classList.add('intro');setTimeout(()=>app.classList.remove('intro'),2600);
+  drawLatestProfile(app);
   countUp($$('.htr .hc-big b',app));
 }
 
@@ -5419,7 +5455,7 @@ function subFade(swap){
   const an=g.animate([{opacity:1},{opacity:0}],{duration:220,easing:'ease-out',fill:'both'}),done=()=>g.remove();an.finished.then(done,done)}
 function trTab(t){
   TR.tab=t;subFade(()=>{const app=$('#app');app.innerHTML=viewTrends();document.documentElement.scrollTop=0;trFit(app);trBar();preTrend()})}
-const trGo=root=>{const s=$('.dslate',root);if(s){s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}};
+const trGo=root=>{const s=$('.dslate',root);if(s){s.classList.toggle('opening',lastTab!=='trends');s.classList.remove('go');void s.offsetWidth;s.classList.add('go')}};
 function trBar(){   // the tab for the slate on screen lit, and in view
   const bar=$('#top .dtabs');if(!bar)return;let on=null;
   bar.querySelectorAll('.btn').forEach(b=>{const y=b.dataset.t===TR.tab;b.classList.toggle('on',y);b.setAttribute('aria-selected',y);if(y)on=b});
