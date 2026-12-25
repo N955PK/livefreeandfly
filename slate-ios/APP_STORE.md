@@ -39,7 +39,7 @@ Download dives from your dive computer over Bluetooth, or import files from Shea
 - Optional buddies and a private feed, using your iCloud account
 - No ads, no tracking: your logbook stays on your devices and in your own iCloud
 
-Slate’s planner and decompression calculations provide estimates. Slate doesn’t replace proper dive planning, training, or a dive computer. Never use Slate to decide when to ascend.
+Slate’s planner and decompression calculations provide estimates. Slate doesn’t replace proper dive planning, training, or a dive computer.
 
 **Keywords**
 
