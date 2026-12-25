@@ -538,7 +538,10 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .gtog.on::before{content:"✓ "}
 /* marine life: the guide's cards, a dive's sightings, the picker's rows, the species card */
 :is(#app,#pgin) .stack>#life-grid~.sitecred{margin:24px 4px 0}
-.popbody>.mgh{margin:12px 12px 2px;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}.popbody .mdl:has(>small){gap:1px}.popbody .mdl small{font-size:.8rem;color:var(--ink2)}
+.popbody>.region-country{margin:20px 12px 2px}
+.popbody>[data-act="life-set"][data-k="r"]+[data-act="life-set"]{position:relative}
+.popbody>[data-act="life-set"][data-k="r"]+[data-act="life-set"]::before{content:"";position:absolute;inset:0 12px auto;height:1px;background:var(--line)}
+.popbody .mdl:has(>small){gap:1px}.popbody .mdl small{font-size:.8rem;color:var(--ink2)}
 .pchk{color:var(--accent);width:1.2em;text-align:right}
 .lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .lsep{grid-column:1/-1;margin:14px 4px 0;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2)}.lsep:first-child{margin-top:0}
@@ -1012,8 +1015,8 @@ html{touch-action:pan-y pinch-zoom}
 :is(#app,#pgin,.sheet) .dive{background:none;border:0;border-radius:0;padding:12px 0;border-top:1px solid var(--line);margin-top:0}
 :is(#app,#pgin,.sheet) .month+.dive,:is(#app,#pgin,.sheet) .dive:first-child{border-top:0}
 :is(#app,#pgin,.sheet) .month{margin:24px 0 2px}
-:is(#app,#pgin,.sheet) .month,:is(#app,#pgin,.sheet) .gsec>.gh{display:flex;align-items:center;gap:10px}
-:is(#app,#pgin,.sheet) .month::after,:is(#app,#pgin,.sheet) .gsec>.gh::after{content:"";flex:1;height:1.5px;border-radius:1px;background:var(--line)}
+:is(#app,#pgin,.sheet) .month,:is(#app,#pgin,.sheet) .gsec>.gh,.popbody>.region-country{display:flex;align-items:center;gap:10px}
+:is(#app,#pgin,.sheet) .month::after,:is(#app,#pgin,.sheet) .gsec>.gh::after,.popbody>.region-country::after{content:"";flex:1;height:1.5px;border-radius:1px;background:var(--line)}
 :is(#app,#pgin,.sheet) .gsec>.gh{margin:0 0 2px}:is(#app,#pgin,.sheet) .gsec+.gsec{margin-top:24px}
 :is(#app,#pgin,.sheet) .gsec>.stack>*+*{margin-top:0}
 :is(#app,#pgin,.sheet) .card.empty>h2{display:block;color:var(--ink)}:is(#app,#pgin,.sheet) .card.empty>h2::after{content:none}
@@ -2840,14 +2843,14 @@ function bookSites(){
   return{regs:[...regs.values()].filter(g=>g.sites.length).sort((a,b)=>(a.key==='mine')-(b.key==='mine')||a.name.localeCompare(b.name))};   // one list, A to Z: the app's destinations and your own places alike
 }
 const siteDups=L=>{const g={};L.forEach(r=>{if(noName(r.name))return;const k=siteKey(r.name);if(k)(g[k]=g[k]||[]).push(r)});return Object.values(g).filter(x=>x.length>1)};   // names that look like the same place
-// Keep the flat destination list for Tools and global search. Only the directory groups it.
-function bookCountries(regs){
+// Keep the flat destination list for Tools and global search. The directory and Critter guide share country headings.
+function destinationCountries(regs){
   const names=Intl.DisplayNames&&new Intl.DisplayNames(['en'],{type:'region'}),by=new Map(),N=SlateSites.norm;
   const codes=new Map([...ISO2].map(([cc,iso])=>[iso,cc]));
   const places=new Map(GAZ.map(([label])=>[N(label.split(',')[0]),iso3Of(label)]));
   for(const g of regs){
     // Catalog labels may end in a state or island group (California, Hawaiʻi, Azores).
-    const iso=iso3Of(g.name)||places.get(N(g.name)),cc=codes.get(iso);
+    const iso=iso3Of(g.country)||iso3Of(g.name)||places.get(N(g.name)),cc=codes.get(iso);
     const country=cc?(names?.of(cc)||iso):'';
     const parts=g.name.split(','),suffix=parts.at(-1).trim();
     if(parts.length>1&&country&&(N(suffix)===N(country)||suffix===iso))parts.pop();
@@ -2864,7 +2867,7 @@ function viewSites(){
   const dups=siteDups(siteList()).length;
   const destination=g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.label)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b>${x.n?`<span>${dn(x.n)}</span>`:''}</span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`;
   return `<div class="stack book"><div class="body">
-${bookCountries(B.regs).map(([country,regs])=>`<section class="gsec bks"><h2 class="gh eyebrow">${esc(country||'Other destinations')}</h2><div class="bkregs">${regs.map(destination).join('')}</div></section>`).join('')}
+${destinationCountries(B.regs).map(([country,regs])=>`<section class="gsec bks"><h2 class="gh eyebrow">${esc(country||'Other destinations')}</h2><div class="bkregs">${regs.map(destination).join('')}</div></section>`).join('')}
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>
 ${dups?`<div class="opt bkdups"><div class="ot"><b>Names that look alike</b></div><button class="btn sm" data-act="book-dups">Review</button></div>`:''}
 </div></div>`;
@@ -7731,12 +7734,15 @@ function lifeBtns(){
   return `<button class="btn ctl${LIFE.r?' on':''}" id="life-rb" data-act="life-menu" data-k="r" aria-haspopup="menu" title="Region" aria-label="Region: ${esc(R[LIFE.r]?.[2]||'all')}">${PINI}</button><button class="btn ctl${LIFE.g?' on':''}" id="life-gb" data-act="life-menu" data-k="g" aria-haspopup="menu" title="Sea life" aria-label="Sea life: ${esc(LIFE.g||'all')}">${ICON.filter}</button>`}
 function lifeMenu(k){
   const R=LIFE.data.regions,have=lifeHave(),on=LIFE[k];
-  const row=(v,l,c,q='')=>`<button role="menuitemradio" aria-checked="${c}" data-act="life-set" data-k="${k}" data-v="${esc(v)}"${q?` aria-label="${esc(l+', '+q)}"`:''}><span class="mdl"><b>${esc(l)}</b>${q?`<small>${esc(q)}</small>`:''}</span><b class="pchk">${c?'✓':''}</b></button>`;
+  const row=(v,l,c)=>`<button role="menuitemradio" aria-checked="${c}" data-act="life-set" data-k="${k}" data-v="${esc(v)}"><span class="mdl"><b>${esc(l)}</b></span><b class="pchk">${c?'✓':''}</b></button>`;
   if(k!=='r')return row('','All sea life',!on)+LIFEG.filter(g=>have.has(g)).sort((a,b)=>a.localeCompare(b)).map(g=>row(g,g,on===g)).join('');
-  // the regions under their country, each with the state or island group it is in
-  const by=new Map();
-  Object.keys(R).sort((a,b)=>R[a][2].localeCompare(R[b][2])).forEach(x=>{const c=R[x][3]||'';if(!by.has(c))by.set(c,[]);by.get(c).push(x)});
-  return row('','All regions',!on)+[...by].sort(([a],[b])=>(!a)-(!b)||a.localeCompare(b)).map(([c,l])=>(c?`<h3 class="mgh" role="presentation">${esc(c)}</h3>`:'')+l.map(x=>row(x,R[x][2],on===x,R[x][4])).join('')).join('')}
+  const regions=Object.entries(R).map(([key,[,,name,country,area]])=>({
+    key,country,name:area&&!name.startsWith(area)?name+', '+area:name
+  })).sort((a,b)=>a.name.localeCompare(b.name));
+  return row('','All regions',!on)+destinationCountries(regions).map(([country,items])=>
+    `<h3 class="region-country eyebrow" role="presentation">${esc(country||'Other destinations')}</h3>`+
+    items.map(r=>row(r.key,r.label,on===r.key)).join('')).join('')
+}
 const lifeGridPaint=()=>{const g=$('#life-grid');if(g&&LIFE.data)g.innerHTML=lifeGrid()};
 /* A species' own page: the whole photo, its names, where it is found, the dives it was seen on, and whose photo it is. */
 let SPBACK='';
