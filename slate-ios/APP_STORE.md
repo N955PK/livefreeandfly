@@ -12,7 +12,7 @@ What to paste into App Store Connect, and what is already handled in the project
 
 - `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; seven data types for buddy and feed features; and the one system feature that must be declared (saved settings).
 - `Info.plist`: the Bluetooth and location permission text, and `ITSAppUsesNonExemptEncryption` set to false. The buddy feed encrypts posts with CryptoKit (AES-GCM, Curve25519, HKDF), which is encryption within Apple's operating system, so no export documentation is needed. If Slate ever adds its own cryptography or a third-party crypto library, revisit this.
-- A one-time notice at first launch, repeated under More → About → Safety, that Slate is a logbook and not a dive computer or planner.
+- A safety notice at first launch and under More → About → Safety explains the limits of the dive planner.
 
 ## Listing
 
@@ -39,7 +39,7 @@ Download dives from your dive computer over Bluetooth, or import files from Shea
 - Optional buddies and a private feed, using your iCloud account
 - No ads, no tracking: your logbook stays on your devices and in your own iCloud
 
-Slate is a logbook, not a dive computer or a dive planner. The decompression figures it shows are estimates rebuilt after a dive for review and learning. Never use Slate to plan a dive, to decide when to ascend, or in place of your dive computer, your tables, or your training.
+Slate’s planner and decompression calculations provide estimates. Slate doesn’t replace proper dive planning, training, or a dive computer. Never use Slate to decide when to ascend.
 
 **Keywords**
 
@@ -82,7 +82,7 @@ Paste into App Review Information, Notes:
 >
 > User content: the ··· menu on a post offers Report, Hide slate, and Block from feed. A profile offers Report and Block from feed. Reports are stored for the developer to review. More → About → Report a profile is a second way to report.
 >
-> The decompression figures are reconstructed after the dive for review only. The app says at first launch and under More → About → Safety that it is not a dive computer or planning tool.
+> The planner provides estimates. Slate reconstructs logged decompression data after a dive for review only. The safety notice appears at first launch and under More → About → Safety.
 
 ## Group dives: CloudKit setup
 
