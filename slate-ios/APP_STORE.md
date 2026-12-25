@@ -68,9 +68,9 @@ Paste into App Review Information, Notes:
 >
 > Bluetooth is used only to download dives from a dive computer (More → Import → From computer). It needs a physical dive computer, so it cannot be exercised in review, and no other feature needs it.
 >
-> iCloud sync (More → Export) is off until turned on. It keeps the logbook as one file in the app's iCloud container so the person's other devices show the same dives. No server of ours is involved.
+> After the safety notice, Slate checks for a saved iCloud logbook without writing to it. Choose Sync my logbook to restore it or keep this iPhone separate. With no history, choose units, time, and appearance. Sync is optional during setup and in More → Settings. It keeps the logbook as one file in the app's iCloud container so the person's other devices show the same dives. No server of ours is involved.
 >
-> Profiles: after the safety notice on first launch, Slate checks iCloud for an existing profile. Otherwise choose Create profile or Skip for now. The Buddies tab sets up a profile at any time. A profile has a name that can be changed, an optional photo and hometown, and a public dive count. Edit, then Delete profile, deletes the profile, its posts, and its buddy links.
+> Slate also checks for an existing buddy profile and identifies it by name if found. Otherwise choose Create profile or Skip for now. The Buddies tab sets up a profile at any time. A profile has a name that can be changed, an optional photo and hometown, and a public dive count. Edit, then Delete profile, deletes the profile, its posts, and its buddy links.
 >
 > Buddies has three tabs. Profile finds buddies by name and shows your own posts under Shared dives. Feed shows posts from you and your buddies. Activity lists buddy requests, comments, and reactions.
 >
@@ -78,7 +78,7 @@ Paste into App Review Information, Notes:
 >
 > Buddy dives: on a dive's Details tab, choose Add a buddy and send a request. Slate matches the buddy's dive that starts within 15 minutes. After the buddy accepts, each depth profile appears on the other's chart. Declining shares nothing.
 >
-> Push notifications are off until turned on under More → Settings → Notifications. iOS then asks for permission. Alerts say only that there is new activity.
+> When you create a buddy profile or continue with an existing one, iOS asks for notification permission. Manage it in iPhone Settings → Notifications → Slate. Alerts say only that there is new activity.
 >
 > User content: the ··· menu on a post offers Report, Hide slate, and Block from feed. A profile offers Report and Block from feed. Reports are stored for the developer to review. More → About → Report a profile is a second way to report.
 >
@@ -127,8 +127,8 @@ Before release, set up monitoring of FeedReport in the production public databas
 1. In Apple Developer, open Certificates, Identifiers & Profiles → Identifiers. Select the App ID matching the App target in Xcode, enable Push Notifications, and save.
 2. In Xcode, open the App target → Signing & Capabilities. Check Push Notifications is present for all configurations. If missing, use + Capability to add it. Refresh provisioning profiles if signing is manual. Check the signed build has the APS entitlement for its development or distribution environment.
 3. In CloudKit Console, select Slate’s container and public database. Under Schema → Indexes, confirm Link `to` and FeedItem `owner`, `kind`, and `actor` are Queryable.
-4. Production only accepts subscriptions that were first created in Development. Run Slate from Xcode (which uses Development), and turn on More → Settings → Notifications → Push notifications. Then select **Deploy Schema Changes** in CloudKit Console, even if it shows no changes. Without this, TestFlight builds fail with "attempting to create a subscription in a production container".
-5. Run `cd slate-ios && npm run sync` on the Mac and rebuild. On the receiving iPhone, turn on Push notifications and allow them when iOS asks. If permission was already denied, use iPhone Settings → Notifications → Slate. On a second iPhone with a different iCloud account, send a buddy request. With the first phone locked, check for a generic alert. Accept the request and share a dive. Have the other account comment and react. Check the lock screen for generic activity, then open Buddies → Activity to verify the names and events. Updates to the same activity record can include removals or key changes. Apple may combine alerts.
+4. Production only accepts subscriptions that were first created in Development. Run Slate from Xcode (which uses Development), create or use a buddy profile, and allow notifications. Then select **Deploy Schema Changes** in CloudKit Console, even if it shows no changes. Without this, TestFlight builds fail with "attempting to create a subscription in a production container".
+5. Run `cd slate-ios && npm run sync` on the Mac and rebuild. On the receiving iPhone, use a buddy profile and allow notifications when iOS asks. If permission was already denied, use iPhone Settings → Notifications → Slate. On a second iPhone with a different iCloud account, send a buddy request. With the first phone locked, check for a generic alert. Accept the request and share a dive. Have the other account comment and react. Check the lock screen for generic activity, then open Buddies → Activity to verify the names and events. Updates to the same activity record can include removals or key changes. Apple may combine alerts.
 6. Test denying the first prompt, reopening without a second prompt, enabling notifications in iPhone Settings, foreground activity, and opening a notification. The subscriptions apply across the iCloud account. iOS permissions apply per device. Slate does not run its own token server. Review the privacy questionnaire before release. Read markers and unsent privacy edits stay on the device.
 
 ## Screenshots
