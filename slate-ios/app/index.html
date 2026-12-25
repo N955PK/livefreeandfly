@@ -536,6 +536,20 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .gtog.on::before{content:"✓ "}
 /* marine life: the guide's cards, a dive's sightings, the picker's rows, the species card */
 :is(#app,#pgin) .stack>#life-grid~.sitecred{margin:24px 4px 0}
+.grab:has(.import-back){padding-left:6px}
+.grab .import-back{border:none;background:none}
+.grab .import-back svg{width:23px;height:23px;stroke-linejoin:round}
+.import-guide .card{padding:0 16px}
+.import-guide summary{min-height:52px;font-size:.9375rem}
+.import-guide summary span{flex:none;margin-left:auto;color:var(--muted);font-size:.875rem;font-weight:450;white-space:nowrap}
+.import-guide details[open] summary,.import-guide details[open] summary span{color:var(--accent)}
+.import-guide details[open] summary::after{border-color:var(--accent)}
+.import-guide ol{margin:0;padding:0 0 16px;list-style:none;counter-reset:step}
+.import-guide li{display:grid;grid-template-columns:23px auto;gap:10px;font-size:.91rem;line-height:1.45}
+.import-guide li+li{margin-top:12px}
+.import-guide li::before{counter-increment:step;content:counter(step);background:var(--accent-soft);color:var(--accent);border-radius:50%;width:23px;height:23px;display:grid;place-items:center;font-size:.81rem;font-weight:700}
+.import-guide .example{margin-bottom:16px}
+.import-guide .choose{margin-top:20px;width:100%;justify-content:center;min-height:48px}
 .popbody>.region-country{margin:20px 12px 2px}
 .popbody>[data-act="life-set"][data-k="r"]+[data-act="life-set"]{position:relative}
 .popbody>[data-act="life-set"][data-k="r"]+[data-act="life-set"]::before{content:"";position:absolute;inset:0 12px auto;height:1px;background:var(--line)}
@@ -5032,6 +5046,37 @@ const BOWL=`<svg class="bowl" viewBox="0 0 96 96" role="img" aria-label="An empt
 <rect x="10" y="32" width="76" height="46" fill="currentColor" fill-opacity=".14" stroke="none" clip-path="url(#bowlc)"/>
 <path d="M59.500 16A34 34 0 0 1 67.300 76H28.700A34 34 0 0 1 36.500 16"/>
 <g stroke-width="2.2"><circle class="bb b1" cx="43" cy="66" r="2.8"/><circle class="bb b2" cx="55" cy="62" r="2.2"/><circle class="bb b3" cx="49" cy="70" r="3.4"/></g></svg>`;
+const importBack=`<button class="import-back" data-act="import-back" aria-label="Back">${ICON.back}</button>`;
+let importParent='import-menu';
+function importAnchor(){
+  return (importParent==='import-menu'&&$('#app [data-act="import-menu"]'))||$('#strip .add')||$('.addtab')
+}
+function fileMenu(){
+  openPop('From a file',`<button role="menuitem" data-act="choose-file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg><span>Choose file</span></button>
+    <button role="menuitem" data-act="file-types"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg><span>Import guide</span></button>`,importAnchor());
+  $('#pop .grab').insertAdjacentHTML('afterbegin',importBack)
+}
+function importGuide(fromMenu){
+  const last='On iPhone, tap <b>Save to Files</b> and open the file in Slate, or choose <b>Slate</b> directly from the share sheet if available.<br><br>On a computer, save to <b>iCloud Drive</b>. In Slate, tap <b>Choose file</b>.';
+  const group=(title,rows)=>`<section class="gsec"><h2 class="gh eyebrow">${title}</h2><div class="card hlp">${rows.map(([app,format,...steps])=>
+    `<details name="import-format"><summary>${app}<span>${format}</span></summary><ol>${steps.concat(last).map(step=>`<li><div>${step}</div></li>`).join('')}</ol>${format==='.csv'?'<button class="btn sm example" data-act="csv-example">Example spreadsheet</button>':''}</details>`).join('')}</div></section>`;
+  const sections=[
+    group('Dive apps',[
+      ['Garmin Connect','.fit','On a computer, open <b>Garmin Connect</b> in a browser. Go to <b>Activities</b>, then <b>All Activities</b>.','Open a dive, click the gear, and choose <b>Export Original</b>.','Unzip the download to get the <b>.fit</b> file.'],
+      ['Shearwater Cloud','.db','Sync your dives in <b>Shearwater Cloud</b>.','On iPhone, tap <b>Profile</b> → <b>Options</b> → <b>Export Database</b>.<br><br>On a computer, choose <b>File</b> → <b>Export Whole Database</b>.'],
+      ['Subsurface','.ssrf, .xml','Open your logbook in <b>Subsurface</b> on a computer.','Choose <b>File</b>, then <b>Save As</b>. Save a local copy in Subsurface XML format.'],
+      ['Other dive apps','.uddf','Select the dives you want to bring over.','Open <b>Export</b> or <b>Share</b>. Choose <b>UDDF</b> if your app offers it.']
+    ]),
+    group('Other files',[
+      ['Spreadsheet','.csv','Use one row per dive. Include a <b>Date</b> column, such as 2026-05-18.','Optional columns include Time, Site, Max depth (ft), Duration (min), Water temp (°F), Buddy, and Notes.','Export as <b>CSV</b>.'],
+      ['Slate backup','.json','On your old device, open <b>Settings</b> in Slate.','Tap <b>Export</b> next to Backup and choose <b>Slate backup</b>.'],
+      ['Dive from a buddy','.slatedive','Open the file your buddy sent you.','Tap <b>Share</b>.']
+    ])
+  ];
+  openSheet(`<div class="sheet import-guide" role="dialog" aria-modal="true" aria-label="Import guide">
+    ${sheetBar('Import guide',fromMenu?'<button class="btn ghost" data-act="file-back">Back</button>':'',DONE)}
+    <div class="body">${sections.join('')}<button class="btn primary choose" data-act="choose-file">Choose file</button></div></div>`)
+}
 const importMenuItems=()=>`<button role="menuitem" data-act="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14"/></svg><span>Import dives from file</span></button>${BT.on?`<button role="menuitem" data-act="teric"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg><span>Import dives from computer</span></button>`:''}`;
 function emptyBlock(){
   return `<div class="card empty">${BOWL}
@@ -7730,7 +7775,7 @@ function lifeBtns(){
   return `<button class="btn ctl${LIFE.r?' on':''}" id="life-rb" data-act="life-menu" data-k="r" aria-haspopup="menu" title="Region" aria-label="Region: ${esc(R[LIFE.r]?.[2]||'all')}">${PINI}</button><button class="btn ctl${LIFE.g?' on':''}" id="life-gb" data-act="life-menu" data-k="g" aria-haspopup="menu" title="Sea life" aria-label="Sea life: ${esc(LIFE.g||'all')}">${ICON.filter}</button>`}
 function lifeMenu(k){
   const R=LIFE.data.regions,have=lifeHave(),on=LIFE[k];
-  const row=(v,l,c)=>`<button role="menuitemradio" aria-checked="${c}" data-act="life-set" data-k="${k}" data-v="${esc(v)}"><span class="mdl"><b>${esc(l)}</b></span><b class="pchk">${c?'✓':''}</b></button>`;
+  const row=(v,l,c)=>`<button role="menuitemradio" aria-checked="${c}" data-act="life-set" data-k="${k}" data-v="${esc(v)}"><span class="mdl">${k==='r'?esc(l):`<b>${esc(l)}</b>`}</span><b class="pchk">${c?'✓':''}</b></button>`;
   if(k!=='r')return row('','All sea life',!on)+LIFEG.filter(g=>have.has(g)).sort((a,b)=>a.localeCompare(b)).map(g=>row(g,g,on===g)).join('');
   const regions=Object.entries(R).map(([key,[,,name,country,area]])=>({
     key,country,name:area&&!name.startsWith(area)?name+', '+area:name
@@ -8815,7 +8860,7 @@ function searchSlate(){
     },keywords)
   }
   add('Pages','Import dives','',()=>ACT['import-menu']($('#strip .add')||$('.addtab')),'computer file');
-  add('Pages','Files Slate can import','',ACT['file-types'],'formats UDDF Subsurface Garmin Shearwater');
+  add('Pages','Import guide','',()=>importGuide(false),'files Slate can import formats UDDF Subsurface Garmin Shearwater FIT CSV spreadsheet json backup slatedive');
   inSettings('Backup and export','data','iCloud sync backups');
   inSettings('Storage','data','manage delete data');
   add('Pages','Decompression','',ACT['about-tissue'],'tissues');
@@ -9142,7 +9187,7 @@ const ACT={
   'new-dive':()=>{SH={draft:newDraft()};showDiveSheet()},
   'add-menu':el=>{if($('#pop')){closePop();return}
     const sv=d=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;   // the ways to log a dive first, then the other things to add
-    openPop('Log a dive',`${BT.on?`<button role="menuitem" data-act="teric">${sv('M7 7l10 10-5 5V2l5 5L7 17')}<span>From a dive computer</span></button>`:''}<button role="menuitem" data-act="import">${sv('M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14')}<span>From a file</span></button><button role="menuitem" data-act="new-dive">${sv('M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4')}<span>By hand</span></button><hr><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="new-cert">${CARDI}<span>Add certification</span></button>${pubP()?`<button role="menuitem" data-act="add-buddy">${ICON.buddies}<span>Add buddy</span></button>`:''}`,el)},
+    importParent='add-menu';openPop('Log a dive',`${BT.on?`<button role="menuitem" data-act="teric">${sv('M7 7l10 10-5 5V2l5 5L7 17')}<span>From a dive computer</span></button>`:''}<button role="menuitem" data-act="import">${sv('M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19h14')}<span>From a file</span></button><button role="menuitem" data-act="new-dive">${sv('M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4')}<span>By hand</span></button><hr><button role="menuitem" data-act="new-gear">${ICON.gear}<span>Add gear</span></button><button role="menuitem" data-act="new-cert">${CARDI}<span>Add certification</span></button>${pubP()?`<button role="menuitem" data-act="add-buddy">${ICON.buddies}<span>Add buddy</span></button>`:''}`,el)},
   'cnd-open':()=>{CND.at=cndHome();CND.h=null;CND.cam=null;go('conditions')},
   'cnd-tab':el=>{const k=el.dataset.to;if(CND.tab!==k)cndSwap(k)},
   'cnd-menu':el=>{if($('#pop')){closePop();return}if(!CAT.data)catalogLoad().then(()=>{if($('#pop')&&openPop.from===el)$('#pop .popbody').innerHTML=cndMenu()});openPop('Place',cndMenu(),el.closest('#top')?($('#top .yrsub')||el):el)},
@@ -9161,7 +9206,10 @@ const ACT={
   'select-dives':()=>{closePop();openSiteCleanup(0,{ids:new Set(),query:'',review:false,sel:true})},
   'feed-privacy':()=>{closePop();addEventListener('hashchange',()=>setTimeout(()=>{const e=$('#app [data-sec="feed-privacy"]');if(e)e.scrollIntoView({block:'start'})},60),{once:true});go('settings')},
   'add-buddy':()=>openBuddySearch(),
-  'import-menu':el=>openPop('Import dives',importMenuItems(),el),
+  'import-menu':el=>{importParent='import-menu';openPop('Import dives',importMenuItems(),el)},
+  'import-back':()=>{if(BT.open)confirmBox.close();else closePop(true);ACT[importParent](importAnchor())},
+  'file-back':()=>{closeSheet();fileMenu()},
+  'choose-file':()=>$('#imp').click(),
   'pop-close':()=>closePop(),
   'dc-edited':el=>{const d=S.dives.find(x=>x.id===el.dataset.d);if(!d)return;const g=el.dataset.g,r=g!=null?(d.gases||[])[+g]?.rec:d.rec,k=el.dataset.k;if(!r||!(k in r))return;
     const o=g!=null?d.gases[+g]:d,w=x=>x in r?r[x]:o[x];   // a pair is told whole: 30/70, 200 → 50 bar, Nx32
@@ -9379,13 +9427,11 @@ const ACT={
   'sig-remove':()=>{collectForm();SH.draft.sig=null;SH.draft.sigName='';showDiveSheet(true)},
   'sig-clear':()=>{const c=$('#sig');if(!c)return;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);c._dirty=false;SH.draft.sig=null},
   photo:el=>{const photos=S.dives.find(d=>d.id===route().id)?.photos;if(photos?.length)FEED.gallery(photos,+el.dataset.i)},
-  import:()=>$('#imp').click(),
+  import:fileMenu,
   settings:()=>go('settings'),
   set:el=>{S.settings[el.dataset.k]=el.dataset.v;applyTheme();save();render()},
   'carry':el=>openPop('Repeat dive',CARRY,el),
-  'file-types':()=>tericDlg('Files Slate can import',`<dl class="rows" style="margin:0"><div><dt>UDDF</dt><dd>.uddf</dd></div><div><dt>Subsurface</dt><dd>.ssrf, .xml</dd></div><div><dt>Garmin</dt><dd>.fit</dd></div><div><dt>Shearwater database</dt><dd>.db</dd></div><div><dt>Spreadsheet</dt><dd>.csv</dd></div><div><dt>Slate backup</dt><dd>.json</dd></div><div><dt>Dive from a buddy</dt><dd>.slatedive</dd></div></dl>
-<p class="small" style="margin:14px 0 12px">A spreadsheet needs a Date column. Time, Site, Max depth, Duration, Water temp, Buddy, and Notes are read when present.</p>
-<button class="btn primary" style="width:100%;justify-content:center" data-act="csv-example">Example spreadsheet</button>`),
+  'file-types':()=>importGuide(true),
   'csv-example':()=>{const i=imp(),rows=[['Date','Time','Site','Max depth ('+(i?'ft':'m')+')','Duration (min)','Water temp ('+(i?'°F':'°C')+')','Buddy','Notes'],
     ['2026-05-24','09:20','Salt Pier',i?79:24,50,i?81:27,'Alex','Turtles under the pier, light current'],['2026-05-24','12:10','1000 Steps',i?59:18,42,i?80:27,'Alex',''],['2026-05-25','08:45','Hilma Hooker',i?92:28,38,i?79:26,'Alex, Sam','Wreck, tarpon on the bow']];
     saveFile('slate-example.csv',rows.map(r=>r.map(x=>/[",\n]/.test(String(x))?'"'+String(x).replace(/"/g,'""')+'"':x).join(',')).join('\r\n')+'\r\n')},
@@ -9539,7 +9585,7 @@ document.addEventListener('change',e=>{
     if((g2.everyMonths||null)===prev[0]&&(g2.everyDives||null)===prev[1]){const nd=GSVC[g2.type]||[null,null];g2.everyMonths=nd[0];g2.everyDives=nd[1]}   // still the old type's typical interval: swap to the new type's
     SH.gear=g2;openSheet(gearSheet(SH.gear));$('#sheetRoot .sheet').scrollTop=sc}
 });
-$('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)doImport(fs)});
+$('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length){if($('#sheetRoot .import-guide'))closeSheet();doImport(fs)}});
 function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t==='light'||t==='dark')de.setAttribute('data-theme',t);else de.removeAttribute('data-theme');
   /* the phone takes the color of its top strip from the page's theme color, so keep it equal to the page color the strip paints */
   const bg=getComputedStyle(de).getPropertyValue('--bg').trim();if(bg)document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',bg));
@@ -12279,16 +12325,22 @@ async function tericOpen(){
   if(BT.busy)return;
   BT.open=true;BT.log=[];BT.devs={};
   tericDlg('Dive computer',trBody('Wake your dive computer and turn its Bluetooth on. It appears here when Slate finds it.','<div id="trlist"></div>'));
+  const list=$('#trlist'),active=()=>BT.open&&list.isConnected;
+  const bar=$('#modalRoot .grab');
+  if(!bar.querySelector('.import-back'))bar.insertAdjacentHTML('afterbegin',importBack);
   try{
     await tericLoad();
-    {const l=$('#trlist');if(l&&BT.open)l.insertAdjacentHTML('afterend',dcSupported())}
+    if(!active())return;
+    list.insertAdjacentHTML('afterend',dcSupported());
     BT.subs.forEach(h=>{try{h.remove()}catch(e){}});BT.subs=[];
-    BT.subs.push(await BT.ble.addListener('device',d=>{
+    const listener=await BT.ble.addListener('device',d=>{
       if(!BT.open||BT.busy||!(isShearwater(d)||(window.SlateDC&&SlateDC.pick(d))))return;
       BT.devs[d.id]=d;const l=$('#trlist');if(!l)return;
-      l.innerHTML=Object.values(BT.devs).map(x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null,own=dcListName(x.id),def=dcDefault(x),sub=own?(own!==def?def:''):h&&x.name?x.name:'';return `<div class="opt"><div class="ot"><b>${esc(own||def)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`}).join('')}));
+      l.innerHTML=Object.values(BT.devs).map(x=>{const h=!isShearwater(x)&&window.SlateDC?SlateDC.pick(x):null,own=dcListName(x.id),def=dcDefault(x),sub=own?(own!==def?def:''):h&&x.name?x.name:'';return `<div class="opt"><div class="ot"><b>${esc(own||def)}</b>${sub?`<small>${esc(sub)}</small>`:''}</div><button class="btn sm primary" data-act="teric-pick" data-id="${esc(x.id)}">Download</button></div>`}).join('')});
+    if(!active()){await listener.remove();return}
+    BT.subs.push(listener);
     await BT.ble.scan();
-  }catch(e){tericFail(e)}
+  }catch(e){if(active())tericFail(e)}
 }
 function tericFail(e){
   BT.busy=false;
@@ -12320,6 +12372,7 @@ function tericDive(p,info){
   return d;
 }
 async function tericGo(id){
+  $('#modalRoot .import-back')?.remove();
   if(BT.busy)return;BT.busy=true;BT.log=[];BT.own='';BT.gear='';BT.serial='';
   {const dev=BT.devs[id]||{},hit=!isShearwater(dev)&&window.SlateDC?SlateDC.pick(dev):null;if(hit)return dcGo(id,hit)}
   const step=(t,sub)=>{if(BT.open)trStep(t,sub)};
