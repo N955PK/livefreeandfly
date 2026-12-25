@@ -53,6 +53,7 @@ scuba,dive log,logbook,diving,dive computer,Shearwater,deco,gradient factor,free
 - **User Content, Photos or Videos:** App Functionality. Linked: **Yes.** Tracking: **No.** (Optional profile and feed photos.)
 - **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, optional hometown text, public dive totals, notes, and comments.)
 
+- Setup offers optional location access after the profile step if iOS has no previous decision. Allow location requests When In Use permission without reading coordinates. Maybe later defers the prompt until a location feature is used. Verify both paths on a fresh install.
 - **Location** includes Precise Location and Coarse Location for the optional feed map. Both are linked to the user for App Functionality without tracking.
 - **Usage Data** includes Product Interaction for reactions and thread activity. It is linked to the user for App Functionality without tracking.
 

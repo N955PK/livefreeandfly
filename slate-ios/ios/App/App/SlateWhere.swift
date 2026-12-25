@@ -10,12 +10,14 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
     public let jsName = "SlateWhere"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "here", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watch", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "unwatch", returnType: CAPPluginReturnPromise)
     ]
 
     private var manager: CLLocationManager?
+    private var permission: [CAPPluginCall] = []
     private var waiting: [CAPPluginCall] = []
     private var watching = false
 
@@ -39,6 +41,20 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
     /// Whether Slate may use the location, without asking.
     @objc func status(_ call: CAPPluginCall) {
         DispatchQueue.main.async { call.resolve(["state": self.state(self.locator().authorizationStatus)]) }
+    }
+
+    /// Setup only asks for permission. Leave the first fix to the feature that needs it.
+    @objc func authorize(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let m = self.locator()
+            let current = self.state(m.authorizationStatus)
+            guard current == "ask" else {
+                call.resolve(["state": current])
+                return
+            }
+            self.permission.append(call)
+            if self.permission.count == 1 { m.requestWhenInUseAuthorization() }
+        }
     }
 
     /// Where the phone is now, asking the person first if they have not been asked.
@@ -81,7 +97,12 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
     }
 
     public func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
-        if watching && state(m.authorizationStatus) == "allowed" { m.startUpdatingLocation() }
+        let current = state(m.authorizationStatus)
+        if current != "ask" {
+            for call in permission { call.resolve(["state": current]) }
+            permission.removeAll()
+        }
+        if watching && current == "allowed" { m.startUpdatingLocation() }
         guard !waiting.isEmpty else { return }
         switch state(m.authorizationStatus) {
         case "allowed": m.requestLocation()

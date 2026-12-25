@@ -5349,7 +5349,7 @@ function hereNow(){
   const P=nativePlugin('SlateWhere');
   const ask=P?P.here():new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lon:p.coords.longitude}),no,{timeout:15000,maximumAge:FIX_AGE}):no());
   return Promise.race([ask,new Promise(r=>setTimeout(()=>r(null),60000))]).then(p=>{if(!p||!isFinite(p.lat)||!isFinite(p.lon))return null;HERE.at={lat:+p.lat,lon:+p.lon};HERE.t=Date.now();HERE.state='allowed';updatePointers();setTimeout(updatePointers,FIX_AGE);return HERE.at},()=>null)}
-hereState().then(s=>{HERE.state=s});
+const initialLocationStatus=hereState().then(s=>{HERE.state=s});
 /* While a map is showing, and Slate may already use the location, the phone's position follows you; it stops when the map goes */
 const HW={on:0,h:null,last:0};
 function hereSet(p){if(!p||!isFinite(p.lat)||!isFinite(p.lon))return;HERE.at={lat:+p.lat,lon:+p.lon};HERE.t=Date.now();HERE.state='allowed';updatePointers();
@@ -7798,6 +7798,7 @@ function aboutHtml(){
 <p><b>Buddies.</b> Slate automatically shares start times and approximate locations with buddies to match dives. For matches, it also shares depth profiles and site details. Feed privacy controls site and location sharing.</p>
 <p><b>Feed.</b> Only the author and their buddies can read posts and comments or see reactions. Profile IDs and activity times are public.</p>
 <p>Feed privacy applies to past and future posts. Dive edits update posts until you remove them from the feed.</p>
+<p><b>Location.</b> Setup offers optional location access for nearby dive sites, local forecasts, and emergency numbers. You can choose later.</p>
 <p><b>Conditions.</b> Slate sends Open-Meteo locations rounded to about 5 km for forecasts and includes the dive date for past conditions. It uses your position if you choose My location.</p>
 <p><b>Files.</b> Selected photos may download from iCloud. You choose where backups and exports go.</p>
 <p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
@@ -8444,11 +8445,14 @@ function startWelcome(){
   const row=(icon,title,copy,action)=>{const tag=action?'button':'div';return `<${tag} class="walk-row"${action?' data-walk="'+action+'"':''}><i aria-hidden="true">${icon}</i><span><b>${title}</b><small>${copy}</small></span></${tag}>`};
   const button=(action,label,primary=false)=>`<button data-walk="${action}"${primary?' class="btn primary"':''}>${label}</button>`;
   const remember=value=>{try{if(value)localStorage.setItem(key,value);else localStorage.removeItem(key)}catch{}};
-  const steps=pubP()?4:3;
+  const where=nativePlugin('SlateWhere'),logStep=pubP()?4:3;
+  let offerLocation=false;
+  const locationReady=initialLocationStatus.then(()=>{offerLocation=!!where&&HERE.state==='ask'});
+  const steps=()=>logStep+Number(offerLocation);
   let page=0,profile=null,profileFailed=false,cloudState='',returning=false,creating=false;
   function show(content,buttons='',step=0,back=''){
     page++;
-    const bar=step?`<div class="walk-top">${back?`<button data-walk="${back}" aria-label="Back">${ICON.back}</button>`:'<span style="width:44px"></span>'}<span class="steps" aria-label="Step ${step} of ${steps}">${Array.from({length:steps},(_,i)=>`<i class="${i+1===step?'on':''}"></i>`).join('')}</span></div>`:'';
+    const bar=step?`<div class="walk-top">${back?`<button data-walk="${back}" aria-label="Back">${ICON.back}</button>`:'<span style="width:44px"></span>'}<span class="steps" aria-label="Step ${step} of ${steps()}">${Array.from({length:steps()},(_,i)=>`<i class="${i+1===step?'on':''}"></i>`).join('')}</span></div>`:'';
     root.innerHTML=`<div class="walk">${bar}${content}${buttons?`<div class="walk-foot">${buttons}</div>`:''}</div>`;
     root.scrollTop=0;
     const title=$('h1',root);title.tabIndex=-1;title.focus({preventScroll:true})
@@ -8493,7 +8497,7 @@ function startWelcome(){
       try{return await Promise.race([job,new Promise((_,reject)=>{timer=setTimeout(reject,22000)})])}
       finally{clearTimeout(timer)}
     };
-    const [book,person]=await Promise.allSettled([bounded(history()),bounded(lookup())]);
+    const [book,person]=await Promise.allSettled([bounded(history()),bounded(lookup()),bounded(locationReady)]);
     if(token!==page)return;
     profile=person.value;profileFailed=person.status==='rejected';
     if(profileOnly){buddy();return}
@@ -8535,12 +8539,12 @@ function startWelcome(){
     }
     if(hasLogbook(S)){
       if(profile)FEED.ensureAlerts(profile,true);
-      finish();return
+      offerPosition(true);return
     }
     buddy()
   }
   function buddy(){
-    if(!pubP()){startLog();return}
+    if(!pubP()){offerPosition();return}
     remember('profile');
     const back=S.settings.cloud?'':'prefs';
     if(profileFailed){
@@ -8558,14 +8562,29 @@ function startWelcome(){
     target.textContent=$('#bd-name',root).value.trim()||$('#bd-full',root).value.trim()||'Your name';
     $('#walk-town',root).textContent=$('#bd-town',root).value.trim()
   }
+  const previous=()=>ME()||returning||resume==='log'?'':pubP()&&cloudState!=='skip'?'buddy':'prefs';
+  let restored=false;
+  function offerPosition(fromSync=false){
+    restored=fromSync;
+    if(!offerLocation||HERE.state!=='ask'){continueSetup();return}
+    remember(restored?'location-sync':'location');
+    show('<h1>Use your location</h1><p>Only while Slate is open. You can change this anytime in iPhone Settings.</p><div class="card">'+
+      row(ICON.map,'Nearby dive sites','Start the map near you when choosing a dive site.')+
+      row(icon('wind'),'Local conditions','Use your approximate location for forecasts from Open-Meteo.')+
+      row(icon('shield'),'Emergency numbers','Find the right numbers to call where you are.')+'</div>',
+      button('allow-location','Allow location',true)+button('later','Maybe later'),restored?0:logStep,restored?'':previous())
+  }
+  function continueSetup(){
+    if(restored)finish();else startLog()
+  }
   function startLog(){
     remember('log');
     const watch='<svg width="24" height="24" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none"><rect x="5" y="5" width="14" height="14" rx="5"/><path d="M8 5l1-4h6l1 4M8 19l1 4h6l1-4M8 12h2l2-3 2 6 2-3"/></svg>';
     show(BOWL+'<h1>Start your logbook</h1><p>How would you like to add your dives?</p><div class="card">'+
       (BT.on?row(watch,'Connect a dive computer','Download dives over Bluetooth.','teric'):'')+
       row(ICON.dives,'Import a file','Bring in dives from another app or a Slate backup.','import')+
-      row(ICON.plus,'Log a dive','Enter the details by hand.','new-dive')+'</div>',button('explore','Explore Slate first'),steps,
-      ME()||returning||resume==='log'?'':pubP()&&cloudState!=='skip'?'buddy':'prefs')
+      row(ICON.plus,'Log a dive','Enter the details by hand.','new-dive')+'</div>',button('explore','Explore Slate first'),steps(),
+      offerLocation&&HERE.state==='ask'?'location':previous())
   }
   root.oninput=previewName;
   root.onclick=async e=>{
@@ -8587,22 +8606,34 @@ function startWelcome(){
       case 'offline':cloudState='skip';profile=null;prefs();break;
       case 'prefs':prefs();break;
       case 'sync':sync();break;
-      case 'separate':startLog();break;
-      case 'local':if(cloudState==='skip')startLog();else buddy();break;
+      case 'separate':offerPosition();break;
+      case 'local':if(cloudState==='skip')offerPosition();else buddy();break;
       case 'buddy':case 'check-profile':check(true);break;
-      case 'known':FEED.ensureAlerts(profile||ME(),true);startLog();break;
+      case 'known':FEED.ensureAlerts(profile||ME(),true);offerPosition();break;
       case 'create':
         creating=true;root.inert=true;root.setAttribute('aria-busy','true');el.textContent='Creating profile…';
-        try{await createBuddyProfile($('#bd-edit',root));startLog()}
+        try{await createBuddyProfile($('#bd-edit',root));offerPosition()}
         catch(err){toast(err.message||'Could not create profile');el.textContent='Create profile'}
         finally{creating=false;root.inert=false;root.removeAttribute('aria-busy')}
         break;
-      case 'skip':startLog();break;
+      case 'skip':offerPosition();break;
+      case 'location':offerPosition();break;
+      case 'later':continueSetup();break;
+      case 'allow-location':{
+        const token=page;
+        el.disabled=true;
+        try{HERE.state=(await where.authorize()).state}
+        catch{if(token===page)toast('Location unavailable')}
+        if(token===page)continueSetup();
+        break
+      }
       case 'explore':finish();break;
       case 'import':case 'teric':case 'new-dive':finish(walk);break
     }
   };
-  if(!existing&&ack&&resume==='log')startLog();
+  if(ack&&(resume==='location-sync'||(!existing&&resume==='location'))){
+    locationReady.then(()=>offerPosition(resume==='location-sync'))
+  }else if(!existing&&ack&&resume==='log')startLog();
   else if(existing||ME()){if(ack)finish();else safety()}
   else if(ack&&resume==='profile')check(true);
   else if(ack)check();
