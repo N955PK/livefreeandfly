@@ -740,6 +740,68 @@ def improvements(browser, theme):
 
 
 
+def single_refresh_fish(browser):
+    """Opening a page and retrying offline must never stack two loaders."""
+    for route in ('buddies','profile','activity'):
+        page=browser.new_page(viewport=dict(width=390,height=844),is_mobile=True,has_touch=True,
+                              color_scheme='dark' if route=='profile' else 'light')
+        page.set_default_timeout(6000)
+        page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+        page.add_init_script(INIT + """
+          const register=Capacitor.registerPlugin;
+          window.linksPaused=new Promise(resolve=>window.releaseLinks=resolve);
+          window.failIndex=true;
+          Capacitor.registerPlugin=n=>{
+            const p=register(n);if(!p)return p;
+            const query=p.query;
+            p.query=async q=>{if(q.type==='Link')await linksPaused;return query(q)};
+            return p
+          }
+        """)
+        page.goto('https://slate.test/#'+route)
+        page.locator('#splash').wait_for(state='hidden')
+        page.wait_for_selector('#app .sf-pull.refreshing')
+        def fish_top():
+            assert page.locator('#app .swimmer').count()==1
+            return page.locator('#app .sf-pull svg').bounding_box()['y']
+        def drag():
+            page.evaluate("""()=>{
+              const el=document.querySelector('#app .buddies');
+              for(const [type,y] of [['start',250],['move',410]]){
+                const t=new Touch({identifier:1,target:el,clientX:150,clientY:y});
+                el.dispatchEvent(new TouchEvent('touch'+type,{touches:[t],bubbles:true,cancelable:true}))
+              }
+            }""")
+        def end():
+            page.evaluate("document.querySelector('#app .buddies').dispatchEvent(new TouchEvent('touchend',{bubbles:true}))")
+        def capture(label):
+            if 'SLATE_SHOTS' in os.environ:
+                page.screenshot(path=str(Path(os.environ['SLATE_SHOTS'])/f'fish-{label}.png'),clip=dict(x=0,y=0,width=390,height=300))
+        top=fish_top()
+        assert abs(top-page.locator('#app').bounding_box()['y']-18)<1
+        drag()
+        assert fish_top()==top
+        capture(route)
+        end()
+        page.evaluate('releaseLinks()')
+        if route=='buddies':
+            page.wait_for_selector('.fish-off')
+            page.evaluate('window.failIndex=false;window.pauseIndex=true')
+            drag()
+            end()
+            page.wait_for_function('!!window.releaseIndex')
+            page.wait_for_timeout(350)
+            assert abs(fish_top()-top)<1
+            drag()
+            assert abs(fish_top()-top)<1
+            capture('retry')
+            end()
+            page.evaluate('releaseIndex()')
+            page.wait_for_selector('#app .sf-list')
+        page.wait_for_selector('#app .sf-pull.refreshing',state='detached')
+        page.close()
+
+
 def accept_request(browser):
     """Delay a save and return an older Link query, as CloudKit can do."""
     page=browser.new_page(viewport=dict(width=390,height=844),has_touch=True,is_mobile=True)
@@ -892,6 +954,7 @@ def swipe_tabs(browser):
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
+        single_refresh_fish(browser)
         accept_request(browser)
         swipe_tabs(browser)
         bridge_and_keyboard(browser)

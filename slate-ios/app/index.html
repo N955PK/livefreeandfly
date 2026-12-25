@@ -11467,9 +11467,11 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
   if(!root)return;
   const REST=62,ease='cubic-bezier(.2,.8,.2,1)';
   const pad=parseFloat(getComputedStyle($('#app')).paddingTop)||0;
-  const slot=document.createElement('div');
+  // Reuse the loading indicator so a redraw can never add a second fish.
+  const initial=root.querySelector('.fish-load');
+  const slot=initial||document.createElement('div');
   slot.className='sf-pull';
-  slot.innerHTML=SWIMMER;
+  if(!initial)slot.innerHTML=SWIMMER;
   slot.style.setProperty('--pad',pad+'px');
   root.prepend(slot);
   // Move the fish with the page. The sticky header reveals it as the page slides down.
@@ -11481,11 +11483,14 @@ const hand='<svg class="hand" aria-hidden="true" viewBox="0 0 36 32" fill="none"
    slot.style.setProperty('--fd',swimAt());
    slot.classList.add('refreshing');
    slot.setAttribute('role','status');
-   slot.setAttribute('aria-label','Refreshing');
+   if(!initial)slot.setAttribute('aria-label','Refreshing');
    slot.style.setProperty('--turn','0deg');
    set(REST,glide)
   };
   const idle=()=>{slot.classList.remove('refreshing');slot.removeAttribute('role');set(0,true)};
+  // Initial loads use the same resting position, without arming a pull.
+  // The next render restores the gesture for content or an offline retry.
+  if(initial&&!pulling){pullAt=null;pullTo=null;busy(false);return}
   pullAt={root,slot,set,busy,idle};
   pullTo=h=>{if(root.isConnected)set(h,true)};
   if(pulling)busy(false);
@@ -11855,7 +11860,7 @@ function viewBuddies(){
   if(!pubP())return `<div class="stack"><div class="card"><p class="muted">Buddies are in the iPhone app.</p></div></div>`;
   const me=ME(),L=BUD.links;
   if(!me){
-    if(BUD.busy)return PULLERR?`<div class="stack buddies">${fishOff(PULLERR)}</div>`:`<div class="stack">${fishLoad('Loading buddies')}</div>`;
+    if(BUD.busy)return PULLERR?`<div class="stack buddies">${fishOff(PULLERR)}</div>`:`<div class="stack buddies">${fishLoad('Loading buddies')}</div>`;
     if(BUD.err)return `<div class="stack buddies">${fishOff(BUD.err)}</div>`;
     return `<div class="stack">${profileForm(null)}</div>`}
   const search=`<div class="logbar buddy-searchbox">${searchPill('bd-q','Find a buddy by name','Find a buddy by name',BUD.q)}</div>`;
