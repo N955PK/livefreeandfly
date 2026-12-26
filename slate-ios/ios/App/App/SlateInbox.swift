@@ -40,7 +40,7 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
         presentPhotos(call, dive: true)
     }
 
-    /// The single-selection Photos picker returns the selected image directly to the profile editor.
+    /// The single-selection Photos picker returns the selected image directly to the profile or certification editor.
     @objc func pickProfilePhoto(_ call: CAPPluginCall) {
         presentPhotos(call, dive: false)
     }
@@ -78,10 +78,11 @@ public class SlateInboxPlugin: CAPPlugin, CAPBridgedPlugin, PHPickerViewControll
             return
         }
         guard let provider = results.first?.itemProvider else { call.resolve(); return }
+        let maxSide: CGFloat = call.getBool("card") == true ? 2048 : 1600
         provider.loadObject(ofClass: UIImage.self) { object, _ in
             guard let image = object as? UIImage else { call.reject("Could not open photo"); return }
             // Bound the size sent across the bridge and discard metadata before cropping.
-            let scale = min(1, 1600 / max(image.size.width, image.size.height))
+            let scale = min(1, maxSide / max(image.size.width, image.size.height))
             let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1

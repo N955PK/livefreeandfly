@@ -1205,7 +1205,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 #cardwin{position:fixed;inset:0;z-index:90;background:#0b0f14;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));animation:cwin .2s ease-out}
 #cardwin.gone{opacity:0;transition:opacity .2s}#cardwin .cw-btns{width:min(100%,520px)}
 @media (prefers-reduced-motion:reduce){#cardwin{animation:none}#cardwin.gone{transition:none}}
-#cardwin .btn:not(.primary){background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
+#cardwin .cw-btns .btn:not(.primary){background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
 .ccard{container-type:inline-size;display:flex;flex-direction:column;justify-content:space-between;width:100%;aspect-ratio:1.586;box-sizing:border-box;padding:16px 18px;border-radius:16px;color:#fff;text-align:left;overflow:hidden;
   background:radial-gradient(120% 90% at 100% 0%,rgba(255,255,255,.14) 0%,transparent 60%),linear-gradient(150deg,var(--c1,color-mix(in srgb,var(--accent) 70%,#00131a)),var(--c2,color-mix(in srgb,var(--accent) 30%,#00131a)));box-shadow:0 10px 24px -14px var(--c1,color-mix(in srgb,var(--accent) 70%,#000))}
 /* a colour for each kind of certification, deepening from a first card to the professional and technical ones */
@@ -1248,10 +1248,17 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 #cardwin .cw-ph{max-width:100%;max-height:62vh;border-radius:18px;object-fit:contain;box-shadow:0 18px 40px -20px #000}
 #cardwin .cw-look{display:inline-flex;align-items:center;gap:6px;color:#fff;font-weight:600;text-decoration:none;opacity:.85}#cardwin .cw-look:active{opacity:.6}
 #cardwin .cw-seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1)}
-#cardwin .cw-seg button{min-width:76px;padding:8px 14px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.75);font:inherit;font-weight:600;cursor:pointer}
-#cardwin .cw-seg button[aria-selected=true]{background:#fff;color:#0b0f14}
+#cardwin .cw-seg .btn{min-width:76px;padding:8px 14px;border:0;border-radius:999px;background:none;color:rgba(255,255,255,.75);font:inherit;font-weight:600;cursor:pointer}
+#cardwin .cw-seg .btn.on{color:#0b0f14}
+#cardwin .cw-seg .thumb{background:#fff;top:4px;bottom:4px}
 @media (prefers-reduced-motion:reduce){.cstack>.ccard,#cardwin .cw-stage>.ccard{transition:none}#cardwin .cw-stage>.ccard::after{animation:none}}
 #cropwin{position:fixed;inset:0;z-index:90;background:#0b0f14;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));animation:cwin .2s ease-out}
+#cropwin.cert-frame{overscroll-behavior:contain;overflow:auto;justify-content:safe center}
+#cropwin.cert-frame .cw-stage{width:min(100%,480px,calc((100dvh - 212px) * 1.586));min-width:min(100%,185px);aspect-ratio:1.586;flex:none}
+.cert-frame .cw-ring,.cert-frame .cw-stage{border-radius:16px}
+.cert-frame .cw-tools{display:flex;gap:12px}
+.cert-frame .cw-tools .btn{min-height:44px;min-width:108px;justify-content:center}
+@media(max-height:500px){#cropwin.cert-frame{gap:10px}}
 #cropwin.gone{opacity:0;transition:opacity .2s}
 @keyframes cwin{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){#cropwin{animation:none}#cropwin.gone{transition:none}}
@@ -7004,14 +7011,15 @@ function certShow(id){
   const views=[['card','Card'],...[['front','Front'],['back','Back']].filter(([k])=>c[k])];
   const face=k=>k==='card'?certCard(c,true):`<img class="cw-ph" src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="${k==='front'?'Front':'Back'} of the card">`;
   const win=document.createElement('div');win.id='cardwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label',c.agency+' '+c.level);
-  win.innerHTML=`<div class="cw-stage">${face('card')}</div>${views.length>1?`<div class="cw-seg" role="tablist">${views.map(([k,l],i)=>`<button type="button" role="tab" data-v="${k}" aria-selected="${!i}">${l}</button>`).join('')}</div>`:''}
+  win.innerHTML=`<div class="cw-stage">${face('card')}</div>${views.length>1?`<div class="sw cw-seg" data-tk="cert-face" role="tablist" aria-label="Card view">${views.map(([k,l],i)=>`<button type="button" class="btn${i?'':' on'}" role="tab" data-v="${k}" aria-selected="${!i}">${l}</button>`).join('')}</div>`:''}
 ${CLOOKUP[c.agency]?`<a class="cw-look" href="${CLOOKUP[c.agency]}" target="_blank" rel="noopener">Verify with ${esc(c.agency)}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>`:''}
 <div class="cw-btns"><button type="button" class="btn" data-cw="edit">Edit</button><button type="button" class="btn primary" data-cw="done">Done</button></div>`;
   document.body.appendChild(win);const back=document.activeElement,stage=win.querySelector('.cw-stage');
+  if(views.length>1)thumbs(true);
   let at=0;const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const show=i=>{   // turn the card over to the next side
     if(i===at)return;const dir=i>at?1:-1;at=i;
-    win.querySelectorAll('.cw-seg button').forEach((b,k)=>b.setAttribute('aria-selected',k===i));
+    win.querySelectorAll('.cw-seg button').forEach((b,k)=>b.classList.toggle('on',k===i));thumbs();
     const swap=()=>{stage.innerHTML=face(views[i][0])};
     if(still){swap();return}
     stage.animate([{transform:'rotateY(0)'},{transform:`rotateY(${-90*dir}deg)`}],{duration:150,easing:'ease-in'}).finished.then(()=>{swap();
@@ -7032,17 +7040,42 @@ ${CLOOKUP[c.agency]?`<a class="cw-look" href="${CLOOKUP[c.agency]}" target="_bla
   win.querySelector('[data-cw=done]').focus({preventScroll:true})}
 const certPh=(c,k)=>`<div class="cph"><button type="button" class="cph-pick" data-act="cert-photo" data-k="${k}" aria-label="${c[k]?'Replace':'Add'} a photo of the ${k}">${c[k]?`<img src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="">`:`<span>${CAMI}</span>`}</button>${c[k]?`<button type="button" class="cph-x" data-act="cert-photo-x" data-k="${k}" aria-label="Remove the photo of the ${k}">${XICON}</button>`:''}<i>${k==='front'?'Front':'Back'}</i></div>`;
 const CAMI='<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/></svg>';
-/* A photo of the card: the camera or the photo library, as the iPhone offers them; kept in the photo store when there is one */
-function certPhoto(k){
-  const input=document.createElement('input');input.type='file';input.accept='image/*';
-  input.onchange=async()=>{
-    const f=input.files[0];if(!f)return;const c=SH?.cert;if(!c)return;
-    try{
-      let v=await shrinkImage(f,PHOTO.P?2048:1400);
+// Keep the camera and file options alongside the single selection Photos picker.
+function certPhoto(el){
+  const k=el.dataset.k;
+  if(!nativePlugin('SlateInbox')?.pickProfilePhoto){certFile(k);return}
+  const source=(key,icon,label)=>`<button type="button" role="menuitem" data-act="cert-source" data-k="${k}" data-source="${key}">${icon}${label}</button>`;
+  openPop(k==='front'?'Front of card':'Back of card',source('photos',ICON.photo,'Choose photo')+source('camera',CAMI,'Take photo')+source('file','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h7l2 2h9v12H3z"/></svg>','Choose file'),el)
+}
+function certFile(k,source){
+  const input=document.createElement('input');input.type='file';
+  input.accept=source==='file'?'.jpg,.jpeg,.png,.heic,.heif,.webp':'image/*';
+  if(source==='camera')input.capture='environment';
+  const c=SH?.cert;
+  input.onchange=()=>{if(input.files[0]&&SH?.cert===c)frameCert(k,input.files[0])};
+  input.click()
+}
+async function frameCert(k,file){
+  const c=SH?.cert;if(!c)return;
+  const url=file?URL.createObjectURL(file):null;
+  try{
+    const src=url||(await nativePlugin('SlateInbox').pickProfilePhoto({card:true}))?.photo;
+    if(!src||SH?.cert!==c)return;
+    const img=new Image();img.src=src;await img.decode();
+    if(SH?.cert!==c)return;
+    cropWindow(img,async({side,paint})=>{
+      if(SH?.cert!==c)return;
+      const out=document.createElement('canvas');
+      out.width=Math.max(1,Math.round(Math.min(side,PHOTO.P?2048:1400)));
+      out.height=Math.max(1,Math.round(out.width/CARD_RATIO));paint(out);
+      let v=out.toDataURL('image/jpeg',PHOTO.P?.85:.62);
+      if(!v.startsWith('data:image/jpeg'))throw Error('Could not frame card');
       if(PHOTO.P){const r=await PHOTO.P.save({data:v});PHOTO.known(r.ref,r.path);v=r.ref}
-      if(SH?.cert!==c)return;c[k]=v;certPhPaint()
-    }catch(e){toast('Could not add the photo')}};
-  input.click()}
+      if(SH?.cert===c){c[k]=v;certPhPaint()}
+    },k)
+  }catch(e){if(SH?.cert===c)toast('Could not open photo')}
+  finally{if(url)URL.revokeObjectURL(url)}
+}
 const certPhPaint=()=>{const w=$('#ce-ph');if(w&&SH?.cert)w.innerHTML=certPh(SH.cert,'front')+certPh(SH.cert,'back')};
 function certSheet(c){
   const isNew=!c.id,known=CAGENCIES.includes(c.agency),ag=known?c.agency:'';
@@ -9723,7 +9756,8 @@ const ACT={
     toast('Item deleted',copy&&(()=>{const old=S.gear;S.gear=old.concat(touch(copy));if(!save()){S.gear=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
   'new-cert':()=>{closePop();const l=certsSorted().find(c=>c.name);SH={cert:{agency:'PADI',...(l?{name:l.name,born:l.born}:{})}};openSheet(certSheet(SH.cert))},
   'cert-open':el=>certShow(el.dataset.id),
-  'cert-photo':el=>certPhoto(el.dataset.k),
+  'cert-photo':el=>certPhoto(el),
+  'cert-source':el=>{const {k,source}=el.dataset;closePop();if(source==='photos')frameCert(k);else certFile(k,source)},
   'cert-photo-x':el=>{if(SH?.cert){delete SH.cert[el.dataset.k];certPhPaint()}},
   'save-cert':()=>{
     const v=id=>($('#'+id)?.value||'').trim(),ls=v('ce-ls'),c={...SH.cert,agency:v('ce-a')||v('ce-o'),level:ls&&ls!=='*'&&v('ce-a')?ls:v('ce-l'),num:v('ce-n'),date:v('ce-d'),name:v('ce-nm'),born:v('ce-b')};
@@ -10513,26 +10547,49 @@ async function loadBuddyPhoto(edit,file){
 function cropBuddyPhoto(edit,img){
   cropWindow(img,k=>{if(!edit.isConnected)return;edit.dataset.photo=PF.photo=photoFromCrop(k);paintBuddyPhoto(edit)});
 }
-/* Move and scale: the chosen photo fills the screen's width, the circle is what is kept; drag to move it, pinch to zoom. */
-function cropWindow(img,done){
+// Crop coordinates are measured in source pixels after the quarter turns.
+const CARD_RATIO=1.586;
+function cropWindow(img,done,face){
   $('#cropwin')?.remove();
-  const win=document.createElement('div');win.id='cropwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label','Move and scale');
-  win.innerHTML=`<b class="cw-t">Move and scale</b><div class="cw-stage"><canvas tabindex="0" aria-label="Drag to position the photo. Pinch or use plus and minus to zoom."></canvas><i class="cw-ring" aria-hidden="true"></i></div>
+  const ratio=face?CARD_RATIO:1,title=face?(face==='front'?'Frame front of card':'Frame back of card'):'Move and scale';
+  const win=document.createElement('div');win.id='cropwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label',title);
+  if(face)win.className='cert-frame';
+  win.innerHTML=`<b class="cw-t">${title}</b><div class="cw-stage"><canvas tabindex="0" aria-label="Drag to position the photo. Pinch or use plus and minus to zoom."></canvas><i class="cw-ring" aria-hidden="true"></i></div>
+${face?'<div class="cw-tools"><button type="button" class="btn" data-cw="rotate"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/></svg>Rotate</button><button type="button" class="btn" data-cw="reset">Reset</button></div>':''}
 <div class="cw-btns"><button type="button" class="btn" data-cw="no">Cancel</button><button type="button" class="btn primary" data-cw="ok">Choose</button></div>`;
   document.body.appendChild(win);
-  const canvas=win.querySelector('canvas'),ctx=canvas.getContext('2d'),back=document.activeElement;
-  const size=Math.round(canvas.getBoundingClientRect().width*(devicePixelRatio||1))||384;canvas.width=canvas.height=size;
-  const w=img.naturalWidth,h=img.naturalHeight,full=Math.min(w,h),points=new Map();
-  let x=w/2,y=h/2,side=full,gesture;
+  const canvas=win.querySelector('canvas'),back=document.activeElement;
+  canvas.width=Math.round(canvas.getBoundingClientRect().width*(devicePixelRatio||1))||384;
+  canvas.height=Math.round(canvas.width/ratio);
+  const points=new Map();
+  let turns=0,w=img.naturalWidth,h=img.naturalHeight,full=Math.min(w,h*ratio);
+  let x=w/2,y=h/2,side=full,gesture,saving=false;
+  function paint(target){
+    const ctx=target.getContext('2d');
+    ctx.save();ctx.imageSmoothingQuality='high';
+    ctx.scale(target.width/side,target.height*ratio/side);
+    ctx.translate(side/2-x+w/2,side/(2*ratio)-y+h/2);
+    ctx.rotate(turns*Math.PI/2);
+    ctx.drawImage(img,-img.naturalWidth/2,-img.naturalHeight/2);
+    ctx.restore()
+  }
   function draw(){
-    x=Math.max(side/2,Math.min(w-side/2,x));y=Math.max(side/2,Math.min(h-side/2,y));
-    ctx.clearRect(0,0,size,size);ctx.imageSmoothingQuality='high';
-    ctx.drawImage(img,x-side/2,y-side/2,side,side,0,0,size,size);
+    x=clamp(x,side/2,w-side/2);y=clamp(y,side/(2*ratio),h-side/(2*ratio));
+    canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);paint(canvas)
+  }
+  if(face){
+    win.querySelector('[data-cw=rotate]').onclick=()=>{
+      const zoom=full/side;turns=(turns+1)%4;
+      [x,y]=[h-y,x];[w,h]=[h,w];full=Math.min(w,h*ratio);side=full/zoom;draw();anchor()
+    };
+    win.querySelector('[data-cw=reset]').onclick=()=>{
+      turns=0;w=img.naturalWidth;h=img.naturalHeight;x=w/2;y=h/2;side=full=Math.min(w,h*ratio);draw();anchor()
+    }
   }
   function fingers(){
     const [a,b=a]=points.values(),r=canvas.getBoundingClientRect();
     return {u:((a.clientX+b.clientX)/2-r.left)/r.width-.5,
-      v:((a.clientY+b.clientY)/2-r.top)/r.height-.5,
+      v:(((a.clientY+b.clientY)/2-r.top)/r.height-.5)/ratio,
       distance:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))};
   }
   function anchor(){
@@ -10556,7 +10613,17 @@ function cropWindow(img,done){
     if(points.delete(e.pointerId))anchor();
   };
   canvas.onwheel=e=>{e.preventDefault();side=clamp(side*Math.exp(e.deltaY/300),full/5,full);draw()};
-  const close=ok=>{if(ok)done({img,x,y,side});win.classList.add('gone');win.inert=true;setTimeout(()=>win.remove(),200);if(back&&document.contains(back))back.focus({preventScroll:true})};
+  const close=async ok=>{
+    if(saving)return;
+    if(ok){
+      saving=true;win.inert=true;
+      const heading=win.querySelector('.cw-t');heading.setAttribute('role','status');heading.textContent='Saving photo…';
+      try{await done({img,x,y,side,paint})}
+      catch(e){saving=false;win.inert=false;heading.textContent='Could not save photo. Try again.';return}
+    }
+    win.classList.add('gone');win.inert=true;setTimeout(()=>win.remove(),200);
+    if(back&&document.contains(back))back.focus({preventScroll:true})
+  };
   win.querySelector('[data-cw=no]').onclick=()=>close(false);
   win.querySelector('[data-cw=ok]').onclick=()=>close(true);
   win.onkeydown=e=>{
