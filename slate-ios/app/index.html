@@ -6058,7 +6058,7 @@ ${pr==='–'?'<div class="gbar" role="img" aria-label="No tank pressures recorde
 }
 
 /* ----- map ----- */
-const MAPMIN=.5,MW=7200,MH=2840,mX=lon=>(lon+180)*20,mY=lat=>(84-lat)*20;
+const EXPLORE_MIN=.05,MAPMIN=.5,MW=7200,MH=2840,mX=lon=>(lon+180)*20,mY=lat=>(84-lat)*20;
 const GAZ=[ // [label, lat, lon, matches text in site/place]
 ['Dahab, Egypt',28.5,34.51,'dahab'],['Sharm el-Sheikh, Egypt',27.85,34.3,'sharm|ras mohammed|tiran'],['Hurghada, Egypt',27.26,33.81,'hurghada|giftun'],
 ['Marsa Alam, Egypt',25.07,34.9,'marsa alam|elphinstone|brothers'],['Red Sea, Egypt',26.5,34.2,'red sea|egypt'],
@@ -6177,7 +6177,7 @@ function mapClamp(){
   const wrap=$('#mapwrap');if(!wrap)return null;
   const pw=wrap.clientWidth||600,ph=wrap.clientHeight||400,m=MAPV;
   const wball=Math.min(MW,GLK*pw/(.46*Math.min(pw,ph)));   // the width at which the whole ball just fits
-  m.w=Math.min(Math.max(m.w,MAPMIN),wball);   // a tall map can show more than the chart is high: open sea above and below
+  m.w=Math.min(Math.max(m.w,EXPLORE_MIN),wball);   // a tall map can show more than the chart is high: open sea above and below
   const h=m.w*ph/pw,g=1;
   m.cx=((m.cx%MW)+MW)%MW;
   m.cy=Math.min(Math.max(m.cy,80),3080);   // the poles
@@ -6405,10 +6405,42 @@ function islandDraw(v,c,boxes,hit){
   return drew
 }
 
-/* Ask MapKit only after the view settles. A snapshot belongs to exactly one viewport. */
-const satellite={key:'',timer:0,image:null,serial:0};
+/* Keep the last MapKit image aligned with the globe while the next one loads.
+   Requests include a margin for dragging. No imagery is written to storage. */
+const satellite={frame:null,pending:null,timer:0,last:0};
 function satelliteClear(){
-  clearTimeout(satellite.timer);satellite.serial++;satellite.key='';satellite.image=null
+  clearTimeout(satellite.timer);
+  satellite.frame=satellite.pending=null;satellite.timer=satellite.last=0
+}
+function satelliteRect(frame,v){
+  if(!frame)return null;
+  const [x,y,f]=mapXY(frame.lon,frame.lat,v),scale=frame.s/v.s;
+  const left=x-frame.width/2*scale,top=y-(frame.height/2-52)*scale;
+  const width=frame.width*scale,height=frame.height*scale;
+  if(f<=0||left>=v.pw||top>=v.ph||left+width<=0||top+height<=0)return null;
+  return {left,top,width,height,scale,margin:Math.min(-left/v.pw,-top/v.ph,(left+width)/v.pw-1,(top+height)/v.ph-1)}
+}
+async function satelliteRequest(plugin,v,lat,lon){
+  const width=Math.min(2048,Math.ceil(v.pw*1.6)),height=Math.min(2048,Math.ceil(v.ph*1.4));
+  const frame={lat,lon,width,height,s:v.s};
+  satellite.pending=frame;satellite.last=performance.now();
+  let timeout;
+  try{
+    const req=plugin.satellite({lat,lon,width,height,span:width*v.s*v.kx/20});
+    const result=await Promise.race([req,new Promise((_,reject)=>{timeout=setTimeout(reject,12000)})]);
+    if(satellite.pending!==frame)return;
+    const image=new Image();image.src='data:image/jpeg;base64,'+result.jpeg;await image.decode();
+    if(satellite.pending!==frame)return;
+    satellite.pending=null;
+    const now=mapClamp();if(!now)return;
+    const next=satelliteRect(frame,now),old=satelliteRect(satellite.frame,now);
+    // A pan can reverse while MapKit is working. Don't replace full coverage with a sliver.
+    if(next&&(!old||next.margin>=0||next.margin>=old.margin))satellite.frame={...frame,image};
+    mapPaint()
+  }catch(_){
+    if(satellite.pending!==frame)return;
+    S.settings.satellite=false;save();satelliteClear();mapPaint();toast('Satellite unavailable. Showing Slate')
+  }finally{clearTimeout(timeout)}
 }
 function mapLayers(open){
   const btn=$('#map-layers');if(!btn)return;
@@ -6438,30 +6470,19 @@ function satelliteDraw(v,c){
   const lat=v.p0*180/Math.PI,lon=v.l0*180/Math.PI;
   // Keep the globe at wide scales where flat imagery would no longer line up with its pins.
   if(!plugin||v.s>.055||Math.abs(lat)>79||!navigator.onLine||document.hidden){
-    if(satellite.key)satelliteClear();
+    if(satellite.pending||satellite.frame||satellite.timer)satelliteClear();
     return false
   }
-  const key=[lat,lon,v.s,v.pw,v.ph].join('/');
-  if(satellite.key!==key){
-    satelliteClear();satellite.key=key;
-    const serial=satellite.serial;
-    satellite.timer=setTimeout(async()=>{
-      let timeout;
-      try{
-        const req=plugin.satellite({lat,lon,width:v.pw,height:v.ph,span:v.pw*v.s*v.kx/20});
-        const result=await Promise.race([req,new Promise((_,reject)=>{timeout=setTimeout(reject,12000)})]);
-        if(serial!==satellite.serial)return;
-        const img=new Image();img.src='data:image/jpeg;base64,'+result.jpeg;await img.decode();
-        if(serial!==satellite.serial)return;
-        satellite.image=img;mapPaint()
-      }catch(_){
-        if(serial!==satellite.serial)return;
-        S.settings.satellite=false;save();satelliteClear();mapPaint();toast('Satellite unavailable. Showing Slate')
-      }finally{clearTimeout(timeout)}
-    },300)
+  const rect=satelliteRect(satellite.frame,v);
+  const margin=Math.min(.09,1024/Math.max(v.pw,v.ph)-.51);
+  // One request at a time. Keep the latest viewport, not a queue of intermediate pans.
+  if(!satellite.pending&&!satellite.timer&&(!rect||rect.margin<margin||Math.abs(rect.scale-1)>.12)){
+    const wait=satellite.last?180-(performance.now()-satellite.last):0;
+    if(wait>0)satellite.timer=setTimeout(()=>{satellite.timer=0;mapPaint()},wait);
+    else satelliteRequest(plugin,v,lat,lon)
   }
-  if(!satellite.image)return false;
-  c.drawImage(satellite.image,0,0,v.pw,v.ph);return true
+  if(!rect)return false;
+  c.drawImage(satellite.frame.image,rect.left,rect.top,rect.width,rect.height);return true
 }
 function mapNetworkChange(){
   if(!$('#mapwrap')||!S.settings.satellite)return;
@@ -6633,7 +6654,7 @@ function mapZoomAt(f,px,py){
   const v=mapClamp();if(!v)return;const m=MAPV;m.t++;if(PICK)PICK.moved=1;
   /* Close in, the ball is as good as flat and the zoom keeps the spot under the fingers where it is; far out, where the ball curves
      away, it works about the middle of the view, so a pole can never fling the map away. */
-  const a=Math.min(1,Math.max(0,(900-m.w)/550)),dx=(px-v.pw/2)*a,dy=(py-(v.ph/2-52))*a,nw=Math.min(Math.max(m.w/f,MAPMIN),MW),ns=nw/v.pw;
+  const a=Math.min(1,Math.max(0,(900-m.w)/550)),dx=(px-v.pw/2)*a,dy=(py-(v.ph/2-52))*a,nw=Math.min(Math.max(m.w/f,EXPLORE_MIN),MW),ns=nw/v.pw;
   m.w=nw;m.cx+=dx*(v.s-ns)*v.kx;m.cy+=dy*(v.s-ns);mapPaint();
 }
 function mapPanel(){
@@ -6658,13 +6679,24 @@ function mapPanel(){
 /* The guide to a site: where it is, seen from above; how deep it goes; the diver's own dives there; and the way to the full guide
    its source keeps. dive is the dive it was opened from, if any, and sheet whether it stands alone (off the map). */
 const rateOf=ds=>{const r=ds.map(d=>d.rating).filter(Boolean);return r.length?(Math.round(r.reduce((a,b)=>a+b,0)/r.length*10)/10).toString():''};
+function googleMapsLink(lat,lon){
+  const point=(+lat).toFixed(5)+','+(+lon).toFixed(5);
+  return `<a class="btn sm" data-google-point="${point}" href="https://www.google.com/maps/search/?api=1&amp;query=${point}" target="_blank" rel="noopener noreferrer">Google Maps</a>`
+}
+document.addEventListener('click',e=>{
+  const link=e.target.closest('a[data-google-point]');
+  if(!link||e.defaultPrevented)return;
+  const plugin=nativePlugin('SlateWhere');if(!plugin?.googleMaps)return;
+  e.preventDefault();
+  plugin.googleMaps({point:link.dataset.googlePoint}).catch(()=>toast('Could not open Google Maps'))
+});
 function siteGuide(q,sheet){
   const mine=sorted().filter(d=>d.siteMatch&&d.siteMatch.id===q.id),nums=diveNums(),guide=catGuide(q);
   const deep=mine.length?Math.max(...mine.map(d=>d.maxDepth||0)):0,rt=rateOf(mine);
   const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null,rt?['★ '+rt,'Your rating']:null].filter(Boolean),reg=esc(catName(q.region));
   const seenA=new Set([SlateSites.norm(q.name)]),aka=(q.aliases||[]).filter(a=>{const k=SlateSites.norm(a);if(!k||seenA.has(k))return false;seenA.add(k);return true});   // the other names it goes by, so a dive logged under one of them is seen to belong
   const akaH=aka.length?`<span class="aka">Also called ${aka.slice(0,6).map(esc).join(' · ')}</span>`:'';
-  const acts=`<div class="sacts">${CNDON()?`<button class="btn sm" data-act="cnd-site" data-id="${esc(q.id)}">Conditions</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(q.lat0||q.lat).toFixed(5)},${(q.lon0||q.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a>${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}</div>`;
+  const acts=`<div class="sacts">${CNDON()?`<button class="btn sm" data-act="cnd-site" data-id="${esc(q.id)}">Conditions</button>`:''}${googleMapsLink(q.lat0??q.lat,q.lon0??q.lon)}${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}</div>`;
   const own=`<div class="sfacts">${facts.map(f=>`<div><b>${unitSm(f[0])}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,sheet?5:999).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}`;
   return `<div class="${sheet?'':'card '}siteg">${sheet?`<div class="sitehero" data-id="${esc(q.id)}" data-act="site-open" role="button" tabindex="0" aria-label="Show on map"></div>`:''}
@@ -6760,7 +6792,7 @@ function ownSheet(sid){BOOK.from=false;
   const e=S.sites.find(x=>x.id===sid);if(!e){toast('This site is no longer in your sites');return}
   const ids=ownIds(e),mine=sorted().filter(d=>ids.has(d.id)),nums=diveNums(),deep=mine.length?Math.max(...mine.map(d=>d.maxDepth||0)):0,rt=rateOf(mine);
   const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null,rt?['★ '+rt,'Your rating']:null].filter(Boolean),wh=ownWhere(e);
-  const acts=`<div class="sacts">${CNDON()?`<button class="btn sm" data-act="own-cnd" data-sid="${esc(e.id)}">Conditions</button>`:''}<a class="btn sm" href="https://www.google.com/maps/search/?api=1&amp;query=${(+e.lat).toFixed(5)},${(+e.lon).toFixed(5)}" target="_blank" rel="noopener noreferrer">Google Maps</a><button class="btn sm" data-act="own-edit" data-sid="${esc(e.id)}">Edit site</button></div>`;
+  const acts=`<div class="sacts">${CNDON()?`<button class="btn sm" data-act="own-cnd" data-sid="${esc(e.id)}">Conditions</button>`:''}${googleMapsLink(e.lat,e.lon)}<button class="btn sm" data-act="own-edit" data-sid="${esc(e.id)}">Edit site</button></div>`;
   openSheet(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(e.name)}">${sheetBar(esc(e.name),'',DONE)}<div class="body"><div class="siteg"><div class="sitehero" data-sid="${esc(e.id)}" data-act="own-map" role="button" tabindex="0" aria-label="Show on map"></div>
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><span class="sreg">${wh?esc(wh)+' · ':''}${fmtLL(e.lat,e.lon)}</span></div></div>
 <div class="sfacts">${facts.map(f=>`<div><b>${unitSm(f[0])}</b><span>${f[1]}</span></div>`).join('')}</div>
@@ -6982,8 +7014,8 @@ function initMap(){
         else if(best.classList.contains('sdot')){mapStop(true);buzz('select');mapSite(best.dataset.id,true)}
         else{m.dragged=0;ACT[best.dataset.act](best)}}
       else{const l=m.tap;
-        if(l&&e.timeStamp-l[2]<320&&Math.hypot(p[0]-l[0],p[1]-l[1])<36){m.tap=null;const v=mapClamp(),nw=Math.max(m.w/2.2,MAPMIN),ns=nw/v.pw;
-          mapFly(v.x+p[0]*v.s-p[0]*ns+nw/2,v.y+p[1]*v.s-p[1]*ns+v.ph*ns/2,nw,260)}
+        if(l&&e.timeStamp-l[2]<320&&Math.hypot(p[0]-l[0],p[1]-l[1])<36){m.tap=null;const v=mapClamp(),nw=Math.max(m.w/2.2,EXPLORE_MIN),ns=nw/v.pw;
+          mapFly(m.cx+(p[0]-v.pw/2)*(v.s-ns)*v.kx,m.cy+(p[1]-v.ph/2+52)*(v.s-ns),nw,260)}
         else m.tap=[p[0],p[1],e.timeStamp]}}
     // let go while moving, the map carries on and eases to a stop
     const a=hist[0],b=hist[hist.length-1],dt=b&&a?b[2]-a[2]:0;
@@ -8116,7 +8148,7 @@ function aboutHtml(){
 <p><b>Feed.</b> Only the author and their buddies can read posts and comments or see reactions. Profile IDs and activity times are public.</p>
 <p>Feed privacy applies to past and future posts. Editing a shared dive updates its post until you remove it from the feed.</p>
 <p><b>Location.</b> You can allow location access during setup or later for nearby dive sites, local forecasts, and emergency numbers.</p>
-<p><b>Maps.</b> Slate roads work offline in Curaçao and Bonaire. Satellite view requests the visible map area from Apple. Dive pins stay in Slate.</p>
+<p><b>Maps.</b> Slate roads work offline in Curaçao and Bonaire. Satellite view requests the map area and a small margin from Apple for smoother panning. Slate draws pins locally. Tapping Google Maps shares the selected coordinates with Google Maps.</p>
 <p><b>Conditions.</b> For forecasts, Slate sends Open-Meteo a location rounded to about 5 km. For past conditions, it includes the dive date. Choosing My location uses your rounded position.</p>
 <p><b>Files.</b> Selected photos may download from iCloud. You choose where backups and exports go.</p>
 <p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
@@ -9987,7 +10019,7 @@ const ACT={
     S.settings.satellite=sat;save();satelliteClear();mapPaint();
     if(S.settings.satellite){
       if(!navigator.onLine)toast('Offline. Showing Slate');
-      else if(!satellite.key)toast('Zoom in for satellite')
+      else if(!satellite.pending&&!satellite.frame)toast('Zoom in for satellite')
     }
   },
   'map-fit':()=>mapHome(),

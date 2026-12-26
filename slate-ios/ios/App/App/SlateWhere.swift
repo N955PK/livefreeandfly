@@ -10,6 +10,7 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
     public let identifier = "SlateWherePlugin"
     public let jsName = "SlateWhere"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "googleMaps", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "satellite", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise),
@@ -18,9 +19,28 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
         CAPPluginMethod(name: "unwatch", returnType: CAPPluginReturnPromise)
     ]
 
+    /// Hand the coordinate directly to Google Maps, even when the web is unreachable.
+    @objc func googleMaps(_ call: CAPPluginCall) {
+        guard let point = call.getString("point"),
+              point.range(of: #"^-?[0-9]{1,2}\.[0-9]{5},-?[0-9]{1,3}\.[0-9]{5}$"#, options: .regularExpression) != nil,
+              let app = URL(string: "comgooglemaps://?center=\(point)&zoom=16&q=\(point)"),
+              let web = URL(string: "https://www.google.com/maps/search/?api=1&query=\(point)") else {
+            call.reject("Invalid map coordinates")
+            return
+        }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(app, options: [:]) { opened in
+                if opened { call.resolve(); return }
+                UIApplication.shared.open(web, options: [:]) { ok in
+                    if ok { call.resolve() } else { call.reject("Could not open Google Maps") }
+                }
+            }
+        }
+    }
+
     private var imagery: MKMapSnapshotter?
 
-    /// Only the visible rectangle goes to MapKit. The web layer draws all pins locally.
+    /// MapKit receives the viewport with a margin for panning. The web layer draws all pins locally.
     @objc func satellite(_ call: CAPPluginCall) {
         guard let lat = call.getDouble("lat"), let lon = call.getDouble("lon"),
               let span = call.getDouble("span"), let width = call.getDouble("width"),
@@ -37,7 +57,8 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
             let options = MKMapSnapshotter.Options()
             options.mapType = .satellite
             options.size = CGSize(width: width, height: height)
-            options.scale = min(2, UIScreen.main.scale)
+            // Limit the padded image to about two megapixels on large screens.
+            options.scale = min(UIScreen.main.scale, min(1.5, CGFloat(sqrt(2_000_000 / (width * height)))))
             // Explore's projection center sits 52 points above the middle of the map.
             options.mapRect = MKMapRect(x: center.x - width / 2 * units,
                                         y: center.y - (height / 2 - 52) * units,
@@ -50,11 +71,17 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
                     return
                 }
                 self.imagery = nil
-                guard let data = result?.image.jpegData(compressionQuality: 0.9) else {
+                guard let image = result?.image else {
                     call.reject("Satellite unavailable")
                     return
                 }
-                call.resolve(["jpeg": data.base64EncodedString()])
+                DispatchQueue.global(qos: .userInitiated).async {
+                    guard let data = image.jpegData(compressionQuality: 0.86) else {
+                        call.reject("Satellite unavailable")
+                        return
+                    }
+                    call.resolve(["jpeg": data.base64EncodedString()])
+                }
             }
         }
     }

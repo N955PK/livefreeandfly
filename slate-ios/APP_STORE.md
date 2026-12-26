@@ -86,9 +86,9 @@ https://livefreeandfly.org/slate/
 
 ## Explore map checks
 
-On an iPhone, open Explore and zoom in on Curaçao and Bonaire in airplane mode. Check roads and pins in both themes. With internet access, choose Map layers → Satellite and verify pin alignment, Apple attribution, panning, zooming, and fallback to Slate when connectivity drops. Switch back to Slate. Check that swiping up from the home indicator opens the app switcher without moving the map, starting a replay, or changing tabs.
+On an iPhone, open Explore and zoom in on Curaçao and Bonaire in airplane mode. Check roads and pins in both themes. With internet access, choose Map layers → Satellite and verify pin alignment, Apple attribution, panning, zooming, and fallback to Slate when connectivity drops. Switch back to Slate. In airplane mode, open a site inside an area previously downloaded in Google Maps. Verify that the Google Maps button opens the app at the selected coordinates. Check that swiping up from the home indicator opens the app switcher without moving the map, starting a replay, or changing tabs.
 
-Satellite uses Apple MapKit to request the visible map area. Slate draws overlays locally. Verify this optional use against the current privacy answers and review the signed archive before submission. Offline island data is © OpenStreetMap contributors under [ODbL 1.0](https://www.openstreetmap.org/copyright). Rebuild with Python, osmium, and shapely using `app/tools/build_island_maps.py` and the Curaçao and Caribbean extracts from [OSM France](https://download.openstreetmap.fr/extracts/central-america/).
+Satellite uses Apple MapKit to request the visible map area and a surrounding margin for panning. Slate draws overlays locally. Verify this optional use against the current privacy answers and review the signed archive before submission. Offline island data is © OpenStreetMap contributors under [ODbL 1.0](https://www.openstreetmap.org/copyright). Rebuild with Python, osmium, and shapely using `app/tools/build_island_maps.py` and the Curaçao and Caribbean extracts from [OSM France](https://download.openstreetmap.fr/extracts/central-america/).
 
 ## Age and privacy
 
