@@ -1236,6 +1236,11 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .hcard.tgc:active .cstack.n3>.ccard:first-child{transform:translateY(-22px) scale(.88)}
 .ccadd{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;aspect-ratio:1.586;border:2px dashed color-mix(in srgb,var(--accent) 45%,transparent);border-radius:16px;background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 .ccadd>span{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--accent) 14%,transparent)}.ccadd:active{transform:scale(.985)}
+.cert-invite{margin:0 0 18px;border-radius:24px}
+.cert-invite h2{margin:0;font-size:1.125rem;letter-spacing:-.01em}
+.cert-invite p{margin:5px 0 14px;color:var(--ink2);font-size:.94rem;line-height:1.4}
+.cert-invite .row{gap:8px;flex-wrap:wrap}
+.cert-invite .btn{flex:auto;justify-content:center;padding-inline:12px}
 .cphotos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .cph{position:relative;display:flex;flex-direction:column;gap:6px}.cph>i{font-style:normal;font-size:.85rem;color:var(--ink2);text-align:center}
 .cph-pick{display:grid;place-items:center;width:100%;aspect-ratio:1.586;padding:0;border:2px dashed var(--line);border-radius:12px;background:var(--wash);color:var(--ink2);overflow:hidden;cursor:pointer}
@@ -5798,7 +5803,12 @@ function viewHome(){
   const {clock,endClock}=diveClocks(last),surface=hlSurface(last.entry);
   const ins=insightList(trendRows()).filter(i=>!['deep','long','tot','asc','ss','sactemp','gf'].includes(i.cat)).slice(0,3),count=startN+ds.length,hrs=tot>=600?Math.round(tot/60)+' h':tot>=60?(Math.round(tot/6)/10)+' h':Math.round(tot)+' min';
   PGB={actions:discSwitch()};
-  return `<div class="stack hg">
+  const invite=!S.certs.length&&!S.settings.certInviteDone;
+  return `${invite?`<section class="card cert-invite">
+<h2>Keep your certifications handy</h2>
+<p>Save your certification cards in Slate for easy access at the dive shop.</p>
+<div class="row"><button class="btn primary" data-act="new-cert">Add certification</button><button class="btn" data-act="cert-later">Maybe later</button></div>
+</section>`:''}<div class="stack hg">
 <button class="hl${surface?' has-surface':''}" data-sec="latest" data-act="open" data-id="${esc(last.id)}" aria-label="${fr?'Latest freedive':'Latest dive'}: ${esc(last.site||'Untitled dive')}, ${esc(fDate(last.start))}">
 <span class="hl-bub" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
 <span class="hl-top"><b>${fr?'Latest freedive':'Latest dive'}${nums.get(last.id)?' · No. '+nums.get(last.id):''}</b><span>${fDate(last.start)}</span></span>
@@ -7078,13 +7088,13 @@ async function frameCert(k,file){
 }
 const certPhPaint=()=>{const w=$('#ce-ph');if(w&&SH?.cert)w.innerHTML=certPh(SH.cert,'front')+certPh(SH.cert,'back')};
 function certSheet(c){
-  const isNew=!c.id,known=CAGENCIES.includes(c.agency),ag=known?c.agency:'';
+  const isNew=!c.id,known=CAGENCIES.includes(c.agency),ag=known?c.agency:'',other=!!c.agency&&!known;
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Add certification':'Edit certification'}">${sheetBar(isNew?'Add certification':'Edit certification','<button class="btn ghost" data-act="close-sheet">Cancel</button>','<button class="btn primary" data-act="save-cert">Save</button>')}
 <div class="body form" id="cfrm"><section class="fsec"><div class="fgrid">
-<label class="f full">Agency<select id="ce-a" data-change="certag">${CAGENCIES.map(a=>`<option ${a===ag?'selected':''}>${a}</option>`).join('')}<option value="" ${known?'':'selected'}>Other</option></select></label>
-<label class="f full" id="ce-ow"${known?' style="display:none"':''}>Agency name<input type="text" id="ce-o" maxlength="40" value="${esc(known?'':c.agency||'')}"></label>
-<label class="f full" id="ce-lw"${known?'':' style="display:none"'}>Certification<select id="ce-ls" data-change="certlv">${certLevels(ag,c.level)}</select></label>
-<label class="f full" id="ce-low"${known&&(!c.level||(CLEVELS[ag]||[]).includes(c.level))?' style="display:none"':''}>${known?'Certification name':'Certification'}<input type="text" id="ce-l" maxlength="80" value="${esc(c.level||'')}"></label>
+<label class="f full">Agency<select id="ce-a" data-change="certag"><option value="" disabled${!c.agency?' selected':''}>Choose an agency</option>${CAGENCIES.map(a=>`<option ${a===ag?'selected':''}>${a}</option>`).join('')}<option value="*"${other?' selected':''}>Other</option></select></label>
+<label class="f full" id="ce-ow"${!other?' style="display:none"':''}>Agency name<input type="text" id="ce-o" maxlength="40" value="${esc(known?'':c.agency||'')}"></label>
+<label class="f full" id="ce-lw"${!other?'':' style="display:none"'}>Certification<select id="ce-ls" data-change="certlv"${ag?'':' disabled'}>${certLevels(ag,c.level)}</select></label>
+<label class="f full" id="ce-low"${!other&&(!c.level||(CLEVELS[ag]||[]).includes(c.level))?' style="display:none"':''}>${known?'Certification name':'Certification'}<input type="text" id="ce-l" maxlength="80" value="${esc(c.level||'')}"></label>
 <label class="f full">Name on the card<input type="text" id="ce-nm" maxlength="80" autocomplete="off" autocapitalize="words" value="${esc(c.name||(isNew&&S.settings.fullName)||'')}"></label>
 <label class="f full">Date of birth<input type="date" id="ce-b" value="${esc(c.born||(isNew&&S.settings.born)||'')}"></label>
 <label class="f">Card number<input type="text" id="ce-n" maxlength="40" autocapitalize="characters" autocorrect="off" spellcheck="false" value="${esc(c.num||'')}"></label>
@@ -9754,16 +9764,18 @@ const ACT={
   },
   'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
     toast('Item deleted',copy&&(()=>{const old=S.gear;S.gear=old.concat(touch(copy));if(!save()){S.gear=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
-  'new-cert':()=>{closePop();const l=certsSorted().find(c=>c.name);SH={cert:{agency:'PADI',...(l?{name:l.name,born:l.born}:{})}};openSheet(certSheet(SH.cert))},
+  'cert-later':()=>{S.settings.certInviteDone=true;if(!persist()){delete S.settings.certInviteDone;return}render()},
+  'new-cert':()=>{closePop();const l=certsSorted().find(c=>c.name);SH={cert:{...(l?{name:l.name,born:l.born}:{})}};openSheet(certSheet(SH.cert))},
   'cert-open':el=>certShow(el.dataset.id),
   'cert-photo':el=>certPhoto(el),
   'cert-source':el=>{const {k,source}=el.dataset;closePop();if(source==='photos')frameCert(k);else certFile(k,source)},
   'cert-photo-x':el=>{if(SH?.cert){delete SH.cert[el.dataset.k];certPhPaint()}},
   'save-cert':()=>{
-    const v=id=>($('#'+id)?.value||'').trim(),ls=v('ce-ls'),c={...SH.cert,agency:v('ce-a')||v('ce-o'),level:ls&&ls!=='*'&&v('ce-a')?ls:v('ce-l'),num:v('ce-n'),date:v('ce-d'),name:v('ce-nm'),born:v('ce-b')};
+    const v=id=>($('#'+id)?.value||'').trim(),ls=v('ce-ls'),ag=v('ce-a'),other=ag==='*',c={...SH.cert,agency:other?v('ce-o'):ag,level:other||ls==='*'?v('ce-l'):ls,num:v('ce-n'),date:v('ce-d'),name:v('ce-nm'),born:v('ce-b')};
     const need=(id,msg)=>{toast(msg);const e=$('#'+id);if(e){e.setAttribute('aria-invalid','true');e.scrollIntoView({block:'center'});e.focus({preventScroll:true});e.addEventListener(e.tagName==='SELECT'?'change':'input',()=>e.removeAttribute('aria-invalid'),{once:true})}};
+    if(!ag){need('ce-a','Choose an agency');return}
     if(!c.agency){need('ce-o','Add the agency');return}
-    if(!c.level){need(v('ce-a')&&ls!=='*'?'ce-ls':'ce-l','Choose the certification');return}
+    if(!c.level){need(!other&&ls!=='*'?'ce-ls':'ce-l','Choose the certification');return}
     if(!c.name){need('ce-nm','Add the name on the card');return}
     if(!c.born){need('ce-b','Add the date of birth');return}
     if(c.born>new Date().toISOString().slice(0,10)){need('ce-b','The date of birth is in the future');return}
@@ -9772,7 +9784,7 @@ const ACT={
     if(c.date>new Date().toISOString().slice(0,10)){need('ce-d','The date certified is in the future');return}
     if(c.date<c.born){need('ce-d','The date certified is before the date of birth');return}
     if(!c.id)c.id=uid();
-    touch(c);{const ix=S.certs.findIndex(x=>x.id===c.id);if(ix>=0)S.certs[ix]=c;else S.certs.push(c)}save();closeSheet();render();toast('Card saved');
+    touch(c);{const ix=S.certs.findIndex(x=>x.id===c.id);if(ix>=0)S.certs[ix]=c;else S.certs.push(c)}S.settings.certInviteDone=true;save();closeSheet();render();toast('Card saved');
   },
   'del-cert':el=>{const id=el.dataset.id;confirmBox('Delete this card?','It will be removed from your certifications.','Delete card',()=>{const was=S.certs.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.certs=S.certs.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
     toast('Card deleted',copy&&(()=>{const old=S.certs;S.certs=old.concat(touch(copy));if(!save()){S.certs=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
@@ -9866,9 +9878,9 @@ document.addEventListener('change',e=>{
     if(g)Object.assign(d,suitFromGear(g));
     else d.suitGear=null;
     showDiveSheet(true)}
-  else if(t.dataset&&t.dataset.change==='certag'){const o=$('#ce-ow');if(o)o.style.display=t.value?'none':'';
+  else if(t.dataset&&t.dataset.change==='certag'){const other=t.value==='*',o=$('#ce-ow');if(o)o.style.display=other?'':'none';
     const ls=$('#ce-ls'),lw=$('#ce-lw'),low=$('#ce-low'),l=$('#ce-l');if(!ls)return;
-    ls.innerHTML=certLevels(t.value,'');lw.style.display=t.value?'':'none';low.style.display=t.value?'none':'';low.firstChild.textContent=t.value?'Certification name':'Certification';if(l)l.value=''}
+    ls.disabled=other;ls.innerHTML=certLevels(t.value,'');lw.style.display=other?'none':'';low.style.display=other?'':'none';low.firstChild.textContent=other?'Certification':'Certification name';if(l)l.value=''}
   else if(t.dataset&&t.dataset.change==='certlv'){const low=$('#ce-low'),l=$('#ce-l');if(!low)return;low.style.display=t.value==='*'?'':'none';if(l){l.value=t.value==='*'?'':t.value;if(t.value==='*')l.focus()}}
   else if(t.dataset&&t.dataset.change==='geartype'){const sc=$('#sheetRoot .sheet').scrollTop;const prev=GSVC[SH.gear.type||'Dive computer']||[null,null],g2=collectGear();
     if((g2.everyMonths||null)===prev[0]&&(g2.everyDives||null)===prev[1]){const nd=GSVC[g2.type]||[null,null];g2.everyMonths=nd[0];g2.everyDives=nd[1]}   // still the old type's typical interval: swap to the new type's
