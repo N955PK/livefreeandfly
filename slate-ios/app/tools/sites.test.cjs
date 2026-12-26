@@ -222,8 +222,19 @@ test('San Juan search finds five distinct Curaçao sites', () => {
 });
 test('offline island paths and labels use the same coordinates as Explore', () => {
   for (const [key, town] of [['curacao','Willemstad'],['bonaire','Kralendijk']]) {
-    const {bounds:[west,south,east,north],paths,labels} = require('../'+key+'.json');
-    for (const layer of ['major','local','access','coastline','reef']) {
+    const {bounds:[west,south,east,north],paths,labels,coastline} = require('../'+key+'.json');
+    assert.ok(!paths.coastline && coastline.endsWith('z'));
+    for (const ring of coastline.slice(0,-1).split('z')) {
+      const offsets=ring.match(/-?\d+/g).map(Number);
+      assert.ok(offsets.length>=8 && offsets.length%2===0);
+      let x=0,y=0;
+      for(let i=0;i<offsets.length;i+=2){
+        x+=offsets[i];y+=offsets[i+1];
+        assert.ok(x>=0 && y>=0 && west+x/1e6<=east && south+y/1e6<=north);
+      }
+      assert.deepEqual([x,y],offsets.slice(0,2));
+    }
+    for (const layer of ['major','local','access','reef']) {
       assert.ok(paths[layer].length);
       for (const line of paths[layer]) {
         assert.ok(line.length>=4 && line.length%2===0);

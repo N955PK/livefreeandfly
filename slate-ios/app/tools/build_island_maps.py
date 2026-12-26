@@ -9,6 +9,7 @@ from pathlib import Path
 from collections import defaultdict
 import osmium
 from shapely.geometry import LineString, box
+from shapely.ops import linemerge
 
 ROOT = Path(__file__).resolve().parents[1]
 ROADS = {
@@ -21,10 +22,30 @@ PLACES = {'city': 'town', 'town': 'town', 'village': 'village', 'hamlet': 'villa
           'suburb': 'district', 'neighbourhood': 'district'}
 
 
+def coastline(lines, bounds):
+    """Join OSM ways into closed rings for the globe's shared fill and stroke.
+    Keep every vertex, encoded as offsets in millionths of a degree.
+    """
+    rings = []
+    for ring in linemerge(lines).geoms:
+        if not ring.is_ring:
+            raise ValueError(f'Incomplete coastline at {ring.coords[0]}')
+        x = y = 0
+        steps = []
+        for lon, lat in ring.coords:
+            u = round((lon - bounds[0]) * 1e6)
+            v = round((lat - bounds[1]) * 1e6)
+            steps.append(f'{u-x} {v-y}')
+            x, y = u, v
+        rings.append('M' + steps[0] + 'l' + ' '.join(steps[1:]) + 'z')
+    return ''.join(rings)
+
+
 def build(source, island, bounds):
     area = box(*bounds)
     paths = defaultdict(list)
     labels = set()
+    shores = []
     for item in osmium.FileProcessor(str(source)).with_locations():
         tags = item.tags
         name = tags.get('name', '')
@@ -53,7 +74,9 @@ def build(source, island, bounds):
             line = LineString(pts)
             if not area.intersects(line):
                 continue
-            if layer:
+            if layer == "coastline":
+                shores.append(line)
+            elif layer:
                 # Integer 1/100000 degrees, relative to island origin.
                 coords = line.simplify(.000025 if road else .00001).coords
                 paths[layer].append([v for x,y in coords for v in
@@ -67,7 +90,7 @@ def build(source, island, bounds):
             labels.add((kind, name, round(x,5), round(y,5)))
     print(island, {k:len(v) for k,v in paths.items()}, len(labels))
     assert paths['major'] and paths['local'] and labels
-    data = dict(bounds=bounds, paths=paths, labels=sorted(labels))
+    data = dict(bounds=bounds, coastline=coastline(shores, bounds), paths=paths, labels=sorted(labels))
     (ROOT / f'{island}.json').write_text(json.dumps(data, ensure_ascii=False, separators=(',',':'))+'\n')
 
 
