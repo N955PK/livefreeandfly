@@ -1,99 +1,129 @@
-# Submitting Slate to the App Store
+# Slate for iPhone | Free launch
 
-What to paste into App Store Connect, and what is already handled in the project. Text here is a draft to edit.
+Prepared for source version 1.0.8 (build 7). Check the version and last uploaded build in App Store Connect before archiving. The native target is iPhone only, with iOS 15 as its deployment target. The Node package version is unrelated.
 
-## Before the first upload
+## Release gates
 
-- Enroll in the Apple Developer Program.
-- In App Store Connect, create the app with bundle ID `org.livefreeandfly.slate`.
-- Archive in Xcode (Product, Archive) and upload. TestFlight builds appear a few minutes later.
+1. Resolve [App Review 1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content) before enabling social features in production. Reports, hiding, and local blocking exist. No complete prepublication filtering or operator enforcement workflow was evident. Reports identify posts and profiles without decrypted evidence. Test filtering, private reporting, timely review, removal, blocking across the service, and escalation with separate accounts. Publish a monitored support contact. A 24 hour response target is an internal goal. If this cannot be operated, defer social features in a separate tested build and revise all claims.
+2. Make all review paths available under [2.1](https://developer.apple.com/app-store/review/guidelines/#app-completeness). Attach a fictional UDDF, arrange approved access for account features and provide any required physical hardware or demonstration. Never give Apple a personal Apple Account password. Get approval before relying on a demo mode instead of an account.
+3. Verify safety information, model limitations, emergency contacts, accessibility, and privacy against the archived app. Independently validate the dive planner, exposure estimates, no-fly guidance, units, and imported values. Verify photo, catalog, map, and service permissions. Review [Open-Meteo terms](https://open-meteo.com/en/terms) before launch and again before monetizing.
+4. Reconcile app privacy with the signed archive. Resolve any stale browser tests, then test real devices and production CloudKit via TestFlight. Never use private logbooks or real card details in review attachments.
 
-## Already in the project
+## App Store Connect
 
-- `ios/App/App/PrivacyInfo.xcprivacy`: no tracking; seven data types for buddy and feed features; and the one system feature that must be declared (saved settings).
-- `Info.plist`: the Bluetooth and location permission text, and `ITSAppUsesNonExemptEncryption` set to false. The buddy feed encrypts posts with CryptoKit (AES-GCM, Curve25519, HKDF), which is encryption within Apple's operating system, so no export documentation is needed. If Slate ever adds its own cryptography or a third-party crypto library, revisit this.
-- A safety notice at first launch and under Settings → About → Safety explains the limits of the dive planner.
+Use [My Apps](https://appstoreconnect.apple.com/apps). Reuse the existing app if present. Otherwise choose New App, iOS, English (U.S.), registered bundle ID `org.livefreeandfly.slate`, internal SKU `SLATE-IOS-001` if unused. Confirm the name is available. Choose Sports, optionally Travel, and Free in Pricing and Availability. Use manual release for the first version. Select only intended storefronts. Complete account agreements, EU trader status, content rights, age rating, and any territorial declarations. Free distribution is covered by the Developer Program license. Paid distribution or in-app purchases require further agreements and setup.
+
+Use the latest supported stable Xcode. [Current upload rules](https://developer.apple.com/news/upcoming-requirements/) require Xcode 26 and the iOS 26 SDK or newer. [Apple lists iOS 27 SDK requirements for April 2027](https://developer.apple.com/app-store/submitting/). Recheck on upload day.
+
+On the Mac, from a clean checkout on main, use Node 22 or later.
+
+```sh
+cd slate-ios
+npm ci
+npm run sync
+npm run open
+```
+
+Select the App target and team. Check signing, version, unique build number, icon, iCloud, and push. Use a generic iOS device, Product → Archive, then Organizer → Validate App and Distribute App → App Store Connect → Upload. Review the privacy report and processing emails. Test the uploaded build, then select it in the version page. Supply your copyright owner, App Review contact and access information, submit to review, and release manually after approval.
 
 ## Listing
 
-- **Name:** Slate: Dive Logbook (plain "Slate" is likely taken)
-- **Subtitle:** Log, review, and learn from dives
-- **Category:** Sports. Secondary: Health & Fitness.
-- **Privacy policy URL:** https://livefreeandfly.org/slate/privacy.html
-- **Support URL:** https://livefreeandfly.org/slate/support.html
-- **Age rating:** answer "None" to every content question.
-- **Price:** Free.
+### Name
 
-**Description**
+Slate: Dive Logbook
 
-Slate is a dive logbook that stays on your phone.
+### Subtitle
 
-Download dives from a compatible dive computer over Bluetooth, import a logbook file, or log a dive by hand.
+Scuba, freediving, and maps
 
-Drag a finger along a recorded depth profile to see how your dive unfolded. Review your ascent speed, breathing rate, and gas use when the data is available.
+### Promotional text
 
-- Charts for decompression ceilings, gradient factors, tissue loading, and oxygen exposure
-- Trends in depth, dive time, breathing rate, and water temperature
-- A map of everywhere you have dived
-- Gear list with service reminders
-- iCloud sync, so your iPhone and iPad show the same logbook
-- Optional buddies and a private feed, using your iCloud account
-- No ads, no tracking: your logbook stays on your devices and in your own iCloud
+Remember the reef and who was there. Trace a dive with your fingertip, compare profiles with a buddy, and keep your cards handy for the next trip.
 
-Slate’s planner and decompression calculations provide estimates. Slate doesn’t replace proper dive planning, training, or a dive computer.
+### Description
 
-**Keywords**
+Where did you see that parrotfish? Which reef did you dive with Maya? Slate brings your profiles, notes, photos, and dive sites together in one logbook for iPhone.
 
-scuba,dive log,logbook,diving,dive computer,Shearwater,deco,gradient factor,freediving,UDDF,Subsurface
+Log a dive your way
+Download dives from a compatible dive computer over Bluetooth, import a file, or enter the details by hand. Moving from another logbook? The import guide walks you through supported formats, including UDDF.
 
-## App privacy questionnaire
+Follow your profile
+Drag along a recorded depth chart to see where you were at each minute. Review temperature, ascent speed, and gas use when your dive data supports them.
 
-- Do you or your third-party partners collect data from this app? **Yes.**
-- **Contact Info, Name:** App Functionality. Linked: **Yes.** Tracking: **No.** (The name on a buddy profile.)
-- **Identifiers, User ID:** App Functionality. Linked: **Yes.** Tracking: **No.** (The stable profile ID and the app-scoped iCloud user ID.)
-- **User Content, Photos or Videos:** App Functionality. Linked: **Yes.** Tracking: **No.** (Optional profile and feed photos.)
-- **User Content, Other User Content:** App Functionality. Linked: **Yes.** Tracking: **No.** (Shared depth profiles, buddy connections, optional hometown text, public dive totals, notes, and comments.)
+Explore your dive map
+Find a reef in the site directory or mark your own spot. Look up marine life in the Critter guide and record what you saw.
 
-- Setup offers optional location access after the profile step if iOS has no previous decision. Allow location requests When In Use permission without reading coordinates. Maybe later defers the prompt until a location feature is used. Verify both paths on a fresh install.
-- **Location** includes Precise Location and Coarse Location for the optional feed map. Both are linked to the user for App Functionality without tracking.
-- **Usage Data** includes Product Interaction for reactions and thread activity. It is linked to the user for App Functionality without tracking.
+Dive with buddies
+Compare profiles from dives you made together. Choose which dives to post to your buddy feed, share photos and notes, and catch up in the comments.
 
-Review these answers in App Store Connect before submission. CloudKit stores public profile and relationship data, feed metadata, and encrypted feed content. There is still no analytics, and iCloud sync keeps the logbook in the person's own iCloud, which only they can read, so that is not data collected by the developer.
+Look back over time
+See how your depth, dive time, and breathing change across trips and years. Keep scuba and freediving logs in the same app.
 
-## Notes for the reviewer
+Get ready for the next trip
+Track gear service, save photos of both sides of your certification cards, and export a backup.
 
-Paste into App Review Information, Notes:
+You can use the logbook without a buddy profile. iCloud sync is optional. Buddy features require iCloud. Creating a profile makes your name and dive count public. Slate automatically matches dives with buddies using time and, when enabled, location. You control feed details in Settings.
 
-> Slate is a dive logbook. There is no separate sign-in. The logbook stays on the device, and the optional buddy features use the person's iCloud account through CloudKit.
->
-> Tap + and choose By hand to log a dive or From a file to import a UDDF file.
->
-> To download dives over Bluetooth, tap + and choose From a dive computer. Only this feature requires a physical dive computer.
->
-> After the safety notice, Slate checks iCloud for a saved logbook without changing it. Choose Sync my logbook to restore it or Keep this iPhone separate. If you’re starting fresh, choose units, time format, and appearance.
->
-> Sync is optional. You can enable it during setup or in Settings. Slate saves one logbook file in your own iCloud container so your devices show the same dives.
+No ads or tracking.
 
-> Slate also checks for an existing buddy profile and identifies it by name if found. Otherwise choose Create profile or Skip for now. The Buddies tab sets up a profile at any time. A profile has a name that can be changed, an optional photo and hometown, and a public dive count. Edit, then Delete profile, deletes the profile, its posts, and its buddy links.
->
-> Buddies has three tabs. Profile finds buddies by name and shows your own posts under Shared dives. Feed shows posts from you and your buddies. Activity lists buddy requests, comments, and reactions.
->
-> To share, open a dive, tap ···, and choose Share to feed. Posts are encrypted to each buddy. Settings → Feed privacy controls which details posts include.
->
-> Slate automatically matches dives with buddies using start times and approximate locations. Matched depth profiles appear together on the dive chart. Feed privacy controls which site and location details are shared.
->
-> When you create a buddy profile or continue with an existing one, iOS asks for notification permission. Manage it in iPhone Settings → Notifications → Slate. Alerts say only that there is new activity.
->
-> The ··· menu on a post offers Report, Hide slate, and Block from feed. A profile offers Report and Block from feed. Reports are stored for the developer to review. Settings → About → Report a profile is a second way to report.
->
-> The planner provides estimates. Slate reconstructs logged decompression data after a dive for review only. The safety notice appears at first launch and under Settings → About → Safety.
+Slate’s planner and decompression estimates do not replace training, proper dive planning, or a dive computer.
+
+### Keywords
+
+diving,computer,bluetooth,gear,certification,reef,fish,buddies,depth,nitrox,uddf,sites,underwater
+
+### Support URL
+
+https://livefreeandfly.org/slate/support.html
+
+### Privacy policy URL
+
+https://livefreeandfly.org/slate/privacy.html
+
+### Marketing URL
+
+https://livefreeandfly.org/slate/
+
+## Age and privacy
+
+Answer the [age questionnaire](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/) for the final build. Disclose user content, social communication through comments, and shared locations. Review wellness, safety, emergency, and medical topics against the actual content. No ads, open browsing, gambling, or paid random rewards are intended. Apple calculates regional ratings.
+
+Use [Apple’s privacy definitions](https://developer.apple.com/app-store/app-privacy-details/). The source manifest declares collection, linked to the user for App Functionality, no tracking, for the following categories.
+
+* Name and User ID for buddy profiles, search, and relationships.
+* Photos or Videos and Other User Content for photos, comments, notes, shared profiles, and other material.
+* Precise Location and Coarse Location for shared pins and areas.
+* Product Interaction for reactions and activity.
+
+Check whether off-device diving activity meets Fitness, whether reports or private service contacts require Customer Support or Email Address, and whether provider retention requires further disclosure. Inspect the actual built SDK reports. The logbook stored solely on the device or in private iCloud is distinct from profile and feed data. Public profile fields include full and display names, optional photo and hometown, identifiers, and total dives. Requests and activity metadata may also be public. Feed payloads are encrypted. Matching can send dive time and location even without a feed post. Check consent, retention, account deletion, and the policy in the app.
+
+The manifest declares CA92.1 for app preferences and C617.1 for container file metadata. Confirm these against [Apple’s required reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons). The plist sets ITSAppUsesNonExemptEncryption to false. Slate uses Apple CryptoKit. Confirm the complete binary uses only exempt encryption before answering [export compliance](https://developer.apple.com/help/app-store-connect/reference/app-information/export-compliance-documentation-for-encryption/).
+
+## Review notes
+
+Use the following after testing the attachment and arranging the account and hardware access described above. Add the real access instructions in the private review fields.
+
+Slate is an iPhone logbook for scuba and freediving. There is no separate Slate login. Core logging works without iCloud or hardware.
+
+First launch
+Tap Get started, read the safety notice, and choose I understand. Choose local storage or sync. If a saved logbook is found, you may keep this iPhone separate. Profile creation, notifications, and location are optional. Choose Explore Slate first to reach Home.
+
+Review without a dive computer
+Save Slate-sample.uddf from the review attachment to Files. Tap +, From a file, then Choose file. Import the sample and open Palancar Caves in Log. The three dives are fictional. Drag on the profile, open Trends from Home, and open Map. Tap + then By hand to create an entry. Tools includes certifications and gear. Only the Bluetooth download path requires a compatible physical dive computer. The supported list is under + then From a dive computer.
+
+Buddy features
+These require iCloud. On two iPhones with separate test iCloud accounts, create profiles using fictional names. Open Buddies and tap your avatar to find the other profile by name. Send a request and accept it in Activity on the second phone. Visit Buddies on both phones. With both phones online, import the same sample and refresh to test dive matching. Share a dive from its menu and confirm Share to feed. The other phone can read the post and comment. Settings contains Feed privacy. Profile names and counts are public. Feed content is encrypted for the author and their buddies.
+
+Use the menu on another diver’s post to report it, hide it, or block the author from the feed. To delete a buddy profile, open Buddies, tap your avatar, edit the profile, and choose Delete profile. To erase the logbook, use Settings, Storage, Manage, then Delete all data. Use test accounts and test data only.
+
+The planner and reconstructed profiles provide estimates for review and planning. Slate does not control dive hardware or replace dive training or a dive computer. The safety notice is available in Settings under About.
 
 ## Group dives: CloudKit setup
 
 Group dives and buddies need Slate's CloudKit container set up once. Until then, they fail with an error and nothing else changes.
 
 1. **Xcode:** App target, Signing & Capabilities, iCloud: tick **CloudKit** next to iCloud Documents, with the container `iCloud.org.livefreeandfly.slate` still ticked. (The entitlements file already lists CloudKit; this makes the provisioning profile match.)
-2. **CloudKit Console** (icloud.developer.apple.com), container `iCloud.org.livefreeandfly.slate`, **Development**, Schema, Record Types. Set up these types, leaving their security roles as they are (anyone reads, signed-in users create, only the creator changes or deletes):
+2. **CloudKit Console** (icloud.developer.apple.com), container `iCloud.org.livefreeandfly.slate`, **Development**, Schema, Record Types. Set up these types, verifying these security roles (anyone reads, signed-in users create, only the creator changes or deletes):
    - **Dive:** `data` (String), `v` (Int64), `owner` (String), `start` (Int64).
    - **Diver:** `name`, `username`, `user`, `photo`, and `hometown` (String). `name` holds the display name and, on a second line, the full name, published only so search finds it; the app shows only the first line. Add `diveCount` (Int64) for the public logbook total on every profile. No index is needed for `photo`, `hometown`, or `diveCount`.
    - **Link:** `from` (String), `to` (String).
@@ -117,12 +147,12 @@ Group dives and buddies need Slate's CloudKit container set up once. Until then,
 | FeedReport | post, profile (String) | recordName, post, profile |
 
 3. Check **Security Roles** for each type before testing. For FeedItem and FeedKey allow public read, signed in create, and creator only write. Remove public database permissions for FeedSecret. The app uses only the private database for this type. For FeedReport allow signed in create and creator read, with no general read or write access. Check that a second account cannot fetch the first account’s reports or modify its posts.
-4. On the Mac run `cd slate-ios && npm run sync`. Build the App target in Xcode. Use two devices on separate iCloud accounts. On both, create profiles and open Buddies → Feed to register keys. Become buddies, then share a fictional dive from its menu. Refresh by tapping Feed again. Verify a third unrelated account cannot decrypt the post even with its record ID.
+4. On the Mac run `cd slate-ios && npm run sync`. Build the App target in Xcode. Use two devices on separate iCloud accounts. On both, create profiles and open Buddies → Feed to register keys. Become buddies, then share a fictional dive from its menu. Pull down on the buddy feed to refresh. Verify a third unrelated account cannot decrypt the post even with its record ID.
 5. Add a buddy of the poster who is outside the commenter’s buddy list. Refresh on the poster’s and commenter’s devices, then verify the thread, mentions, reactions, and photos. Test turning off Location in Settings, removing a buddy, deleting a post and its dependent activity, signing out, and deleting a profile. Inspect public records for plaintext, including photo metadata. Verify the private FeedSecret record appears only in the private database.
-6. Log a dive with a Slate buddy. Verify this alone sends no request or post. Select an iCloud photo, interrupt the download, and retry. Share the dive, then edit its notes and photos. Verify the same post updates without losing comments. Hidden fields stay hidden until restored, when their latest values may appear. Verify the feed icon follows the date in the header and the pin in the logbook. Choose Remove from feed from the dive menu and verify the second phone loses the post after refresh while the original logbook keeps the dive.
+6. Log a dive with a Slate buddy. Confirm that automatic matching respects Feed privacy and no feed post appears without explicit sharing. Select an iCloud photo, interrupt the download, and retry. Share the dive, then edit its notes and photos. Verify the same post updates without losing comments. Hidden fields stay hidden until restored, when their latest values may appear. Verify the feed icon follows the date in the header and the pin in the logbook. Choose Remove from feed from the dive menu and verify the second phone loses the post after refresh while the original logbook keeps the dive.
 7. Before TestFlight, select **Deploy Schema Changes** and verify types, indexes, and permissions in **Production**. Repeat the tests there. No web token is needed for the feed.
 
-Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. All of it uses Apple's CryptoKit, so it needs no export documentation (see Already in the project).
+Each post and each participant’s activity uses a separate encrypted asset. CryptoKit wraps a fresh AES-GCM key for each verified recipient using Curve25519 and HKDF. A separate author copy supports privacy changes. Profile IDs, public keys, activity types, timestamps, and thread relationships remain visible. Changes require the writing devices to refresh. Previously delivered copies cannot be recalled. Confirm the export classification against the complete signed binary.
 
 Before release, set up monitoring of FeedReport in the production public database. Reports contain identifiers only. Verify that moderators can act on reports within 24 hours, remove abusive records, and handle repeat offenders. Review filtering, terms, and support requirements under App Review Guideline 1.2. The app does not provide a staffed moderation service.
 
@@ -137,4 +167,4 @@ Before release, set up monitoring of FeedReport in the production public databas
 
 ## Screenshots
 
-Required sizes: 6.9-inch (1320 × 2868) and 6.5-inch (1284 × 2778) iPhone. Good candidates: Home, a dive's Overview, the Deco tab, Trends, and the Map, taken with made-up dives.
+Upload the eight numbered PNGs at 1320 × 2868 in the large iPhone slot. One accepted large set covers the current target. A second 6.5 inch set is optional. No iPad set is required for device family 1. Compare against TestFlight first. These are screenshots with text overlays, separate from optional app preview videos. [Apple sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) and [product page guidance](https://developer.apple.com/app-store/product-page/).
