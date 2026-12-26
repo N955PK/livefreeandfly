@@ -263,3 +263,38 @@ test('offline island paths and labels use the same coordinates as Explore', () =
     assert.ok(near,key);
   }
 });
+
+test('offline lake paths are closed, with search points inside their bounds', () => {
+  const {lakes,globe}=require('../lakes.json');
+  assert.ok(globe.endsWith('z'));
+  for(const {bounds:[w,s,e,n],name,lat,lon,d} of lakes){
+    assert.ok(w<=lon&&lon<=e&&s<=lat&&lat<=n,name);
+    assert.ok(d.startsWith('M')&&d.endsWith('z'),name);
+  }
+  for(const name of ['Lake Pend Oreille','Lake Superior','Lake Tahoe','Lake Baikal','Lake Victoria']){
+    assert.ok(lakes.some(l=>l.name===name),name);
+  }
+});
+
+test('Lake Pend Oreille follows the waterfront in Sandpoint', () => {
+  const lake=require('../lakes.json').lakes.find(l=>l.name==='Lake Pend Oreille');
+  const wet=(lon,lat)=>{
+    let inside=false;
+    for(const ring of lake.d.slice(0,-1).split('z')){
+      const steps=ring.match(/-?\d+/g).map(Number),points=[];
+      let x=0,y=0;
+      for(let i=0;i<steps.length;i+=2){
+        x+=steps[i];y+=steps[i+1];points.push([x/1e5-180,84-y/1e5]);
+      }
+      let [a,b]=points.at(-1);
+      for(const [c,d] of points){
+        if((b>lat)!==(d>lat)&&lon<a+(lat-b)*(c-a)/(d-b))inside=!inside;
+        a=c;b=d;
+      }
+    }
+    return inside;
+  };
+  assert.equal(wet(-116.5535,48.2766),false);
+  assert.equal(wet(-116.535,48.265),true);
+  assert.equal(wet(lake.lon,lake.lat),true);
+});

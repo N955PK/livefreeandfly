@@ -6194,8 +6194,8 @@ function mapXY(lon,lat,v){
 }
 /* the land for the globe: each ring as [longitude, sin and cos of latitude, latitude], with its middle and reach so rings out of sight are skipped;
    a coarse set for the whole ball and the full outline for close in */
-function mapRings(lod){   // 0 the whole ball, 1 a continent, 2 close in
-  const m=MAPV,k='rings'+lod,fine=lod>1;if(m[k]||!m.landLoaded)return m[k]||[];
+function mapRings(lod,water=false){   // 0 the whole ball, 1 a continent, 2 close in
+  const m=water?LAKES:MAPV,k='rings'+lod,fine=lod>1;if(m[k]||!m.land)return m[k]||[];
   const K=Math.PI/180,out=[];
   for(const t of m.land.split('z')){const n=t.match(/-?\d+/g);if(!n||n.length<6)continue;
     const a=[],tol=fine||n.length<24?0:lod?18:60;let x=0,y=0,kx=1e9,ky=1e9,vx=0,vy=0,vz=0;
@@ -6253,7 +6253,7 @@ function mapGlobe(v){
   const trace=(P,off)=>{P.moveTo(bx(buf[0]+off,buf[2]),by(buf[1],buf[3]));for(let i=5;i<n;i+=5)P.lineTo(bx(buf[i]+off,buf[i+2]),by(buf[i+1],buf[i+3]));P.closePath()};
   const coastline=off=>{let on=false;for(let i=0;i<=n;i+=5){const j=i%n,k=buf[j+4];if(!k){on=false;continue}
     const x=bx(buf[j]+off,buf[j+2]),y=by(buf[j+1],buf[j+3]);if(on)lineP.lineTo(x,y);else{lineP.moveTo(x,y);on=true}}};
-  const pass=(list,clipStroke)=>{fillP=new Path2D();lineP=new Path2D();odd=[];
+  const pass=(list,clipStroke,fill=landCol)=>{fillP=new Path2D();lineP=new Path2D();odd=[];
   for(const r of list){
     const d=r.vx*c0*cl0+r.vy*c0*sl0+r.vz*s0;if(d<Math.cos(Math.min(PI,see+r.reach)))continue;
     const a=r.a;let pd=0,pa=null,seen=false,qx=1e9,qy=1e9;n=0;lo=1e9;hi=-1e9;const ps=r.vz<0?-1:1;rpf=(p0-ps*PI/2)*sc;rpg=-R*c0*ps;
@@ -6276,7 +6276,7 @@ function mapGlobe(v){
     if(Math.abs(Wd)>3.2&&!ringHolds(a,4,3,l0,p0)){const P=new Path2D();trace(P,0);P.addPath(sea);odd.push(P);coastline(0);continue}
     trace(fillP,0);coastline(0);
     if(g<1){if(lo<-PI){trace(fillP,TAU*sc);coastline(TAU*sc)}if(hi>PI){trace(fillP,-TAU*sc);coastline(-TAU*sc)}}}   // what hangs over one side of the slit shows on the other
-  c.fillStyle=landCol;c.fill(fillP);for(const P of odd)c.fill(P,'evenodd');
+  c.fillStyle=fill;c.fill(fillP);for(const P of odd)c.fill(P,'evenodd');
   c.strokeStyle=coast;c.lineWidth=.9;c.lineJoin='round';
   if(clipStroke){c.save();c.clip(clipStroke);c.stroke(lineP);c.restore()}else c.stroke(lineP)};
   const tiled=v.s<=FINE.at&&FINE.tiles&&p0>-.87;   // the finer coast covers the whole world but the far south, so where it is in view the plain land is not needed
@@ -6296,7 +6296,7 @@ function mapGlobe(v){
    const redo=t=>{if(t&&$('#mapgl'))mapPaint()};
    /* The finer coast: nothing here is near the edge of the ball, so a point is placed by its unit vector alone. A run of points that lies
       wholly beyond one more screen's width is passed over in its first and last point, which can not show on the screen. */
-   const fine=(rings,clipStroke)=>{const P=new Path2D(),cl=Math.cos(l0),sl=Math.sin(l0);
+   const fine=(rings,clipStroke,fill=landCol)=>{const P=new Path2D(),cl=Math.cos(l0),sl=Math.sin(l0);
      for(const r of rings){if(r.vx*cvx+r.vy*cvy+r.vz*cvz<Math.cos(Math.min(PI,rho+r.reach)))continue;
        const a=r.a;let qx=1e12,qy=1e12,first=true;
        const put=i=>{const vx=a[3*i],vy=a[3*i+1],vz=a[3*i+2],u=vx*cl+vy*sl,x=X0+R*(vy*cl-vx*sl),y=Y0-R*(c0*vz-s0*u);
@@ -6306,7 +6306,7 @@ function mapGlobe(v){
          if(h.vx*cvx+h.vy*cvy+h.vz*cvz<Math.cos(Math.min(PI,rho*2.5+h.reach))){put(h.s);put(h.e-1)}
          else for(let i=h.s;i<h.e;i++)put(i)}
        P.closePath()}
-     c.fillStyle=landCol;c.fill(P);c.strokeStyle=coast;c.lineWidth=.9;c.lineJoin='round';
+     c.fillStyle=fill;c.fill(P);c.strokeStyle=coast;c.lineWidth=.9;c.lineJoin='round';
      if(clipStroke){c.save();c.clip(clipStroke);c.stroke(P);c.restore()}else c.stroke(P)};
    if(v.s<=FINE.at){
      if(!FINE.tiles)fineFetch().then(redo);
@@ -6321,6 +6321,15 @@ function mapGlobe(v){
      for(const data of v.areas||[]){
        const [west,south,east,north]=data.bounds;
        piece(west,north,east,south,data.rings,1.5*v.s/20,true)
+     }
+   }
+   // Draw inland water after all the land layers, including surveyed coasts.
+   if(v.s>FINE.at)pass(mapRings(v.s<1?2:v.s<4?1:0,true),null,sgr);
+   else{
+     const radius=(Math.hypot(v.pw,v.ph)/2+60)*v.s/20;
+     for(const lake of lakesNear(l0/K,p0/K,radius*v.kx*1.5,radius)){
+       lake.rings??=coastRings(lake.d,(x,y)=>[x/1e5-180,84-y/1e5]);
+       fine(lake.rings,null,sgr)
      }
    }
   }
@@ -6778,7 +6787,7 @@ async function satWorld(el,q,W,H,custom=false){
 /* Each of your sites has its picture made once, when it is made or moved, and kept on the phone with the logbook: the land and its
    coast as two masks, coloured as they are shown, so they suit the light and the dark alike */
 const SPIC={idx:null,busy:false,t:0,again:false};
-const spicKey=e=>'sitepic:'+e.id+'|'+(+e.lat).toFixed(5)+'|'+(+e.lon).toFixed(5);
+const spicKey=e=>'sitepic:2:'+e.id+'|'+(+e.lat).toFixed(5)+'|'+(+e.lon).toFixed(5);
 const SPW=640,SPH=320,SPKM=6.4;   // a picture 6.4 km across, drawn twice as fine as it is shown
 async function spicMake(e){
   const lat=+e.lat,lon=+e.lon;if(!isFinite(lat)||!isFinite(lon))return null;
@@ -6953,6 +6962,17 @@ function mapUnplaced(){   // under the map, the same trips the book lists as nee
 /* Close in, the world chart is too coarse for islands and reefs. A finer one lies in coast.txt, cut into 5-degree tiles; it is read the
    first time the map is zoomed in, and only the tiles under the drawn area are drawn, each over the coarse chart beneath it. */
 const FINE={at:.5,tiles:null,p:null,rings:new Map()};   // at: the scale (chart units to a point of screen) below which the fine chart is used
+const LAKES={rows:[],p:null};
+function lakeFetch(){
+  return LAKES.p??=fetch('lakes.json').then(r=>r.json()).then(data=>{
+    LAKES.land=data.globe;LAKES.rows=data.lakes;
+    for(const r of LAKES.rows)r.q=SlateSites.norm(r.name);
+    return LAKES.rows
+  }).catch(()=>{LAKES.p=null;return null})
+}
+function lakesNear(lon,lat,dx,dy){
+  return LAKES.rows.filter(({bounds:[w,s,e,n]})=>n>=lat-dy&&s<=lat+dy&&e>=lon-dx&&w<=lon+dx)
+}
 function fineFetch(){
   return FINE.p||(FINE.p=fetch('coast.txt?v=1').then(r=>r.ok?r.text():Promise.reject()).then(t=>{const m=new Map();
     for(const l of t.split('\n')){const i=l.indexOf('\t');if(i>0)m.set(l.slice(0,i),l.slice(i+1))}FINE.tiles=m;return m}).catch(()=>{FINE.p=null;return null}));
@@ -6991,6 +7011,11 @@ window.addEventListener('resize',()=>mapCtlFit());
 function initMap(){
   mapCtlFit();
   const wrap=$('#mapwrap');if(!wrap)return;
+  if(!LAKES.rows.length)lakeFetch().then(rows=>{
+    if(!rows||$('#mapwrap')!==wrap)return;
+    mapPaint();
+    const input=wrap.querySelector('#pick-query');if(input?.value&&input===document.activeElement)input.oninput()
+  });
   if(PICK)initPickSearch(wrap);
   mapPanel();mapUnplaced();mapPaint();
   if(!MAPV.started){MAPV.started=true;mapFit(0)}else mapPaint();
@@ -7602,12 +7627,16 @@ function cndHome(){
 const cndHere=()=>CND.at&&CND.at.here;
 /* the land round the place, drawn from the app's own coast: the fine chart, and the finest where the site list has it */
 async function cndLandPaths(V){
-  await Promise.all([fineFetch(),shoreFetch()]);
+  await Promise.all([fineFetch(),shoreFetch(),lakeFetch()]);
   const out=[],x0=V.lon-V.dLon,x1=V.lon+V.dLon,y0=V.lat+V.dLat,y1=V.lat-V.dLat;
   if(FINE.tiles)for(let tx=Math.floor((x0+180)/5);tx<=Math.floor((x1+180)/5);tx++)for(let ty=Math.floor((84-y0)/5);ty<=Math.floor((84-y1)/5);ty++){
     const k=tx+','+ty,t=FINE.tiles.get(k);if(!t)continue;let P=FINE.p2||(FINE.p2=new Map());if(!P.has(k))P.set(k,new Path2D(t));out.push({p:P.get(k),u:1000,lon0:-180,lat0:84})}
   if(SHORE.regs)for(const r of SHORE.regs){const a=r.x0/20-180,b=r.x1/20-180,c=84-r.y0/20,e=84-r.y1/20;if(b<x0||a>x1||c<y1||e>y0)continue;
     r.p2=r.p2||new Path2D(r.d);out.push({p:r.p2,u:40000,lon0:a,lat0:c,box:[a,c,b,e]})}
+  for(const lake of lakesNear(V.lon,V.lat,V.dLon,V.dLat)){
+    lake.path??=new Path2D(lake.d);
+    out.push({p:lake.path,u:1e5,lon0:-180,lat0:84,water:true})
+  }
   return out}
 function cndLandDraw(c,V,paths,fill,line){
   const s=V.s,kx=V.kx,ky=110.57,X=lon=>V.px+(lon-V.lon)*kx*s,Y=lat=>V.py-(lat-V.lat)*ky*s;
@@ -7615,7 +7644,9 @@ function cndLandDraw(c,V,paths,fill,line){
     if(L.box){c.save();c.beginPath();c.rect(X(L.box[0]),Y(L.box[1]),X(L.box[2])-X(L.box[0]),Y(L.box[3])-Y(L.box[1]));c.clip();
       if(fill==='mask'||!V.sea){c.globalCompositeOperation='destination-out';c.fillRect(0,0,V.W,V.H);c.globalCompositeOperation='source-over'}else{c.fillStyle=V.sea;c.fillRect(0,0,V.W,V.H)}}
     c.save();c.transform(kx*s/L.u,0,0,ky*s/L.u,X(L.lon0),Y(L.lat0));
-    c.fillStyle=fill==='mask'?'#fff':fill;c.fill(L.p,'evenodd');
+    if(L.water){
+      c.save();c.globalCompositeOperation='destination-out';c.fillStyle='#fff';c.fill(L.p,'evenodd');c.restore()
+    }else{c.fillStyle=fill==='mask'?'#fff':fill;c.fill(L.p,'evenodd')}
     if(line){c.strokeStyle=line;c.lineWidth=1.1*L.u/(Math.sqrt(kx*ky)*s);c.lineJoin='round';c.stroke(L.p)}
     c.restore();if(L.box)c.restore()}}
 /* the land round a place as a mask, a point to every 1/12 km, for the figures off the map: the Tools slate and the forecast */
@@ -9333,7 +9364,13 @@ function initPickSearch(wrap){
     if(q.length<2)return;
     picker.moved=1;
     const places=[...Object.values(catRegs()),...GAZ.map(([name,lat,lon])=>({name,lat,lon}))];
+    if(!navigator.onLine)places.push({name:'Sandpoint, Idaho',lat:48.2766,lon:-116.5535});
     const local=places.filter(p=>norm(p.name).includes(q));
+    const term=q.length>5?q.replace(/^lake /,''):q;
+    const lakes=LAKES.rows.filter(r=>r.q.includes(term));
+    local.push(...lakes.slice(0,6).map(({name,lat,lon,bounds:[w,s,e,n]})=>({
+      name,lat,lon,detail:fmtLL(lat,lon),width:Math.max(1.6,Math.min(120,26*Math.max(n-s,(e-w)*Math.cos(lat*Math.PI/180))))
+    })));
     if(CAT.data)local.push(...SlateSites.search(CAT.data,query).slice(0,5).map(s=>({...s,detail:catName(s.region)})));
     const current=()=>id===version&&PICK===picker&&input.isConnected;
     function show(rows,status){
@@ -9350,7 +9387,7 @@ function initPickSearch(wrap){
         b.onclick=()=>{
           close();input.value=p.name;
           if(p.online)picker.satellite=true;
-          mapFly(mX(p.lon),mY(p.lat),1.6,0)
+          mapFly(mX(p.lon),mY(p.lat),p.width||1.6,0)
         };
         list.append(b);
         if(seen.size===8)break
