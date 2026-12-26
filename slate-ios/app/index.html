@@ -46,7 +46,17 @@
 .mapwrap.drag .mp-trail{animation-play-state:paused}
 #mappins{z-index:1;pointer-events:none}.pin{pointer-events:auto}
 .mapctl{position:absolute;right:10px;bottom:calc(115px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:3}
-.mapctl.layers{top:10px;bottom:auto}
+.mapctl.layers{position:absolute;top:10px;bottom:auto;width:52px;height:52px;transition:width .32s cubic-bezier(.32,.72,0,1)}
+.mapctl.layers.expanded{width:184px}
+#map-layers,#map-options{position:absolute;right:0;top:0;height:52px;border:0;border-radius:26px;transition:opacity .16s}
+#map-layers{width:52px}
+#map-options{width:184px;max-width:none;gap:0;padding:4px;background:color-mix(in srgb,var(--surface) 82%,transparent)}
+#map-options .btn{height:44px;flex:1 1 0;padding:0;border:0;border-radius:22px;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+#map-options .btn.on{color:var(--accent)}
+#map-options .thumb{top:4px;bottom:4px}
+.layers.expanded #map-layers,.layers:not(.expanded) #map-options{opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.mapctl.layers,#map-layers,#map-options{transition:none}}
+@media(max-width:365px){#mapwrap:has(.layers.expanded) #mapcredit{top:68px}}
 #mapcredit{position:absolute;top:5px;left:6px;padding:3px 5px;border-radius:6px;font-size:10px;color:var(--ink2);background:var(--surface);opacity:.92;z-index:2}
 .mapctl.left{left:10px;right:auto;flex-direction:column-reverse}
 .mapctl button{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 84%,transparent);color:var(--ink);font-size:1.125rem;line-height:1;padding:0;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 1px 5px rgba(15,23,32,.2)}
@@ -6152,7 +6162,11 @@ function viewMap(){
   return `<div class="stack"><div class="mapwrap ball" id="mapwrap"><canvas id="mapgl" aria-hidden="true"></canvas>
 <svg id="mappins" role="group" aria-label="Dive locations"></svg>
 <a id="mapcredit" hidden target="_blank" rel="noopener noreferrer"></a>
-${!PICK&&nativePlugin('SlateWhere')?`<div class="mapctl layers"><button id="map-layers" data-act="map-layers" aria-haspopup="menu" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 8 12 3 22 8 12 13Z M2 12l10 5 10-5 M2 16l10 5 10-5"/></svg></button></div>`:''}
+${!PICK&&nativePlugin('SlateWhere')?`<div class="mapctl layers zoom-pill"><button id="map-layers" data-act="map-layers" aria-expanded="false" aria-controls="map-options" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 8 12 3 22 8 12 13Z M2 12l10 5 10-5 M2 16l10 5 10-5"/></svg></button>
+<div class="sw" id="map-options" role="group" aria-label="Map layers" inert>
+<button class="btn" data-act="map-layer" data-layer="slate">Slate</button>
+<button class="btn" data-act="map-layer" data-layer="satellite">Satellite</button>
+</div></div>`:''}
 <div class="mapctl"><button data-act="map-locate" aria-label="Go to my location">${locationPointer()}</button><div class="zoom-pill"><button data-act="map-zoom" data-z="1" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-act="map-zoom" data-z="-1" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button></div><button data-act="map-fit" aria-label="Home: show all places"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></button></div><div class="mapctl left"><button id="map-link" data-act="site-linkall" aria-label="Review site matches" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg></button><div class="zoom-pill tpill"><button data-act="map-trail" id="mtrail" aria-label="Show trip trail" aria-pressed="${MAPV.trail}" class="${MAPV.trail?'on':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="1.8"/><circle cx="18.5" cy="6.5" r="1.8"/><path d="M7.3 17.5H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-5h6.7" stroke-dasharray="2 3"/></svg></button>${M.visits.length>1?`<button data-act="map-play" id="mplay" aria-label="Replay your travels" aria-pressed="false">${MAPICO.play}</button>`:''}</div></div><div class="mapcap" id="mapcap" aria-live="polite"></div><div id="mappanel"></div><div id="mapfoot"></div>${PICK?`<div id="mpick" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 29s10-9.2 10-16.6A10 10 0 0 0 2 12.400C2 19.800 12 29 12 29z"/><circle cx="12" cy="12.400" r="3.600"/></svg></div><output id="mpickll" aria-live="polite"></output><button id="mphere" data-act="map-here" aria-label="Go to my location">${locationPointer()}</button>`:''}</div>
 <div id="mapunplaced"></div></div>`;
 }
@@ -6396,15 +6410,31 @@ const satellite={key:'',timer:0,image:null,serial:0};
 function satelliteClear(){
   clearTimeout(satellite.timer);satellite.serial++;satellite.key='';satellite.image=null
 }
-function mapLayerMenu(el){
-  const sat=!!S.settings.satellite;
-  openPop('Map layers',[['slate','Slate',!sat],['satellite','Satellite',sat]].map(([id,label,on])=>
-    `<button role="menuitemradio" aria-checked="${on}" data-act="map-layer" data-layer="${id}"><span class="mdl">${label}</span><b class="pchk">${on?'✓':''}</b></button>`).join(''),el)
+function mapLayers(open){
+  const btn=$('#map-layers');if(!btn)return;
+  const wrap=btn.parentElement,options=$('#map-options');
+  clearTimeout(wrap.collapse);
+  wrap.classList.toggle('expanded',open);
+  btn.setAttribute('aria-expanded',String(open));
+  btn.inert=open;options.inert=!open;
+  if(open){
+    thumbs(false,null,wrap);
+    options.querySelector('.on').focus({preventScroll:true})
+  }else btn.focus({preventScroll:true})
 }
+document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('.layers')&&$('.layers.expanded'))mapLayers(false)
+},true);
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&$('.layers.expanded')){e.stopPropagation();mapLayers(false)}
+},true);
 function satelliteDraw(v,c){
   const plugin=S.settings.satellite&&!PICK&&!MAPV.play&&nativePlugin('SlateWhere');
   const btn=$('#map-layers'),active=!!plugin;
-  if(btn){btn.classList.toggle('on',active);btn.setAttribute('aria-label',active?'Map layers, Satellite':'Map layers, Slate')}
+  if(btn&&btn.getAttribute('aria-label')!==(active?'Map layers, Satellite':'Map layers, Slate')){
+    for(const b of $$('#map-options button'))b.classList.toggle('on',(b.dataset.layer==='satellite')===active);
+    if(btn.parentElement.classList.contains('expanded'))thumbs(false,null,btn.parentElement);
+    btn.classList.toggle('on',active);btn.setAttribute('aria-label',active?'Map layers, Satellite':'Map layers, Slate')}
   const lat=v.p0*180/Math.PI,lon=v.l0*180/Math.PI;
   // Keep the globe at wide scales where flat imagery would no longer line up with its pins.
   if(!plugin||v.s>.055||Math.abs(lat)>79||!navigator.onLine||document.hidden){
@@ -9948,9 +9978,13 @@ const ACT={
   'map-here':()=>hereNow().then(p=>{if(!p){hereState().then(s=>{HERE.state=s;toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable')});return}
     if(PICK){PICK.moved=1;mapFly(mX(p.lon),mY(p.lat),2,1100)}}),
   'map-zoom':el=>{const w=$('#mapwrap');mapZoomAt(+el.dataset.z>0?1.7:1/1.7,w.clientWidth/2,w.clientHeight/2-52)},
-  'map-layers':mapLayerMenu,
+  'map-layers':()=>mapLayers(true),
   'map-layer':el=>{
-    closePop();S.settings.satellite=el.dataset.layer==='satellite';save();satelliteClear();mapPaint();
+    const wrap=el.closest('.layers'),sat=el.dataset.layer==='satellite';
+    clearTimeout(wrap.collapse);
+    wrap.collapse=setTimeout(()=>{if(wrap.isConnected)mapLayers(false)},motionOK()?320:0);
+    if(!!S.settings.satellite===sat)return;
+    S.settings.satellite=sat;save();satelliteClear();mapPaint();
     if(S.settings.satellite){
       if(!navigator.onLine)toast('Offline. Showing Slate');
       else if(!satellite.key)toast('Zoom in for satellite')
