@@ -221,8 +221,16 @@ test('San Juan search finds five distinct Curaçao sites', () => {
   assert.equal(sites.search(catalog,'Boka Grandi','curacao')[0].name,'Playa San Juan');
 });
 test('offline island paths and labels use the same coordinates as Explore', () => {
-  for (const [key, town] of [['curacao','Willemstad'],['bonaire','Kralendijk']]) {
-    const {bounds:[west,south,east,north],paths,labels,coastline} = require('../'+key+'.json');
+  const areas = require('../maps/index.json');
+  for(const site of sites.search(catalog)){
+    const [lat,lon]=site.at||[site.lat,site.lon];
+    const matches=Object.values(areas).filter(([w,s,e,n])=>lon>=w && lon<=e && lat>=s && lat<=n);
+    assert.equal(matches.length,1,site.name);
+  }
+  for (const [key,bounds] of Object.entries(areas)) {
+    const data = require('../maps/'+key+'.json');
+    assert.deepEqual(data.bounds,bounds);
+    const {bounds:[west,south,east,north],paths,labels,coastline} = data;
     assert.ok(!paths.coastline && coastline.endsWith('z'));
     for (const ring of coastline.slice(0,-1).split('z')) {
       const offsets=ring.match(/-?\d+/g).map(Number);
@@ -234,17 +242,24 @@ test('offline island paths and labels use the same coordinates as Explore', () =
       }
       assert.deepEqual([x,y],offsets.slice(0,2));
     }
-    for (const layer of ['major','local','access','reef']) {
+    assert.ok(paths.local?.length && paths.access?.length);
+    for (const layer of Object.keys(paths)) {
       assert.ok(paths[layer].length);
       for (const line of paths[layer]) {
         assert.ok(line.length>=4 && line.length%2===0);
         assert.ok(line.every(Number.isSafeInteger));
+        for(let i=0;i<line.length;i+=2){
+          assert.ok(line[i]>=0 && line[i]<=Math.round((east-west)*1e5),key);
+          assert.ok(line[i+1]>=0 && line[i+1]<=Math.round((north-south)*1e5),key);
+        }
       }
     }
-    assert.ok(labels.some(([,name])=>name===town));
+    assert.ok(labels.length);
+    if(key==='curacao'||key==='bonaire')assert.ok(labels.some(([,name])=>name===(key==='curacao'?'Willemstad':'Kralendijk')));
     assert.ok(labels.every(([,name,x,y])=>name && west<=x && x<=east && south<=y && y<=north));
+    if(key!=='curacao' && key!=='bonaire')continue;
     const near = sites.search(catalog,'',key).some(s=>paths.major.some(line=>
       Math.hypot(s.lon-west-line[0]/1e5,s.lat-south-line[1]/1e5)<.01));
-    assert.ok(near);
+    assert.ok(near,key);
   }
 });

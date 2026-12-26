@@ -6307,7 +6307,14 @@ function mapGlobe(v){
      if(!SHORE.regs)shoreFetch().then(redo);
      else for(const r of SHORE.regs){const lon0=r.x0/20-180,lon1=r.x1/20-180,lat0=84-r.y0/20,lat1=84-r.y1/20;
        if(!near((lon0+lon1)/2,(lat0+lat1)/2,Math.hypot(lon1-lon0,lat0-lat1)/2*K))continue;
-       piece(lon0,lat0,lon1,lat1,islandMaps.get(r.k)?.rings||shoreRings(r),1.5*v.s/20,true)}}}
+       piece(lon0,lat0,lon1,lat1,shoreRings(r),1.5*v.s/20,true)}
+     // A detailed map can span several catalog regions. Replace their coarse fills together.
+     for(const data of v.areas||[]){
+       const [west,south,east,north]=data.bounds;
+       piece(west,north,east,south,data.rings,1.5*v.s/20,true)
+     }
+   }
+  }
   if(small){const sh=c.createRadialGradient(X0-R*.3,Y0-R*.4,R*.5,X0,Y0,R*1.02);sh.addColorStop(0,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.22)');
     c.globalAlpha=g*g;c.fillStyle=sh;c.fillRect(X0-R,Y0-R,2*R,2*R);c.globalAlpha=1}
   c.restore();
@@ -6321,9 +6328,35 @@ function chipW(t){   // how wide a name is in a chip, measured in the chip's own
   return CHIPCX.measureText(t).width}
 /* Offline Explore details. Bucket short paths so a close view need not stroke an island's entire road network. */
 const islandMaps=new Map();
+let islandIndex=null;
+function visibleAreas(v){
+  if(v.s>.045)return [];
+  if(!islandIndex){
+    islandIndex=[];
+    fetch('maps/index.json').then(r=>r.json()).then(index=>{
+      islandIndex=Object.entries(index);
+      if($('#mapwrap'))mapPaint()
+    }).catch(()=>{islandIndex=null});
+    return []
+  }
+  const lon=v.l0*180/Math.PI,lat=v.p0*180/Math.PI;
+  const dx=v.pw*v.s*v.kx/40,dy=(v.ph+104)*v.s/40,visible=[];
+  for(const [key,[west,south,east,north]] of islandIndex){
+    if(west>lon+dx||east<lon-dx||north<lat-dy||south>lat+dy)continue;
+    const area=islandMaps.get(key);
+    if(!area){islandLoad(key);continue}
+    if(area.layers)visible.push(area)
+  }
+  // Keep the current maps and a small number of recent neighbors in memory.
+  for(const [key,area] of islandMaps){
+    if(islandMaps.size<=3)break;
+    if(!visible.includes(area)&&area.layers)islandMaps.delete(key)
+  }
+  return visible
+}
 function islandLoad(key){
   const data={};islandMaps.set(key,data);
-  fetch(key+'.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(({bounds,paths,labels,coastline})=>{
+  fetch('maps/'+key+'.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(({bounds,paths,labels,coastline})=>{
     const layers={};
     for(const [kind,lines] of Object.entries(paths)){
       const groups=new Map();
@@ -6350,11 +6383,7 @@ function islandDraw(v,c,boxes,hit){
   if(v.s>.045)return false;
   const lon=v.l0*180/Math.PI,lat=v.p0*180/Math.PI;
   let drew=false;
-  for(const [key,x,y] of [['curacao',-68.97,12.18],['bonaire',-68.31,12.16]]){
-    if(Math.abs(x-lon)>.34+v.pw*v.s/38||Math.abs(y-lat)>.24+(v.ph+104)*v.s/40)continue;
-    const data=islandMaps.get(key);
-    if(!data){islandLoad(key);continue}
-    if(!data.layers)continue;
+  for(const data of v.areas){
     const [west,south,east,north]=data.bounds;
     const scale=.0002/v.s,sx=scale*v.c0,ox=v.pw/2+(west-lon)*20*v.c0/v.s,oy=v.ph/2-52+(lat-south)*20/v.s;
     if(ox>v.pw||oy<0||ox+(east-west)*1e5*sx<0||oy-(north-south)*1e5*scale>v.ph)continue;
@@ -6374,7 +6403,11 @@ function islandDraw(v,c,boxes,hit){
     const limits={town:.045,village:.026,district:.004,beach:.009,landmark:.004,parking:.0025};
     c.save();c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
     const ink=getComputedStyle(c.canvas).getPropertyValue('--ink2').trim();
-    const sites=CAT.reg?.[key]?.sites||[],lots=[];
+    if(CAT.data&&data.catalog!==CAT.data){
+      data.catalog=CAT.data;
+      data.sites=CAT.data.sites.filter(q=>q.lon>=west&&q.lon<=east&&q.lat>=south&&q.lat<=north)
+    }
+    const sites=data.sites||[],lots=[];
     for(const [kind,label,lng,lt] of data.labels){
       if(v.s>limits[kind])continue;
       const [X,Y]=mapXY(lng,lt,v);
@@ -6474,6 +6507,7 @@ window.addEventListener('online',mapNetworkChange);
 function mapPaint(){
   const v=mapClamp();if(!v)return;const m=MAPV,M=m.M;if(!M)return;if(PICK)pickShow();
   const wrap=$('#mapwrap');m.lastR=v.R;
+  v.areas=visibleAreas(v);
   mapGlobe(v);
   const ps=$('#mappins');ps.setAttribute('viewBox',`0 0 ${v.pw} ${v.ph}`);
   const rad=n=>Math.min(14,Math.max(5,4+1.4*Math.sqrt(n)));
@@ -8127,7 +8161,7 @@ function aboutHtml(){
 <p><b>Feed.</b> Only the author and their buddies can read posts and comments or see reactions. Profile IDs and activity times are public.</p>
 <p>Feed privacy applies to past and future posts. Editing a shared dive updates its post until you remove it from the feed.</p>
 <p><b>Location.</b> You can allow location access during setup or later for nearby dive sites, local forecasts, and emergency numbers.</p>
-<p><b>Maps.</b> Slate roads work offline in Curaçao and Bonaire. Satellite view requests the map area and a small margin from Apple for smoother panning. Slate draws pins locally. Tapping Google Maps shares the selected coordinates with Google Maps.</p>
+<p><b>Maps.</b> Slate includes offline maps for all destinations in the site directory. Satellite view requests the map area and a small margin from Apple for smoother panning. Slate draws pins locally. Tapping Google Maps shares the selected coordinates with Google Maps.</p>
 <p><b>Conditions.</b> For forecasts, Slate sends Open-Meteo a location rounded to about 5 km. For past conditions, it includes the dive date. Choosing My location uses your rounded position.</p>
 <p><b>Files.</b> Selected photos may download from iCloud. You choose where backups and exports go.</p>
 <p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
