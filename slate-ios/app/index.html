@@ -5930,8 +5930,9 @@ function viewDive(d){
   const lb=loggedBuddies(d),gp=an?grpProfiles(d):[],SN=shortNames([...lb.map(b=>b.name),...gp.map(x=>x.name),profOwner(d)]);
   const budPill=b=>b.id&&budNames().includes(b.id)?
     `<button type="button" class="otag p on" data-u="${esc(b.id)}" aria-label="${esc(b.name)}">${buddyAvatar(b.name,BUD.divers.get(b.id)?.photo)}${esc(SN.get(b.name))}</button>`:`<span class="otag p off" role="listitem" title="${esc(b.name)}">${buddyAvatar(b.name)}${esc(SN.get(b.name))}</span>`;
-  const lcN=n=>String(n||"").trim().toLowerCase(),sameBud=(b,x)=>(b.id&&b.id===x.key)||lcN(b.name)===lcN(x.name);
-  const bl=an?[]:lb.map(budPill);   // with a chart, buddies sit in its key under it
+  // Sort the labels only. Each line keeps its original chart index and color.
+  const order=(a,b)=>Number(!!b.id)-Number(!!a.id)||a.name.trim().localeCompare(b.name.trim(),'en',{sensitivity:'base'});
+  const bl=an?[]:lb.sort(order).map(budPill);
   /* every figure on the overview is set the same way: the number, its name under it, three to a row */
   const st=stBox;
   const facts=[[tempTxt,'Water'+dcEd(d,'tMin')],ENTRYI[d.entry]?[entryIcon(d.entry),'',1]:[gasUsedTxt,'Gas used'],[si!=null?fLong(si):'','Surface int.']].map(([v,k,h])=>h?`<div class="ent">${v}</div>`:v&&v!=='–'?st(esc(String(v)),k):st('–',k,'na')).join('');   // how the dive began, when it is known, in place of the gas
@@ -5943,11 +5944,21 @@ function viewDive(d){
   let profile='',tiles='';
   if(an){
     const pc=profChart(an,d);
-    const buddies=grpProfiles(d);
-    const traced=buddies.map((x,i)=>{const b=lb.find(b=>sameBud(b,x)),id=b?.id||x.key,ph=BUD.divers.get(id)?.photo;
-      return `<button type="button" class="otag p ring" style="--ring:${x.color}"${id&&budNames().includes(id)?` data-u="${esc(id)}"`:''} data-act="buddy-line" data-b="${i}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}" aria-label="${esc(x.name)}">${buddyAvatar(x.name,ph)}${esc(SN.get(x.name)||x.name)}</button>`});
-    const rest=lb.filter(b=>!buddies.some(x=>sameBud(b,x))).map(budPill);
-    const buddyKey=traced.length||rest.length||d.buddyProf?`<div class="otags buddy-key" role="group" aria-label="Buddies">${d.buddyProf?`<span class="otag ring" style="--ring:var(--accent)">${esc(SN.get(profOwner(d))||profOwner(d))}</span>`:''}${traced.join('')}${rest.join('')}</div>`:''   // a buddy's name shows or hides their line
+    const entries=lb.map(b=>({...b,html:budPill(b)}));
+    const addLabel=(id,name,html)=>{
+      const match=entries.find(b=>id&&b.id?id===b.id:b.name.trim().toLowerCase()===name.trim().toLowerCase());
+      if(match)Object.assign(match,{id:id||match.id,name,html});
+      else entries.push({id,name,html})
+    };
+    gp.forEach((x,i)=>{
+      const id=x.id||lb.find(b=>b.name===x.name)?.id,ph=BUD.divers.get(id)?.photo;
+      addLabel(id,x.name,`<button type="button" class="otag p ring" style="--ring:${x.color}"${id&&budNames().includes(id)?` data-u="${esc(id)}"`:''} data-act="buddy-line" data-b="${i}" data-n="${esc(x.name)}" aria-pressed="${!BHIDE.has(x.name)}" aria-label="${esc(x.name)}">${buddyAvatar(x.name,ph)}${esc(SN.get(x.name)||x.name)}</button>`)
+    });
+    if(d.buddyProf){
+      const name=profOwner(d);
+      addLabel(d.profBy?.id,name,`<span class="otag ring" style="--ring:var(--accent)">${esc(SN.get(name)||name)}</span>`)
+    }
+    const buddyKey=entries.length?`<div class="otags buddy-key" role="group" aria-label="Buddies">${entries.sort(order).map(b=>b.html).join('')}</div>`:'';
     const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
     const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,an.maxAsc>10?['var(--amber)','> '+fD(10,0)+'/min']:null,hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
     profile=`<div class="card"><div class="chartwrap"><div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}${leg.length?`<div class="legend plot-key">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>${buddyKey}</div>`;
@@ -12504,12 +12515,12 @@ const profOwner=d=>d.buddyProf?(d.profBy&&d.profBy.name||loggedBuddies(d)[0]?.na
 function grpProfiles(d){
   const start=startMin(d.start),list=[];
   for(const x of Array.isArray(d.buddyTraces)?d.buddyTraces:[])
-    if(x&&Array.isArray(x.samples)&&!list.some(y=>y.key===(x.id||x.name)))list.push({key:x.id||x.name,name:(x.id&&BUD.divers.get(x.id)?.name)||x.name||'Buddy',start:x.start,samples:x.samples});
+    if(x&&Array.isArray(x.samples)&&!list.some(y=>y.key===(x.id||x.name)))list.push({id:x.id,key:x.id||x.name,name:(x.id&&BUD.divers.get(x.id)?.name)||x.name||'Buddy',start:x.start,samples:x.samples});
   return list.flatMap((x,i)=>{
     const color=`var(${BUDDY_COLORS[i%BUDDY_COLORS.length]})`;
     const gap=start&&x.start?x.start-start:0,offset=Math.abs(gap)<=5?gap*60:0;   // a few minutes apart is real; more is their clock
     const points=x.samples.filter(q=>Array.isArray(q)&&Number.isFinite(q[0])&&Number.isFinite(q[1])&&q[0]>=0&&q[1]>=0).map(q=>[q[0]+offset,q[1]]);
-    return points.length>1?[{key:x.key,name:x.name,points,color,opacity:.65}]:[];
+    return points.length>1?[{id:x.id,name:x.name,points,color,opacity:.65}]:[];
   });
 }
 async function diveCardOpen(id){
