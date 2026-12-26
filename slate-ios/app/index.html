@@ -1664,8 +1664,13 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .sitehero{position:relative;height:190px;border-radius:16px;overflow:hidden;background:var(--oc2);border:1px solid var(--line);margin-bottom:12px}
 .sitehero svg{display:block;width:100%;height:100%}
 .sitehero .ld{fill:var(--land);stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.sitehero .nb{fill:var(--surface);stroke:var(--muted);stroke-width:1.6;vector-effect:non-scaling-stroke;opacity:.8}.sitehero .nb.on{fill:var(--accent);stroke:var(--accent);opacity:1}   /* the sites round it: grey until dived */
-.sitehero .me{fill:var(--accent);stroke:#fff;stroke-width:2.5;vector-effect:non-scaling-stroke}
+.sitehero .mark{--mark:color-mix(in srgb,var(--muted) 65%,white);fill:var(--surface);stroke:var(--mark);stroke-width:1.7}
+.sitehero .mark.on{--mark:var(--site);fill:var(--mark);stroke:var(--surface);stroke-width:1.2}
+.sitehero .mark.own{--mark:var(--accent)}
+.sitehero .mark.selected{stroke:none}.sitehero .mark.selected path{stroke:var(--mark);stroke-width:2;stroke-linejoin:round}.sitehero .mark.selected.on path{stroke:var(--surface)}
+.sitehero .mark .eye{fill:var(--mark);stroke:none}
+.sitehero .mark.on .eye{fill:var(--surface)}
+
 .srows{margin-top:6px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));column-gap:28px}
 .srow{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 2px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
 .srow b{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -6470,14 +6475,34 @@ ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,sheet?5:999).map
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${siteNm(q)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}${!sheet&&mine.length?` · <u>${mine.length} ${mine.length===1?'dive':'dives'}</u>`:''}</span>${akaH}</div>${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
 ${sheet?own+acts:acts+(mine.length?`<div class="more">${own}</div>`:'')}</div>`;
 }
+// Draw the same markers over regional charts, world coastlines, and saved custom maps.
+function siteMarkers(site,custom,W,H,X,Y){
+  const dived=new Set(),moved=CAT.data?.moved||{};
+  for(const d of S.dives)if(d.siteMatch)dived.add(moved[d.siteMatch.id]||d.siteMatch.id);
+  const mine=ownSites(),dots=[],cx=W/2,cy=H/2;
+  const style=(own,on)=>'mark'+(own?' own':'')+(on?' on':'');
+  function neighbor(o,own){
+    if((own===custom&&o.id===site.id)||o.lat==null||o.lon==null)return;
+    const x=X(o),y=Y(o);
+    if(!(x>=-5&&x<=W+5&&y>=-5&&y<=H+5)||Math.hypot(x-cx,y-cy)<6)return;
+    const on=own?o.n:dived.has(o.id);
+    dots.push({on:!!on,svg:`<circle class="${style(own,on)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4"/>`})
+  }
+  for(const q of CAT.data?.sites||[])neighbor(q,false);
+  for(const e of mine)neighbor(e,true);
+  const on=custom?mine.find(e=>e.id===site.id)?.n:dived.has(site.id);
+  return dots.sort((a,b)=>a.on-b.on).map(d=>d.svg).join('')+
+    `<g class="${style(custom,on)} selected" transform="translate(${cx} ${cy})">${mpin(2.15,'me')}</g>`
+}
 function satFill(){
   /* a site's own picture is a chart of the shore round it, about four miles across, with its neighbours: sharp at any size */
   const cs=$$('.sitehero:is([data-id],[data-sid]):not(.ok)');if(!cs.length)return;
   if(!SHORE.regs){shoreFetch().then(t=>{if(t)satFill()});return}
-  cs.forEach(el=>{const o=el.dataset.sid&&S.sites.find(x=>x.id===el.dataset.sid);if(o){if(el.clientWidth)spicDraw(el,o);return}const q=catSite(el.dataset.id),r=q&&SHORE.regs.find(x=>x.k===q.region),W=el.clientWidth,H=el.clientHeight;if(!W)return;if(!r||q.lon<r.x0/20-180||q.lon>r.x1/20-180||q.lat>84-r.y0/20||q.lat<84-r.y1/20){satWorld(el,q,W,H);return}   // beyond the destinations' own charts: the world's coast
-    const U=2000,X=c=>(mX(c.lon)-r.x0)*U,Y=c=>(mY(c.lat)-r.y0)*U,w=2400,h=w*H/W,px=w/W;
+  cs.forEach(el=>{const o=el.dataset.sid&&S.sites.find(x=>x.id===el.dataset.sid);if(o){if(el.clientWidth)spicDraw(el,o);return}const q=catSite(el.dataset.id)||S.dives.find(d=>d.siteMatch?.id===el.dataset.id)?.siteMatch;if(!q)return;const r=SHORE.regs.find(x=>x.k===q.region),W=el.clientWidth,H=el.clientHeight;if(!W)return;if(!r||q.lon<r.x0/20-180||q.lon>r.x1/20-180||q.lat>84-r.y0/20||q.lat<84-r.y1/20){satWorld(el,q,W,H);return}   // beyond the destinations' own charts: the world's coast
+    const U=2000,X=c=>(mX(c.lon)-r.x0)*U,Y=c=>(mY(c.lat)-r.y0)*U,w=2400,px=w/W;
     el.classList.add('ok');
-    el.innerHTML=`<svg viewBox="${(X(q)-w/2).toFixed(0)} ${(Y(q)-h/2).toFixed(0)} ${w} ${h.toFixed(0)}" aria-hidden="true"><path class="ld" d="${r.d}"/>${(catRegs()[q.region]||{sites:[]}).sites.filter(o=>o!==q&&Math.abs(X(o)-X(q))<w&&Math.abs(Y(o)-Y(q))<h).map(o=>`<circle class="nb${DIVEDIDS().has(o.id)?' on':''}" cx="${X(o).toFixed(0)}" cy="${Y(o).toFixed(0)}" r="${(3.5*px).toFixed(1)}"/>`).join('')}<circle class="me" cx="${X(q).toFixed(0)}" cy="${Y(q).toFixed(0)}" r="${(7.5*px).toFixed(1)}"/></svg>`});
+    const marks=siteMarkers(q,false,W,H,o=>W/2+(X(o)-X(q))/px,o=>H/2+(Y(o)-Y(q))/px);
+    el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true"><path class="ld" transform="translate(${W/2} ${H/2}) scale(${1/px}) translate(${-X(q)} ${-Y(q)})" d="${r.d}"/>${marks}</svg>`});
 }
 const BOOKBACK=()=>BOOK.from?'<button class="btn ghost" data-act="book-back">Back</button>':'';
 function siteSheet(id,fromBook){BOOK.from=!!fromBook;
@@ -6487,16 +6512,15 @@ function siteSheet(id,fromBook){BOOK.from=!!fromBook;
   satFill();
 }
 /* the picture of a site no destination's chart covers, from the coast the map draws close in: the same four miles across */
-async function satWorld(el,q,W,H){
+async function satWorld(el,q,W,H,custom=false){
   el.classList.add('ok');const lat=+q.lat,lon=+q.lon,kx=111.32*Math.cos(lat*Math.PI/180),s=W/6.4,dpr=Math.min(2,devicePixelRatio||1);
   const V={W,H,s,kx,lat,lon,px:W/2,py:H/2,dLon:(W/2+10)/s/kx,dLat:(H/2+10)/s/110.57};
   const paths=await cndLandPaths(V).catch(()=>[]);if(!el.isConnected)return;
   const c=document.createElement('canvas');c.width=W*dpr;c.height=H*dpr;c.style.cssText='position:absolute;inset:0;width:100%;height:100%';
   const x=c.getContext('2d'),cs=getComputedStyle(el);x.scale(dpr,dpr);cndLandDraw(x,V,paths,cs.getPropertyValue('--land').trim()||'#fff',cs.getPropertyValue('--coast').trim()||'#999');
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" style="position:relative"><circle class="me" cx="${W/2}" cy="${H/2}" r="7.5"/></svg>`;el.prepend(c)}
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" style="position:relative">${siteMarkers(q,custom,W,H,o=>W/2+(o.lon-lon)*kx*s,o=>H/2-(o.lat-lat)*110.57*s)}</svg>`;el.prepend(c)}
 /* Each of your sites has its picture made once, when it is made or moved, and kept on the phone with the logbook: the land and its
    coast as two masks, coloured as they are shown, so they suit the light and the dark alike */
-const DIVEDIDS=()=>new Set(S.dives.map(d=>d.siteMatch&&d.siteMatch.id).filter(Boolean));   // the listed sites you have dived
 const SPIC={idx:null,busy:false,t:0,again:false};
 const spicKey=e=>'sitepic:'+e.id+'|'+(+e.lat).toFixed(5)+'|'+(+e.lon).toFixed(5);
 const SPW=640,SPH=320,SPKM=6.4;   // a picture 6.4 km across, drawn twice as fine as it is shown
@@ -6519,7 +6543,7 @@ setTimeout(spicSync,8000);
 async function spicDraw(el,e){
   el.classList.add('ok');const k=spicKey(e);
   let p=await kvGet(k);if(!p){p=await spicMake(e);if(p&&IDBX.db){kvSet(k,p);if(SPIC.idx){SPIC.idx.add(k);kvSet('sitepics',[...SPIC.idx])}}}
-  if(!el.isConnected)return;if(!p){el.classList.remove('ok');return}
+  if(!el.isConnected)return;if(!p){return satWorld(el,e,el.clientWidth,el.clientHeight,true)}
   const W=el.clientWidth,H=el.clientHeight,dpr=Math.min(2,devicePixelRatio||1),f=Math.max(W/p.w,H/p.h),dw=p.w*f,dh=p.h*f;
   const img=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=src});
   const [L,C]=await Promise.all([img(p.land),img(p.coast)]);if(!el.isConnected||!L)return;
@@ -6527,8 +6551,7 @@ async function spicDraw(el,e){
   const out=tint(L,cs.getPropertyValue('--land').trim()||'#fff');if(C){const o=out.getContext('2d');o.setTransform(1,0,0,1,0,0);o.globalCompositeOperation='source-over';o.drawImage(tint(C,cs.getPropertyValue('--coast').trim()||'#999'),0,0)}
   out.style.cssText='position:absolute;inset:0;width:100%;height:100%';
   const lat=+e.lat,lon=+e.lon,kx=111.32*Math.cos(lat*Math.PI/180),s=p.w/p.km*f,X=o=>W/2+(o.lon-lon)*kx*s,Y=o=>H/2-(o.lat-lat)*110.57*s;
-  const nb=CAT.data?CAT.data.sites.filter(o=>o.lat!=null&&Math.abs(X(o)-W/2)<W/2+8&&Math.abs(Y(o)-H/2)<H/2+8&&(X(o)-W/2)**2+(Y(o)-H/2)**2>36):[];   // the listed sites round it
-  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" style="position:relative">${nb.map(o=>`<circle class="nb${DIVEDIDS().has(o.id)?' on':''}" cx="${X(o).toFixed(1)}" cy="${Y(o).toFixed(1)}" r="3.5"/>`).join('')}<circle class="me" cx="${W/2}" cy="${H/2}" r="7.5"/></svg>`;el.prepend(out)}
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true" style="position:relative">${siteMarkers(e,true,W,H,X,Y)}</svg>`;el.prepend(out)}
 /* One of your own sites, as the site list's are shown: its picture, your dives there, and the ways on */
 function showOwnMap(e){
   closeSheet();mapStop(true);
