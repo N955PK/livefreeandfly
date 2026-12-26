@@ -1,4 +1,4 @@
-# Slate for iPhone | Free launch
+# Slate Dive Log for iPhone | Free launch
 
 Prepared for source version 1.0.8 (build 7). Check the version and last uploaded build in App Store Connect before archiving. The native target is iPhone only, with iOS 15 as its deployment target. The Node package version is unrelated.
 
@@ -11,11 +11,11 @@ Prepared for source version 1.0.8 (build 7). Check the version and last uploaded
 
 ## App Store Connect
 
-Use [My Apps](https://appstoreconnect.apple.com/apps). Reuse the existing app if present. Otherwise choose New App, iOS, English (U.S.), registered bundle ID `org.livefreeandfly.slate`, internal SKU `SLATE-IOS-001` if unused. Confirm the name is available. Choose Sports, optionally Travel, and Free in Pricing and Availability. Use manual release for the first version. Select only intended storefronts. Complete account agreements, EU trader status, content rights, age rating, and any territorial declarations. Free distribution is covered by the Developer Program license. Paid distribution or in-app purchases require further agreements and setup.
+Open [My Apps](https://appstoreconnect.apple.com/apps) → **Slate Dive Log** → TestFlight. Keep the existing SKU and bundle ID `org.livefreeandfly.slate`. Verify that the processed build is eligible for App Store distribution and includes the release changes, especially the privacy manifest. If so, select it on the matching App Store version. If a replacement is needed, increment the build number, upload, and retest. Confirm the English (U.S.) listing. Choose Sports, optionally Travel, and Free in Pricing and Availability. Use manual release for the first version. Select only intended storefronts. Complete account agreements, EU trader status, content rights, age rating, and any territorial declarations. Free distribution is covered by the Developer Program license. Paid distribution or in-app purchases require further agreements and setup.
 
 Use the latest supported stable Xcode. [Current upload rules](https://developer.apple.com/news/upcoming-requirements/) require Xcode 26 and the iOS 26 SDK or newer. [Apple lists iOS 27 SDK requirements for April 2027](https://developer.apple.com/app-store/submitting/). Recheck on upload day.
 
-On the Mac, from a clean checkout on main, use Node 22 or later.
+For a replacement build on the Mac, from a clean checkout on main, use Node 22 or later.
 
 ```sh
 cd slate-ios
@@ -30,7 +30,7 @@ Select the App target and team. Check signing, version, unique build number, ico
 
 ### Name
 
-Slate: Dive Logbook
+Slate Dive Log
 
 ### Subtitle
 
