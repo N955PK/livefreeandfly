@@ -384,6 +384,21 @@ class SlateViewController: CAPBridgeViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Keep touches starting on the home indicator out of WKWebView. iOS still
+        // owns its system gestures. Leave the bottom edge of the floating tabs usable.
+        let homeEdge = UIView()
+        homeEdge.translatesAutoresizingMaskIntoConstraints = false
+        homeEdge.accessibilityElementsHidden = true
+        view.addSubview(homeEdge)
+        let edgeHeight = homeEdge.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: 10)
+        edgeHeight.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            homeEdge.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            homeEdge.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            homeEdge.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            homeEdge.heightAnchor.constraint(greaterThanOrEqualToConstant: 0),
+            edgeHeight
+        ])
         guard let launch = UIStoryboard(name: "LaunchScreen", bundle: nil).instantiateInitialViewController()?.view else { return }
         launch.frame = view.bounds
         launch.autoresizingMask = [.flexibleWidth, .flexibleHeight]

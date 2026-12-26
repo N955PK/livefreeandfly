@@ -46,6 +46,8 @@
 .mapwrap.drag .mp-trail{animation-play-state:paused}
 #mappins{z-index:1;pointer-events:none}.pin{pointer-events:auto}
 .mapctl{position:absolute;right:10px;bottom:calc(115px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px;z-index:3}
+.mapctl.layers{top:10px;bottom:auto}
+#mapcredit{position:absolute;top:5px;left:6px;padding:3px 5px;border-radius:6px;font-size:10px;color:var(--ink2);background:var(--surface);opacity:.92;z-index:2}
 .mapctl.left{left:10px;right:auto;flex-direction:column-reverse}
 .mapctl button{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 84%,transparent);color:var(--ink);font-size:1.125rem;line-height:1;padding:0;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 1px 5px rgba(15,23,32,.2)}
 .mapctl button.txt{font-size:.75rem;font-weight:700}.mapctl button.on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
@@ -6149,6 +6151,8 @@ function viewMap(){
   PGB={actions:discSwitch(),icon:pageMenu('map')?`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Map actions">${ICON.dots}</button>`:'',pills:M.groups.length||CAT.data?'<div class="mapbar" id="mapchips"></div>':''};
   return `<div class="stack"><div class="mapwrap ball" id="mapwrap"><canvas id="mapgl" aria-hidden="true"></canvas>
 <svg id="mappins" role="group" aria-label="Dive locations"></svg>
+<a id="mapcredit" hidden target="_blank" rel="noopener noreferrer"></a>
+${!PICK&&nativePlugin('SlateWhere')?`<div class="mapctl layers"><button id="map-layers" data-act="map-layers" aria-haspopup="menu" aria-label="Map layers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2 8 12 3 22 8 12 13Z M2 12l10 5 10-5 M2 16l10 5 10-5"/></svg></button></div>`:''}
 <div class="mapctl"><button data-act="map-locate" aria-label="Go to my location">${locationPointer()}</button><div class="zoom-pill"><button data-act="map-zoom" data-z="1" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-act="map-zoom" data-z="-1" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button></div><button data-act="map-fit" aria-label="Home: show all places"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></button></div><div class="mapctl left"><button id="map-link" data-act="site-linkall" aria-label="Review site matches" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg></button><div class="zoom-pill tpill"><button data-act="map-trail" id="mtrail" aria-label="Show trip trail" aria-pressed="${MAPV.trail}" class="${MAPV.trail?'on':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="1.8"/><circle cx="18.5" cy="6.5" r="1.8"/><path d="M7.3 17.5H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-5h6.7" stroke-dasharray="2 3"/></svg></button>${M.visits.length>1?`<button data-act="map-play" id="mplay" aria-label="Replay your travels" aria-pressed="false">${MAPICO.play}</button>`:''}</div></div><div class="mapcap" id="mapcap" aria-live="polite"></div><div id="mappanel"></div><div id="mapfoot"></div>${PICK?`<div id="mpick" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 29s10-9.2 10-16.6A10 10 0 0 0 2 12.400C2 19.800 12 29 12 29z"/><circle cx="12" cy="12.400" r="3.600"/></svg></div><output id="mpickll" aria-live="polite"></output><button id="mphere" data-act="map-here" aria-label="Go to my location">${locationPointer()}</button>`:''}</div>
 <div id="mapunplaced"></div></div>`;
 }
@@ -6312,6 +6316,131 @@ let CHIPCX=null;
 function chipW(t){   // how wide a name is in a chip, measured in the chip's own type
   if(!CHIPCX){CHIPCX=document.createElement('canvas').getContext('2d');CHIPCX.font='650 13px '+getComputedStyle(document.body).fontFamily}
   return CHIPCX.measureText(t).width}
+/* Offline Explore details. Bucket short paths so a close view need not stroke an island's entire road network. */
+const islandMaps=new Map();
+function islandLoad(key){
+  const data={};islandMaps.set(key,data);
+  fetch(key+'.json').then(r=>{if(!r.ok)throw Error();return r.json()}).then(({bounds,paths,labels})=>{
+    const layers={};
+    for(const [kind,lines] of Object.entries(paths)){
+      const groups=new Map();
+      for(const line of lines){
+        const id=Math.floor(line[0]/1500)+100*Math.floor(line[1]/1500);
+        if(!groups.has(id))groups.set(id,{path:new Path2D(),x:Infinity,y:Infinity,X:-Infinity,Y:-Infinity});
+        const g=groups.get(id);
+        for(let i=0;i<line.length;i+=2){
+          const x=line[i],y=line[i+1];
+          g.x=Math.min(g.x,x);g.X=Math.max(g.X,x);g.y=Math.min(g.y,y);g.Y=Math.max(g.Y,y);
+          if(i)g.path.lineTo(x,y);else g.path.moveTo(x,y)
+        }
+      }
+      layers[kind]=Array.from(groups.values())
+    }
+    const rank=['town','village','district','beach','landmark','parking'];
+    labels.sort((a,b)=>rank.indexOf(a[0])-rank.indexOf(b[0]));
+    Object.assign(data,{bounds,layers,labels});
+    if($('#mapwrap'))mapPaint()
+  }).catch(()=>{data.failed=true})
+}
+function islandDraw(v,c,boxes,hit){
+  if(v.s>.045)return false;
+  const lon=v.l0*180/Math.PI,lat=v.p0*180/Math.PI;
+  let drew=false;
+  for(const [key,x,y] of [['curacao',-68.97,12.18],['bonaire',-68.31,12.16]]){
+    if(Math.abs(x-lon)>.34+v.pw*v.s/38||Math.abs(y-lat)>.24+(v.ph+104)*v.s/40)continue;
+    const data=islandMaps.get(key);
+    if(!data){islandLoad(key);continue}
+    if(!data.layers)continue;
+    const [west,south,east,north]=data.bounds;
+    const scale=.0002/v.s,sx=scale*v.c0,ox=v.pw/2+(west-lon)*20*v.c0/v.s,oy=v.ph/2-52+(lat-south)*20/v.s;
+    if(ox>v.pw||oy<0||ox+(east-west)*1e5*sx<0||oy-(north-south)*1e5*scale>v.ph)continue;
+    drew=true;
+    const [,,land,coast,accent]=MAPV.cols;
+    boxes.push([0,0,168,28],[v.pw-72,0,v.pw,72]);
+    c.save();c.translate(ox,oy);c.scale(sx,-scale);c.lineCap=c.lineJoin='round';
+    const stroke=(kind,width,color,alpha)=>{
+      c.strokeStyle=color;c.lineWidth=width/scale;c.globalAlpha=alpha;
+      for(const g of data.layers[kind]||[])if(ox+sx*g.X>=0&&ox+sx*g.x<v.pw&&oy-scale*g.y>=0&&oy-scale*g.Y<v.ph)c.stroke(g.path)
+    };
+    if(v.s<.012){stroke('coastline',1,coast,.9);stroke('reef',1.3,accent,.58)}
+    if(v.s<.004)stroke('access',1,coast,.76);
+    if(v.s<.012)stroke('local',v.s<.004?1.35:.85,coast,.78);
+    stroke('major',v.s<.01?2.2:1.3,coast,1);
+    c.restore();
+    const limits={town:.045,village:.026,district:.004,beach:.009,landmark:.004,parking:.0025};
+    c.save();c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+    const ink=getComputedStyle(c.canvas).getPropertyValue('--ink2').trim();
+    const sites=CAT.reg?.[key]?.sites||[],lots=[];
+    for(const [kind,label,lng,lt] of data.labels){
+      if(v.s>limits[kind])continue;
+      const [X,Y]=mapXY(lng,lt,v);
+      if(X<8||X>v.pw-8||Y<16||Y>v.ph-16)continue;
+      const parking=kind==='parking';
+      if(parking&&(!sites.some(q=>Math.hypot((lng-q.lon)*v.c0,lt-q.lat)<.0032)||
+        lots.some(([x,y])=>Math.hypot(X-x,Y-y)<55)))continue;
+      c.font=(kind==='town'?'650 13px':parking?'700 10px':'500 11px')+' system-ui';
+      const w=c.measureText(label).width/2+6,box=[X-w,Y-11,X+w,Y+11];
+      if(box[0]<0||box[2]>v.pw||boxes.some(b=>hit(b,box)))continue;
+      boxes.push(box);
+      if(parking){lots.push([X,Y]);c.fillStyle=ink;c.beginPath();c.arc(X,Y,7,0,7);c.fill();c.fillStyle=land}
+      else{c.strokeStyle=land;c.lineWidth=3;c.strokeText(label,X,Y);c.fillStyle=ink}
+      c.fillText(label,X,Y)
+    }
+    c.restore()
+  }
+  return drew
+}
+
+/* Ask MapKit only after the view settles. A snapshot belongs to exactly one viewport. */
+const satellite={key:'',timer:0,image:null,serial:0};
+function satelliteClear(){
+  clearTimeout(satellite.timer);satellite.serial++;satellite.key='';satellite.image=null
+}
+function mapLayerMenu(el){
+  const sat=!!S.settings.satellite;
+  openPop('Map layers',[['slate','Slate',!sat],['satellite','Satellite',sat]].map(([id,label,on])=>
+    `<button role="menuitemradio" aria-checked="${on}" data-act="map-layer" data-layer="${id}"><span class="mdl">${label}</span><b class="pchk">${on?'✓':''}</b></button>`).join(''),el)
+}
+function satelliteDraw(v,c){
+  const plugin=S.settings.satellite&&!PICK&&!MAPV.play&&nativePlugin('SlateWhere');
+  const btn=$('#map-layers'),active=!!plugin;
+  if(btn){btn.classList.toggle('on',active);btn.setAttribute('aria-label',active?'Map layers, Satellite':'Map layers, Slate')}
+  const lat=v.p0*180/Math.PI,lon=v.l0*180/Math.PI;
+  // Keep the globe at wide scales where flat imagery would no longer line up with its pins.
+  if(!plugin||v.s>.055||Math.abs(lat)>79||!navigator.onLine||document.hidden){
+    if(satellite.key)satelliteClear();
+    return false
+  }
+  const key=[lat,lon,v.s,v.pw,v.ph].join('/');
+  if(satellite.key!==key){
+    satelliteClear();satellite.key=key;
+    const serial=satellite.serial;
+    satellite.timer=setTimeout(async()=>{
+      let timeout;
+      try{
+        const req=plugin.satellite({lat,lon,width:v.pw,height:v.ph,span:v.pw*v.s*v.kx/20});
+        const result=await Promise.race([req,new Promise((_,reject)=>{timeout=setTimeout(reject,12000)})]);
+        if(serial!==satellite.serial)return;
+        const img=new Image();img.src='data:image/jpeg;base64,'+result.jpeg;await img.decode();
+        if(serial!==satellite.serial)return;
+        satellite.image=img;mapPaint()
+      }catch(_){
+        if(serial!==satellite.serial)return;
+        S.settings.satellite=false;save();satelliteClear();mapPaint();toast('Satellite unavailable. Showing Slate')
+      }finally{clearTimeout(timeout)}
+    },300)
+  }
+  if(!satellite.image)return false;
+  c.drawImage(satellite.image,0,0,v.pw,v.ph);return true
+}
+function mapNetworkChange(){
+  if(!$('#mapwrap')||!S.settings.satellite)return;
+  satelliteClear();mapPaint();if(!document.hidden&&!navigator.onLine)toast('Offline. Showing Slate')
+}
+document.addEventListener('visibilitychange',mapNetworkChange);
+window.addEventListener('offline',mapNetworkChange);
+window.addEventListener('online',mapNetworkChange);
+
 function mapPaint(){
   const v=mapClamp();if(!v)return;const m=MAPV,M=m.M;if(!M)return;if(PICK)pickShow();
   const wrap=$('#mapwrap');m.lastR=v.R;
@@ -6414,6 +6543,14 @@ function mapPaint(){
   // Keep the location dot above clusters so its pulse stays attached to the visible dot.
   let locationPin='';
   if(currentFix()){const [X,Y,f]=mapXY(HERE.at.lon,HERE.at.lat,v);if(f>0)locationPin=`<g class="mme" transform="translate(${X.toFixed(1)} ${Y.toFixed(1)})"><circle class="ring" r="5.25" style="animation-delay:-${(performance.now()%2600/1000).toFixed(2)}s"/><circle class="dot" r="6"/></g>`}   // where you are, pulsing as on the conditions map; the pulse carries on through a repaint
+  const ctx=$('#mapgl').getContext('2d'),sat=satelliteDraw(v,ctx);
+  const credit=$('#mapcredit'),details=!sat&&islandDraw(v,ctx,boxes.concat(lbx),hit);
+  const mode=sat?'apple':details?'osm':'';
+  if(credit.dataset.mode!==mode){
+    credit.dataset.mode=mode;credit.hidden=!mode;
+    credit.textContent=sat?'Apple Maps · Legal':'© OpenStreetMap contributors';
+    credit.href=sat?'https://www.apple.com/legal/internet-services/maps/terms-en.html':'https://www.openstreetmap.org/copyright'
+  }
   // while the map only moves, the pins that are there are moved; they are drawn again only when what they show changes
   const at2=c=>`translate(${c.X.toFixed(1)} ${c.Y.toFixed(1)})`,sig=(farV?'far:':'near:')+cl.map(c=>c.ids.join(',')+(c.sel?'s':'')+(c.lab?'l':'')+c.n+c.label+(c.grp?'g':'')+(c.reg?'r':'')+(c.sm?'m':'')+(c.spot?'p':'')+c.kind).join('|');
   if(sig===m.sig&&ps.children.length===cl.length+2){ps.firstChild.innerHTML=trail+lay;ps.lastChild.innerHTML=locationPin;cl.forEach((c,k)=>{const pin=ps.children[k+1];pin.setAttribute('transform',at2(c));const label=pin.querySelector('.lbl'),rect=pin.querySelector('rect');if(label)label.setAttribute('x',c.labelX);if(rect)rect.setAttribute('x',c.labelX-(c.label.length*7.5+16)/2)});return}
@@ -6789,7 +6926,7 @@ function initMap(){
   let pts=new Map(),pinch=0,raf=0,hist=[],two=false,far=0,st0=[0,0];
   const later=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;mapPaint()})};
   const pos=e=>{const r=wrap.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
-  wrap.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl,#mappanel'))return;if(e.pointerType!=='mouse'&&!pts.size&&e.clientX<=28)return;   // a finger from the screen's left edge goes back, as on every page
+  wrap.addEventListener('pointerdown',e=>{if(e.target.closest('.mapctl,#mappanel,#mapcredit'))return;if(e.pointerType!=='mouse'&&!pts.size&&e.clientX<=28)return;   // a finger from the screen's left edge goes back, as on every page
   if(PICK)PICK.moved=1;if(MAPV.play)mapStop(true);pts.set(e.pointerId,pos(e));far=0;st0=pos(e);hist=[];two=pts.size>1;if(two)MAPV.t++;
     if(pts.size===2){const a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])}wrap.classList.add('drag')});
   const mv=e=>{
@@ -6820,7 +6957,7 @@ function initMap(){
         else m.tap=[p[0],p[1],e.timeStamp]}}
     // let go while moving, the map carries on and eases to a stop
     const a=hist[0],b=hist[hist.length-1],dt=b&&a?b[2]-a[2]:0;
-    if(!two&&dt>8&&e.timeStamp-b[2]<60){let vx=(b[0]-a[0])/dt,vy=(b[1]-a[1])/dt;
+    if(e.type==='pointerup'&&!two&&dt>8&&e.timeStamp-b[2]<60){let vx=(b[0]-a[0])/dt,vy=(b[1]-a[1])/dt;
       if(Math.hypot(vx,vy)>.25){const id=++MAPV.t;let t0=performance.now();
         const glide=now=>{if(id!==MAPV.t||!wrap.isConnected)return;const d=Math.min(40,now-t0),v=mapClamp();t0=now;if(!v)return;
           MAPV.cx-=vx*d*v.s*v.kx;MAPV.cy-=vy*d*v.s;const f=Math.exp(-d/300);vx*=f;vy*=f;mapPaint();if(Math.hypot(vx,vy)>.02)requestAnimationFrame(glide)};
@@ -6843,7 +6980,7 @@ function initMap(){
     else if(d.tab&&e.type==='pointerup'){const i=sh.dets.indexOf(sh.dets.reduce((a,b)=>Math.abs(b-sh.y)<Math.abs(a-sh.y)?b:a));{const y=i>0?sh.dets[i-1]:sh.dets[Math.min(1,sh.dets.length-1)];sheetSet(y,true);sheetFit(y,false)}}};
   sp.addEventListener('click',e=>{if(Date.now()-(MAPV.sheetDrag||0)<350){e.stopPropagation();e.preventDefault()}},true);   // a drag that began on a button is not a press of it
   window.addEventListener('pointermove',smv);window.addEventListener('pointerup',sup);window.addEventListener('pointercancel',sup);
-  MAPV.cleanup=()=>{if(route().name!=='map')MAPV.from=null;window.removeEventListener('pointermove',smv);window.removeEventListener('pointerup',sup);window.removeEventListener('pointercancel',sup);if(MAPV.play){clearTimeout(MAPV.play.timer);MAPV.play=null;MAPV.started=false}MAPV.t++;MAPV.popped=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};
+  MAPV.cleanup=()=>{satelliteClear();if(route().name!=='map')MAPV.from=null;window.removeEventListener('pointermove',smv);window.removeEventListener('pointerup',sup);window.removeEventListener('pointercancel',sup);if(MAPV.play){clearTimeout(MAPV.play.timer);MAPV.play=null;MAPV.started=false}MAPV.t++;MAPV.popped=false;window.removeEventListener('pointermove',mv);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up)};
   wrap.addEventListener('wheel',e=>{if(e.target.closest('#mappanel'))return;e.preventDefault();const [x,y]=pos(e);mapZoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0016)),x,y)},{passive:false});
 }
 window.addEventListener('resize',()=>{if($('#mapwrap')){mapSheet();mapPaint()}});
@@ -7949,6 +8086,7 @@ function aboutHtml(){
 <p><b>Feed.</b> Only the author and their buddies can read posts and comments or see reactions. Profile IDs and activity times are public.</p>
 <p>Feed privacy applies to past and future posts. Editing a shared dive updates its post until you remove it from the feed.</p>
 <p><b>Location.</b> You can allow location access during setup or later for nearby dive sites, local forecasts, and emergency numbers.</p>
+<p><b>Maps.</b> Slate roads work offline in Curaçao and Bonaire. Satellite view requests the visible map area from Apple. Dive pins stay in Slate.</p>
 <p><b>Conditions.</b> For forecasts, Slate sends Open-Meteo a location rounded to about 5 km. For past conditions, it includes the dive date. Choosing My location uses your rounded position.</p>
 <p><b>Files.</b> Selected photos may download from iCloud. You choose where backups and exports go.</p>
 <p><a href="https://livefreeandfly.org/slate/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p></div></details>
@@ -9810,6 +9948,14 @@ const ACT={
   'map-here':()=>hereNow().then(p=>{if(!p){hereState().then(s=>{HERE.state=s;toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable')});return}
     if(PICK){PICK.moved=1;mapFly(mX(p.lon),mY(p.lat),2,1100)}}),
   'map-zoom':el=>{const w=$('#mapwrap');mapZoomAt(+el.dataset.z>0?1.7:1/1.7,w.clientWidth/2,w.clientHeight/2-52)},
+  'map-layers':mapLayerMenu,
+  'map-layer':el=>{
+    closePop();S.settings.satellite=el.dataset.layer==='satellite';save();satelliteClear();mapPaint();
+    if(S.settings.satellite){
+      if(!navigator.onLine)toast('Offline. Showing Slate');
+      else if(!satellite.key)toast('Zoom in for satellite')
+    }
+  },
   'map-fit':()=>mapHome(),
   'map-play':()=>mapPlay(),
   'map-trail':()=>{MAPV.trail=!MAPV.trail;S.settings.mapTrail=MAPV.trail;save();const b=$('#mtrail');b.classList.toggle('on',MAPV.trail);b.setAttribute('aria-pressed',MAPV.trail);mapPaint()},
@@ -9889,6 +10035,7 @@ document.addEventListener('change',e=>{
 });
 $('#imp').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length){if($('#sheetRoot .import-guide'))closeSheet();doImport(fs)}});
 function applyTheme(){const t=S.settings.theme,de=document.documentElement;if(t==='light'||t==='dark')de.setAttribute('data-theme',t);else de.removeAttribute('data-theme');
+  if($('#mapwrap')){MAPV.cols=null;mapPaint()}
   /* the phone takes the color of its top strip from the page's theme color, so keep it equal to the page color the strip paints */
   const bg=getComputedStyle(de).getPropertyValue('--bg').trim();if(bg)document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',bg));
   try{const np=typeof nativePlugin==='function'&&nativePlugin('SlateInbox');if(np&&np.theme)Promise.resolve(np.theme({mode:t==='light'||t==='dark'?t:'auto',bg})).catch(()=>{})}catch(e){}}

@@ -84,6 +84,12 @@ https://livefreeandfly.org/slate/privacy.html
 
 https://livefreeandfly.org/slate/
 
+## Explore map checks
+
+On an iPhone, open Explore and zoom in on Curaçao and Bonaire in airplane mode. Check roads and pins in both themes. With internet access, choose Map layers → Satellite and verify pin alignment, Apple attribution, panning, zooming, and fallback to Slate when connectivity drops. Switch back to Slate. Check that swiping up from the home indicator opens the app switcher without moving the map, starting a replay, or changing tabs.
+
+Satellite uses Apple MapKit to request the visible map area. Slate draws overlays locally. Verify this optional use against the current privacy answers and review the signed archive before submission. Offline island data is © OpenStreetMap contributors under [ODbL 1.0](https://www.openstreetmap.org/copyright). Rebuild with Python, osmium, and shapely using `app/tools/build_island_maps.py` and the Curaçao and Caribbean extracts from [OSM France](https://download.openstreetmap.fr/extracts/central-america/).
+
 ## Age and privacy
 
 Answer the [age questionnaire](https://developer.apple.com/help/app-store-connect/reference/app-information/age-ratings-values-and-definitions/) for the final build. Disclose user content, social communication through comments, and shared locations. Review wellness, safety, emergency, and medical topics against the actual content. No ads, open browsing, gambling, or paid random rewards are intended. Apple calculates regional ratings.

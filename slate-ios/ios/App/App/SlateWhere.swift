@@ -1,4 +1,5 @@
 import CoreLocation
+import MapKit
 import Capacitor
 
 /// Where the phone is, for the emergency numbers where you are and for choosing a dive's site on the map near you.
@@ -9,12 +10,54 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
     public let identifier = "SlateWherePlugin"
     public let jsName = "SlateWhere"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "satellite", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "here", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "watch", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "unwatch", returnType: CAPPluginReturnPromise)
     ]
+
+    private var imagery: MKMapSnapshotter?
+
+    /// Only the visible rectangle goes to MapKit. The web layer draws all pins locally.
+    @objc func satellite(_ call: CAPPluginCall) {
+        guard let lat = call.getDouble("lat"), let lon = call.getDouble("lon"),
+              let span = call.getDouble("span"), let width = call.getDouble("width"),
+              let height = call.getDouble("height"), (-79...79).contains(lat),
+              (-180...180).contains(lon), span > 0, span < 90,
+              (1...2048).contains(width), (1...2048).contains(height) else {
+            call.reject("Invalid map area")
+            return
+        }
+        DispatchQueue.main.async {
+            self.imagery?.cancel()
+            let center = MKMapPoint(CLLocationCoordinate2D(latitude: lat, longitude: lon))
+            let units = MKMapRect.world.size.width * span / (360 * width)
+            let options = MKMapSnapshotter.Options()
+            options.mapType = .satellite
+            options.size = CGSize(width: width, height: height)
+            options.scale = min(2, UIScreen.main.scale)
+            // Explore's projection center sits 52 points above the middle of the map.
+            options.mapRect = MKMapRect(x: center.x - width / 2 * units,
+                                        y: center.y - (height / 2 - 52) * units,
+                                        width: width * units, height: height * units)
+            let job = MKMapSnapshotter(options: options)
+            self.imagery = job
+            job.start { [weak self, weak job] result, _ in
+                guard let self, let job, self.imagery === job else {
+                    call.reject("Map changed")
+                    return
+                }
+                self.imagery = nil
+                guard let data = result?.image.jpegData(compressionQuality: 0.9) else {
+                    call.reject("Satellite unavailable")
+                    return
+                }
+                call.resolve(["jpeg": data.base64EncodedString()])
+            }
+        }
+    }
 
     private var manager: CLLocationManager?
     private var permission: [CAPPluginCall] = []

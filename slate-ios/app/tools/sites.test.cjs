@@ -220,3 +220,20 @@ test('San Juan search finds five distinct Curaçao sites', () => {
   assert.equal(new Set(hits.map(s=>[s.lat,s.lon].join(','))).size,5);
   assert.equal(sites.search(catalog,'Boka Grandi','curacao')[0].name,'Playa San Juan');
 });
+test('offline island paths and labels use the same coordinates as Explore', () => {
+  for (const [key, town] of [['curacao','Willemstad'],['bonaire','Kralendijk']]) {
+    const {bounds:[west,south,east,north],paths,labels} = require('../'+key+'.json');
+    for (const layer of ['major','local','access','coastline','reef']) {
+      assert.ok(paths[layer].length);
+      for (const line of paths[layer]) {
+        assert.ok(line.length>=4 && line.length%2===0);
+        assert.ok(line.every(Number.isSafeInteger));
+      }
+    }
+    assert.ok(labels.some(([,name])=>name===town));
+    assert.ok(labels.every(([,name,x,y])=>name && west<=x && x<=east && south<=y && y<=north));
+    const near = sites.search(catalog,'',key).some(s=>paths.major.some(line=>
+      Math.hypot(s.lon-west-line[0]/1e5,s.lat-south-line[1]/1e5)<.01));
+    assert.ok(near);
+  }
+});
