@@ -11,6 +11,7 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
     public let jsName = "SlateWhere"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "googleMaps", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "searchPlaces", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "satellite", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "authorize", returnType: CAPPluginReturnPromise),
@@ -34,6 +35,42 @@ public class SlateWherePlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDel
                 UIApplication.shared.open(web, options: [:]) { ok in
                     if ok { call.resolve() } else { call.reject("Could not open Google Maps") }
                 }
+            }
+        }
+    }
+
+    private var placeSearch: MKLocalSearch?
+
+    @objc func searchPlaces(_ call: CAPPluginCall) {
+        guard let query = call.getString("query"), !query.isEmpty else {
+            call.reject("Enter a place")
+            return
+        }
+        DispatchQueue.main.async {
+            self.placeSearch?.cancel()
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = query
+            let search = MKLocalSearch(request: request)
+            self.placeSearch = search
+            search.start { [weak self, weak search] response, error in
+                guard let self, let search, self.placeSearch === search else {
+                    call.reject("Search changed")
+                    return
+                }
+                self.placeSearch = nil
+                if let error, (error as? MKError)?.code != .placemarkNotFound {
+                    call.reject("Place search unavailable")
+                    return
+                }
+                let places: [[String: Any]] = (response?.mapItems ?? []).prefix(6).compactMap { item in
+                    let mark = item.placemark
+                    guard let name = item.name, CLLocationCoordinate2DIsValid(mark.coordinate) else { return nil }
+                    let detail = [mark.locality, mark.administrativeArea, mark.country]
+                        .compactMap { $0 }.filter { $0 != name }.joined(separator: ", ")
+                    return ["name": name, "detail": detail, "lat": mark.coordinate.latitude,
+                            "lon": mark.coordinate.longitude]
+                }
+                call.resolve(["places": places])
             }
         }
     }
