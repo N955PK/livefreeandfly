@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const sites = require('../sites.js');
 const catalog = JSON.parse(fs.readFileSync(require.resolve('../sites.json')));
 test('pilot excludes unresolved records and validates coordinates', () => {
-  assert.equal(sites.search(catalog, '').length,467);   // every bundled record; some are a second listing of a site already there
+  assert.equal(sites.search(catalog, '').length,469);   // every bundled record; some are a second listing of a site already there
   assert.equal(sites.search({sites:[{name:'bad',lat:null,lon:0}]},'').length,0);
   assert.ok(sites.search(catalog,'','curacao').every(s=>s.region==='curacao'));
 });
@@ -213,4 +213,10 @@ test('Azores sites resolve by island, by their Portuguese and English names',()=
   assert.equal(catalog.groups.faial,'Azores');assert.equal(catalog.countries.faial,'Azores');
   for(const s of catalog.sites.filter(s=>catalog.groups[s.region]==='Azores'))
     for(const site of [s.name,...s.aliases])assert.equal(sites.match(catalog,{site,place:catalog.regions[s.region]}).sure?.id,s.id,site);
+});
+test('San Juan search finds five distinct Curaçao sites', () => {
+  const hits = sites.search(catalog, 'San Juan', 'curacao');
+  assert.deepEqual(hits.map(s=>s.name), ['Playa Chiki','Playa Largu','Playa Manzaliña','Playa San Juan','Playa Shon Mosa']);
+  assert.equal(new Set(hits.map(s=>[s.lat,s.lon].join(','))).size,5);
+  assert.equal(sites.search(catalog,'Boka Grandi','curacao')[0].name,'Playa San Juan');
 });
