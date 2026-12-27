@@ -574,7 +574,7 @@ test('private bookmarks merge by site ID and respect deletions and re-saving',()
 test('site excerpts identify their source, exact revision, and covered directory records',()=>{
   const excerpts=require('../site-guides.json'),seen=new Map();
   const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
-  const render=new Function('esc',src.slice(src.indexOf('const siteTexts='),src.indexOf('function siteGuide('))+';return {siteTexts,siteDescription}')(String);
+  const render=new Function('esc',src.match(/^const lifeLink=.*$/m)[0]+src.slice(src.indexOf('const siteTexts='),src.indexOf('function siteGuide('))+';return {siteTexts,siteDescription}')(String);
   for(const row of excerpts){
     assert.match(row.url,/^https:\/\/en\.wiki(pedia|voyage)\.org\/wiki\/[^"<>]+$/);
     assert.ok(Number.isInteger(row.revision)&&row.revision>0);
@@ -591,7 +591,8 @@ test('site excerpts identify their source, exact revision, and covered directory
     }
   }
   const avalon=catalog.sites.find(x=>x.name==='Avalon Dive Park');
-  assert.match(render.siteDescription(avalon),/Shore entry/);
+  assert.match(render.siteDescription(avalon),/>Description<\/h2>/);
+  assert.match(render.siteDescription(avalon),/enter the water\.<\/p><p class="spc-copy">Common sightings/);
   assert.equal(render.siteDescription({name:avalon.name,id:'unknown'}),'');
 });
 
