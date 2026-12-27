@@ -1626,7 +1626,7 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .tcn.htr{color:#fff;background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 62%,#00131a) 0%,color-mix(in srgb,var(--accent) 28%,#00131a) 100%);box-shadow:0 10px 26px -14px color-mix(in srgb,var(--accent) 70%,#000);isolation:isolate}
 .tcn .hc-head b{color:#fff}.tcn .hc-head i{color:rgba(255,255,255,.7)}
 .hcard.tcn{isolation:isolate}
-.tcn-land{position:absolute;z-index:-1;pointer-events:none;opacity:0;transition:opacity .5s;--fade:radial-gradient(closest-side,#000 20%,#0009 55%,transparent),linear-gradient(#000 var(--cut0,80%),transparent var(--cut,100%));-webkit-mask-image:var(--fade);mask-image:var(--fade);-webkit-mask-composite:source-in;mask-composite:intersect}.tcn-land.ok{opacity:1}
+.tcn-land{position:absolute;z-index:-1;pointer-events:none;--fade:radial-gradient(closest-side,#000 20%,#0009 55%,transparent),linear-gradient(#000 var(--cut0,80%),transparent var(--cut,100%));-webkit-mask-image:var(--fade);mask-image:var(--fade);-webkit-mask-composite:source-in;mask-composite:intersect}
 .cmapw{position:relative;height:180px;margin:10px 0 6px;border-radius:14px;overflow:hidden;background:linear-gradient(165deg,var(--oc1),var(--oc2))}
 .cmapw canvas{position:absolute;inset:0;opacity:0;transition:opacity .3s}.cmapw.ok canvas{opacity:1}
 .cmapw .tcn-rose{left:calc(50% - 75px)!important;right:auto!important;top:calc(50% - 75px)!important;width:150px!important;height:150px!important}
@@ -5780,11 +5780,12 @@ async function tcnLand(tc,cx,cy,sz,fy){   // a little of the coast round the sit
   const top=Math.round(cy-D/2),cut=clamp((fy-6-top)/D,0,1);   // gone before the figures
   c.style.cssText=`width:${D}px;height:${D}px;left:${Math.round(cx-D/2)}px;top:${top}px;--cut:${(cut*100).toFixed(1)}%;--cut0:${(Math.max(0,cut-.22)*100).toFixed(1)}%`;
   const k=[lat,lon,D,dpr].join('|');if(c.dataset.k===k)return;c.dataset.k=k;
+  // The swipe preview and live Tools page use separate canvases. Copy the map before the first live frame.
+  const m=TLAND.get(k);if(m){c.width=m.width;c.height=m.height;c.getContext('2d').drawImage(m,0,0);return}
   const kx=111.32*Math.cos(lat*Math.PI/180),s=D/2/4.5,V={W:D,H:D,s,kx,lat,lon,px:D/2,py:D/2,dLon:(D/2+10)/s/kx,dLat:(D/2+10)/s/110.57};   // 9 km across
   const paths=await cndLandPaths(V).catch(()=>[]);if(!c.isConnected||c.dataset.k!==k)return;
-  const m=TLAND.get(k);if(m){c.width=m.width;c.height=m.height;c.getContext('2d').drawImage(m,0,0);c.classList.add('ok');return}
   c.width=D*dpr;c.height=D*dpr;const x=c.getContext('2d');x.scale(dpr,dpr);cndLandDraw(x,V,paths,'rgba(255,255,255,.13)','rgba(255,255,255,.42)');
-  const keep=document.createElement('canvas');keep.width=c.width;keep.height=c.height;keep.getContext('2d').drawImage(c,0,0);TLAND.clear();TLAND.set(k,keep);c.classList.add('ok')}
+  const keep=document.createElement('canvas');keep.width=c.width;keep.height=c.height;keep.getContext('2d').drawImage(c,0,0);TLAND.clear();TLAND.set(k,keep)}
 const TLAND=new Map();
 window.addEventListener('resize',()=>{if($('#app .stack.hg')){homeFit();homeBub()}});
 new ResizeObserver(()=>{if($('#app .stack.hg')){homeFit();homeBub()}}).observe($('#topTint'));
