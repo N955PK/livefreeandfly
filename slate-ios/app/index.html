@@ -334,6 +334,7 @@ input[type=text],input[type=number],input[type=datetime-local],input[type=date],
 .nav button.on{color:var(--accent)}
 @media (min-width:860px){.nav button.on{border-radius:10px}}
 @media (max-width:859.98px){
+  html.search-kb #nav{visibility:hidden;pointer-events:none}
   .nav{left:0;right:0;margin:0 auto;bottom:max(10px,calc(env(safe-area-inset-bottom,0px) - 10px));width:min(calc(100vw - 20px),440px);padding:6px;gap:2px;
     border:1px solid color-mix(in srgb,var(--surface) 55%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--surface) 82%,transparent);
     -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 2px 14px rgba(15,23,32,.16);transform:translateZ(0)}
@@ -4688,6 +4689,17 @@ function dismissKeyboard(root=document){
   if(field?.matches('input,textarea,[contenteditable=true]')&&root.contains(field))field.blur()
 }
 if(window.visualViewport){
+  // WKWebView can pan a fixed bottom bar into view while scrolling search
+  // results. Ignore the pan offset and keep the bar covered until dismissal.
+  let searchHeight=0,searchWidth=0;
+  const searchKeyboard=()=>{
+    const v=visualViewport,search=document.activeElement?.matches('input[inputmode="search"]');
+    if(!search||searchWidth!==innerWidth){searchHeight=0;searchWidth=innerWidth}
+    if(search)searchHeight=Math.max(searchHeight,innerHeight);
+    document.documentElement.classList.toggle('search-kb',searchHeight-v.height*v.scale>80)
+  };
+  document.addEventListener('focusin',searchKeyboard);
+  document.addEventListener('focusout',()=>requestAnimationFrame(searchKeyboard));
   const keyboardHeight=()=>{
     const v=visualViewport;
     const height=Math.max(0,Math.round(innerHeight-v.height-v.offsetTop));
@@ -4696,7 +4708,7 @@ if(window.visualViewport){
     /* iOS pans the page to show a field the keyboard would cover, and a popup pinned to the whole screen goes up with it, its top out of
        sight: while the keyboard is up, popups are held to the part of the screen still showing */
     st.setProperty('--vvt',Math.round(v.offsetTop)+'px');st.setProperty('--vvh',Math.round(v.height)+'px');
-    document.documentElement.classList.toggle('kbon',on)
+    document.documentElement.classList.toggle('kbon',on);searchKeyboard()
   };
   visualViewport.addEventListener('resize',keyboardHeight);
   visualViewport.addEventListener('scroll',keyboardHeight)
@@ -6273,11 +6285,15 @@ ${PICK?`<div id="pick-search">${searchPill('pick-query','Search places')}<div id
 /* The map is a globe at every scale: from far off the whole ball, close in the same ball so near that it is flat to the eye, with the finer
    coasts laid over it. The centre (cx, cy) and width (w) of the view say where on the ball it looks and how much of it is in sight. */
 const GLK=180/Math.PI*20;   // a globe this many chart units in radius has the flat chart's scale at its middle
+function mapWidth(w,wrap=$('#mapwrap')){
+  if(!wrap)return w;
+  const pw=wrap.clientWidth||600,ph=wrap.clientHeight||400;
+  return Math.min(Math.max(w,EXPLORE_MIN),MW,GLK*pw/(.46*Math.min(pw,ph)))
+}
 function mapClamp(){
   const wrap=$('#mapwrap');if(!wrap)return null;
   const pw=wrap.clientWidth||600,ph=wrap.clientHeight||400,m=MAPV;
-  const wball=Math.min(MW,GLK*pw/(.46*Math.min(pw,ph)));   // the width at which the whole ball just fits
-  m.w=Math.min(Math.max(m.w,EXPLORE_MIN),wball);   // a tall map can show more than the chart is high: open sea above and below
+  m.w=mapWidth(m.w,wrap);
   const h=m.w*ph/pw,g=1;
   m.cx=((m.cx%MW)+MW)%MW;
   m.cy=Math.min(Math.max(m.cy,80),3080);   // the poles
@@ -6755,26 +6771,33 @@ ${c.spot?`${mpin(PINSZ(c.sel,1),'pp')}${c.lab?`<text class="lbl" x="${c.labelX}"
 function mapFlyTo(t){mapFly(t.cx,t.cy,t.w,undefined,undefined,t)}
 function mapFly(cx,cy,w,ms,arc,aim){   // arc: how far the view pulls back in the middle of a long hop
   const m=MAPV,a={cx:m.cx,cy:m.cy,w:m.w},t0=performance.now(),id=++m.t;
-  const direct=arc==null&&w<a.w;
+  if(arc==null)w=mapWidth(w);
+  const direct=arc==null&&w!==a.w,out=direct&&w>a.w;
   if(direct&&matchMedia('(prefers-reduced-motion:reduce)').matches)ms=0;
   ms=ms==null?(direct?540:650):ms;
   if(m.gm>0)cx=a.cx+(((cx-a.cx)%MW+MW*1.5)%MW-MW/2);
-  if(!ms){m.cx=cx;m.cy=cy;m.w=w;mapPaint();return}
+  const end={cx,cy,w},near=out?a:end,wide=out?end:a;
+  // A sheet moves the pin off center. Reuse that offset only at its original frame.
+  const target=aim?.x!=null?{dx:aim.cx-aim.x,dy:aim.cy-aim.y}:null,prev=m.focus;
+  const same=prev&&prev.w===a.w&&prev.cx===a.cx&&prev.cy===a.cy;
+  const focus=out?(same&&(cx!==a.cx||cy!==a.cy)?prev:null):target;
+  const finish=()=>{m.focus=target&&{...target,cx:m.cx,cy:m.cy,w:m.w}};
+  if(!ms){m.cx=cx;m.cy=cy;m.w=w;mapPaint();finish();return}
   const step=now=>{
     if(id!==m.t)return;
     const t=Math.max(0,Math.min(1,(now-t0)/ms)),u=direct?t*t*(3-2*t):t<.5?2*t*t:1-2*(1-t)*(1-t);
     m.w=t===1?w:a.w*Math.pow(w/a.w,u)*(1+(arc||0)*Math.sin(Math.PI*u));
-    // Shrink the remaining pan with the visible width so the target moves toward
-    // center in screen space even on a globe-to-site zoom. Keep replay arcs intact.
-    const remaining=(1-u)*(direct?m.w/a.w:1);
-    m.cx=cx+(a.cx-cx)*remaining;m.cy=cy+(a.cy-cy)*remaining;
-    if(direct&&aim){
-      // Interpolate the pin's final offset above the sheet in screen pixels too.
-      const correction=u*m.w/w+remaining-1;
-      m.cx+=(aim.cx-aim.x)*correction;m.cy+=(aim.cy-aim.y)*correction
+    // Use the same screen-space path in both directions, reversing the
+    // endpoints for zoom out. Replay arcs still interpolate in map coordinates.
+    const far=out?u:1-u,weight=direct?far*m.w/wide.w:far;
+    m.cx=near.cx+(wide.cx-near.cx)*weight;
+    m.cy=near.cy+(wide.cy-near.cy)*weight;
+    if(direct&&focus){
+      const offset=(1-far)*m.w/near.w+weight-1;
+      m.cx+=focus.dx*offset;m.cy+=focus.dy*offset
     }
     mapPaint();
-    if(t<1)requestAnimationFrame(step)
+    if(t<1)requestAnimationFrame(step);else finish()
   };
   requestAnimationFrame(step);
 }
@@ -6805,8 +6828,8 @@ function homeView(){
   if(MAPV.gm>0&&w>900){const [l,p]=globeView(G),D=180/Math.PI;return{cx:mX(l*D),cy:mY(p*D),w}}
   return{cx:(x0+x1)/2,cy:(y0+y1)/2,w};
 }
-const mapAtHome=m=>{if(m.site||m.sel||m.dest||m.grp)return false;const t=homeView(),dx=Math.abs(((m.cx-t.cx)%MW+MW*1.5)%MW-MW/2);
-  return Math.abs(m.w/t.w-1)<.2&&dx<t.w*.2&&Math.abs(m.cy-t.cy)<t.w*.2};
+const mapAtHome=m=>{if(m.site||m.sel||m.dest||m.grp)return false;const t=homeView(),w=mapWidth(t.w),dx=Math.abs(((m.cx-t.cx)%MW+MW*1.5)%MW-MW/2);
+  return Math.abs(m.w/w-1)<.2&&dx<w*.2&&Math.abs(m.cy-t.cy)<w*.2};
 function mapZoomAt(f,px,py){
   const v=mapClamp();if(!v)return;const m=MAPV;m.t++;if(PICK)PICK.moved=1;
   /* Close in, the ball is as good as flat and the zoom keeps the spot under the fingers where it is; far out, where the ball curves
@@ -8510,7 +8533,6 @@ const CARE_SOURCES={
   "raynps": ["Padre Island National Seashore", "https://www.nps.gov/pais/planyourvisit/safety.htm"],
   "qldsea": ["Queensland Poisons Information Centre", "https://www.poisonsinfo.health.qld.gov.au/bites-and-stings/sea-creature-bites-and-stings"],
   "ukcuts": ["Cuts and grazes", "https://www.nhs.uk/conditions/cuts-and-grazes/"],
-  "ukbites": ["Animal and human bites", "https://www.nhs.uk/conditions/animal-and-human-bites/"],
   "rq": ["Sea creature stings", "https://www.nhs.uk/conditions/jellyfish-and-other-sea-creature-stings/"],
   "wikicoral": ["Fire coral", "https://en.wikipedia.org/w/index.php?oldid=1378514297"],
   "wikiSting": ["Stingray injury", "https://en.wikipedia.org/w/index.php?oldid=1389966429"],
@@ -8584,12 +8606,12 @@ const PRECAUTIONS={
   "eel": [
     ["Precautions", "npspage", "Do not attempt to touch or feed an eel. Do not put hands in rock crevices or holes."],
     ["", "npspage", "Seek immediate medical attention if bitten."],
-    ["", "ukbites", "press a dry dressing or clean cloth firmly onto the wound to stop the bleeding if it's bleeding heavily"]
+    ["Bleeding", "ukcuts", "If there's nothing in the wound, put pressure on it using a bandage or a clean, folded cloth (such as a tea towel).", "If there's something stuck in the wound, do not try to take it out. Make sure not to press down on the object. Press firmly either side of it to push the edges of the wound together."]
   ],
   "shark": [
     ["Precautions", "npspage", "Avoid waters being fished or where fish are being cleaned. Do not swim at night or at dusk and dawn. Remove shiny jewelry and do not enter the water if you are bleeding. Move out of the area or exit the water if a shark approaches too close, makes sudden movements or appears agitated."],
     ["", "npspage", "Seek medical care immediately if bitten."],
-    ["", "ukbites", "press a dry dressing or clean cloth firmly onto the wound to stop the bleeding if it's bleeding heavily"]
+    ["Bleeding", "ukcuts", "If there's nothing in the wound, put pressure on it using a bandage or a clean, folded cloth (such as a tea towel).", "If there's something stuck in the wound, do not try to take it out. Make sure not to press down on the object. Press firmly either side of it to push the edges of the wound together."]
   ]
 };
 function hazardArt(k){
@@ -10502,7 +10524,12 @@ const ACT={
     if(!$('#mapwrap'))return;mapStop(true);mapFly(mX(p.lon),mY(p.lat),.6,800)}),
   'map-here':()=>hereNow().then(p=>{if(!p){hereState().then(s=>{HERE.state=s;toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable')});return}
     if(PICK){PICK.moved=1;mapFly(mX(p.lon),mY(p.lat),2,1100)}}),
-  'map-zoom':el=>{const w=$('#mapwrap');mapZoomAt(+el.dataset.z>0?1.7:1/1.7,w.clientWidth/2,w.clientHeight/2-52)},
+  'map-zoom':el=>{
+    const m=MAPV,from=m.zoomTap?.id===m.t?m.zoomTap.w:m.w;
+    if(PICK)PICK.moved=1;
+    const w=mapWidth(from*(+el.dataset.z>0?1/1.7:1.7));
+    mapFly(m.cx,m.cy,w,260);m.zoomTap={id:m.t,w}
+  },
   'map-satellite':el=>{
     if(el.disabled)return;
     setSatellite(!satelliteOn())

@@ -399,24 +399,34 @@ test('every critter has sourced text and badges reference known hazards and asse
   assert.equal(guide['Eretmochelys imbricata'].status,'CR');
 });
 
-test('map zoom approaches a pin above the sheet directly across the date line',()=>{
+test('map zoom retraces its path above the sheet across the date line',()=>{
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
-  const code=html.slice(html.indexOf('function mapFlyTo('),html.indexOf('/* the travels played back'));
+  const code=html.slice(html.indexOf('function mapWidth('),html.indexOf('function mapClamp('))+html.slice(html.indexOf('function mapFlyTo('),html.indexOf('/* the travels played back'));
   const m={cx:7100,cy:1500,w:2000,t:0,gm:1};
   let frame,reduce=false;
-  const fly=new Function('MAPV','MW','performance','requestAnimationFrame','mapPaint','matchMedia',code+';return mapFlyTo')(
-    m,7200,{now:()=>0},fn=>frame=fn,()=>{},()=>({matches:reduce}));
+  const fly=new Function('$','GLK','EXPLORE_MIN','MAPV','MW','performance','requestAnimationFrame','mapPaint','matchMedia',code+';return mapFlyTo')(
+    ()=>({clientWidth:390,clientHeight:844}),920,.05,m,7200,{now:()=>0},fn=>frame=fn,()=>{},()=>({matches:reduce}));
   const aim={x:100,y:1300,cx:100,cy:1301,w:5};
+  const path=[];
   fly(aim);
   let distance=Infinity;
   for(let t=0;t<=540;t+=10){
     frame(t);
+    path.push([m.cx,m.cy,m.w]);
     const d=Math.hypot((7300-m.cx)/m.w,(1300-m.cy)/m.w+.2);
     assert.ok(d<=distance+1e-9);
     distance=d;
   }
   assert.equal(distance,0);
+  fly({cx:7100,cy:1500,w:7200}); // clamped to the starting globe width
+  for(let t=0;t<=540;t+=10){
+    frame(t);
+    const [x,y,w]=path.pop();
+    assert.ok(Math.hypot(m.cx-x,m.cy-y,m.w-w)<1e-8);
+  }
   reduce=true;
   fly({...aim,w:1});
   assert.equal(m.w,1);
+  fly({cx:7100,cy:1500,w:7200});
+  assert.equal(m.w,2000);
 });
