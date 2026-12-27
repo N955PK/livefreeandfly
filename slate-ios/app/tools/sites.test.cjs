@@ -574,10 +574,15 @@ test('private bookmarks merge by site ID and respect deletions and re-saving',()
 test('site excerpts identify their source, exact revision, and covered directory records',()=>{
   const excerpts=require('../site-guides.json'),seen=new Map();
   const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
-  const render=new Function('esc',src.match(/^const lifeLink=.*$/m)[0]+src.slice(src.indexOf('const siteTexts='),src.indexOf('function siteGuide('))+';return {siteTexts,siteDescription}')(String);
+  const render=new Function('esc','FT','fD',src.match(/^const lifeLink=.*$/m)[0]+src.slice(src.indexOf('const siteTexts='),src.indexOf('function siteGuide('))+';return {siteTexts,siteDescription}')(String,3.28084,m=>Math.round(m*3.28084)+' ft');
   for(const row of excerpts){
-    assert.match(row.url,/^https:\/\/en\.wiki(pedia|voyage)\.org\/wiki\/[^"<>]+$/);
-    assert.ok(Number.isInteger(row.revision)&&row.revision>0);
+    if(row.source==='owner'){
+      assert.deepEqual(row.ids,['my:boca-patrick']);
+      assert.ok(row.route.drive);
+    }else{
+      assert.match(row.url,/^https:\/\/en\.wiki(pedia|voyage)\.org\/wiki\/[^"<>]+$/);
+      assert.ok(Number.isInteger(row.revision)&&row.revision>0);
+    }
     assert.ok(row.ids.length&&row.paragraphs.length);
     assert.ok(row.paragraphs.every(t=>t.trim()===t&&t.length&&!t.includes('[citation needed]')));
     if(row.ids.length>1)assert.ok(row.area);
@@ -587,7 +592,12 @@ test('site excerpts identify their source, exact revision, and covered directory
       seen.set(id,row);
       render.siteTexts.set(id,row);
       const html=render.siteDescription({id});
-      assert.ok(html.includes(row.url)&&html.includes('CC BY-SA 4.0'));
+      if(row.source==='owner'){
+        assert.match(html,/Southern inlet/);
+        for(const depth of [15,45,100])assert.ok(html.includes(depth+'&nbsp;ft'));
+        assert.doesNotMatch(render.siteDescription({id},true),/site-approach/);
+        assert.match(html,/OpenStreetMap contributors/);
+      }else assert.ok(html.includes(row.url)&&html.includes('CC BY-SA 4.0'));
     }
   }
   const avalon=catalog.sites.find(x=>x.name==='Avalon Dive Park');

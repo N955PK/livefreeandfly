@@ -1727,6 +1727,7 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .ttl2 .sitebtn{display:block;max-width:100%;border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:inherit;cursor:pointer}
 .sitehero[data-act]{cursor:pointer}
 .sitehero{position:relative;height:190px;border-radius:16px;overflow:hidden;background:var(--oc2);border:1px solid var(--line);margin-bottom:12px}
+.sitehero.approach{height:auto}.site-approach{display:block;width:100%;background:var(--oc2);border-radius:16px}.site-description .site-approach{margin:8px 0 14px}
 .sitehero svg{display:block;width:100%;height:100%}
 .sitehero .ld{fill:var(--land);stroke:var(--coast);stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .sitehero .mark{--mark:color-mix(in srgb,var(--muted) 65%,white);fill:var(--surface);stroke:var(--mark);stroke-width:1.7}
@@ -6971,10 +6972,34 @@ document.addEventListener('click',e=>{
   e.preventDefault();
   plugin.googleMaps({point:link.dataset.googlePoint}).catch(()=>toast('Could not open Google Maps'))
 });
-// Openly licensed excerpts are keyed by catalog ID, never inferred from a nearby pin or a name.
+// Site notes and openly licensed excerpts are keyed by catalog ID, never inferred from a nearby pin or a name.
 const siteTexts=new Map();
-function siteDescription(q){
+// Local diagram coordinates from the bundled Curaçao roads and the owner's highlighted approach.
+function siteApproach(r){
+  return `<svg class="site-approach" viewBox="0 465 566 300" role="img" aria-label="Boca Patrick access. Turn east south of Hòfi Pastor, take the left fork, then follow the track northeast and around to the coast. The southern inlet is below the parking area." stroke-linejoin="round" stroke-linecap="round">
+    <path d="${esc(r.land)}" fill="var(--land)" stroke="var(--coast)" stroke-width="2"/>
+    <path d="${esc(r.roads)}" fill="none" stroke="var(--coast)" stroke-width="2"/>
+    <path d="${esc(r.drive)}" fill="none" stroke="var(--accent)" stroke-width="8"/>
+    <circle cx="92" cy="648" r="9" fill="var(--surface)" stroke="var(--accent)" stroke-width="5"/>
+    <path d="M303 585l6 -4 4 6M378 536l4 6 -7 3" stroke="var(--surface)" stroke-width="3" fill="none"/>
+    <rect x="445" y="599" width="32" height="32" rx="9" fill="var(--accent)" stroke="var(--land)" stroke-width="3"/>
+    <path d="M457 623v-16h5a5 5 0 0 1 0 10h-5" stroke="var(--surface)" stroke-width="3" fill="none"/>
+    <path d="M437 687h23l30 -52" stroke="var(--ink)" stroke-width="2" fill="none"/>
+    <circle cx="490" cy="635" r="5" fill="var(--ink)"/>
+    <g fill="var(--ink)" stroke="var(--land)" stroke-width="6" paint-order="stroke" font-size="21" font-weight="600">
+      <text x="26" y="563">Hòfi Pastor entrance</text><text x="90" y="708" text-anchor="middle">Start</text>
+      <text x="427" y="694" text-anchor="end">Southern inlet</text>
+    </g></svg>`
+}
+function siteDescription(q,sheet=false){
   const g=siteTexts.get(q.id);if(!g)return '';
+  if(g.route){
+    const copy=g.paragraphs.map(p=>esc(p).replace(/\{(\d+)\}/g,(_,ft)=>fD(+ft/FT,0).replace(' ','&nbsp;')));
+    return `<section class="site-description gsec"><h2 class="gh eyebrow">Description</h2>
+      ${sheet?'':siteApproach(g.route)}
+      ${copy.map(p=>`<p class="spc-copy">${p}</p>`).join('')}
+      <div class="spc-links">${lifeLink('https://www.openstreetmap.org/copyright','© OpenStreetMap contributors')}</div></section>`
+  }
   const source=g.url.startsWith('https://en.wikivoyage.org/')?'Wikivoyage':'Wikipedia';
   const title=g.area||'Description';
   return `<section class="site-description gsec"><h2 class="gh eyebrow">${esc(title)}</h2>
@@ -6987,11 +7012,11 @@ function siteGuide(q,sheet){
   const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null,rt?['★ '+rt,'Your rating']:null].filter(Boolean),reg=esc(catName(q.region));
   const seenA=new Set([SlateSites.norm(q.name)]),aka=(q.aliases||[]).filter(a=>{const k=SlateSites.norm(a);if(!k||seenA.has(k))return false;seenA.add(k);return true});   // the other names it goes by, so a dive logged under one of them is seen to belong
   const akaH=aka.length?`<span class="aka">Also called ${aka.slice(0,6).map(esc).join(' · ')}</span>`:'';
-  const description=siteDescription(q);
+  const description=siteDescription(q,sheet),approach=sheet&&siteTexts.get(q.id)?.route;
   const acts=`<div class="sacts">${CNDON()?`<button class="btn sm" data-act="cnd-site" data-id="${esc(q.id)}">Conditions</button>`:''}${googleMapsLink(q.lat0??q.lat,q.lon0??q.lon)}${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}</div>`;
   const own=`<div class="sfacts">${facts.map(f=>`<div><b>${unitSm(f[0])}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,sheet?5:999).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}`;
-  return `<div class="${sheet?'':'card '}siteg">${sheet?`<div class="sitehero" data-id="${esc(q.id)}" data-act="site-open" role="button" tabindex="0" aria-label="Show on map"></div>`:''}
+  return `<div class="${sheet?'':'card '}siteg">${sheet?`<div class="sitehero${approach?' ok approach':''}" data-id="${esc(q.id)}" data-act="site-open" role="button" tabindex="0" aria-label="Show on map">${approach?siteApproach(approach):''}</div>`:''}
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${siteNm(q)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}${!sheet&&mine.length?` · <u>${mine.length} ${mine.length===1?'dive':'dives'}</u>`:''}</span>${akaH}</div>${q.id?markButton('c:'+q.id,q.name):''}${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
 ${sheet?acts+description+own:acts+(description||mine.length?`<div class="more">${description}${own}</div>`:'')}</div>`;
 }
