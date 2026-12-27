@@ -1529,10 +1529,11 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .tgl{padding:16px;display:flex;flex-direction:column;justify-content:space-between;min-height:250px;color:#fff;cursor:pointer;background:linear-gradient(168deg,var(--oc1),var(--oc2))}
 .tgl>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tgl::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.55) 0%,rgba(0,0,0,.18) 30%,rgba(0,0,0,0) 50%,rgba(0,0,0,.35) 100%)}
-.tgl>span{position:relative;z-index:1}
+.tgl>span{position:relative;z-index:1;pointer-events:none}
+.tgl-guide{position:absolute;inset:0;z-index:1;width:100%;height:100%;background:none;border:0;padding:0;cursor:pointer}
 .tgl .hc-head b,.tgl .hc-head i{color:#fff}
 .tgl .hc-head b,.tgl-n{text-shadow:0 1px 8px rgba(0,0,0,.45)}
-.tgl-n{display:block;margin-top:3px;font-size:.85rem;font-weight:600;color:rgba(255,255,255,.92)}
+.tgl-n{display:block;pointer-events:auto;width:fit-content;text-align:left;background:none;border:0;padding:0;font:inherit;cursor:pointer;margin-top:3px;font-size:.85rem;font-weight:600;color:rgba(255,255,255,.92)}
 .tgl-n i{display:block;font-weight:400;color:rgba(255,255,255,.78)}
 /* the guide's own figures, set apart from the creature in frosted boxes, as the latest dive's are */
 .tgl-figs{display:grid!important;grid-template-columns:repeat(2,1fr);gap:8px}
@@ -5165,7 +5166,10 @@ function onHash(){const h=location.hash;
   if(h!==lastRoute){
     dismissKeyboard();
     if(b==='trends'&&a!=='dive')TR.go=true;
-    if(b==='species'&&a!=='species'&&LEVEL[b]>LEVEL[a])SPBACK=String(lastRoute||'').replace(/^#/,'')||'life';
+    if(b==='species'&&a!=='species'&&LEVEL[b]>LEVEL[a]){
+      SPBACK=a==='tools'?'life':PGKEY(lastRoute);
+      if(a==='tools')PARENT.life='tools'
+    }
     if(b==='buddy'&&a!=='buddy'&&LEVEL[b]>LEVEL[a])BUDBACK=String(lastRoute||'').replace(/^#/,'')||'buddies';   // likewise a buddy's page, opened from the Buddies tab or a dive   // back to the very page it came from, a dive's included
     if(b==='conditions'&&a!=='conditions')CND.from=String(lastRoute||'').replace(/^#/,'')||a||'tools';   // back, by the button or the swipe, to the very page that opened it
     if(b==='cards'&&LEVEL[b]>LEVEL[a])CARDBACK=nameOf(lastRoute)==='profile'?'profile':'tools';   // back to the profile or to Tools, wherever the cards were opened
@@ -7455,24 +7459,57 @@ ${gaugeArt()}<span class="hc-head"><b>Gear</b><i aria-hidden="true">›</i></spa
 <span class="tg-svc">${svc.length?'':`<span class="tg-none"><span>${ICON.gear}</span>${S.gear.length?'No service intervals':'No gear yet'}</span>`}${svc.map(x=>`<span class="tg-m ${x.i.state}"><span><b>${esc(x.g.name)}</b><i>${esc(x.i.label)}: ${esc(x.i.text)}</i></span><span class="meter"><i style="width:${Math.round(Math.min(1,Math.max(.03,x.i.frac))*100)}%"></i></span></span>`).join('')}</span>
 <span class="hl-figs"><span><b>${S.gear.length}</b><i>Items</i></span><span><b>${n('soon')}</b><i>Due soon</i></span><span><b>${n('over')}</b><i>Overdue</i></span></span></button>`;
 }
-/* The guide's slate: one of the species most seen around the latest dive, a different one each hour. */
+// Preparing an adjacent tab can warm the photo, but only opening Tools counts as a view.
+const lifeHistoryKey='slate-critter-rotation';
+let lifeHistory,lifePreview;
 function toolLifePick(){
   const L=LIFE.data;if(!L)return null;
   let r='';for(const d of sorted().reverse()){r=lifeRegion(d);if(r)break}
-  const xs=L.species.filter(x=>x.by&&(!r||x.r[r])).sort((a,b)=>r?b.r[r]-a.r[r]:0).slice(0,14);
-  return xs.length?xs[Math.floor(Date.now()/36e5)%xs.length]:null;
+  const hour=Math.floor(Date.now()/36e5);
+  if(lifePreview?.hour===hour&&lifePreview.r===r)return lifePreview.x;
+  if(!lifeHistory){
+    lifeHistory={ids:[]};
+    try{
+      const h=JSON.parse(localStorage.getItem(lifeHistoryKey));
+      if(Array.isArray(h?.ids))lifeHistory={hour:h.hour,ids:h.ids.filter(Number.isInteger).slice(0,50)}
+    }catch{}
+  }
+  const recent=new Set(lifeHistory.ids),last=LIFE.by.get(lifeHistory.ids[0]);
+  let x=lifeHistory.hour===hour&&last?.by?last:null;
+  if(!x){
+    const photos=L.species.filter(s=>s.by),fresh=photos.filter(s=>!recent.has(s.id));
+    const local=r?fresh.filter(s=>s.r[r]):[];
+    const pool=local.length?local:fresh.length?fresh:photos;
+    x=pool[Math.floor(Math.random()*pool.length)]||null
+  }
+  lifePreview={hour,r,x};return x
+}
+function resetLifeHistory(){
+  lifeHistory=lifePreview=null;
+  try{localStorage.removeItem(lifeHistoryKey)}catch{}
 }
 function toolLife(){
   const L=LIFE.data,x=toolLifePick();
   if(!L)lifeLoad().then(()=>{if(LIFE.data&&route().name==='tools')toolLifePaint()});
   lifeWarm(x);
   const fig=(v,l)=>`<span><b>${v}</b><i>${l}</i></span>`;
-  return `<button class="hcard tgl" data-act="nav" data-to="life" aria-label="Open the critter guide">${x?`<img src="life/img/${x.id}.webp" alt="" decoding="async">`:''}
-<span class="tgl-top"><span class="hc-head"><b>Critter guide</b><i aria-hidden="true">›</i></span>${x?`<span class="tgl-n">${esc(lifeName(x))}${x.c?`<i>${esc(x.s)}</i>`:''}</span>`:''}</span>
-<span class="tgl-figs">${fig(L?L.species.length.toLocaleString():'–','Species in the guide')}${fig(L?Object.keys(L.regions).length:'–','Dive areas')}</span></button>`;
+  return `<article class="hcard tgl"><button class="tgl-guide" data-act="nav" data-to="life" aria-label="Open the critter guide"></button>${x?`<img src="life/img/${x.id}.webp" alt="" decoding="async">`:''}
+<span class="tgl-top"><span class="hc-head"><b>Critter guide</b><i aria-hidden="true">›</i></span>${x?`<button type="button" class="tgl-n" data-act="life-card" data-id="${x.id}">${esc(lifeName(x))}${x.c?`<i>${esc(x.s)}</i>`:''}</button>`:''}</span>
+<span class="tgl-figs">${fig(L?L.species.length.toLocaleString():'–','Species in the guide')}${fig(L?Object.keys(L.regions).length:'–','Dive areas')}</span></article>`;
 }
-function lifeWarm(x){const W=lifeWarm.c||(lifeWarm.c={});if(!x||W[x.id])return;const i=W[x.id]=new Image();i.src='life/img/'+x.id+'.webp';i.decode?.().catch(()=>{})}   // fetched and decoded ahead, and kept, so the slate shows it at once
-function toolLifePaint(){const c=$('#app .tgl');if(c&&LIFE.data&&!c.querySelector('img'))c.outerHTML=toolLife()}
+function lifeWarm(x){
+  if(!x||lifeWarm.id===x.id)return;
+  const i=lifeWarm.image=new Image();lifeWarm.id=x.id;i.src='life/img/'+x.id+'.webp';i.decode?.().catch(()=>{})
+}
+function toolLifePaint(){
+  const c=$('#app .tgl');if(!c||!LIFE.data)return;
+  const x=toolLifePick();if(!x)return;
+  if(c.querySelector('img')?.getAttribute('src')!=='life/img/'+x.id+'.webp')c.outerHTML=toolLife();
+  const {hour}=lifePreview;
+  if(lifeHistory.hour===hour&&lifeHistory.ids[0]===x.id)return;
+  lifeHistory={hour,ids:[x.id,...lifeHistory.ids.filter(id=>id!==x.id)].slice(0,50)};
+  try{localStorage.setItem(lifeHistoryKey,JSON.stringify(lifeHistory))}catch{}
+}
 /* The planner's slate: the no-stop limits on air, with the nitrogen from a dive in the last day, as the planner works them out. */
 function toolPlan(){
   const c=planCalc(),rows=plRows(),lim=rows.map(d=>d>c.mod+1e-6?0:plNdl(c.start,d,c.sf)),cap=Math.max(1,...lim.filter(v=>isFinite(v)&&v>0));
@@ -10082,7 +10119,7 @@ const ACT={
   storage:el=>{const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
     openPop('Storage',`<div class="stpop"><div class="opt"><div class="ot"><b>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</b>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Deletes your logbook from this device, iCloud, and your other synced devices.':'Deletes your logbook from this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div></div>`,el)},
-  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'This permanently deletes your dives, gear, certifications, and sites from this device, iCloud, and your other synced devices.':'This permanently deletes your dives, gear, certifications, and sites from this device.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();S.dives=[];S.gear=[];S.sites=[];S.certs=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
+  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'This permanently deletes your dives, gear, certifications, and sites from this device, iCloud, and your other synced devices.':'This permanently deletes your dives, gear, certifications, and sites from this device.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();resetLifeHistory();S.dives=[];S.gear=[];S.sites=[];S.certs=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
     '<div class="exl wipe-backup"><button class="btn primary" data-act="export-json">Back up data</button></div>')},
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
