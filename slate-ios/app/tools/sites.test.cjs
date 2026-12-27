@@ -367,3 +367,43 @@ test('dive phases distinguish gradual slopes from level swimming at 3 ft/min', (
   assert.deepEqual(phases({t,depth:t.map(s=>12+0.1*Math.sin(s))}),[{c:'l',s:0,e:420}]);
   assert.deepEqual(phases({t:[0,5,10],depth:[0,.2,.3]}),[]);
 });
+
+test('every critter has sourced text and badges reference known hazards and assessments',()=>{
+  const guide=require('../life/guide.json'),{species}=require('../life/species.json');
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const hazards=new Function(html.slice(html.indexOf('const HAZARDS='),html.indexOf('function hazardArt'))+';return HAZARDS')();
+  assert.deepEqual(Object.keys(guide).sort(),species.map(x=>x.s).sort());
+  for(const [name,g] of Object.entries(guide)){
+    assert.ok(g.paragraphs.length&&g.paragraphs.every(p=>p.trim()&&!/\[\[|\{\{/.test(p)),name);
+    assert.ok(Number.isInteger(g.rev)||g.noaa==='hawksbill-turtle',name);
+    if(g.hazard)assert.ok(hazards[g.hazard]?.length>=5,name);
+    if(g.status){
+      assert.match(g.status,/^(LC|NT|VU|EN|CR|EW|EX|DD)$/);
+      assert.match(g.assessment,/^\d+\/\d+$/);
+    }
+  }
+  assert.equal(guide['Aetobatus narinari'].hazard,'ray');
+  assert.equal(guide['Eretmochelys imbricata'].status,'CR');
+});
+
+test('map zoom approaches a pin above the sheet directly across the date line',()=>{
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const code=html.slice(html.indexOf('function mapFlyTo('),html.indexOf('/* the travels played back'));
+  const m={cx:7100,cy:1500,w:2000,t:0,gm:1};
+  let frame,reduce=false;
+  const fly=new Function('MAPV','MW','performance','requestAnimationFrame','mapPaint','matchMedia',code+';return mapFlyTo')(
+    m,7200,{now:()=>0},fn=>frame=fn,()=>{},()=>({matches:reduce}));
+  const aim={x:100,y:1300,cx:100,cy:1301,w:5};
+  fly(aim);
+  let distance=Infinity;
+  for(let t=0;t<=540;t+=10){
+    frame(t);
+    const d=Math.hypot((7300-m.cx)/m.w,(1300-m.cy)/m.w+.2);
+    assert.ok(d<=distance+1e-9);
+    distance=d;
+  }
+  assert.equal(distance,0);
+  reduce=true;
+  fly({...aim,w:1});
+  assert.equal(m.w,1);
+});
