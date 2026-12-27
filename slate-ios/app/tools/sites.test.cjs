@@ -298,3 +298,56 @@ test('Lake Pend Oreille follows the waterfront in Sandpoint', () => {
   assert.equal(wet(-116.535,48.265),true);
   assert.equal(wet(lake.lon,lake.lat),true);
 });
+
+function buddyImportLog(copy){
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const section=(start,end)=>html.slice(html.indexOf(start),html.indexOf(end,html.indexOf(start)));
+  const code=[
+    section('function samePart(', '\n'),section('const diveAlike=', 'function importGear('),
+    section('function mergeDives(', 'function parseUDDF('),section('function borrowedOwner(', 'function grpProfiles('),
+    section('const buddyList=', 'function setLoggedBuddies('),section('function buddyDiveSamples(', 'async function buddyDiveLook('),
+    section('const startMin=', '\n'),section('const dcInLog=', '\n')
+  ].join('\n');
+  return new Function('S',`
+    let CELE=false;
+    const PROFILE_KEY=/^[a-z0-9_]{3,20}$/,BUD={divers:new Map()},dObj=s=>new Date(s);
+    const touch=()=>{},clearAC=()=>{},save=()=>true,ME=()=>null;
+    ${code}
+    return {mergeDives,dcInLog,dives:S.dives}
+  `)({dives:[copy]});
+}
+
+test('own upload replaces the borrowed recording once and credits the sender even when listed second',()=>{
+  const sender={id:'zoe',name:'Zoe Park'},other={id:'lee',name:'Lee Rose'};
+  const copy={id:'shared',src:'buddy',start:'2026-05-20T10:15',duration:47,maxDepth:22,
+    profile:[[0,0],[600,22],[2820,0]],buddyProf:1,profBy:sender,slateBuddies:[other,sender],
+    notes:'Reef',feedId:'post',photos:['photo'],buddyTraces:[{...other,samples:[[0,0],[60,8]]}]};
+  const own={id:'computer',src:'fit',start:'2026-05-20T10:17',duration:46,maxDepth:19,profile:[[0,0],[600,19],[2760,0]]};
+  for(const src of ['buddy','manual']){
+    const log=buddyImportLog({...copy,src});
+    assert.equal(log.dcInLog(copy.start,copy.id),false);
+    assert.deepEqual(log.mergeDives([own]).ids,['shared']);
+    assert.equal(log.mergeDives([own]).skip,1);
+    assert.equal(log.dives.length,1);
+    const d=log.dives[0];
+    for(const k of ['start','duration','maxDepth','profile','src'])assert.deepEqual(d[k],own[k]);
+    for(const k of ['notes','photos','feedId','slateBuddies'])assert.deepEqual(d[k],copy[k]);
+    assert.ok(!d.buddyProf&&!d.profBy);
+    assert.deepEqual(d.buddyTraces.map(t=>t.id),['lee','zoe']);
+    assert.deepEqual(d.buddyTraces[1].samples,copy.profile);
+    assert.ok(log.dcInLog(own.start,own.id));
+  }
+});
+
+test('received summaries allow a computer download and unrelated dives stay separate',()=>{
+  const copy={id:'copy',src:'buddy',start:'2026-05-20T10:15',duration:47,maxDepth:22};
+  const log=buddyImportLog(copy);
+  assert.equal(log.dcInLog(copy.start),false);
+  log.mergeDives([{...copy,id:'later',src:'fit',start:'2026-05-20T14:00'}]);
+  assert.equal(log.dives.length,2);
+  assert.equal(log.dives[0],copy);
+  log.mergeDives([{...copy,id:'own',src:'fit',profile:[[0,0],[600,22],[2820,0]]}]);
+  assert.equal(log.dives.length,2);
+  assert.equal(log.dives[0].src,'fit');
+  assert.equal(log.dives[0].buddyTraces,undefined);
+});
