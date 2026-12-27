@@ -512,3 +512,32 @@ test('new hazard cards distinguish ingestion, contact, and bite risks',()=>{
     }
   }
 });
+
+test('Save Plan emits numbered pages that SlatePDFMaker can capture',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const render=new Function('planCalc','planLoad','planRows','planProfile','planSummary','planTable','planSiNote','plNo','esc','pv','pu','fDate',
+    src.slice(src.indexOf('function pdfSheetCss('),src.indexOf('async function planPdf('))+';return planPdfHtml');
+  for(const n of [0,1,4]){
+    const dives=Array.from({length:n},()=>({}));
+    const html=render(()=>({dives,gf:{hi:85},res:50}),()=>({dives,gas:21}),
+      (c,i,print)=>{assert.equal(print,true);return '<div><dt>Gas left</dt><dd>80 bar</dd></div>'},
+      ()=>'',()=>'',()=>'<table></table>',()=>'',(c,i)=>'Dive '+(i+1),String,Number,()=>'bar',()=>'Today')();
+    const count=(html.match(/class="pg"/g)||[]).length;
+    assert.ok(count>0);
+    assert.equal((html.match(/Gas left/g)||[]).length,n);
+    for(let i=1;i<=count;i++)assert.ok(html.includes('<span>'+i+' / '+count+'</span>'));
+  }
+});
+
+test('logbook note continuations preserve line breaks, words, and emoji',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  let removed=false;
+  const probe={style:{},get offsetHeight(){return Array.from(this.textContent).length*20},remove(){removed=true}};
+  const split=new Function('document',src.slice(src.indexOf('function lbTextPages('),src.indexOf('async function logbookHtml('))+';return lbTextPages')({createElement:()=>probe,body:{append(){}}});
+  const note='Reef 🐠\n\n'+ '🐢'.repeat(80)+'\nEnd';
+  const pages=split(note,200,5);
+  assert.ok(pages.length>2);
+  assert.equal(pages.join(''),note);
+  assert.ok(pages.every(p=>p.length&&!/[\uD800-\uDBFF]$/.test(p)));
+  assert.ok(removed);
+});

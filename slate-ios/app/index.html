@@ -3797,16 +3797,16 @@ function isoLines(an,X,Y){
   }
   return out+lab;
 }
-function profChart(an,d){
-  const H=PH,Tp=16,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
-  const buddies=grpProfiles(d),samples=buddies.flatMap(x=>x.points);
+function profChart(an,d,layout){
+  const width=layout?.width??PW,H=layout?.height??PH,Tp=16,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
+  const buddies=layout?.buddies??grpProfiles(d),samples=buddies.flatMap(x=>x.points);
   const first=Math.min(0,...samples.map(q=>q[0]/60)),last=Math.max(tm,...samples.map(q=>q[0]/60));
   const dmaxD=dv(Math.max(an.maxDepth,...samples.map(q=>q[1])))||1,stepD=nice(dmaxD,4),topD=Math.max(stepD,Math.ceil(dmaxD/stepD-1e-9)*stepD),topM=dIn(topD);
-  const X=m=>PL+(m-first)/(last-first)*(PW-PL-PR),Y=m=>Tp+m/topM*(H-Tp-B);
+  const X=m=>PL+(m-first)/(last-first)*(width-PL-PR),Y=m=>Tp+m/topM*(H-Tp-B);
   let g='',lab='';
-  for(let v=0;v<=topD+1e-9;v+=stepD){const y=Y(dIn(v));g+=`<line class="${v?'faint':''}" x1="${PL}" x2="${PW-PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;lab+=`<text x="${PL+4}" y="${(y-4).toFixed(1)}">${Math.round(v)}${v?'':' '+du()}</text>`}
+  for(let v=0;v<=topD+1e-9;v+=stepD){const y=Y(dIn(v));g+=`<line class="${v?'faint':''}" x1="${PL}" x2="${width-PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;lab+=`<text x="${PL+4}" y="${(y-4).toFixed(1)}">${Math.round(v)}${v?'':' '+du()}</text>`}
   const sT=nice(last-first,6);
-  for(let t=Math.ceil(first/sT)*sT;t<=last+1e-9;t+=sT){const x=X(t);g+=`<line class="tk" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H-B}" y2="${H-B+4}"/>${x<PW-PR-30?`<text x="${x.toFixed(1)}" y="${H-5}" text-anchor="middle">${Math.round(t)}</text>`:''}`}
+  for(let t=Math.ceil(first/sT)*sT;t<=last+1e-9;t+=sT){const x=X(t);g+=`<line class="tk" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H-B}" y2="${H-B+4}"/>${x<width-PR-30?`<text x="${x.toFixed(1)}" y="${H-5}" text-anchor="middle">${Math.round(t)}</text>`:''}`}
   const stride=Math.max(1,Math.ceil(n/700)),idx=[];for(let i=0;i<n;i+=stride)idx.push(i);if(idx[idx.length-1]!==n-1)idx.push(n-1);
   const pt=(i,ar)=>X(an.t[i]/60).toFixed(1)+','+Y(ar[i]).toFixed(1);
   const line=idx.map(i=>pt(i,an.depth)).join(' ');
@@ -3820,11 +3820,11 @@ function profChart(an,d){
   for(let i=0;i<n;i++){if(-an.vs[i]>10&&an.depth[i]>=1)fr.push(pt(i,an.depth));else fl()}fl();
   let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]||an.oc[i]!==an.oc[i-1]){const x=X(an.t[i]/60).toFixed(1),w=an.oc[i]?'OC ':an.oc[i-1]?'CC ':'';gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(w+(an.gnames[an.gi[i]]||''))}</text></g>`}
   const iso=isoLines(an,X,Y);
-  const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,PW-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
+  const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,width-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
   const overlays=buddies.map((x,i)=>`<polyline class="buddy-depth" data-b="${i}"${BHIDE.has(x.name)?' style="display:none"':''} fill="none" ${buddyStroke(x)} points="${x.points.map(q=>X(q[0]/60).toFixed(1)+','+Y(q[1]).toFixed(1)).join(' ')}"><title>${esc(x.name)}</title></polyline>`).join('');
-  return `<svg class="chart" id="pc" data-top="${topM}" data-first="${first*60}" data-last="${last*60}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${buddies.length?'Depth profile with buddies':'Depth profile'}">
-<defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0).toFixed(1)}" y2="${Y(dv(40)).toFixed(1)}"><stop offset="0" stop-color="var(--accent)" stop-opacity=".07"/><stop offset=".45" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#00131a)" stop-opacity=".8"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${PW}" height="${H}"/></clipPath></defs>
-<g class="grid">${g}</g><text x="${PW-PR}" y="${H-5}" text-anchor="end">min</text>
+  return `<svg class="chart" id="pc" data-top="${topM}" data-first="${first*60}" data-last="${last*60}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${buddies.length?'Depth profile with buddies':'Depth profile'}">
+<defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Y(0).toFixed(1)}" y2="${Y(dv(40)).toFixed(1)}"><stop offset="0" stop-color="var(--accent)" stop-opacity=".07"/><stop offset=".45" stop-color="var(--accent)" stop-opacity=".34"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--accent) 55%,#00131a)" stop-opacity=".8"/></linearGradient><clipPath id="pcw"><rect x="0" y="0" width="${width}" height="${H}"/></clipPath></defs>
+<g class="grid">${g}</g><text x="${width-PR}" y="${H-5}" text-anchor="end">min</text>
 <g clip-path="url(#pcw)">${ceil}<g class="profile-fill"><polygon points="${area}" fill="url(#gd)"/>${iso}</g><polyline class="dline" points="${line}"/>${fast}${hi}</g>${overlays?`<g clip-path="url(#pcw)">${overlays}</g>`:''}<g class="ylab">${lab}</g>${gs}${mark}<circle class="tip" r="4.5" style="display:none"/>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="5"/></g></svg>`;
 }
@@ -4427,14 +4427,14 @@ function plDone(last){if(!last)return 0;const day=new Date().toDateString();retu
 const plNo=(c,i)=>'Dive '+(i+1+(c.off||0));
 const plMin=m=>m===Infinity?'No limit':fMin(m);
 const plHm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0');
-function planRows(c,i){
+function planRows(c,i,print=false){
   const x=c.dives[i],row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`,R=x.run;
   if(!R)return row('No-stop limit','–');
   if(R.short)return row('Dive time','At least '+fMin(R.short),'pl-bad');
   const n=R.levels.length,m=v=>fMin(Math.max(0,Math.round(v)));
   const lv=R.custom?row('Dive time',m(R.run))
     :R.levels.map((l,k)=>{const r=row(fD(l.d),(k<n-1?'Up to ':'')+m(l.t),k===n-1&&R.over?'pl-bad':'');
-      return k?`<div class="pl-sw"><button type="button" class="pl-swx" data-act="plan-skip" data-i="${i}" data-d="${l.d}" aria-label="Leave out ${esc(fD(l.d))}">${XICON}</button>${r.replace('<div>','<div class="pl-swc">')}</div>`:r}).join('');
+      return k&&!print?`<div class="pl-sw"><button type="button" class="pl-swx" data-act="plan-skip" data-i="${i}" data-d="${l.d}" aria-label="Leave out ${esc(fD(l.d))}">${XICON}</button>${r.replace('<div>','<div class="pl-swc">')}</div>`:r}).join('');
   return lv+(x.depth>PLN.stop?row('Safety stop',(imp()?'15 ft':PLN.stop+' m')+' · '+PLN.stopMin+' min'):'')+
     (x.cut?row('Shortened for gas','To '+fMin(x.cut)):'')+
     (R.over?row('Past the limit','by '+fMin(R.over),'pl-bad'):'')+
@@ -4574,25 +4574,48 @@ function planBind(){
   w.onpointerleave=leave
 }
 /* the plan on paper: what it was planned on, each dive, its profile, the limits, and what follows */
+/* The native PDF maker captures one .pg at a time, at 96 CSS pixels per inch. */
+function pdfSheetCss(a4=false){
+  return `@page{size:${a4?'A4':'letter'};margin:0}
+:root{--pw:${a4?'210mm':'8.5in'};--ph:${a4?'297mm':'11in'};--accent:#087A75;--ink:#14222b;--ink2:#4b5560;--muted:#626c78;--line:rgba(15,23,32,.10);--surface:#fff;--surface2:#eceff2;--bg:#fff;--amber:#B86E00;--coral:#CF3F34;--bad-ink:#B93328;--m-tmp:#2378CC;--m-po:#7C4FE0;color-scheme:light}
+html,body{background:#fff;margin:0;padding:0;color:var(--ink)}
+body{font:14px/1.35 "Avenir Next",system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:none}
+.pg{width:var(--pw);height:var(--ph);box-sizing:border-box;padding:.55in .65in .78in;position:relative;break-after:page;overflow:hidden}
+.pg:last-of-type{break-after:auto}
+.ft{position:absolute;left:.65in;right:.65in;bottom:.34in;display:flex;justify-content:space-between;gap:20px;font-size:8.5pt;color:#627480;border-top:1px solid #dbe4e7;padding-top:6px}
+.ft span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`
+}
 function planPdfHtml(){
-  const c=planCalc(),P=planLoad(),css=[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n');
-  const root=(css.match(/:root\{[^}]*\}/)||[''])[0],own=css.split('}').filter(r=>{const sel=r.split('{')[0];return r.includes('{')&&!sel.includes('@')&&/\.pl|plprof|plp-/.test(sel)}).map(r=>r+'}').join('\n');
+  const c=planCalc(),P=planLoad();
   const set=[P.gas===21?'Air':'EAN'+P.gas,P.water==='fresh'?'Fresh water':'Salt water',P.alt?'Altitude '+fD(P.alt,0):'',c.tank&&c.tank[0],'Reserve '+Math.round(pv(c.res))+' '+pu(),'GF high '+Math.round(c.gf.hi)].filter(Boolean).map(esc).join(' · ');
   const lv=x=>x.lv&&x.lv.length?x.lv.map(l=>fD(l.depth,0)+' for '+fMin(l.time)).join(', then '):x.depth!=null?fD(x.depth,0)+(x.time!=null?' for '+fMin(x.time):''):'';
-  const dives=P.dives.map((x,i)=>`<section><h2>${plNo(c,i)}</h2>${i&&x.si!=null?`<p class="m">After ${plHm(x.si)} on the surface</p>`:''}<p>${esc(lv(x))}</p><dl class="rows">${planRows(c,i)}</dl>${planSiNote(c,i)}</section>`).join('');
+  const dives=P.dives.map((x,i)=>`<section><h2>${plNo(c,i)}</h2>${i&&x.si!=null?`<p class="m">After ${plHm(x.si)} on the surface</p>`:''}<p>${esc(lv(x))}</p><dl class="rows">${planRows(c,i,true)}</dl>${planSiNote(c,i)}</section>`);
   const prof=planProfile(c);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Dive plan</title><style>${root}
-:root{--bad-ink:color-mix(in srgb,var(--coral) 80%,var(--ink))}   /* the reserve's red, on the plot and in its key */
-${own}
-@page{margin:16mm}*{box-sizing:border-box}body{font:14px/1.45 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;color:#0f1720;margin:0}
-h1{font-size:24px;margin:0 0 4px}h2{font-size:16px;margin:0 0 4px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#4b5560;margin:0 0 8px}
-.m{color:#626c78;margin:0 0 4px}p{margin:0 0 6px}section{break-inside:avoid;margin:0 0 18px;padding-top:14px;border-top:1px solid #e3e7eb}
-dl.rows{margin:6px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:4px 24px}dl.rows>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #eef1f3;padding:3px 0}dt{color:#4b5560}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
-.pl-bad{color:#CF3F34}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:4px 8px;border-bottom:1px solid #eef1f3}th{color:#4b5560;font-weight:600}
-svg{max-width:100%;height:auto}.plp-ro,.plp-cur{display:none}button{display:none}</style></head><body>
-<h1>Dive plan</h1><p class="m">${esc(fDate(new Date().toISOString()))} · ${set}</p>
-${dives}${prof?`<section><h3>Profile</h3>${prof}</section>`:''}<section><h3>No-stop limits (min)</h3>${planTable(c)}</section>${P.dives.length?`<section><h3>After the dives</h3><dl class="rows">${planSummary(c)}</dl></section>`:''}
-<p class="m">Bühlmann ZHL-16C, GF high ${Math.round(c.gf.hi)}. Made with Slate.</p></body></html>`}
+  const summary=dives.length?`<section><h3>After the dives</h3><dl class="rows">${planSummary(c)}</dl></section>`:'';
+  const reference=`${prof?`<section><h3>Profile</h3>${prof}</section>`:''}<section><h3>No-stop limits (min)</h3>${planTable(c)}</section>`;
+  const pages=[];
+  // Keep each dive intact. Allow extra space for long multilevel plans.
+  const short=dives.length===1&&dives[0].split('<dt>').length<=8&&!c.last;
+  if(short)pages.push(dives[0]+summary+reference);
+  else{
+    for(let i=0;i<dives.length;i+=2)pages.push(dives.slice(i,i+2).join('')+(i+2>=dives.length?summary:''));
+    pages.push(reference)
+  }
+  const header=`<header><h1>Dive plan</h1>${esc(fDate(new Date().toISOString()))}</header><p class="m">${set}</p>`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dive plan</title><style>
+${pdfSheetCss()}
+header{display:flex;align-items:baseline;justify-content:space-between;color:var(--ink2)}
+h1{font-size:26px;color:var(--accent);margin:0 0 4px}h2{font-size:17px;margin:0 0 4px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2);margin:0 0 6px}
+.m{color:var(--muted)}p{margin:0 0 5px}section{margin-top:12px;padding-top:8px;border-top:1px solid #dbe4e7}
+dl.rows{margin:4px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:0 26px}dl.rows>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eef1f3;padding:3px 0}dt{color:var(--ink2)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.pl-bad{color:var(--bad-ink)}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px}th,td{text-align:center;padding:2px 8px;border-bottom:1px solid #e4eaed}th{color:var(--ink2);font-weight:600}th:first-child,td:first-child{text-align:left}.pl-at{background:#def2f0;font-weight:700}
+.plprof{display:block;width:460px;margin:auto;fill:var(--ink2);font-size:9px}.plprof line{stroke:var(--line)}
+.plp-l,.plp-done{fill:none;stroke-width:1.6;stroke-dasharray:5 4;stroke-linejoin:round}.plp-done{stroke:var(--ink2);stroke-dasharray:none}
+.plp-res{fill:var(--bad-ink)}.plp-ro,.plp-cur{display:none}
+.plp-key{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:12px}.plp-key span{max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plp-key i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;background:var(--ink2)}.plp-key .res{background:var(--bad-ink);border-radius:50%}
+</style></head><body>${pages.map((body,i)=>`<article class="pg">${header}${body}<div class="ft"><span>Slate · Bühlmann ZHL-16C · GF high ${Math.round(c.gf.hi)}</span><span>${i+1} / ${pages.length}</span></div></article>`).join('')}</body></html>`
+}
 async function planPdf(){
   const P=nativePlugin('SlateInbox'),C=window.Capacitor,native=!!(C&&C.isNativePlatform&&C.isNativePlatform());
   if(native&&!(P&&typeof P.pdf==='function')){toast('Update Slate to make a PDF');return}
@@ -11019,6 +11042,36 @@ async function lbMake(){
   document.body.appendChild(f);f.srcdoc=html}
 const lbShrink=src=>new Promise(ok=>{const i=new Image();i.onload=()=>{const k=Math.min(1,900/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(i.naturalWidth*k));c.height=Math.max(1,Math.round(i.naturalHeight*k));c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};i.onerror=()=>ok(null);i.src=src});
 async function lbPhoto(v){try{if(isRef(v))v=await PHOTO.data(v,900,.82);return v?await lbShrink(v):null}catch(e){return null}}
+// Measure wrapped text at slightly less than the printed column width.
+// Continuations use the full page width and preserve paragraph breaks.
+function lbTextPages(value,width,lines){
+  if(!value)return [''];
+  const probe=document.createElement('div'),parts=[];
+  probe.style.cssText='position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;padding:0;font:14px/20px "Avenir Next",system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere';
+  document.body.append(probe);
+  try{
+    const chars=Array.from(value);
+    for(let start=0;start<chars.length;){
+      probe.style.width=(start?640:width)+'px';
+      const limit=(start?36:lines)*20;
+      let lo=start+1,hi=Math.min(chars.length,start+8192);
+      const fits=end=>{probe.textContent=chars.slice(start,end).join('');return probe.offsetHeight<=limit};
+      if(fits(hi))lo=hi;
+      else while(lo+1<hi){
+        const mid=Math.floor((lo+hi)/2);
+        if(fits(mid))lo=mid;else hi=mid;
+      }
+      if(lo<chars.length&&!/\s/.test(chars[lo])){
+        let word=lo;
+        while(word>start&&!/\s/.test(chars[word-1]))word--;
+        if(word>start)lo=word;
+      }
+      parts.push(chars.slice(start,lo).join(''));
+      start=lo;
+    }
+    return parts;
+  }finally{probe.remove()}
+}
 async function logbookHtml(ds,o,prog=()=>{}){
   const nums=diveNums(),name=S.settings.fullName||S.certs.find(c=>c.name)?.name||ME()?.name||'',a4=o.paper==='A4';
   const buds=d=>[...new Set([...(d.buddy||'').split(',').map(x=>x.trim()),...(d.slateBuddies||[]).map(b=>b&&b.name)].filter(Boolean))].join(', ');
@@ -11039,8 +11092,12 @@ async function logbookHtml(ds,o,prog=()=>{}){
       ['Gradient factors',d.gfLo&&d.gfHi?Math.round(d.gfLo)+'/'+Math.round(d.gfHi):'–'],['Computer',d.computer?.model||'–']];
     return `<dl class="facts${compact?' c':''}">${(compact?rows.slice(0,6):rows).map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`};
   const head=d=>`<div class="dh"><div class="dn">${nums.get(d.id)||''}</div><div class="dt"><b>${esc(d.site||'Untitled dive')}</b><span>${esc([where(d),fDate(d.start)+' · '+fTime(d.start)].filter(Boolean).join(' · '))}</span></div></div>`;
-  let ck=0;const chart=(d,an)=>{if(!an||!(d.profile||[]).length)return '';const g=grpProfiles,k=++ck;grpProfiles=()=>[];   // the diver's own profile only
-    try{return profChart(an,d).replace(/\sid="pc"/,'').replace(/id="([^"]+)"/g,(m,a)=>`id="${a}-${k}"`).replace(/url\(#([^)]+)\)/g,(m,a)=>`url(#${a}-${k})`).replace(/href="#([^"]+)"/g,(m,a)=>`href="#${a}-${k}"`)}catch(e){return ''}finally{grpProfiles=g}};
+  let ck=0;
+  const chart=(d,an,height)=>{
+    if(!an||!d.profile?.length)return '';
+    const k=++ck;
+    return profChart(an,d,{width:690,height,buddies:[]}).replace(/\sid="pc"/,'').replace(/id="([^"]+)"/g,(m,a)=>`id="${a}-${k}"`).replace(/url\(#([^)]+)\)/g,(m,a)=>`url(#${a}-${k})`).replace(/href="#([^"]+)"/g,(m,a)=>`href="#${a}-${k}"`)
+  };
   const sign=`<div class="sgn"><div><span>Buddy or instructor</span></div><div><span>Signature</span></div><div><span>Cert number</span></div></div>`;
   const pages=[];
   pages.push(`<section class="pg cover"><div class="mk"></div><div class="kick">Dive logbook</div>${name?`<h1>${esc(name)}</h1>`:'<h1></h1>'}
@@ -11048,10 +11105,11 @@ async function logbookHtml(ds,o,prog=()=>{}){
 ${map}<div class="cdates">${fDate(ds[0].start)} to ${fDate(ds[ds.length-1].start)}</div></section>`);
   const byY=yrs.map(y=>{const a=ds.filter(d=>d.start.startsWith(y));return[y,a.length,Math.round(a.reduce((s,d)=>s+(d.duration||0),0)/6)/10]});
   const certs=certsSorted().slice().reverse(),cmax=Math.max(3,9-byY.length);
-  let room=30,more=0;const plHtml=[...ctry].sort((a,b)=>b[1].reduce((s,x)=>s+x[1],0)-a[1].reduce((s,x)=>s+x[1],0)).map(([c,l])=>{
+  const comps=[...ds.reduce((m,d)=>{const k=d.computer?.model;if(k)m.set(k,(m.get(k)||0)+1);return m},new Map())].sort((a,b)=>b[1]-a[1]).slice(0,6);
+  // Reserve room for the computer rows and their heading on the summary.
+  let room=(a4?32:29)-(comps.length?comps.length+2:0),more=0;const plHtml=[...ctry].sort((a,b)=>b[1].reduce((s,x)=>s+x[1],0)-a[1].reduce((s,x)=>s+x[1],0)).map(([c,l])=>{
     if(room<3){more+=l.length;return ''}room-=1.5;const rows=l.sort((a,b)=>b[1]-a[1]),fit=rows.slice(0,Math.floor(room));more+=rows.length-fit.length;room-=fit.length;
     return `<div class="pl"><div class="plc">${c?flag(c)+' '+c:'Other'}</div>${fit.map(([w,n])=>`<div class="plr"><span>${esc(w)}</span><span>${n}</span></div>`).join('')}</div>`}).join('');
-  const comps=[...ds.reduce((m,d)=>{const k=d.computer?.model;if(k)m.set(k,(m.get(k)||0)+1);return m},new Map())].sort((a,b)=>b[1]-a[1]).slice(0,6);
   pages.push(`<section class="pg"><h2>Summary</h2><div class="cols"><div><h3>By year</h3><table class="t"><tr><th>Year</th><th>Dives</th><th>Hours</th></tr>${byY.slice(-12).map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>
 ${certs.length?`<h3>Certifications</h3>${certs.slice(0,cmax).map(c=>`<div class="crt"><b>${esc([c.agency,c.level].filter(Boolean).join(' '))}</b>${c.num?`<span>No. ${esc(c.num)}</span>`:''}${c.date?`<span>Certified ${esc(fDate(c.date))}</span>`:''}</div>`).join('')}${certs.length>cmax?`<div class="more">${certs.length-cmax} more</div>`:''}`:''}</div>
 <div>${places.size?`<h3>Places</h3>${plHtml}${more?`<div class="more">${more} more ${more===1?'place':'places'}</div>`:''}`:''}
@@ -11059,25 +11117,26 @@ ${comps.length?`<h3>Computers</h3>${comps.map(([k,n])=>`<div class="plr"><span>$
   const step=async i=>{if(i%8===0){prog(i/ds.length);await new Promise(r=>setTimeout(r))}};
   if(o.lay==='one')for(let i=0;i<ds.length;i++){await step(i);const d=ds[i],A=analysisFor(d);
     const ph=o.ph?(await Promise.all((d.photos||[]).slice(0,3).map(lbPhoto))).filter(Boolean):[];
-    pages.push(`<section class="pg one${ph.length?' hasph':''}">${head(d)}<div class="ch">${chart(d,A)}</div>${facts(d,A)}
-<div class="nb"><div><h3>Buddies</h3><p>${esc(buds(d)||'–')}</p></div><div><h3>Notes</h3>${d.notes?`<p class="nt">${esc(d.notes)}</p>`:'<p class="lines"></p>'}</div></div>${ph.length?`<div class="ph">${ph.map(u=>`<img src="${u}" alt="">`).join('')}</div>`:''}${d.sig?`<div class="sgimg"><img src="${esc(d.sig)}" alt=""><span>${esc(d.sigName||'')}</span></div>`:o.sg?sign:''}${foot()}</section>`)}
+    const lines=(ph.length?5:13)+(a4?3:0)+(d.profile?.length?0:10);
+    const [buddy,...otherBuddies]=lbTextPages(buds(d),a4?207:214,lines);
+    const [note,...otherNotes]=lbTextPages(d.notes,a4?418:433,lines);
+    pages.push(`<section class="pg one${ph.length?' hasph':''}">${head(d)}<div class="ch">${chart(d,A,ph.length?220:288)}</div>${facts(d,A)}
+<div class="nb"><div><h3>Buddies</h3><p>${esc(buddy||'–')}</p></div><div><h3>Notes</h3>${note?`<p class="nt">${esc(note)}</p>`:'<p class="lines"></p>'}</div></div>${ph.length?`<div class="ph">${ph.map(u=>`<img src="${u}" alt="">`).join('')}</div>`:''}${d.sig?`<div class="sgimg"><img src="${esc(d.sig)}" alt=""><span>${esc(d.sigName||'')}</span></div>`:o.sg?sign:''}${foot()}</section>`);
+    for(const [title,parts] of [['Buddies',otherBuddies],['Notes',otherNotes]]){
+      for(const part of parts)pages.push(`<section class="pg">${head(d)}<h3>${title} continued</h3><p class="nt">${esc(part)}</p>${foot()}</section>`);
+    }
+  }
   else if(o.lay==='two')for(let i=0;i<ds.length;i+=2){await step(i);
-    pages.push(`<section class="pg two">${ds.slice(i,i+2).map(d=>{const a=analysisFor(d);return `<div class="half">${head(d)}<div class="ch">${chart(d,a)}</div>${facts(d,a,1)}<div class="bud"><b>Buddies</b> ${esc(buds(d)||'–')}</div></div>`}).join('<hr>')}${foot()}</section>`)}
+    pages.push(`<section class="pg two">${ds.slice(i,i+2).map(d=>{const a=analysisFor(d);return `<div class="half">${head(d)}<div class="ch">${chart(d,a,214)}</div>${facts(d,a,1)}<div class="bud"><b>Buddies</b> ${esc(buds(d)||'–')}</div></div>`}).join('<hr>')}${foot()}</section>`)}
   else{const per=a4?28:26;for(let i=0;i<ds.length;i+=per){await step(i);
     pages.push(`<section class="pg"><h2>Dives</h2><table class="t big"><tr><th>No.</th><th>Date</th><th>Site</th><th>Place</th><th>Depth</th><th>Time</th><th>Water</th><th>Buddies</th></tr>${ds.slice(i,i+per).map(d=>{const a=analysisFor(d);return `<tr><td>${nums.get(d.id)||''}</td><td>${fDate(d.start)}</td><td>${esc(d.site||'–')}</td><td>${esc(where(d)||'–')}</td><td>${fD(d.maxDepth,0)}</td><td>${fMin(d.duration)}</td><td>${fT(a&&a.tMin!=null?a.tMin:d.tMin)}</td><td>${esc(buds(d).split(',')[0])}</td></tr>`}).join('')}</table>${foot()}</section>`)}}
   prog(1);
   const chartCss=[...document.styleSheets].flatMap(x=>{try{return[...x.cssRules]}catch(e){return[]}}).filter(r=>r.selectorText&&/(^|[\s,(])(svg)?\.chart\b/.test(r.selectorText)).map(r=>r.cssText).join('\n');
   const logo=getComputedStyle(document.documentElement).getPropertyValue('--logo').trim();
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(name?name+' · ':'')}Slate logbook</title><style>
-@page{size:${a4?'A4':'letter'};margin:0}
-:root{--pw:${a4?'210mm':'8.5in'};--ph:${a4?'297mm':'11in'};--accent:#087A75;--ink:#14222b;--ink2:#4b5560;--muted:#626c78;--line:rgba(15,23,32,.10);--surface:#fff;--surface2:#eceff2;--bg:#fff;--amber:#B86E00;--coral:#CF3F34;--m-tmp:#2378CC;color-scheme:light}
-html,body{background:#fff;margin:0;padding:0;color:#14222b}
-body{font-family:"Avenir Next","Inter",system-ui,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:none}
+${pdfSheetCss(a4)}
 ${chartCss}
 .chart .tip,.chart .cur{display:none}
-.pg{width:var(--pw);height:var(--ph);box-sizing:border-box;padding:.6in .65in .7in;position:relative;break-after:page;page-break-after:always;overflow:hidden}
-.pg:last-child{break-after:auto;page-break-after:auto}
-.ft{position:absolute;left:.65in;right:.65in;bottom:.4in;display:flex;justify-content:space-between;font-size:8.5pt;color:#7a8a93;border-top:1px solid #e3e9ec;padding-top:6px}
 h2{font-size:20pt;margin:0 0 18px;color:var(--accent);letter-spacing:-.01em}
 h3{font-size:8pt;text-transform:uppercase;letter-spacing:.08em;color:#7a8a93;margin:18px 0 8px;font-weight:600}
 .cover{display:flex;flex-direction:column;padding-top:1.5in}.cover .wmap{margin-top:.3in}
@@ -11087,11 +11146,11 @@ h3{font-size:8pt;text-transform:uppercase;letter-spacing:.08em;color:#7a8a93;mar
 .cstats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:46px}
 .cstats div{border-top:2px solid var(--accent);padding-top:8px}.cstats b{display:block;font-size:20pt}.cstats i{font-style:normal;font-size:9pt;color:#7a8a93}
 .wmap{width:100%;height:auto}.cdates{margin-top:18px;font-size:10pt;color:#7a8a93}
-.cols{display:grid;grid-template-columns:1fr 1fr;gap:36px}.cols h3:first-child{margin-top:0}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}.cols h3:first-child{margin-top:0}
 table.t{width:100%;border-collapse:collapse;font-size:10pt}table.t th{text-align:left;font-size:8pt;text-transform:uppercase;letter-spacing:.06em;color:#7a8a93;font-weight:600;border-bottom:1px solid #cfd9de;padding:4px 6px 6px 0}
 table.t td{padding:6px 6px 6px 0;border-bottom:1px solid #edf1f3}table.t.big{table-layout:fixed}table.t.big td{font-size:8.5pt;padding:6.5px 6px 6.5px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 table.t.big th:nth-child(1){width:.35in}table.t.big th:nth-child(2){width:1in}table.t.big th:nth-child(3){width:1.75in}table.t.big th:nth-child(4){width:1.25in}table.t.big th:nth-child(5),table.t.big th:nth-child(6),table.t.big th:nth-child(7){width:.55in}
-.crt{padding:5px 0;border-bottom:1px solid #edf1f3;font-size:10pt}.crt b{display:block;font-weight:600}.crt span{display:block;font-size:9pt;color:#5b6b74;word-break:break-all}
+.crt{padding:5px 0;border-bottom:1px solid #edf1f3;font-size:10pt}.crt b,.crt span,.dt span,.sgimg span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crt b{font-weight:600}.crt span{display:block;font-size:9pt;color:#5b6b74;word-break:break-all}
 .more{font-size:9pt;color:#7a8a93;padding-top:6px}
 .pl{margin-bottom:12px}.plc{font-weight:700;font-size:10.5pt;margin-bottom:3px}.plr{display:flex;justify-content:space-between;gap:10px;font-size:10pt;padding:3px 0;border-bottom:1px solid #edf1f3}
 .plr span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -11100,9 +11159,8 @@ table.t.big th:nth-child(1){width:.35in}table.t.big th:nth-child(2){width:1in}ta
 .ch .chart{width:100%;height:auto;display:block}.ch{margin:0 -4px 12px}
 .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:0 18px;margin:6px 0 4px}.facts div{border-bottom:1px solid #edf1f3;padding:7px 0;min-width:0}
 .facts dt{font-size:8pt;text-transform:uppercase;letter-spacing:.06em;color:#7a8a93;font-weight:600}.facts dd{margin:2px 0 0;font-size:12pt;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.facts.c{grid-template-columns:repeat(6,1fr);gap:0 10px}.facts.c dd{font-size:10.5pt}
-.nb{display:grid;grid-template-columns:1fr 2fr;gap:24px}.nb p{font-size:10.5pt;margin:0;white-space:pre-line}
-.nt{max-height:2.3in;overflow:hidden}.hasph .nt{max-height:1.1in}
+.facts.c{grid-template-columns:1fr 1.2fr 1fr .8fr .75fr 1.65fr;gap:0 8px}.facts.c dt{font-size:7pt;letter-spacing:.03em}.facts.c dd{font-size:10pt}
+.nb{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px}.nb p,.nt{font-size:14px;line-height:20px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .lines{height:1.3in;background:repeating-linear-gradient(#fff 0 25px,#e3e9ec 25px 26px)}.hasph .lines{height:.8in}
 .sgn{display:grid;grid-template-columns:1.2fr 1.2fr 1fr;gap:16px;margin-top:22px}.sgn div{border-bottom:1px solid #9fb0b8;height:34px;position:relative}
 .sgn span{position:absolute;bottom:-16px;font-size:7.5pt;color:#7a8a93;text-transform:uppercase;letter-spacing:.06em}
@@ -11110,7 +11168,7 @@ table.t.big th:nth-child(1){width:.35in}table.t.big th:nth-child(2){width:1in}ta
 .two .dn{font-size:22pt}.two .dt b{font-size:14pt}.two .ch{margin-bottom:6px}
 .bud{font-size:9.5pt;margin-top:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bud b{font-size:8pt;text-transform:uppercase;letter-spacing:.06em;color:#7a8a93;margin-right:6px}
 .ph{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}.ph img{width:100%;height:1.9in;object-fit:cover;border-radius:10px;display:block}
-.sgimg{margin-top:18px}.sgimg img{height:50px}.sgimg span{display:block;font-size:9pt;color:#5b6b74}
+.sgimg{margin-top:18px}.sgimg img{height:50px;max-width:100%;object-fit:contain}.sgimg span{display:block;font-size:9pt;color:#5b6b74}
 </style></head><body>${pages.join('')}</body></html>`}
 function tericDlg(title,body){
   setPopB();
