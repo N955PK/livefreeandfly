@@ -1763,7 +1763,8 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .pin.spot .pp{fill:var(--accent);stroke:var(--surface);stroke-width:2}.pin.spot.sel .pp{stroke-width:2.5}.pin.spot .eye{fill:var(--surface);pointer-events:none}
 
 .destc .sub{color:var(--ink2);font-size:.875rem;font-variant-numeric:tabular-nums;white-space:nowrap}
-#site-res{margin-top:6px}#site-res .srow{width:100%}#site-res .srow b{flex:1 1 auto}#site-res .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sug .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#site-res .srow svg:not(.pinm){width:17px;height:17px;flex:none;margin:0 2px;color:var(--ink2)}.sdot.on .eye{fill:var(--surface)}
+#site-res{margin-top:6px}#site-res .srow{width:100%}#site-res .srow b{flex:1 1 auto}#site-res .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sug .srow span{flex:0 1 auto;min-width:0;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#site-res .srow svg:not(.pinm){width:17px;height:17px;flex:none;margin:0 2px;color:var(--ink2)}#site-res .srow .result-mark svg{color:var(--accent);fill:currentColor;display:block}#site-res .srow .result-mark{flex:none}
+.sdot.on .eye{fill:var(--surface)}
 .sdot.done .ring{fill:var(--site);fill-opacity:1;stroke:var(--surface);stroke-width:2}.sdot.done .eye{fill:var(--surface)}
 .srow.done .pinm{color:var(--site)}.srow.own .pinm,.srow.own.done .pinm{color:var(--accent)}
 /* What is open on the map lies over it and never moves it. On a phone it is a sheet that slides between three stops: only its name
@@ -7093,25 +7094,31 @@ ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,5).map(d=>`<butt
 /* Searching the map: destinations and sites by name. */
 function findRes(v,saved=false){   // everything the map can go to, in two lists: where the logbook has been, and what the catalog knows
   const N=SlateSites.norm,q=N(v),R=catRegs(),M=MAPV.M||{groups:[]},dn=n=>n+(n===1?' dive':' dives');
-  const row=(attr,name,sub,pin,num)=>`<button type="button" class="srow" data-act="find-go" ${attr}>${pin||SPIN}<div class="nm"><b>${esc(name)}${num?`<sup class="snum">${esc(num)}</sup>`:''}</b></div>${sub?`<span>${sub}</span>`:''}</button>`;   // set as the other site searches are
+  const marker=`<span class="result-mark" role="img" aria-label="Saved">${markIcon}</span>`;
+  const row=(attr,name,sub,pin,num,marked=false)=>`<button type="button" class="srow" data-act="find-go" ${attr}>${pin||SPIN}<div class="nm"><b>${esc(name)}${num?`<sup class="snum">${esc(num)}</sup>`:''}</b></div>${sub?`<span>${sub}</span>`:''}${marked?marker:''}</button>`;   // set as the other site searches are
   if(saved){
     const groups=destinationCountries(bookSites().regs);
     return groups.map(([country,regs])=>regs.map(g=>{
       const sites=g.sites.filter(x=>isBookmarked(markKey(x))&&N([country,g.name,x.name].join(' ')).includes(q));
       if(!sites.length)return '';
-      return `<h2 class="gh eyebrow">${esc([g.label,country].filter(Boolean).join(' · '))}</h2><div class="sug">${sites.map(x=>row(x.own?`data-sid="${esc(x.sid)}"`:`data-id="${esc(x.id)}"`,x.name,x.n?dn(x.n):'',x.own?PINO:x.n?PINM:PINU,x.num)).join('')}</div>`
+      return `<h2 class="gh eyebrow">${esc([g.label,country].filter(Boolean).join(' · '))}</h2><div class="sug">${sites.map(x=>row(x.own?`data-sid="${esc(x.sid)}"`:`data-id="${esc(x.id)}"`,x.name,x.n?dn(x.n):'',x.own?PINO:x.n?PINM:PINU,x.num,true)).join('')}</div>`
     }).join('')).join('')||`<p class="muted small">${q?'Nothing by that name.':'No saved sites yet'}</p>`
   }
-  const by={},mine=[];
+  const by={},mine=[],custom=new Map(S.sites.map(e=>[ownMapKey(e),e])),listed=new Set();
   const PR=placeRegs(),gp=new Map();for(const k in PR)PR[k].own.forEach(e=>{const gi=ownGi(M,e);if(gi>=0)gp.set(gi,k)});   // your places hold their sites' dives
   M.groups.forEach((g,i)=>{const r=CAT.data&&gReg(g),pk=gp.get(i);
-    if(r)by[r.key]=(by[r.key]||0)+g.dives.length;else{if(pk)by[pk]=(by[pk]||0)+g.dives.length;if(pk?q&&N(g.label).includes(q):!q||N(g.label).includes(q))mine.push([g.label,row(`data-i="${i}"`,g.label,dn(g.dives.length))])}
+    if(r)by[r.key]=(by[r.key]||0)+g.dives.length;else{if(pk)by[pk]=(by[pk]||0)+g.dives.length;if(pk?q&&N(g.label).includes(q):!q||N(g.label).includes(q)){
+      const e=g.own&&custom.get(g.key);if(e)listed.add(e.id);
+      mine.push([g.label,row(`data-i="${i}"`,g.label,dn(g.dives.length),e?PINO:null,null,e&&isBookmarked('o:'+e.id))])
+    }}
   });
   for(const k in by){const r=R[k]||PR[k];if(!q||N(r.name).includes(q))mine.push([r.name,row(`data-r="${esc(k)}"`,r.name,dn(by[k]))])}
   const az=(a,b)=>a[0].localeCompare(b[0]);mine.sort(az);
   const regs=CAT.data?Object.values(R).filter(r=>!q||N(r.name).includes(q)).sort((a,b)=>a.name.localeCompare(b.name)):[],sites=q&&CAT.data?SlateSites.search(CAT.data,v).slice(0,40):[];
+  const own=q?[...custom.values()].filter(e=>!listed.has(e.id)&&isBookmarked('o:'+e.id)&&N(e.name).includes(q)):[];
   const a=mine.map(x=>x[1]).join(''),b=regs.map(r=>row(`data-r="${esc(r.key)}"`,r.name,r.sites.length+' sites')).join('')+
-    sites.map(x=>row(`data-id="${esc(x.id)}"`,x.name,esc(R[x.region]?R[x.region].name:'')+(akas(x,v).length?' · also '+esc(akas(x,v).join(' · ')):''),sitePin(x),x.num)).join('');
+    own.map(e=>row(`data-sid="${esc(e.id)}"`,e.name,esc(ownWhere(e)),PINO,null,true)).join('')+
+    sites.map(x=>row(`data-id="${esc(x.id)}"`,x.name,esc(R[x.region]?R[x.region].name:'')+(akas(x,v).length?' · also '+esc(akas(x,v).join(' · ')):''),sitePin(x),x.num,isBookmarked('c:'+x.id))).join('');
   return ((q?'':`<div class="sug">${row('data-all="1"','All locations','')}</div>`)+(a?`<h2 class="gh eyebrow">My dives</h2><div class="sug">${a}</div>`:'')+(b?`<h2 class="gh eyebrow">Dive sites</h2><div class="sug">${b}</div>`:''))||'<p class="muted small" style="margin:12px 2px">Nothing by that name.</p>';
 }
 function mapGlobe0(){const m=MAPV;mapStop(true);m.stack=[];m.sel=m.site=m.dest=m.grp=m.dv=null;m.from=null;m.sig='';mapPanel();mapFit()}   // the whole logbook on the globe, nothing open
