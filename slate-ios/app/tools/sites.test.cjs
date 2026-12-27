@@ -371,12 +371,17 @@ test('dive phases distinguish gradual slopes from level swimming at 3 ft/min', (
 test('every critter has sourced text and badges reference known hazards and assessments',()=>{
   const guide=require('../life/guide.json'),{species}=require('../life/species.json');
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
-  const hazards=new Function(html.slice(html.indexOf('const HAZARDS='),html.indexOf('function hazardArt'))+';return HAZARDS')();
+  const {hazards,precautions}=new Function(html.slice(html.indexOf('const HAZARDS='),html.indexOf('function hazardArt'))+';return {hazards:HAZARDS,precautions:PRECAUTIONS}')();
+  assert.deepEqual(Object.keys(hazards).sort(),Object.keys(precautions).sort());
+  for(const [kind,[avoid,care]] of Object.entries(precautions)){
+    assert.ok(avoid.trim());
+    assert.equal(Boolean(care),!['cone','coral'].includes(kind));
+  }
   assert.deepEqual(Object.keys(guide).sort(),species.map(x=>x.s).sort());
   for(const [name,g] of Object.entries(guide)){
     assert.ok(g.paragraphs.length&&g.paragraphs.every(p=>p.trim()&&!/\[\[|\{\{/.test(p)),name);
     assert.ok(Number.isInteger(g.rev)||g.noaa==='hawksbill-turtle',name);
-    if(g.hazard)assert.ok(hazards[g.hazard]?.length>=5,name);
+    if(g.hazard)assert.ok(hazards[g.hazard]?.length===3,name);
     if(g.status){
       assert.match(g.status,/^(LC|NT|VU|EN|CR|EW|EX|DD)$/);
       assert.match(g.assessment,/^\d+\/\d+$/);
