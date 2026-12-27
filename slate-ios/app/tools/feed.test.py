@@ -951,9 +951,85 @@ def swipe_tabs(browser):
     print('Swipe alignment passed')
 
 
+def automatic_pairing(browser):
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, reduced_motion='reduce')
+    page.set_default_timeout(7000)
+    page.route('**/*', lambda r: r.fulfill(path=ROOT / (r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html'))
+               if r.request.url.startswith('https://slate.test/') else r.abort())
+    page.add_init_script(INIT + """
+    const plugin = Capacitor.registerPlugin('SlatePublish'), lookup = plugin.lookup;
+    window.listeners = {};
+    Object.assign(plugin, {
+      addListener: async (name, cb) => { listeners[name] = cb },
+      watchPairing: async opts => { window.watched = opts.buddies },
+      pairingDone: async opts => { window.done = opts },
+      lookup: async opts => {
+        if(opts.names.includes('sf.t.maya')) window.checks = (window.checks || 0) + 1;
+        return lookup(opts)
+      }
+    });
+    Capacitor.registerPlugin = name => name === 'SlatePublish' ? plugin : null;
+    """)
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.goto('https://slate.test/#dives')
+    page.wait_for_function('window.checks && window.watched?.join()==="maya"')
+    page.locator('#splash').wait_for(state='hidden')
+    page.evaluate('window.before=checks')
+    page.tap('.dive[data-id=demo]')
+    page.wait_for_function('checks>before')
+    page.tap('[data-act=dive-menu]')
+    page.tap('#pop [data-act=edit-dive]')
+    page.locator('#f-start').evaluate("e=>e.value='2026-05-20T10:07'")
+    page.tap('[data-act=save-dive]')
+    page.wait_for_function("writes.some(w=>w.kind==='times' && JSON.parse(w.body).starts[0][0]===startMin('2026-05-20T10:07'))")
+    # The second device publishes the matching time and then its profile in separate pushes.
+    page.evaluate("""async()=>{
+      window.t=buddyDiveTime(S.dives[0]);
+      window.publishBuddy=(name,kind,data)=>records.push({name,type:'FeedItem',creator:'maya-id',modified:1,
+        fields:{actor:'maya',owner:'maya',thread:name,kind},body:JSON.stringify(data)});
+      publishBuddy('sf.t.maya','times',{starts:[[t]]});
+      await listeners.pairing({id:'first'})
+    }""")
+    assert page.evaluate("done.ok && done.id==='first' && loggedBuddies(S.dives[0]).some(b=>b.id==='maya')")
+    page.evaluate("""async()=>{
+      publishBuddy('sf.d.maya.'+t,'profile',{samples:[[0,0],[120,10],[180,0]]});
+      await listeners.pairing({id:'second'})
+    }""")
+    assert page.evaluate("done.ok && done.id==='second' && S.dives[0].buddyTraces[0].id==='maya' && location.hash==='#dive-demo'")
+    def back_to(key):
+        page.tap('#top [data-act=back]')
+        page.wait_for_function('key=>location.hash==="#"+key && lastRoute===location.hash', arg=key)
+
+    # A shared dive can even be opened from the same dive via its buddy.
+    page.evaluate("buddyDetailOpen('maya')")
+    page.tap('.spc-dives .dive[data-id=demo]')
+    back_to('buddy-maya')
+    back_to('dive-demo')
+    back_to('dives')
+    page.evaluate("go('profile')")
+    page.wait_for_function("lastRoute==='#profile'")
+    page.evaluate("buddyDetailOpen('maya')")
+    page.tap('.spc-dives .dive[data-id=demo]')
+    page.wait_for_function("lastRoute==='#dive-demo'")
+    page.evaluate("backOpen();backSettle(true)")
+    page.wait_for_function("lastRoute==='#buddy-maya'")
+    back_to('profile')
+    page.evaluate("ACT['new-dive']()")
+    page.locator('#f-start').evaluate("e=>e.value='2026-05-21T09:15'")
+    page.fill('#f-max', '50')
+    page.fill('#f-dur', '35')
+    page.tap('[data-act=save-dive]')
+    page.wait_for_function("writes.some(w=>w.kind==='times' && JSON.parse(w.body).starts.length===2)")
+    assert not errors, errors
+    page.close()
+    print('Automatic pairing passed')
+
+
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=shutil.which('chromium'), args=['--no-sandbox'])
+        automatic_pairing(browser)
         single_refresh_fish(browser)
         accept_request(browser)
         swipe_tabs(browser)

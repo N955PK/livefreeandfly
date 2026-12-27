@@ -1,4 +1,5 @@
 import UIKit
+import CloudKit
 import UserNotifications
 import Capacitor
 
@@ -22,6 +23,16 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                                 withCompletionHandler completion: @escaping () -> Void) {
         DispatchQueue.main.async { SlatePublishPlugin.deliverAlert(open: true) }
         completion()
+    }
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard let id = CKNotification(fromRemoteNotificationDictionary: userInfo)?.subscriptionID,
+              id.hasPrefix(SlatePublishPlugin.pairPrefix) else {
+            completion(.noData)
+            return
+        }
+        SlatePublishPlugin.wakePairing(completion)
     }
 
     func applicationWillResignActive(_ application: UIApplication) {

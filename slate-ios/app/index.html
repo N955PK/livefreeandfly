@@ -4785,6 +4785,9 @@ const parentOf=n=>n==='conditions'?CND.from||'tools':n==='species'?SPBACK||'life
 const PGKEY=h=>String(h||'').replace(/^#\/?/,'')||'home';   // a page by its full address: one dive is not another
 const motionOK=()=>matchMedia('(max-width:859.98px)').matches&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&!!document.body.animate;
 let SHOT=null,TRN=null,BK=null;
+// Buddy profiles and dives can open each other, even the same dive again.
+const buddyDivePath=[];
+let openingSharedDive='';
 function goBack(){const n=route().name;
   if(n==='map'){if(((MAPV.stack||[]).length||!MAPV.from)&&mapBack())return;if(MAPV.from){const f=MAPV.from;MAPV.from=null;MAPV.site=MAPV.sel=MAPV.dest=null;go(f);return}}
  if(n==='dive'){UI.lastDive=null;const r=BOOK.ret;if(r&&route().id===r.id){BOOK.ret=null;addEventListener('hashchange',()=>setTimeout(()=>{if(r.sheet!=='matches'){ACT['book-back']();return}openSheet(siteMatchesSheet());const sh=$('#sheetRoot .sheet');if(sh)sh.scrollTop=BOOK.sc||0},0),{once:true});go(r.from||'dives');return}}
@@ -5166,26 +5169,39 @@ function onHash(){const h=location.hash;
   const sw=SWIPED,nt=NOTRANS;SWIPED=false;NOTRANS=false;
   if(BK&&sw!=='back')backClear();
   const hadSheet=!!$('#sheetRoot .sheet');if(hadSheet&&h!==lastRoute)closeSheet();
+  const from=PGKEY(lastRoute);
   let back=0,kind=null,shot=null,fade=null;const a=nameOf(lastRoute),b=nameOf(h),y0=scrollY;
   if(h!==lastRoute){
     dismissKeyboard();
+    if(b==='dive')FEED.queuePairing();
     if(b==='trends'&&a!=='dive')TR.go=true;
     if(b==='species'&&a!=='species'&&LEVEL[b]>LEVEL[a]){
       SPBACK=a==='tools'?'life':PGKEY(lastRoute);
       if(a==='tools')PARENT.life='tools'
     }
-    if(b==='buddy'&&a!=='buddy'&&LEVEL[b]>LEVEL[a])BUDBACK=String(lastRoute||'').replace(/^#/,'')||'buddies';   // likewise a buddy's page, opened from the Buddies tab or a dive   // back to the very page it came from, a dive's included
+    const prev=buddyDivePath.at(-1),target=PGKEY(h);
+    const shared=a==='buddy'&&b==='dive'&&target===openingSharedDive;
+    const returning=a==='dive'&&b==='buddy'&&prev?.dive===from&&prev.buddy===target;
+    openingSharedDive='';
+    if(shared){
+      buddyDivePath.push({buddy:from,dive:target,back:BUDBACK,log:PARENT.dive});
+      PARENT.dive=from
+    }else if(returning){
+      buddyDivePath.pop();BUDBACK=prev.back;PARENT.dive=prev.log
+    }else if(!LEVEL[b]||nt)buddyDivePath.length=0;
+    if(!returning&&b==='buddy'&&a!=='buddy'&&LEVEL[b]>LEVEL[a])BUDBACK=String(lastRoute||'').replace(/^#/,'')||'buddies';   // likewise a buddy's page, opened from the Buddies tab or a dive   // back to the very page it came from, a dive's included
     if(b==='conditions'&&a!=='conditions')CND.from=String(lastRoute||'').replace(/^#/,'')||a||'tools';   // back, by the button or the swipe, to the very page that opened it
     if(b==='cards'&&LEVEL[b]>LEVEL[a])CARDBACK=nameOf(lastRoute)==='profile'?'profile':'tools';   // back to the profile or to Tools, wherever the cards were opened
     let up=false;for(let x=a,i=0;i<6&&LEVEL[x]>0;i++){const p=parentOf(x);if(PGKEY(p)===PGKEY(h)){up=true;break}x=nameOf(p)}   // going back up the way it came
-    if(LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':b==='glossary'?'tools':'home'):b==='dive'&&a==='home'?'dives':PGKEY(lastRoute);   // back, by the button or the swipe, to the very page that opened it; the latest dive on Home goes back to the log
+    if(!returning&&LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':b==='glossary'?'tools':'home'):b==='dive'&&a==='home'?'dives':PGKEY(lastRoute);   // back, by the button or the swipe, to the very page that opened it; the latest dive on Home goes back to the log
     else if(LEVEL[b]>0&&LEVEL[b]===LEVEL[a]&&a!==b&&!nt&&!up)PARENT[b]=PGKEY(lastRoute);
-    if(!sw&&!nt&&!hadSheet&&motionOK())kind=LEVEL[b]>LEVEL[a]?'push':LEVEL[b]<LEVEL[a]?'pop':null;
+    const push=shared||(!returning&&LEVEL[b]>LEVEL[a]),pop=returning||(!shared&&LEVEL[b]<LEVEL[a]);
+    if(!sw&&!nt&&!hadSheet&&motionOK())kind=push?'push':pop?'pop':null;
     if(kind)shot=snap();
     else if(!sw&&!hadSheet&&a!==b&&motionOK())fade=snap();   // one tab to another: the page that was there fades off the new one, so there is never an empty screen between them
     if(fade&&['profile','activity'].includes(a)&&['profile','activity'].includes(b)){fade.style.clipPath=`inset(${$('#top').getBoundingClientRect().bottom}px 0 0 0)`;fade.sameTop=1}   // one header for both: only the page under it fades, and the pill's own thumb slides
-    if(LEVEL[b]<LEVEL[a]&&sw!=='back')SHOT=null;
-    const now=tabOf(h);SCROLLAT[PGKEY(lastRoute)]=scrollY;if(now&&sw!=='tab'&&SCROLLAT[now])back=SCROLLAT[now];else if(!now&&(LEVEL[b]<LEVEL[a]||up)&&SCROLLAT[PGKEY(h)])back=SCROLLAT[PGKEY(h)];window.scrollTo(0,0)}
+    if(pop&&sw!=='back')SHOT=null;
+    const now=tabOf(h);SCROLLAT[PGKEY(lastRoute)]=scrollY;if(now&&sw!=='tab'&&SCROLLAT[now])back=SCROLLAT[now];else if(!now&&(pop||(!shared&&up))&&SCROLLAT[PGKEY(h)])back=SCROLLAT[PGKEY(h)];window.scrollTo(0,0)}
   const de=document.documentElement;if(back)de.classList.add('cvoff');
   lastRoute=h;NOENTER=!!(kind||sw||fade);try{render()}finally{NOENTER=false}
   if(fade&&fade.sameTop)$('#top .ttl2>b')?.animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});
@@ -5198,7 +5214,7 @@ function onHash(){const h=location.hash;
   }
   // A focused comment field must stay in the keyboard's coordinate space.
   if(document.activeElement?.matches('.sf-thread input'))return;
-  if(kind)runTrans(kind,shot,a,y0);else if(fade)fadeTrans(fade)}
+  if(kind)runTrans(kind,shot,a==='buddy'?from:a,y0);else if(fade)fadeTrans(fade)}
 
 const SWIMMER=`<svg viewBox="0 0 48 48" aria-hidden="true">
    <g fill="none" stroke="currentColor" stroke-width="1.8">
@@ -9712,7 +9728,7 @@ function batchLocation(){
     return touch(copy)
   });
   if(!save()){S.dives=old;noteSeen();toast('Could not save');return}
-  closeSheet();render();toast('Location updated',()=>undoTo(before))
+  FEED.queuePairing();closeSheet();render();toast('Location updated',()=>undoTo(before))
 }
 const buddyKey=b=>b.id?'id:'+b.id:'name:'+b.name.toLowerCase();
 function batchPeople(remove){
@@ -9744,7 +9760,7 @@ function batchSave(){
     const copy={...d};setLoggedBuddies(copy,[...people.values()]);return touch(copy)
   });
   if(!save()){S.dives=old;noteSeen();toast('Could not save');return}
-  closeSheet();render();toast('Buddies updated',()=>undoTo(before))
+  FEED.queuePairing();closeSheet();render();toast('Buddies updated',()=>undoTo(before))
 }
 const ACT={
   'batch-filter':el=>{
@@ -9850,7 +9866,11 @@ const ACT={
   'tr-year':el=>{TR.year=el.dataset.y;TR.go=true;render()},
   'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
   back:()=>goBack(),
-  open:el=>{location.hash='dive-'+el.dataset.id},
+  open:el=>{
+    const key='dive-'+el.dataset.id;
+    if(route().name==='buddy')openingSharedDive=key;
+    location.hash=key
+  },
   'life-card':el=>spcOpen(el.dataset.id),
   'spc-zoom':el=>{const x=LIFE.by?.get(+el.dataset.id);if(x?.by)FEED.gallery(['life/img/'+x.id+'.webp'],0,lifeName(x))},
   'life-pick':()=>lifePick(),
@@ -10000,6 +10020,7 @@ const ACT={
     touch(d);const i=S.dives.findIndex(x=>x.id===d.id);if(i>=0)S.dives[i]=d;else S.dives.push(d);
     clearAC();CELE=true;
     if(!save()){if(isNew)S.dives=S.dives.filter(x=>x.id!==d.id);return}
+    FEED.queuePairing();
     if(EQ&&EQ.ids[EQ.i]===d.id){const q=EQ;q.i++;render();buzz('success');
       if(q.i<q.ids.length){editNext(true);return}
       closeSheet();if(q.ids.length>1){location.hash='dives';toast('Dives updated')}else{location.hash='dive-'+d.id;toast('Dive updated',null,location.hash)}return}
@@ -10816,7 +10837,7 @@ function setBuddyLinks(links){
   for(const n of links.buddies){
     if((Array.isArray(before)||acceptingBuddies.has(acceptanceKey(n)))&&!before?.includes(n))actAdd({who:n,text:'Now buddies'})
   }
-  arcSave();const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;refreshBuddyChoices();if(JSON.stringify(budNames())!==was){FEED.reset();save();setTimeout(()=>FEED.syncTimes(true))}}   // a new buddy can read your dive times at once, so dives made together pair without waiting
+  arcSave();const was=JSON.stringify(budNames());S.settings.buddies=BUD.links.buddies;FEED.watchPairing();refreshBuddyChoices();if(JSON.stringify(budNames())!==was){FEED.reset();save();setTimeout(()=>FEED.syncTimes(true))}}   // a new buddy can read your dive times at once, so dives made together pair without waiting
 const validBuddyLink=(r,from,to)=>!!from&&!!to&&r.type==='Link'&&r.creator===from.user&&r.name==='b.'+from.username+'.'+to&&r.fields?.from===from.username&&r.fields.to===to;
 const acceptingBuddies=new Set();
 const acceptanceKey=n=>JSON.stringify([ME()?.user,ME()?.username,n]);
@@ -11471,7 +11492,7 @@ const FEED=(()=>{
  }
  const prefName=me=>'sf.p.'+me.username;
  /* Dive start times, sealed to buddies like a post, so a dive made together goes on both logbooks. With a rough place,
-    to the half degree, unless the feed hides location. Read again every minute at most, at once after an import or on a pull. */
+    to the half degree, unless the feed hides location. Only routine polling is throttled. */
  let timesAt=0,timesJob=null,timesAgain=false;const timesSeen=new Map();
  const timesName=n=>'sf.t.'+n;
  function myTimes(hide){
@@ -11484,7 +11505,26 @@ const FEED=(()=>{
   return [...out.values()].sort((a,b)=>b[0]-a[0]).slice(0,2000)
  }
  const timesList=x=>Array.isArray(x)?x.filter(e=>Array.isArray(e)&&Number.isInteger(e[0])&&(e.length===1||e.length===3&&coords({lat:e[1],lon:e[2]}))).slice(0,2000):[];
+ // A save usually opens the same dive. Combine both events without delaying navigation.
+ let pairTimer,watchKey='',watchJob=Promise.resolve();
+ function queuePairing(){
+  clearTimeout(pairTimer);
+  if(ME()&&budNames().length)pairTimer=setTimeout(()=>syncTimes(true),150)
+ }
+ function watchPairing(){
+  const P=pubP(),me=ME();
+  if(!P?.watchPairing||!me)return;
+  const buddies=budNames().filter(n=>valid(n)&&n!==me.username&&!blocked(n)).sort();
+  const key=JSON.stringify([me.user,me.username,buddies]);
+  watchJob=watchJob.then(async()=>{
+   if(key===watchKey)return;
+   assertMe(me);
+   await P.watchPairing({user:me.user,buddies});
+   watchKey=key
+  }).catch(()=>{watchKey=''}) // retry after the next verified buddy refresh
+ }
  function syncTimes(force=false){
+  if(force)clearTimeout(pairTimer);
   if(timesJob){if(force)timesAgain=true;return timesJob}
   if(!ME()||!pubP()?.feedWrite||!budNames().length||pending()||!force&&Date.now()-timesAt<60000)return timesJob;
   timesAt=Date.now();
@@ -11518,7 +11558,12 @@ const FEED=(()=>{
    assertMe(me);
    buddyDiveAuto(found);
    await diveProfiles(me,people,config)
-  })().catch(()=>{}).finally(()=>{timesJob=null;if(timesAgain){timesAgain=false;syncTimes(true)}});
+   return true
+  })().catch(()=>false).then(ok=>{
+   timesJob=null;
+   if(timesAgain){timesAgain=false;return syncTimes(true)}
+   return ok
+  });
   return timesJob
  }
  /* The depth profile of a dive made with a buddy, sealed to buddies like the times, so each of you sees the other's line on
@@ -11636,6 +11681,10 @@ const FEED=(()=>{
  function listen(){
   const P=pubP();
   if(!P?.addListener)return;
+  P.addListener('pairing',async e=>{
+   const ok=await syncTimes(true);
+   await P.pairingDone({id:e.id,ok:!!ok}).catch(()=>{})
+  })?.catch?.(()=>{})
   P.addListener('activity',e=>{
    if(!ME())return;
    BUD.loaded=0;loaded=0;
@@ -11835,7 +11884,7 @@ const FEED=(()=>{
    if(!ready&&route().name==='buddies'&&BUD.tab==='feed')refresh()
   })
  }
- window.addEventListener('online',()=>{if(privacyError&&!pending()){privacyError='';loadPrefs()}resume()});
+ window.addEventListener('online',()=>{if(privacyError&&!pending()){privacyError='';loadPrefs()}resume();queuePairing()});
  window.addEventListener('offline',()=>paintPrivacy());
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resume()});
  async function prepare(data){
@@ -11936,7 +11985,7 @@ const FEED=(()=>{
   })().catch(()=>{
    if(current()){privacyError='Privacy update incomplete';if(navigator.onLine)toast(privacyError)}
   }).finally(()=>{
-   syncing=null;paintPrivacy();schedule();
+   syncing=null;paintPrivacy();schedule();if(!pending())queuePairing();
    if(budOn()&&BUD.tab!=='buddies')render()
   })
  }
@@ -12531,6 +12580,10 @@ document.addEventListener('click',e=>{
   if(editing)await editing;
   if(syncing)await syncing;
   const me=ME();if(!me||!pubP()?.feedIndex)return;
+  if(pubP().watchPairing){
+   await watchJob;watchKey='';
+   await pubP().watchPairing({user:me.user,buddies:[]})
+  }
   if(pubP().alerts){
    if(alertJob)await alertJob;
    subscribed='';
@@ -12600,7 +12653,7 @@ document.addEventListener('click',e=>{
    if(a==='block'&&budNames().includes(k)){await budLink(k,false);await budLoad()}
    const ban=new Set(S.settings.feedBlocked||[]);
    if(a==='block')ban.add(k);else ban.delete(k);
-   S.settings.feedBlocked=[...ban];save();reset();leave()
+   S.settings.feedBlocked=[...ban];save();reset();watchPairing();leave()
   })
  });
  function searchRows(norm){
@@ -12609,7 +12662,7 @@ document.addEventListener('click',e=>{
    key:norm([p.data.site,p.data.area,p.data.note,name(p.owner),...comments(p).map(c=>c.text)].join(' ')),
    open:()=>{BUD.tab='feed';go('slate-'+p.id)}}))
  }
- return {failed:()=>!!failure&&!ready,postsBy:n=>ready?owners.get(n)||0:null,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,alerts,restore,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
+ return {failed:()=>!!failure&&!ready,queuePairing,watchPairing,postsBy:n=>ready?owners.get(n)||0:null,syncTimes,sendDives,checkSent,list,detail,after,settings,listen,checkActivity,unread,alertRows,alerts,restore,age:t=>age(t),postCount,ensureAlerts,refresh,schedule,retry,resume,remove,reset,clear,searchRows,paintMaps,gallery,preview:(d,added)=>run(null,()=>review(d,added))}
 })();
 
 /* The dives in this logbook made with a buddy: tagged with their profile, or with their name typed in. */
@@ -12973,7 +13026,7 @@ async function checkBuddyRequests(force=false){
   }catch{ /* Keep the last known status until the next check. */ }
   finally{BUD.checking=false}
 }
-document.addEventListener('visibilitychange',()=>checkBuddyRequests());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBuddyRequests(true)});
 setInterval(()=>checkBuddyRequests(),120000);
 setInterval(()=>{
   if(!document.hidden&&['dive',...BUDR].includes(route().name))buddyDivesEnter();

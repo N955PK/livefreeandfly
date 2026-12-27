@@ -171,6 +171,14 @@ Before release, set up monitoring of FeedReport in the production public databas
 5. Run `cd slate-ios && npm run sync` on the Mac and rebuild. On the receiving iPhone, use a buddy profile and allow notifications when iOS asks. If permission was already denied, use iPhone Settings → Notifications → Slate. On a second iPhone with a different iCloud account, send a buddy request. With the first phone locked, check for a generic alert. Accept the request and share a dive. Have the other account comment and react. Check the lock screen for generic activity, then open Buddies → Activity to verify the names and events. Updates to the same activity record can include removals or key changes. Apple may combine alerts.
 6. Test denying the first prompt, reopening without a second prompt, enabling notifications in iPhone Settings, foreground activity, and opening a notification. The subscriptions apply across the iCloud account. iOS permissions apply per device. Slate does not run its own token server. Review the privacy questionnaire before release. Read markers and unsent privacy edits stay on the device.
 
+### Silent buddy pairing
+
+The app target also needs **Background Modes → Remote notifications**. This build includes the corresponding Info.plist entry. Silent updates work independently of banner permission. They use the existing FeedItem owner and kind indexes. No new record type is needed.
+
+1. Run this build with two mutual buddies in Development. Open both logbooks online and confirm CloudKit creates the `slate.pair.times.` and `slate.pair.profile.` subscriptions before deploying the schema changes to Production.
+2. Log a dive on one phone, then background it. On the other phone, log a dive with the same start time and location. Check the buddy and both depth profiles after reopening. Repeat with visible notifications disabled and verify pairing produces no banner or sound.
+3. Check an edit, an offline save followed by reconnecting, and removing a buddy. iOS may delay or suppress background delivery, especially after a force quit. Verify foreground refresh still pairs the dives.
+
 ## Screenshots
 
 Upload the eight numbered PNGs at 1320 × 2868 in the large iPhone slot. One accepted large set covers the current target. A second 6.5 inch set is optional. No iPad set is required for device family 1. Compare against TestFlight first. These are screenshots with text overlays, separate from optional app preview videos. [Apple sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) and [product page guidance](https://developer.apple.com/app-store/product-page/).

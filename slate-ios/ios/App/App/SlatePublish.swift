@@ -11,6 +11,8 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "SlatePublishPlugin"
     public let jsName = "SlatePublish"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "watchPairing", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pairingDone", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "alerts", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "me", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
@@ -46,6 +48,9 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
 
     override public func load() {
         Self.bridgeInstance = self
+        for id in Self.pairCallbacks.keys {
+            notifyListeners("pairing", data: ["id": id], retainUntilConsumed: true)
+        }
         if Self.pendingOpen { Self.deliverAlert(open: true) }
     }
 
@@ -56,6 +61,72 @@ public class SlatePublishPlugin: CAPPlugin, CAPBridgedPlugin {
         }
         pendingOpen = false
         plugin.notifyListeners("activity", data: ["open": open], retainUntilConsumed: true)
+    }
+
+    // Silent changes to encrypted matching records are independent of visible alert permission.
+    static let pairPrefix = "slate.pair."
+    private static var pairCallbacks: [String: (UIBackgroundFetchResult) -> Void] = [:]
+
+    static func wakePairing(_ completion: @escaping (UIBackgroundFetchResult) -> Void) {
+        let id = UUID().uuidString
+        pairCallbacks[id] = completion
+        bridgeInstance?.notifyListeners("pairing", data: ["id": id], retainUntilConsumed: true)
+        // A suspended web view may not run. Finish within the iOS budget and retry on foreground.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 22) {
+            pairCallbacks.removeValue(forKey: id)?(.noData)
+        }
+    }
+
+    @objc func pairingDone(_ call: CAPPluginCall) {
+        let id = call.getString("id") ?? ""
+        let ok = call.getBool("ok") == true
+        DispatchQueue.main.async {
+            Self.pairCallbacks.removeValue(forKey: id)?(ok ? .newData : .noData)
+            call.resolve()
+        }
+    }
+
+    @objc func watchPairing(_ call: CAPPluginCall) {
+        guard let user = call.getString("user"), let buddies = call.getArray("buddies") as? [String] else {
+            call.reject("Missing buddy list")
+            return
+        }
+        Task {
+            do {
+                guard try await container.userRecordID().recordName == user else { throw FeedError.account }
+                if !buddies.isEmpty {
+                    await MainActor.run { UIApplication.shared.registerForRemoteNotifications() }
+                }
+                let existing = Set(try await db.allSubscriptions().map { $0.subscriptionID }
+                    .filter { $0.hasPrefix(Self.pairPrefix) })
+                var wanted = Set<String>()
+                var additions: [CKSubscription] = []
+                for buddy in Set(buddies) {
+                    for kind in ["times", "profile"] {
+                        let id = Self.pairPrefix + kind + "." + buddy
+                        wanted.insert(id)
+                        guard !existing.contains(id) else { continue }
+                        let rule = CKQuerySubscription(recordType: "FeedItem",
+                            predicate: NSPredicate(format: "owner == %@ AND kind == %@", buddy, kind),
+                            subscriptionID: id, options: [.firesOnRecordCreation, .firesOnRecordUpdate])
+                        let info = CKSubscription.NotificationInfo()
+                        info.shouldSendContentAvailable = true
+                        info.desiredKeys = []
+                        rule.notificationInfo = info
+                        additions.append(rule)
+                    }
+                }
+                let dropped = Array(existing.subtracting(wanted))
+                if !additions.isEmpty || !dropped.isEmpty {
+                    let results = try await db.modifySubscriptions(saving: additions, deleting: dropped)
+                    for result in results.saveResults.values { _ = try result.get() }
+                    for result in results.deleteResults.values { _ = try result.get() }
+                }
+                call.resolve()
+            } catch {
+                call.reject(Self.message(error))
+            }
+        }
     }
 
     // Subscriptions belong to the current iCloud account. The notification
