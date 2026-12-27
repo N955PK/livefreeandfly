@@ -663,3 +663,29 @@ test('Conditions legend follows the wind and swell cutoffs in both unit systems'
     }
   }
 });
+
+test('Only short offshore fetch can soften light wind in the Conditions strip',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const block=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+  const {cndOffshoreFetch:fetchM,cndChop:chop,cndRating:rate,cndRatingPlot:plot}=new Function(
+    block('const CNDLV=', '/* a field for an hour:')+block('function cndOffshoreFetch(', '/* the site: the field')+
+    block('const cndSwMax=', 'const fSw2=')+block('const cndSheltered=', 'function cndForecast(')+
+    ';return {cndOffshoreFetch,cndChop,cndRating,cndRatingPlot}')();
+  const view={land:x=>x>.5,s:1,px:0,py:0};
+  assert.equal(fetchM(view,90),600);
+  for(const from of [0,270,null])assert.equal(fetchM(view,from),null);
+  assert.equal(fetchM({...view,land:x=>Math.abs(x)>.5},90),null);
+  assert.equal(chop(8,null),null);
+  assert.ok(Math.abs(chop(8,1200)/chop(8,600)-Math.SQRT2)<1e-9);
+  const f={ws:8,wg:12,sh:.2,hasSwell:true,chop:chop(8,600)};
+  assert.equal(rate(f),0);
+  for(const patch of [{chop:null},{wg:18},{wg:null},{hasSwell:false},{sh:.499}]){
+    assert.equal(rate({...f,...patch}),1);
+  }
+  assert.equal(rate({...f,ws:11.5}),2);
+  assert.equal(rate({...f,ws:17.5}),3);
+  assert.equal(rate({...f,sh2:1.2}),2);
+  assert.equal(rate(null),-1);
+  const svg=plot([f,f,{...f,chop:null},null],x=>100*x,1);
+  assert.deepEqual([...svg.matchAll(/<rect data-rating="(-?\d+)"[^>]*height="10"/g)].map(m=>+m[1]),[0,1,-1]);
+});
