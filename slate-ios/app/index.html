@@ -589,6 +589,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hazard summary>svg{flex:none;width:min(24vw,92px);height:57px;overflow:visible;color:var(--ink2)}
 .hazard summary strong{display:block;color:var(--coral);font-size:.9375rem;line-height:20px}
 .hazard summary small{display:block;color:var(--ink2);font-size:.875rem;margin-top:1px;font-weight:400}
+.hazard .fatal{display:block;margin-top:4px;color:var(--coral);font-size:.875rem;line-height:1.3;font-weight:700}
 .hazard .prec{margin:0 15px;padding:12px 0 15px;border-top:1px solid color-mix(in srgb,var(--coral) 21%,transparent);font-size:.9375rem;line-height:1.5}
 .hazard .prec h3{font-size:inherit;font-weight:650;margin:0 0 2px}
 .hazard .prec h3:not(:first-child){margin-top:12px}
@@ -8472,9 +8473,21 @@ function lifeOpen(go){
 // Only the three threatened categories receive thumbnail badges. DD has no position on the risk scale.
 const REDLIST={LC:['Least Concern','#60C659'],NT:['Near Threatened','#CCE226'],VU:['Vulnerable','#F9E814'],EN:['Endangered','#FC7F3F'],CR:['Critically Endangered','#D81E05'],EW:['Extinct in the Wild','#542344'],EX:['Extinct','#000000'],DD:['Data Deficient']};
 const lifeAlert='<svg width="15" height="15" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4Q12 1 14 4L22 18Q23 21 20 21H4Q1 21 2 18Z"/><path d="M12 9v5m0 3v.2"/></svg>';
+// Severity is specific to the injury or species. A missing warning never implies safety.
+function lifeSeverity(k,species){
+  switch(k){
+    case 'box':return 'May be fatal'
+    case 'cone':return 'Some cone snail stings may be fatal'
+    case 'ray':return 'Deep punctures may be fatal'
+    case 'barracuda':case 'shark':return 'Severe bites may be fatal'
+    case 'manowar':return species==='Physalia physalis'?'May be fatal':''
+    case 'lion':case 'scorpion':case 'crown':return 'Severe allergic reactions may be fatal'
+    default:return ''
+  }
+}
 function lifePhoto(x,seen){
   const {status,hazard}=LIFE.guide[x.s]||{},risk=['VU','EN','CR'].includes(status),h=HAZARDS[hazard];
-  const label=[risk&&REDLIST[status][0],h?.[0]].filter(Boolean).join(', ');
+  const label=[risk&&REDLIST[status][0],h?.[0],lifeSeverity(hazard,x.s)].filter(Boolean).join(', ');
   return `<div class="life-photo">${lifePic(x)}${label?`<i class="life-mark" role="img" aria-label="${esc(label)}">${risk?`<b>${status}</b>`:''}${h?lifeAlert:''}</i>`:''}${seen?'<i class="lseen" role="img" aria-label="Seen"><svg width="15" height="15" viewBox="0 0 20 20"><path d="M3 10l4.5 4.5L17 5" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></i>':''}</div>`
 }
 const lifeLink=(href,label)=>`<a class="spc-link" target="_blank" rel="noopener noreferrer" href="${esc(href)}">${esc(label)}<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></a>`;
@@ -8507,12 +8520,17 @@ function lifeNotes(x){
     lifeLink('https://en.wikipedia.org/w/index.php?oldid='+info.rev,'Wikipedia');
   const description=info.paragraphs?.map(p=>`<p class="spc-copy">${esc(p)}</p>`).join('')||'';
   return `<div class="spc-facts">${x.c?`<i>${esc(x.s)}</i>`:''}<span><svg width="23" height="20" viewBox="0 0 32 28" fill="currentColor" aria-hidden="true">${LIFE_ICONS[x.g]||''}</svg>${esc(x.g)}</span></div>
-    ${description||info.hazard?`<section class="gsec"><h2 class="gh eyebrow">${group?'About the '+group+' '+esc(info[group]):'Description'}</h2>${description}${description?`<div class="spc-links">${credit}</div>`:''}${lifeHazard(info.hazard)}</section>`:''}
+    ${description||info.hazard?`<section class="gsec"><h2 class="gh eyebrow">${group?'About the '+group+' '+esc(info[group]):'Description'}</h2>${description}${description?`<div class="spc-links">${credit}</div>`:''}${lifeHazard(info.hazard,x.s)}</section>`:''}
     ${lifeConservation(info)}`
 }
 // Selected encounter hazards only. No badge is a guarantee of safety.
 const danChapter='https://dan.org/health-medicine/health-resource/dive-medical-reference-books/hazardous-marine-life/';
 const HAZARDS={
+  "box": ["Stinging tentacles", "Below the bell", "If stung · Medical emergency"],
+  "trigger": ["Bite risk", "Nest defense", "If bitten"],
+  "barracuda": ["Bite risk", "Sharp teeth", "If bitten"],
+  "electric": ["Electric shock", "Both sides of the head", "Emergency medical help"],
+  "crown": ["Venomous spines", "Across the upper surface", "If punctured"],
   "ray": ["Venomous spines", "Near the base of the tail", "If stung"],
   "lion": ["Venomous spines", "Along the fins", "If stung"],
   "scorpion": ["Venomous spines", "Along the fins", "If stung"],
@@ -8528,6 +8546,12 @@ const HAZARDS={
 };
 // Verbatim excerpts. Keep each passage with its source and check it before editing.
 const CARE_SOURCES={
+  "boxwiki": ["Australian box jellyfish", "https://en.wikipedia.org/w/index.php?oldid=1372092044"],
+  "triggeraid": ["Triggerfish", "https://en.wikipedia.org/w/index.php?oldid=1388609424"],
+  "barracuda": ["Barracuda", "https://en.wikipedia.org/w/index.php?oldid=1378489502"],
+  "resuswiki": ["CPR", "https://en.wikipedia.org/w/index.php?oldid=1393137710"],
+  "electrical": ["CDC · Electrical injuries", "https://www.cdc.gov/natural-disasters/response/what-to-do-protect-yourself-from-electrical-hazards.html"],
+  "cdcsea": ["CDC Yellow Book", "https://www.cdc.gov/yellow-book/hcp/environmental-hazards-risks/poisonings-envenomations-and-toxic-exposures-during-travel.html"],
   "noaawatch": ["NOAA Fisheries", "https://www.fisheries.noaa.gov/topic/marine-life-viewing-guidelines"],
   "npspage": ["Virgin Islands National Park", "https://www.nps.gov/viis/planyourvisit/marine-hazards.htm"],
   "raynps": ["Padre Island National Seashore", "https://www.nps.gov/pais/planyourvisit/safety.htm"],
@@ -8540,6 +8564,34 @@ const CARE_SOURCES={
 };
 const STING_ALERTS=["rq", "difficulty breathing", "chest pain", "fits or seizures", "severe swelling around the affected area", "severe bleeding", "vomiting", "lightheadedness or loss of consciousness"];
 const PRECAUTIONS={
+  "box": [
+    ["Precautions", "npspage", "Do not touch marine life."],
+    ["", "cdcsea", "Effects can occur rapidly, and many victims are unable to reach medical care in time. It is important to seek immediate medical attention without delay."],
+    ["", "qldsea", "If the person collapses or stops breathing, start resuscitation (CPR)."],
+    ["Tentacles", "boxwiki", "The application of vinegar is a recommended treatment because vinegar (4–6% acetic acid) permanently deactivates undischarged nematocysts, preventing them from opening and releasing venom."],
+    ["", "qldsea", "If you have a towel, you can try to remove the tentacles. Make sure you don't rub the skin."]
+  ],
+  "trigger": [
+    ["Precautions", "triggeraid", "Some triggerfish species can be quite aggressive when guarding their eggs.", "Their territory extends in a cone from the nest toward the surface, so swimming upwards can put a diver further into the fishes' territory; a horizontal swim away from the nest site is best when confronted by an angry triggerfish."],
+    ["", "npspage", "Seek immediate medical attention if bitten."],
+    ["Bleeding", "ukcuts", "If there's nothing in the wound, put pressure on it using a bandage or a clean, folded cloth (such as a tea towel).", "If there's something stuck in the wound, do not try to take it out. Make sure not to press down on the object. Press firmly either side of it to push the edges of the wound together."]
+  ],
+  "barracuda": [
+    ["Precautions", "barracuda", "Barracudas may mistake things that glint and shine, like jewelry, for prey."],
+    ["", "npspage", "Seek immediate medical attention if bitten."],
+    ["Bleeding", "ukcuts", "If there's nothing in the wound, put pressure on it using a bandage or a clean, folded cloth (such as a tea towel).", "If there's something stuck in the wound, do not try to take it out. Make sure not to press down on the object. Press firmly either side of it to push the edges of the wound together."]
+  ],
+  "electric": [
+    ["Precautions", "noaawatch", "NOAA urges members of the public to observe marine animals from a safe and respectful distance, and do not approach or touch them."],
+    ["", "electrical", "Once the person is free of the source of electricity, check the person's breathing and pulse."],
+    ["CPR", "resuswiki", "CPR is indicated for any person unresponsive with no breathing or breathing only in occasional agonal gasps, as it is most likely that they are in cardiac arrest."],
+    ["Medical care", "electrical", "Electrical shock may cause burns inside the body, so be sure the person is taken to a doctor."]
+  ],
+  "crown": [
+    ["Precautions", "npspage", "Do not touch marine life."],
+    ["", "cdcsea", "Hot water immersion can help limit the effects of sea urchin and starfish venoms. Medical attention may be needed to remove spines because they are often brittle and crumble easily."],
+    ["Emergency signs", "rq"]
+  ],
   "ray": [
     ["Precautions", "noaawatch", "NOAA urges members of the public to observe marine animals from a safe and respectful distance, and do not approach or touch them."],
     ["", "raynps", "Pieces of the barb may remain imbedded in the wound."],
@@ -8625,6 +8677,16 @@ function hazardArt(k){
   const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
   let art;
   switch(k){
+    case 'box':
+      art='<path d="M29 29Q29 8 37 7Q55 3 75 7Q83 8 83 29L74 33L56 30L38 33Z"/>'+repeat(4,i=>repeat(3,j=>line(`M${31+i*15+j*2} 29q-6 7 0 17t0 ${16+j*4}`,1.5)))+dot(77,49);break;
+    case 'trigger':
+      art='<path d="M8 38L25 26L43 19L40 5L54 19Q73 19 83 34L103 21Q96 38 103 55L83 43Q70 58 45 58L51 68L34 57Q20 54 8 42Z"/><path d="M54 20Q66 9 79 13L73 26M51 56L74 49L80 62Q65 64 51 56"/><circle cx="33" cy="29" r="2.5" fill="var(--surface)"/>'+dot(11,40);break;
+    case 'barracuda':
+      art='<path d="M6 40L28 32L51 30L57 21L62 31L77 33L86 26L87 35L95 36L108 25L103 39L108 52L95 42L87 43L85 51L78 44Q43 51 10 43L5 44L21 41Z"/><circle cx="26" cy="37" r="2" fill="var(--surface)"/>'+dot(10,41);break;
+    case 'electric':
+      art='<path d="M13 38C12 4 64 1 71 30L90 34L102 26Q111 38 102 50L90 42L71 46C64 75 12 72 13 38Z"/><path d="M27 31L32 32M27 45L32 44" stroke="var(--surface)" stroke-width="3" stroke-linecap="round"/>'+dot(39,21)+dot(39,55);break;
+    case 'crown':
+      art=repeat(15,i=>`<path transform="rotate(${i*24} 56 38)" d="M50 24L52 18L50 15L54 16L56 4L58 16L62 15L60 18L62 24Z"/>`)+'<circle cx="56" cy="38" r="17"/>'+repeat(10,i=>`<circle transform="rotate(${i*36} 56 38)" cx="56" cy="27" r="1.4" fill="var(--surface)"/>`)+dot(75,16);break;
     case 'lion':case 'scorpion':
       art='<path d="M8 45Q15 28 30 30Q55 22 82 39L101 30Q95 44 101 56L82 47Q41 65 8 45"/><circle cx="24" cy="38" r="2.6" fill="var(--surface)"/>'+repeat(9,i=>line(`M${31+i*5} 36l${i*2} ${-23+i}`,2.7))+line('M34 41L57 63M36 40L67 59M40 40L72 52',3)+dot(50,16);break;
     case 'urchin':
@@ -8645,7 +8707,8 @@ function hazardArt(k){
   }
   return `<svg viewBox="0 0 112 76" aria-hidden="true" fill="currentColor">${art}</svg>`
 }
-function lifeHazard(k){
+function lifeHazard(k,species){
+  const severity=lifeSeverity(k,species);
   if(!HAZARDS[k])return '';
   const [title,where,action]=HAZARDS[k],blocks=PRECAUTIONS[k];
   const chapter={cone:'envenomations/#cone-snails',coral:'envenomations/#fire-coral',ray:'traumatic-injuries-and-complications/#stingrays',manowar:'envenomations/#man-of-war'}[k];
@@ -8661,11 +8724,12 @@ function lifeHazard(k){
   const links=[...sources].map(id=>{const [name,url]=CARE_SOURCES[id];return lifeLink(url,name)}).join('')+(chapter?lifeLink(danChapter+chapter,'Divers Alert Network'):'');
   const license=(url,t)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${t}</a>`;
   const credits=[
+    sources.has('electrical')||sources.has('cdcsea')?'Source: CDC. This material is available free on the CDC website. Use of this material and links does not imply endorsement by CDC, ATSDR, HHS, or the U.S. Government.':'',
     nhs.size?'Information from the NHS website is licensed under the '+license('https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/','Open Government Licence v3.0')+'.<br>'+[...nhs].map(([url,label])=>license(url,esc(label))).join(' · ')+' (as at 271226)':'',
     sources.has('qldsea')?'© The State of Queensland 2026 (Queensland Health) · '+license('https://creativecommons.org/licenses/by-nd/4.0/','CC BY-ND 4.0'):'',
     [...sources].some(id=>CARE_SOURCES[id][1].startsWith('https://en.wikipedia.org/'))?'Excerpts from Wikipedia contributors · '+license('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0'):''
   ].filter(Boolean).join('<br>');
-  return `<details class="fold hazard"><summary>${hazardArt(k)}<span><strong>${title}</strong><small>${where}</small></span></summary>
+  return `<details class="fold hazard"><summary>${hazardArt(k)}<span><strong>${title}</strong><small>${where}</small>${severity?`<b class="fatal">${esc(severity)}</b>`:''}</span></summary>
     <div class="prec">${content}${emergency}<div class="spc-links">${links}</div><div class="care-credit">${credits}</div></div></details>`
 }
 
@@ -8707,7 +8771,7 @@ function viewSpecies(id){
 ${lifeNotes(x)}
 ${has||chips?`<section class="gsec"><h2 class="gh eyebrow">Range</h2>${has?`<canvas class="spc-rng" data-id="${x.id}" role="img" aria-label="Range map"></canvas>`:chips}</section>`:''}
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Seen on ${ds.length} dive${ds.length===1?'':'s'}</h2><div class="spc-dives">${diveRowsOf(ds)}</div></section>`:''}
-${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`:'',has?'Range: GBIF.org':'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
+${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${x.photoId?`<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY</a> · <a href="https://www.inaturalist.org/photos/${x.photoId}" target="_blank" rel="noopener noreferrer">iNaturalist</a> · Resized`:`${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`}`:'',has?'Range: GBIF.org':'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
 }
 /* Where a species is seen: GBIF's records of it, gathered into cells of a half, one or two degrees (tools/life.py).
    The map closes in on them, shades each cell by how often it is seen there, lays the land over the shading so it keeps to

@@ -399,6 +399,22 @@ test('every critter has sourced text and badges reference known hazards and asse
   assert.equal(guide['Eretmochelys imbricata'].status,'CR');
 });
 
+test('marine hazards use specific species and distinguish electric rays from stingrays',()=>{
+  const guide=require('../life/guide.json');
+  const matches={
+    trigger:['Balistoides viridescens','Rhinecanthus aculeatus'],
+    barracuda:['Sphyraena barracuda'],
+    crown:['Acanthaster solaris'],
+    electric:['Narcine bancroftii','Tetronarce californica']
+  };
+  for(const [hazard,names] of Object.entries(matches)){
+    for(const name of names)assert.equal(guide[name].hazard,hazard,name);
+  }
+  assert.notEqual(guide['Sphyraena argentea'].hazard,'barracuda');
+  assert.notEqual(guide['Melichthys niger'].hazard,'trigger');
+  assert.equal(guide['Aetobatus narinari'].hazard,'ray');
+});
+
 test('map zoom retraces its path above the sheet across the date line',()=>{
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   const code=html.slice(html.indexOf('function mapWidth('),html.indexOf('function mapClamp('))+html.slice(html.indexOf('function mapFlyTo('),html.indexOf('/* the travels played back'));
@@ -429,4 +445,18 @@ test('map zoom retraces its path above the sheet across the date line',()=>{
   assert.equal(m.w,1);
   fly({cx:7100,cy:1500,w:7200});
   assert.equal(m.w,2000);
+});
+
+test('fatality warnings preserve species and injury qualifiers', () => {
+  const guide = JSON.parse(fs.readFileSync(require.resolve('../life/guide.json')));
+  const html = fs.readFileSync(require.resolve('../index.html'), 'utf8');
+  const severity = new Function(html.slice(html.indexOf('function lifeSeverity('),
+    html.indexOf('function lifePhoto(')) + ';return lifeSeverity')();
+  assert.equal(guide['Chironex fleckeri'].hazard, 'box');
+  assert.equal(severity('box'), 'May be fatal');
+  assert.equal(severity('jelly'), '');
+  assert.equal(severity('manowar', 'Physalia physalis'), 'May be fatal');
+  assert.equal(severity('manowar', 'Physalia utriculus'), '');
+  assert.equal(severity('ray'), 'Deep punctures may be fatal');
+  assert.equal(severity('crown'), 'Severe allergic reactions may be fatal');
 });

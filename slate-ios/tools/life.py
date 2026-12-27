@@ -28,8 +28,8 @@ APP = os.path.join(HERE, '..', 'app')
 OUT = os.path.join(APP, 'life')
 CACHE = os.path.join(HERE, '.life-cache')
 RADIUS, MIN_SEEN, MIN_BIG, MIN_REGION = 25, 10, 3, 3
-NAMES = {93696: 'Common Thresher Shark'}   # names given by hand, where iNaturalist's would be mistaken for another species'
-ALSO = {68050}   # added by hand though not seen near a region: the pelagic thresher, which divers travel to see
+NAMES = {321669: 'Australian Box Jellyfish', 93696: 'Common Thresher Shark'}   # names given by hand, where iNaturalist's would be mistaken for another species'
+ALSO = {68050, 321669}   # Pelagic thresher and Australian box jellyfish, even outside bundled regions
 BIG = {47273, 372234, 152871, 41687, 41736, 46306, 41859}   # sharks and rays, sea turtles, and the marine mammals in GROUPS
 FULL, THUMB = 1200, 480
 FREE = {'cc0', 'cc-by', 'cc-by-sa', 'pd'}
@@ -768,6 +768,8 @@ def row_of(tid, by, t, g):
     if ok:
         row['by'] = credit(p.get('attribution'))
         row['lic'] = p['license_code']
+        if tid == 321669 and p.get('license_code') == 'cc-by' and not p.get('src'):
+            row['photoId'] = p['id']
         if p.get('src'):
             row['src'] = p['src']   # where the photo is from, when it is not iNaturalist
     return row, ok

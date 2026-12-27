@@ -27,13 +27,24 @@ A missing entry conveys no assessment. Data Deficient has no scale position.
 
 ## Precautions
 
-All 12 groups in `HAZARDS` have bundled prevention and care sections.
+All 17 groups in `HAZARDS` have bundled prevention and care sections.
 In `PRECAUTIONS`, each row contains a UI heading, a key in `CARE_SOURCES`,
 and one or more verbatim excerpts. Rows keyed to `rq` use the shared
 `STING_ALERTS` list. Online links supplement the local text. Slate's existing
 Emergency page supplies phone numbers. Keep foreign emergency numbers out
 of excerpts intended for worldwide use.
 
+* Use the [CDC reuse conditions](https://www.cdc.gov/other/agencymaterials.html)
+  for the Yellow Book and electrical safety excerpts. Keep the credit, free
+  availability statement, and nonendorsement notice with the relevant cards.
+  The electrical guidance is general first aid. It does not describe treatment
+  specific to electric rays.
+* Check individual species before assigning a group. See the Florida Museum
+  profiles for the [great barracuda](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sphyraena-barracuda/)
+  and [lesser electric ray](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/narcine-bancroftii/),
+  the [Pacific electric ray account](https://en.wikipedia.org/w/index.php?oldid=1386393250),
+  and the [triggerfish nest defense account](https://en.wikipedia.org/w/index.php?oldid=1388609424).
+  The lagoon triggerfish is also called the Picasso triggerfish.
 * Keep the Queensland Health excerpts unmodified under
   [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en)
   and preserve the [required credit](https://www.health.qld.gov.au/global/copyright-statement).
@@ -66,7 +77,7 @@ The cache is local only. Save the following source files in it.
   here takes precedence over the API source for that revision.
 * `noaalink` contains the NOAA hawksbill page above.
 * Save each HTML page linked in `CARE_SOURCES` under its key, including the
-  three pinned Wikipedia revisions. Keep these files at the cache root.
+  pinned Wikipedia revisions. Keep these files at the cache root.
 
 Keep the article links and credits. Review the
 [Wikimedia terms](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use#7g),
@@ -75,3 +86,23 @@ Keep the article links and credits. Review the
 The federal pages describe U.S. public domain status for original government
 work. Check for third-party material and review distribution rights outside the
 United States. No claim to original U.S. Government works.
+
+## Severity labels
+
+The short labels in `lifeSeverity` are interface text. Keep them separate
+from quoted first aid. A warning about a complication or group does not
+establish a recorded fatality for every species in that group.
+
+* See the [CDC Yellow Book](https://www.cdc.gov/yellow-book/hcp/environmental-hazards-risks/poisonings-envenomations-and-toxic-exposures-during-travel.html)
+  for box jellyfish and stingray punctures, [Queensland Health](https://www.poisonsinfo.health.qld.gov.au/bites-and-stings/sea-creature-bites-and-stings)
+  for stings, and the [cone snail review](https://pmc.ncbi.nlm.nih.gov/articles/PMC6356772/)
+  for variation between species.
+* Check the [shark incident records](https://www.floridamuseum.ufl.edu/shark-attacks/factors/species-implicated/)
+  and great barracuda account above for bites. Limit the man-of-war warning
+  to [Physalia physalis](https://en.wikipedia.org/w/index.php?oldid=1390659013).
+* Keep the allergic reaction qualifier. See [lionfish](https://en.wikipedia.org/w/index.php?oldid=1390419789)
+  and the [crown-of-thorns case](https://pubmed.ncbi.nlm.nih.gov/24491916/),
+  which concerned A. planci, a different species from A. solaris.
+
+Australian box jellyfish image by [Kai Squires](https://www.inaturalist.org/photos/157640089),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized for Slate.
