@@ -594,6 +594,9 @@ test('site excerpts identify their source, exact revision, and covered directory
       const html=render.siteDescription({id});
       if(row.source==='owner'){
         assert.match(html,/Southern inlet/);
+        for(const view of [html,render.siteDescription({id},true)]){
+          assert.ok(view.includes('https://www.google.com/maps/dir/?api=1&destination=12.2850231%2C-69.0692794&travelmode=driving'));
+        }
         for(const depth of [15,45,100])assert.ok(html.includes(depth+'&nbsp;ft'));
         assert.doesNotMatch(render.siteDescription({id},true),/site-approach/);
         assert.match(html,/OpenStreetMap contributors/);
