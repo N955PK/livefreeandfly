@@ -6709,15 +6709,18 @@ function mapZoomAt(f,px,py){
   const a=Math.min(1,Math.max(0,(900-m.w)/550)),dx=(px-v.pw/2)*a,dy=(py-(v.ph/2-52))*a,nw=Math.min(Math.max(m.w/f,EXPLORE_MIN),MW),ns=nw/v.pw;
   m.w=nw;m.cx+=dx*(v.s-ns)*v.kx;m.cy+=dy*(v.s-ns);mapPaint();
 }
-function mapPanel(){
+function mapPanel(collapsed=false){
   const M=MAPV.M,el=$('#mappanel');if(!el||!M)return;
-  const put=h=>{el.innerHTML=h?`<button class="pull" aria-label="Drag to resize"><i></i></button><div class="shb">${h}</div>`:'';mapSheet()};
+  const put=h=>{el.innerHTML=h?`<button class="pull" aria-label="Drag to resize"><i></i></button><div class="shb">${h}</div>`:'';mapSheet(collapsed)};
   const empty=MAPV.sel&&M.ownU.find(e=>ownMapKey(e)===MAPV.sel);
   const g=empty?{label:empty.name,dives:[]}:M.groups.find(x=>x.key===MAPV.sel),nums=diveNums(),R=catRegs();
   /* the places along the top: a destination the catalog knows is one place, however many of its sites have been dived, and the
      destinations not dived yet follow the ones that have been */
   if($('#mapchips')){const at=mapReg(MAPV.dest)?mapReg(MAPV.dest).name:g?g.label:MAPV.grp||'All locations';
-    $('#mapchips').innerHTML=`<button class="btn sm yrb" data-act="map-find" aria-haspopup="dialog" aria-label="Search places and sites. Showing ${esc(at)}">${ICON.find}<span>${esc(at)}</span></button><button class="bkfind tq" data-act="note" data-k="map" aria-label="About the map">?</button>`}
+    $('#mapchips').innerHTML=`<button class="btn sm yrb" data-act="map-find" aria-haspopup="dialog" aria-label="Search places and sites. Showing ${esc(at)}">${ICON.find}<span>${esc(at)}</span></button><button class="bkfind tq" data-act="note" data-k="map" aria-label="About the map">?</button>`
+    // On return the header was measured with an empty search row. Size the map before placing its sheet and footer.
+    pinHeight()
+  }
   const site=!g&&catSite(MAPV.site),reg=!g&&mapReg(MAPV.dest);
   const wrap=$('#mapwrap');if(wrap){wrap.classList.toggle('sel',!!(g||site||reg))}
   {const u=$('#mapunplaced');if(u)u.hidden=!!(g||site||reg)}
@@ -6900,7 +6903,17 @@ const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'aut
 const mapKey=()=>{const m=MAPV;return m.site?'s'+m.site:m.sel?'g'+m.sel:m.dv?'v'+m.dv:m.dest?'d'+m.dest:m.grp?'G'+m.grp:''};
 function mapPush(next){const m=MAPV,k=mapKey();if(m.noPush||k===next)return;(m.stack=m.stack||[]).push(k);if(m.stack.length>40)m.stack.shift()}
 function mapBack(){const m=MAPV;if(!mapKey())return false;
-  if((m.site||m.sel||m.dv)&&mapReg(m.dest))mapDest(m.dest);
+  if(m.site||m.sel){
+    // Closing the site changes only the sheet. Stop any unfinished flight at its current frame.
+    m.t++;
+    if(m.sel&&!m.dest){
+      const site=ownSites().find(e=>ownMapKey(e)===m.sel);
+      if(site)m.dest=ownDest(site)||Object.values(placeRegs()).find(r=>r.own.some(e=>ownMapKey(e)===m.sel))?.key||null
+    }
+    m.site=m.sel=m.grp=m.dv=null;m.all=false;m.sig='';
+    mapPanel(true);mapPaint();return true
+  }
+  if(m.dv&&mapReg(m.dest))mapDest(m.dest);
   else if(m.dest&&mapGrpOf(m.dest))mapGroup(mapGrpOf(m.dest));   // one of a group of neighbours goes back to the group
   else{m.site=m.sel=m.dest=m.grp=m.dv=null;m.sig='';mapPanel();mapFit()}
   return true}
@@ -6921,7 +6934,7 @@ function destView(r){const w=$('#mapwrap'),m=MAPV,pw=(w&&w.clientWidth)||390,ph=
 function mapAim(x,y,w){const wr=$('#mapwrap'),m=MAPV,k=w/((wr&&wr.clientWidth)||390);return{cx:x-(m.padL||0)/2*k,cy:y+(Math.max(m.padB||0,104)-104)/2*k,w}}   // the map's own middle already sits 52 above centre, clear of the tab bar
 /* The sheet's stops, worked out from what is in it: min shows the name alone, mid its natural size (a site's card, or half the map
    for a list), and full the whole map when there is more to read than mid shows. */
-function mapSheet(){
+function mapSheet(collapsed=false){
   const m=MAPV,el=$('#mappanel'),wrap=$('#mapwrap');if(!el||!wrap)return;const body=el.querySelector('.shb');
   if(!body){m.padL=m.padB=0;m.sh=null;return}
   if(!matchMedia('(max-width:859px)').matches){el.style.transform='';el.classList.remove('full','go');body.style.paddingBottom='';m.sh=null;m.padB=0;m.padL=384;return}
@@ -6933,8 +6946,8 @@ function mapSheet(){
   const yMin=Math.round(nt-minV),yMid=Math.max(0,Math.round(nt-midV)),dets=[];
   if(all>midV+6&&yMid>0)dets.push(0);
   if(yMid<yMin-24)dets.push(yMid);dets.push(yMin);
-  const key=mapKey(),was=m.sh&&m.sh.key===key?m.sh.pos:'mid';
-  m.sh={key,dets,yMid:dets.includes(yMid)?yMid:yMin,yMin,pos:was,y:0};m.padL=0;m.padB=Math.max(0,ph-m.sh.yMid);
+  const key=mapKey(),was=collapsed?'min':m.sh&&m.sh.key===key?m.sh.pos:'mid';
+  m.sh={key,dets,yMid:dets.includes(yMid)?yMid:yMin,yMin,pos:was,y:0};m.padL=0;m.padB=Math.max(0,ph-(was==='min'?yMin:m.sh.yMid));
   sheetSet(was==='full'&&dets[0]===0?0:was==='min'?yMin:m.sh.yMid,true);
 }
 /* The sheet and the map share the screen: as the sheet is pulled down or up, what the map shows is framed again for the part left uncovered,
