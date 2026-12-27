@@ -455,6 +455,14 @@ test('fatality warnings preserve species and injury qualifiers', () => {
   assert.equal(guide['Chironex fleckeri'].hazard, 'box');
   assert.equal(severity('box'), 'May be fatal');
   assert.equal(severity('jelly'), '');
+  const sharks = require('../life/species.json').species.filter(x => guide[x.s]?.hazard === 'shark');
+  assert.ok(sharks.some(x => x.c === 'Nurse Shark'));
+  assert.deepEqual(sharks.filter(x => severity('shark', x.s)).map(x => x.c).sort(), [
+    'Blue Shark', 'Bull Shark', 'Galápagos Shark', 'Great White Shark',
+    'Grey Reef Shark', 'Oceanic Whitetip Shark', 'Shortfin Mako', 'Tiger Shark'
+  ]);
+  assert.equal(severity('shark', 'Sphyrna spp.'), '');
+  assert.equal(severity('barracuda'), 'Severe bites may be fatal');
   assert.equal(severity('manowar', 'Physalia physalis'), 'May be fatal');
   assert.equal(severity('manowar', 'Physalia utriculus'), '');
   assert.equal(severity('ray'), 'Deep punctures may be fatal');

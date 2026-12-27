@@ -98,7 +98,11 @@ establish a recorded fatality for every species in that group.
   for stings, and the [cone snail review](https://pmc.ncbi.nlm.nih.gov/articles/PMC6356772/)
   for variation between species.
 * Check the [shark incident records](https://www.floridamuseum.ufl.edu/shark-attacks/factors/species-implicated/)
-  and great barracuda account above for bites. Limit the man-of-war warning
+  and great barracuda account above for bites. For sharks, use the ISAF
+  “Fatal Unprovoked” column only when the species is identified. Keep bite
+  care available regardless of the count. Missing records or a zero count
+  do not establish that a shark is harmless. Recheck when adding sharks.
+  Limit the man-of-war warning
   to [Physalia physalis](https://en.wikipedia.org/w/index.php?oldid=1390659013).
 * Keep the allergic reaction qualifier. See [lionfish](https://en.wikipedia.org/w/index.php?oldid=1390419789)
   and the [crown-of-thorns case](https://pubmed.ncbi.nlm.nih.gov/24491916/),
