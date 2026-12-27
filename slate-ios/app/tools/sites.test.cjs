@@ -371,12 +371,20 @@ test('dive phases distinguish gradual slopes from level swimming at 3 ft/min', (
 test('every critter has sourced text and badges reference known hazards and assessments',()=>{
   const guide=require('../life/guide.json'),{species}=require('../life/species.json');
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
-  const {hazards,precautions}=new Function(html.slice(html.indexOf('const HAZARDS='),html.indexOf('function hazardArt'))+';return {hazards:HAZARDS,precautions:PRECAUTIONS}')();
+  const {hazards,precautions,sources,alerts}=new Function(html.slice(html.indexOf('const HAZARDS='),html.indexOf('function hazardArt'))+';return {hazards:HAZARDS,precautions:PRECAUTIONS,sources:CARE_SOURCES,alerts:STING_ALERTS}')();
   assert.deepEqual(Object.keys(hazards).sort(),Object.keys(precautions).sort());
-  for(const [kind,[avoid,care]] of Object.entries(precautions)){
-    assert.ok(avoid.trim());
-    assert.equal(Boolean(care),!['cone','coral'].includes(kind));
+  for(const [kind,blocks] of Object.entries(precautions)){
+    assert.equal(blocks[0][0],'Precautions');
+    assert.ok(blocks[0][2].trim()&&blocks[1][2].trim(),kind);
+    for(const [,id,...text] of blocks){
+      assert.match(sources[id][1],/^https:\/\//);
+      const lines=id===alerts[0]?alerts.slice(1):text;
+      assert.ok(lines.length&&lines.every(t=>t.trim()&&!/https?:|Triple Zero/.test(t)),kind);
+    }
   }
+  assert.match(JSON.stringify(precautions.ray),/do not try to take it out/);
+  assert.match(JSON.stringify(precautions.cone),/pressure bandage/);
+  assert.match(JSON.stringify(precautions.coral),/Rinse with seawater/);
   assert.deepEqual(Object.keys(guide).sort(),species.map(x=>x.s).sort());
   for(const [name,g] of Object.entries(guide)){
     assert.ok(g.paragraphs.length&&g.paragraphs.every(p=>p.trim()&&!/\[\[|\{\{/.test(p)),name);

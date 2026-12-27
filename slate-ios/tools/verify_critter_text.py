@@ -50,7 +50,7 @@ def main():
 
     guide = json.loads((APP / "life/guide.json").read_text())
     sources = {}
-    counts = {"rendered": 0, "wikitext": 0, "NOAA": 0, "NPS": 0}
+    counts = {"rendered": 0, "wikitext": 0, "NOAA": 0}
     errors = []
 
     def verify(label, passage, source, kind):
@@ -73,13 +73,28 @@ def main():
             verify(name, paragraph, *sources[rev])
 
     code = (APP / "index.html").read_text()
-    safety, _ = json.JSONDecoder().raw_decode(code.split("const PRECAUTIONS=", 1)[1])
-    park = rendered(base / "npspage")
-    island = rendered(base / "raynps")
-    for key, (avoid, care) in safety.items():
-        verify(key, avoid, park, "NPS")
-        if care:
-            verify(key, care, island if key in ("ray", "manowar") else park, "NPS")
+    def constant(name):
+        return json.JSONDecoder().raw_decode(code.split(f"const {name}=", 1)[1])[0]
+
+    refs = constant("CARE_SOURCES")
+    alerts = constant("STING_ALERTS")
+    pages = {}
+    for key, (_, url) in refs.items():
+        path = base / key
+        if "oldid=" in url:
+            rev = url.split("oldid=")[1]
+            if f'"wgRevisionId":{rev},' not in path.read_text():
+                raise ValueError(f"Wrong revision for {key}")
+        pages[key] = rendered(path)
+        counts[key] = 0
+    for hazard, sections in constant("PRECAUTIONS").items():
+        for _, key, *lines in sections:
+            if key == alerts[0]:
+                lines = alerts[1:]
+            if not lines:
+                errors.append(f"Missing text for {hazard}")
+            for passage in lines:
+                verify(hazard, passage, pages[key], key)
     print("Matched passages", counts)
     if errors:
         raise SystemExit("\n".join(errors))

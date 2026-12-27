@@ -27,15 +27,27 @@ A missing entry conveys no assessment. Data Deficient has no scale position.
 
 ## Precautions
 
-Selected species use the shared UI labels in `HAZARDS`. The two strings in
-`PRECAUTIONS` are verbatim prevention and care excerpts, respectively.
-The first comes from Virgin Islands National Park, as does the second except
-for rays and Portuguese man-of-war, which use Padre Island National Seashore.
-General precautions apply across groups. Blank care entries link to
-[Divers Alert Network](https://dan.org/health-medicine/health-resource/dive-medical-reference-books/hazardous-marine-life/)
-for guidance. No DAN prose is reproduced. An unmarked species may still be
-hazardous. These excerpts do not constitute a complete treatment protocol.
-Have a dive medicine professional review the selection before release.
+All 12 groups in `HAZARDS` have bundled prevention and care sections.
+In `PRECAUTIONS`, each row contains a UI heading, a key in `CARE_SOURCES`,
+and one or more verbatim excerpts. Rows keyed to `rq` use the shared
+`STING_ALERTS` list. Online links supplement the local text. Slate's existing
+Emergency page supplies phone numbers. Keep foreign emergency numbers out
+of excerpts intended for worldwide use.
+
+* Keep the Queensland Health excerpts unmodified under
+  [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en)
+  and preserve the [required credit](https://www.health.qld.gov.au/global/copyright-statement).
+* The unchanged NHS excerpts were copied December 27, 2026. Keep a dated
+  attribution for each occurrence, link the original page, and show the
+  Open Government Licence notice. Review [section 3.6](https://www.nhs.uk/our-policies/terms-and-conditions/)
+  and [exclusions](https://www.nhs.uk/our-policies/terms-and-conditions/content-not-licensed-for-re-use/)
+  when refreshing. Only update the attribution date after rechecking the sources.
+* Wikipedia safety excerpts use pinned revisions and CC BY-SA 4.0. Federal
+  sources follow the policies below. No Divers Alert Network prose is copied.
+
+The guide covers selected hazards. Unmarked species may still be hazardous.
+Have a dive medicine professional review the excerpts, their context, and
+the escalation guidance before release. These are incomplete first aid excerpts.
 
 ## Checking exact wording
 
@@ -53,8 +65,8 @@ The cache is local only. Save the following source files in it.
 * `rendered/REV` contains the article HTML from the oldid URL above. A file
   here takes precedence over the API source for that revision.
 * `noaalink` contains the NOAA hawksbill page above.
-* `npspage` contains [Virgin Islands National Park](https://www.nps.gov/viis/planyourvisit/marine-hazards.htm).
-* `raynps` contains [Padre Island National Seashore](https://www.nps.gov/pais/planyourvisit/safety.htm).
+* Save each HTML page linked in `CARE_SOURCES` under its key, including the
+  three pinned Wikipedia revisions. Keep these files at the cache root.
 
 Keep the article links and credits. Review the
 [Wikimedia terms](https://foundation.wikimedia.org/wiki/Policy:Terms_of_Use#7g),

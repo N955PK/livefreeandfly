@@ -590,7 +590,12 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hazard summary small{display:block;color:var(--ink2);font-size:.875rem;margin-top:1px;font-weight:400}
 .hazard .prec{margin:0 15px;padding:12px 0 15px;border-top:1px solid color-mix(in srgb,var(--coral) 21%,transparent);font-size:.9375rem;line-height:1.5}
 .hazard .prec h3{font-size:inherit;font-weight:650;margin:0 0 2px}
-.hazard .prec p+h3{margin-top:12px}
+.hazard .prec h3:not(:first-child){margin-top:12px}
+.hazard .prec p+p{margin-top:8px}
+.hazard .prec ul{margin:3px 0;padding-left:19px}
+.hazard .prec button.btn{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;margin:8px 0;color:var(--coral);background:var(--surface);width:100%}
+.hazard .care-credit{display:block;color:var(--ink2);font-size:.78rem;margin-top:8px}
+.hazard .care-credit a{color:inherit}
 .hazard .prec .spc-links{margin:8px 0 0}
 
 .lmini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -8483,8 +8488,6 @@ function lifeNotes(x){
     ${lifeConservation(info)}`
 }
 // Selected encounter hazards only. No badge is a guarantee of safety.
-const parkSafety='https://www.nps.gov/viis/planyourvisit/marine-hazards.htm';
-const islandSafety='https://www.nps.gov/pais/planyourvisit/safety.htm';
 const danChapter='https://dan.org/health-medicine/health-resource/dive-medical-reference-books/hazardous-marine-life/';
 const HAZARDS={
   "ray": ["Venomous spines", "Near the base of the tail", "If stung"],
@@ -8501,19 +8504,93 @@ const HAZARDS={
   "shark": ["Bite risk", "Jaws", "If bitten"]
 };
 // Verbatim excerpts. Keep each passage with its source and check it before editing.
+const CARE_SOURCES={
+  "noaawatch": ["NOAA Fisheries", "https://www.fisheries.noaa.gov/topic/marine-life-viewing-guidelines"],
+  "npspage": ["Virgin Islands National Park", "https://www.nps.gov/viis/planyourvisit/marine-hazards.htm"],
+  "raynps": ["Padre Island National Seashore", "https://www.nps.gov/pais/planyourvisit/safety.htm"],
+  "qldsea": ["Queensland Poisons Information Centre", "https://www.poisonsinfo.health.qld.gov.au/bites-and-stings/sea-creature-bites-and-stings"],
+  "ukcuts": ["Cuts and grazes", "https://www.nhs.uk/conditions/cuts-and-grazes/"],
+  "ukbites": ["Animal and human bites", "https://www.nhs.uk/conditions/animal-and-human-bites/"],
+  "rq": ["Sea creature stings", "https://www.nhs.uk/conditions/jellyfish-and-other-sea-creature-stings/"],
+  "wikicoral": ["Fire coral", "https://en.wikipedia.org/w/index.php?oldid=1378514297"],
+  "wikiSting": ["Stingray injury", "https://en.wikipedia.org/w/index.php?oldid=1389966429"],
+  "wcone": ["Cone snail", "https://en.wikipedia.org/w/index.php?oldid=1390593316"]
+};
+const STING_ALERTS=["rq", "difficulty breathing", "chest pain", "fits or seizures", "severe swelling around the affected area", "severe bleeding", "vomiting", "lightheadedness or loss of consciousness"];
 const PRECAUTIONS={
-  "ray": ["Do not touch marine life.", "Seek emergency treatment if you have severe symptoms."],
-  "lion": ["Do not approach.", "Soak area in hot water and seek medical attention."],
-  "scorpion": ["Shuffling feet when entering the water and not touching the sea floor may prevent injury from a scorpionfish.", "Seek immediate medical attention if allergic reaction occurs."],
-  "urchin": ["Avoid any contact with urchins.", "Do not try to pull spines out. In some cases, they may have to be removed by a doctor."],
-  "cone": ["Do not touch marine life.", ""],
-  "coral": ["Do not touch any corals.", ""],
-  "manowar": ["Do not touch marine life.", "Seek emergency treatment if you have severe symptoms."],
-  "jelly": ["Avoidance is the best practice.", "Bare hands should not be used to remove tentacles."],
-  "hydroid": ["Be aware of your surroundings, and do not touch marine life.", "If allergic reaction occurs, seek immediate medical attention."],
-  "worm": ["Do not touch marine life.", "Bristles may be removed by using adhesive tape."],
-  "eel": ["Do not attempt to touch or feed an eel. Do not put hands in rock crevices or holes.", "Seek immediate medical attention if bitten."],
-  "shark": ["Avoid waters being fished or where fish are being cleaned. Do not swim at night or at dusk and dawn. Remove shiny jewelry and do not enter the water if you are bleeding. Move out of the area or exit the water if a shark approaches too close, makes sudden movements or appears agitated.", "Seek medical care immediately if bitten."]
+  "ray": [
+    ["Precautions", "noaawatch", "NOAA urges members of the public to observe marine animals from a safe and respectful distance, and do not approach or touch them."],
+    ["", "raynps", "Pieces of the barb may remain imbedded in the wound."],
+    ["Bleeding", "ukcuts", "If there's nothing in the wound, put pressure on it using a bandage or a clean, folded cloth (such as a tea towel).", "If there's something stuck in the wound, do not try to take it out. Make sure not to press down on the object. Press firmly either side of it to push the edges of the wound together."],
+    ["Pain", "wikiSting", "Treatment for stings may include application of hot water, which has been shown to ease pain."],
+    ["Medical care", "raynps", "Seek emergency treatment if you have severe symptoms. See your health care provider if your symptoms worsen or the wound shows symptoms of infection."],
+    ["Emergency signs", "rq"]
+  ],
+  "lion": [
+    ["Precautions", "npspage", "Do not approach."],
+    ["", "npspage", "If systemic allergic reaction occurs, seek immediate medical attention."],
+    ["", "qldsea", "If the spine of a stonefish or other stinging fish goes into your skin, wash the wound site immediately. Soak the affected area in hot but not scalding water, about 45°C, for up to 90 minutes to help ease the pain. Be careful with infants, the elderly, or people who have poor skin condition, as hot water may burn the skin.", "For severe pain or a deep wound go to the nearest hospital immediately."],
+    ["Emergency signs", "rq"]
+  ],
+  "scorpion": [
+    ["Precautions", "npspage", "Shuffling feet when entering the water and not touching the sea floor may prevent injury from a scorpionfish."],
+    ["", "npspage", "Seek immediate medical attention if allergic reaction occurs."],
+    ["", "qldsea", "If the spine of a stonefish or other stinging fish goes into your skin, wash the wound site immediately. Soak the affected area in hot but not scalding water, about 45°C, for up to 90 minutes to help ease the pain. Be careful with infants, the elderly, or people who have poor skin condition, as hot water may burn the skin.", "For severe pain or a deep wound go to the nearest hospital immediately."],
+    ["Emergency signs", "rq"]
+  ],
+  "urchin": [
+    ["Precautions", "npspage", "Avoid any contact with urchins."],
+    ["", "npspage", "Do not try to pull spines out. In some cases, they may have to be removed by a doctor.", "Soak the wound in hot water."],
+    ["Emergency signs", "rq"]
+  ],
+  "cone": [
+    ["Precautions", "wcone", "Because all cone snails are venomous and capable of stinging humans, live ones should be handled with great care or not at all."],
+    ["", "qldsea", "Cone shell stings can be fatal and cause paralysis.", "Keep the person's whole body still and don’t remove their clothing. Moving them may cause more venom to enter the blood stream."],
+    ["Leg stings", "qldsea", "Apply a broad pressure bandage over the bite site as soon as you can. Crepe bandages are best, but you can use any flexible material. For example, clothing or towels.", "Bandage upwards from the lower part of the bitten leg. Wrap it firmly without stopping blood circulation. It should be as tight as you would apply to a sprained ankle.", "Wrap the bandage as high as possible up the leg.", "Apply a splint to the leg. You can use any stiff object as a splint, for example, a piece of wood or tree branch, or rolled up newspaper.", "Bind it firmly to as much of the leg as possible."],
+    ["Hand or forearm stings", "qldsea", "Bandage as much of their arm as possible, starting at the fingers.", "Apply a splint to their arm, any stiff object can be used as a splint, for example, a piece of wood or tree branch, or rolled up newspaper.", "Use a sling to stop the arm moving."],
+    ["Chest, abdomen, pelvis and back stings", "qldsea", "Don’t restrict chest movement and keep the person's whole body still until the ambulance arrives."],
+    ["Head and neck stings", "qldsea", "Don't apply any first aid to the bitten area."]
+  ],
+  "coral": [
+    ["Precautions", "npspage", "Do not touch any corals."],
+    ["", "wikicoral", "Rinse with seawater. Freshwater will cause the cnidae to release more venom, which will increase pain, so stay clear of freshwater."],
+    ["", "wikicoral", "Remove any parts of the fire coral; tweezers and tape work very well."],
+    ["Emergency signs", "rq"]
+  ],
+  "manowar": [
+    ["Precautions", "npspage", "Do not touch marine life."],
+    ["", "npspage", "Bare hands should not be used to remove tentacles."],
+    ["", "qldsea", "Wash the area with sea water, not fresh, to remove any tentacles.", "Soak the affected area in hot but not scalding water, ideally 45°C, for 20 minutes to help relieve the pain. Be careful with infants, the elderly or people who have poor skin condition, as hot water may burn the skin."],
+    ["", "raynps", "Seek emergency treatment if you have severe symptoms. See your health care provider if your symptoms worsen or the wound shows symptoms of infection."],
+    ["Emergency signs", "rq"]
+  ],
+  "jelly": [
+    ["Precautions", "npspage", "Be aware of your surroundings, and do not touch marine life."],
+    ["", "npspage", "Bare hands should not be used to remove tentacles."],
+    ["", "qldsea", "Wash the area with sea water, not fresh, to remove any tentacles.", "You can also soak the affected area in hot but not scalding water, ideally 45°C, for 20 minutes to help relieve the pain. Be careful with infants, the elderly or people who have poor skin condition, as hot water may burn the skin."],
+    ["", "raynps", "Seek emergency treatment if you have severe symptoms. See your health care provider if your symptoms worsen or the wound shows symptoms of infection."],
+    ["Emergency signs", "rq"]
+  ],
+  "hydroid": [
+    ["Precautions", "npspage", "Be aware of your surroundings, and do not touch marine life."],
+    ["", "npspage", "Rinse with vinegar. If allergic reaction occurs, seek immediate medical attention."],
+    ["Emergency signs", "rq"]
+  ],
+  "worm": [
+    ["Precautions", "npspage", "Thousands of fine venom-filled, needle-like bristles can break off and become embedded in the skin.", "Do not touch marine life."],
+    ["", "npspage", "Bristles may be removed by using adhesive tape."],
+    ["Emergency signs", "rq"]
+  ],
+  "eel": [
+    ["Precautions", "npspage", "Do not attempt to touch or feed an eel. Do not put hands in rock crevices or holes."],
+    ["", "npspage", "Seek immediate medical attention if bitten."],
+    ["", "ukbites", "press a dry dressing or clean cloth firmly onto the wound to stop the bleeding if it's bleeding heavily"]
+  ],
+  "shark": [
+    ["Precautions", "npspage", "Avoid waters being fished or where fish are being cleaned. Do not swim at night or at dusk and dawn. Remove shiny jewelry and do not enter the water if you are bleeding. Move out of the area or exit the water if a shark approaches too close, makes sudden movements or appears agitated."],
+    ["", "npspage", "Seek medical care immediately if bitten."],
+    ["", "ukbites", "press a dry dressing or clean cloth firmly onto the wound to stop the bleeding if it's bleeding heavily"]
+  ]
 };
 function hazardArt(k){
   if(k==='ray')return `<svg aria-hidden="true" viewBox="0 3.3 112 69.4" fill="none">
@@ -8548,14 +8625,27 @@ function hazardArt(k){
 }
 function lifeHazard(k){
   if(!HAZARDS[k])return '';
-  const [title,where,action]=HAZARDS[k],[avoid,care]=PRECAUTIONS[k];
+  const [title,where,action]=HAZARDS[k],blocks=PRECAUTIONS[k];
   const chapter={cone:'envenomations/#cone-snails',coral:'envenomations/#fire-coral',ray:'traumatic-injuries-and-complications/#stingrays',manowar:'envenomations/#man-of-war'}[k];
-  const separate=k==='ray'||k==='manowar';
-  const more=chapter?lifeLink(danChapter+chapter,'Divers Alert Network'):'';
-  const source=lifeLink(parkSafety,separate?'Virgin Islands National Park':'National Park Service')+
-    (separate?lifeLink(islandSafety,'Padre Island National Seashore'):'');
+  const urgent=k==='cone'||k==='shark'||k==='ray';
+  const emergency='<button class="btn sm wide" data-act="nav" data-to="emergency">Emergency numbers</button>';
+  const sources=new Set(),content=blocks.map(([heading,id,...text],i)=>{
+    const [,url]=CARE_SOURCES[id],nhs=url.startsWith('https://www.nhs.uk/');
+    if(!nhs)sources.add(id);
+    const head=i===1&&k==='cone'?'If stung · Medical emergency':i===1?action:heading;
+    const body=id===STING_ALERTS[0]?`<ul>${STING_ALERTS.slice(1).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:text.map(t=>`<p>${esc(t)}</p>`).join('');
+    const by=nhs?`<a class="care-credit" target="_blank" rel="noopener noreferrer" href="${esc(url)}">Information from the NHS website as at 271226</a>`:'';
+    return (head?`<h3>${esc(head)}</h3>`:'')+(urgent&&i===1?emergency:'')+body+by
+  }).join('');
+  const links=[...sources].map(id=>{const [name,url]=CARE_SOURCES[id];return lifeLink(url,name)}).join('')+(chapter?lifeLink(danChapter+chapter,'Divers Alert Network'):'');
+  const license=(url,t)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+  const credits=[
+    blocks.some(([,id])=>CARE_SOURCES[id][1].startsWith('https://www.nhs.uk/'))?'Information from the NHS website is licensed under the '+license('https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/','Open Government Licence v3.0')+'.':'',
+    sources.has('qldsea')?'© The State of Queensland 2026 (Queensland Health) · '+license('https://creativecommons.org/licenses/by-nd/4.0/','CC BY-ND 4.0'):'',
+    [...sources].some(id=>CARE_SOURCES[id][1].startsWith('https://en.wikipedia.org/'))?'Excerpts from Wikipedia contributors · '+license('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0'):''
+  ].filter(Boolean).join('<br>');
   return `<details class="fold hazard"><summary>${hazardArt(k)}<span><strong>${title}</strong><small>${where}</small></span></summary>
-    <div class="prec"><h3>Precautions</h3><p>${esc(avoid)}</p><h3>${action}</h3>${care?`<p>${esc(care)}</p>`:''}<div class="spc-links">${more}${source}</div></div></details>`
+    <div class="prec">${content}${urgent?'':emergency}<div class="spc-links">${links}</div><div class="care-credit">${credits}</div></div></details>`
 }
 
 function lifeGrid(){
