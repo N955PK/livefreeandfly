@@ -1781,6 +1781,12 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
   #mappanel:not(:empty)+#mapfoot{display:block;position:absolute;z-index:5;left:0;right:0;bottom:0;background:var(--bg)}
   #mappanel.go{transition:transform .32s cubic-bezier(.32,.72,0,1)}
   #mappanel .shb{flex:1;min-height:0;overflow:hidden;padding:0 16px;touch-action:none}
+  #mappanel:not(.full) .siteg :is(h2,.sreg){display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #mappanel:not(.full) .siteg h2{line-height:24px}
+  #mappanel:not(.full) .siteg .sreg{line-height:21px}
+  #mappanel:not(.full) .siteg .aka{display:none}
+  #mappanel .siteg .sacts{grid-template-columns:repeat(auto-fit,minmax(min(28%,104px),1fr))}
+  #mappanel .siteg .sacts .btn{min-width:0;padding-inline:3px;font-size:clamp(12px,3.55vw,14px)}
   #mappanel.full{border-radius:0;box-shadow:none}
   #mappanel.full .shb{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
   #mappanel.full .shb>.card>.row:first-of-type{touch-action:none}
@@ -1820,7 +1826,7 @@ a.btn{text-decoration:none}
 .zoom-pill button:only-child{border-radius:22px}
 /* the map's buttons are glass like the menu, as tall as its tabs, and stand 10 points above it as it stands 10 from the edges */
 @media (max-width:859.98px){
-  .mapctl{bottom:var(--ctlb,115px);gap:10px}
+  .mapctl:not(.layers){bottom:max(var(--ctlb,115px),var(--sheet-clearance,0px));gap:10px}
   .mapctl>button,.zoom-pill{position:relative;width:52px;border-radius:26px;border:0;background:color-mix(in srgb,var(--surface) 22%,transparent);
     -webkit-backdrop-filter:blur(12px) saturate(1.9) brightness(1.06);backdrop-filter:blur(12px) saturate(1.9) brightness(1.06);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),inset 0 -1px 1px rgba(255,255,255,.35),inset 0 0 18px rgba(255,255,255,.22),0 10px 30px rgba(15,23,32,.16),0 1px 3px rgba(15,23,32,.10)}
   .mapctl>button{height:52px}
@@ -6954,9 +6960,9 @@ function mapPanel(collapsed=false){
   const link=$('#map-link');if(link){const n=siteSure().length;link.disabled=!n;link.setAttribute('aria-label',n?'Review '+n+' site '+(n===1?'match':'matches'):'No site matches')}
   if(!g){put(site?siteGuide(site):reg?(MAPV.dv===reg.key?dvCard(reg):destCard(reg)):'');return}
   const ds=g.dives,reg0=R[MAPV.dest],own=empty||g.kind==='own'&&S.sites.find(e=>ownMapKey(e)===g.key);   // one of your own sites can be edited from here
-  put(`<div class="card siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>${reg0?`<span class="sreg"><button data-act="map-dest" data-r="${esc(reg0.key)}">${esc(reg0.name)}</button> · ${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`:''}</div>${own?markButton('o:'+own.id,own.name):''}<button class="sx" data-act="map-back" aria-label="Close">×</button></div>
-
-<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>${own?`<div class="sacts"><button class="btn sm" data-act="map-own" data-sid="${esc(own.id)}">Edit site</button></div>`:''}</div>`);
+  put(`<div class="card siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>${reg0?`<span class="sreg"><button data-act="map-dest" data-r="${esc(reg0.key)}">${esc(reg0.name)}</button> · ${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`:`<span class="sreg">${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`}</div>${own?markButton('o:'+own.id,own.name):''}<button class="sx" data-act="map-back" aria-label="Close">×</button></div>
+${own?`<div class="sacts"><button class="btn sm" data-act="map-own" data-sid="${esc(own.id)}">Edit site</button></div>`:''}
+<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div></div>`);
 }
 /* The guide to a site: where it is, seen from above; how deep it goes; the diver's own dives there; and the way to the full guide
    its source keeps. dive is the dive it was opened from, if any, and sheet whether it stands alone (off the map). */
@@ -7213,15 +7219,20 @@ function mapAim(x,y,w){const wr=$('#mapwrap'),m=MAPV,k=w/((wr&&wr.clientWidth)||
    for a list), and full the whole map when there is more to read than mid shows. */
 function mapSheet(collapsed=false){
   const m=MAPV,el=$('#mappanel'),wrap=$('#mapwrap');if(!el||!wrap)return;const body=el.querySelector('.shb');
+  wrap.style.removeProperty('--sheet-clearance');
   if(!body){m.padL=m.padB=0;m.sh=null;return}
   if(!matchMedia('(max-width:859px)').matches){el.style.transform='';el.classList.remove('full','go');body.style.paddingBottom='';m.sh=null;m.padB=0;m.padL=384;return}
   const ph=wrap.clientHeight,wt=wrap.getBoundingClientRect().top,nav=$('.nav'),nt=Math.min(ph,nav?nav.getBoundingClientRect().top-wt-8:ph);
   body.style.paddingBottom=(ph-nt+20)+'px';body.scrollTop=0;{const f=$('#mapfoot');if(f)f.style.height=(ph-nt)+'px'}
-  const b0=el.getBoundingClientRect().top,row=body.querySelector('.row'),more=body.querySelector('.more'),card=body.firstElementChild;
-  const bot=x=>x.getBoundingClientRect().bottom-b0,all=bot(card)+10,minV=row?bot(row)+12:Math.min(all,70);
-  const midV=m.site?(more?more.getBoundingClientRect().top-b0+2:all):Math.min(all,Math.round(nt*.5));
+  // Measure the compact header even when switching directly from a fully expanded site.
+  el.classList.remove('full');
+  const b0=el.getBoundingClientRect().top,row=body.querySelector('.row'),card=body.firstElementChild;
+  const actions=card.querySelector('.sacts'),meter=card.querySelector('.meter');
+  const bot=x=>x.getBoundingClientRect().bottom-b0,all=bot(card)+10,minV=row?bot(meter||row)+12:Math.min(all,70);
+  const midV=actions?bot(actions)+10:Math.min(all,Math.round(nt*.5));
   const yMin=Math.round(nt-minV),yMid=Math.max(0,Math.round(nt-midV)),dets=[];
-  if(all>midV+6&&yMid>0)dets.push(0);
+  const clipped=actions&&[...row.querySelectorAll('h2,.sreg')].some(x=>x.scrollWidth>x.clientWidth);
+  if(((actions?card.querySelector('.more,.dive,.aka'):all>midV+6)||clipped)&&yMid>0)dets.push(0);
   if(yMid<yMin-24)dets.push(yMid);dets.push(yMin);
   const key=mapKey(),was=collapsed?'min':m.sh&&m.sh.key===key?m.sh.pos:'mid';
   m.sh={key,dets,yMid:dets.includes(yMid)?yMid:yMin,yMin,pos:was,y:0};m.padL=0;m.padB=Math.max(0,ph-(was==='min'?yMin:m.sh.yMid));
@@ -7239,6 +7250,7 @@ function sheetFit(y,live){
 }
 function sheetSet(y,anim,drag){
   const m=MAPV,el=$('#mappanel'),sh=m.sh;if(!el||!sh)return;sh.y=y;
+  el.parentElement.style.setProperty('--sheet-clearance',(el.offsetHeight-y+10)+'px');
   el.classList.toggle('go',!!anim);el.style.transform=`translateY(${y.toFixed(1)}px)`;
   if(drag)return;const full=y<=.5&&sh.dets[0]===0,was=sh.pos;el.classList.toggle('full',full);
   sh.pos=full?'full':y>=sh.yMin-.5&&sh.yMin!==sh.yMid?'min':'mid';if(sh.felt&&was!==sh.pos)buzz('select');sh.felt=true;
@@ -7395,9 +7407,18 @@ function initMap(){
   const smv=e=>{const sh=MAPV.sh;if(!sd||e.pointerId!==sd.id||!sh)return;const dy=e.clientY-sd.y0;
     if(!sd.on){if(Math.abs(dy)<7)return;sd.on=true;try{sp.setPointerCapture(sd.id)}catch(_){}}
     const dt=e.timeStamp-sd.lt;if(dt>0)sd.v=.5*sd.v+.5*(e.clientY-sd.ly)/dt;sd.ly=e.clientY;sd.lt=e.timeStamp;
+    // Let a pull that starts at the lowest stop follow the finger without moving the map.
+    if(sd.s0===sh.yMin&&dy>0){sheetSet(sh.yMin+Math.min(dy,120),false,true);return}
     {const y=Math.min(sh.yMin,Math.max(sh.dets[0],sd.s0+dy));sheetSet(y,false,true);sheetFit(y,true)}};
   const sup=e=>{const sh=MAPV.sh;if(!sd||e.pointerId!==sd.id)return;const d=sd;sd=null;if(!sh)return;
-    if(d.on){MAPV.sheetDrag=Date.now();const aim=sh.y+d.v*160;{const y=sh.dets.reduce((a,b)=>Math.abs(b-aim)<Math.abs(a-aim)?b:a);sheetSet(y,true);sheetFit(y,false)}}
+    if(d.on){MAPV.sheetDrag=Date.now();
+      if(d.s0===sh.yMin&&sh.y>=sh.yMin){
+        const pull=sh.y-sh.yMin;
+        if(e.type==='pointerup'&&(pull>=44||pull>=18&&d.v>.55))mapBack();
+        else sheetSet(sh.yMin,true);
+        return
+      }
+      const aim=sh.y+d.v*160;{const y=sh.dets.reduce((a,b)=>Math.abs(b-aim)<Math.abs(a-aim)?b:a);sheetSet(y,true);sheetFit(y,false)}}
     else if(d.tab&&e.type==='pointerup'){const i=sh.dets.indexOf(sh.dets.reduce((a,b)=>Math.abs(b-sh.y)<Math.abs(a-sh.y)?b:a));{const y=i>0?sh.dets[i-1]:sh.dets[Math.min(1,sh.dets.length-1)];sheetSet(y,true);sheetFit(y,false)}}};
   sp.addEventListener('click',e=>{if(Date.now()-(MAPV.sheetDrag||0)<350){e.stopPropagation();e.preventDefault()}},true);   // a drag that began on a button is not a press of it
   window.addEventListener('pointermove',smv);window.addEventListener('pointerup',sup);window.addEventListener('pointercancel',sup);
@@ -8407,14 +8428,29 @@ function toolCondPaint(){const c=$('#app .tcn');if(!c||route().name!=='tools')re
    Within the last 92 days and with a position; a dive moved to another place or time is fetched again. What the diver entered wins. */
 const condSrc=d=>{const g=siteGeo(d);return g&&isFinite(g.lat)&&isFinite(g.lon)?d.start.slice(0,13)+'|'+cndRound(+g.lat).toFixed(2)+','+cndRound(+g.lon).toFixed(2):''};
 const COND_ASK=new Set();
+// A matching timeline already accounts for offshore grid points and coastal shelter.
+// Never clamp a dive outside its local time range to the first or last forecast.
+function diveTimelineSwell(grid,start,V){
+  if(!grid||!V||Date.now()-grid.at>=3*36e5)return null;
+  const i=grid.t.indexOf(start.slice(0,13)+':00'),h=i+(+start.slice(14,16)||0)/60;
+  if(i<0||h>grid.t.length-1)return null;
+  cndKeepFor(V,grid);
+  if(!grid.g.some((p,k)=>(!V.keep||V.keep[k])&&cndAt(p.sh,h)!=null))return null;
+  const f=cndSite(grid,h,V);
+  if(!f)return null;
+  const swell={sh:f.sh,sd:f.sd,sp:f.sp};
+  if(grid.s2)Object.assign(swell,{sh2:f.sh2,sd2:f.sd2,sp2:f.sp2});
+  return swell
+}
 function diveCond(d){
   if(!CNDON()||!d||!d.start)return;const src=condSrc(d);if(!src||d.cond&&d.cond.src===src||COND_ASK.has(d.id+src))return;
   const day=d.start.slice(0,10),age=(Date.now()-new Date(d.start).getTime())/864e5;if(!(age>0.08&&age<92))return;   // over, and still within the models' reach
   const ak=d.id+src;COND_ASK.add(ak);
   const g=siteGeo(d),la=cndRound(+g.lat),lo=cndRound(+g.lon),q=`&start_date=${day}&end_date=${day}&timezone=auto`,J=u=>fetch(u).then(r=>r.ok?r.json():Promise.reject(r.status));
+  const key=cndKey(la,lo),timeline=age>3?null:CND.p.get(key)?.catch(()=>null)||CND.mem.get(key)||cndIdb(key);
   return Promise.all([J(`https://marine-api.open-meteo.com/v1/marine?latitude=${la}&longitude=${lo}&hourly=swell_wave_height,swell_wave_period,swell_wave_direction,secondary_swell_wave_height,secondary_swell_wave_period,secondary_swell_wave_direction,ocean_current_velocity,ocean_current_direction,sea_surface_temperature,sea_level_height_msl&wind_speed_unit=ms&cell_selection=sea${q}`).catch(()=>null),
     J(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&hourly=temperature_2m,weather_code,is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m&wind_speed_unit=kn${q}`).catch(()=>null),
-    cndView({lat:+g.lat,lon:+g.lon}).catch(()=>null)]).then(([m,w,V])=>{
+    cndView({lat:+g.lat,lon:+g.lon}).catch(()=>null),timeline]).then(([m,w,V,grid])=>{
     if(!m&&!w){COND_ASK.delete(ak);return}   // no signal: tried again once there is
     const h=+d.start.slice(11,13)+(+d.start.slice(14,16)||0)/60,M=m&&m.hourly,Wh=w&&w.hourly,at=a=>a?cndAt(a,h):null,ix=Math.min(23,Math.round(h));
     const c={src,v:1};
@@ -8428,6 +8464,7 @@ function diveCond(d){
     if(Wh){const wd=cndAng(Wh.wind_direction_10m,h);let wf=1;
       if(V&&V.land&&wd!=null){const a=wd*Math.PI/180,ux=Math.sin(a),uy=-Math.cos(a);for(let km=.6;km<12;km+=.4)if(V.land(V.px+ux*km*V.s,V.py+uy*km*V.s)){wf=Math.min(1,.72+km/42);break}}
       Object.assign(c,{ws:at(Wh.wind_speed_10m)==null?null:at(Wh.wind_speed_10m)*wf,wg:at(Wh.wind_gusts_10m)==null?null:at(Wh.wind_gusts_10m)*wf,wd,ta:at(Wh.temperature_2m),code:Wh.weather_code[ix],day:Wh.is_day[ix]})}
+    Object.assign(c,diveTimelineSwell(grid,d.start,V));
     const x=S.dives.find(y=>y.id===d.id);if(!x||condSrc(x)!==src)return;
     x.cond=c;save();
     if(route().name==='dive'&&route().id===x.id&&UI.dt==='details')render()}).catch(()=>COND_ASK.delete(ak))}

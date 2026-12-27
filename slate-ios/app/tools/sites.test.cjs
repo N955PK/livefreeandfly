@@ -627,3 +627,23 @@ test('trail combines consecutive sites by destination and preserves return visit
   assert.equal(M.visits.length,1);
   assert.equal(M.visits[0].n,2);
 });
+
+test('saved swell uses the local timeline at dive time only when covered',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const block=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
+  const swell=new Function('cndKeepFor',
+    block('const cndAt=', 'const C16=')+
+    block('function cndField(', 'const cndSwMax=')+
+    block('function diveTimelineSwell(', 'function diveCond(')+
+    'return diveTimelineSwell')(()=>{});
+  const grid={at:Date.now(),t:['2026-05-01T09:00','2026-05-01T10:00'],
+    g:[[.4,.8],[.6,1]].map(sh=>({lat:12,lon:-69,sh,sd:[90,90],sp:[7,7]}))};
+  const view={lat:12,lon:-69};
+  const start='2026-05-01T09:30:00';
+  assert.equal(swell(grid,start,view).sh.toFixed(2),'0.70');
+  assert.equal(swell(grid,start,{...view,keep:[true,false]}).sh.toFixed(2),'0.60');
+  assert.equal(swell(grid,start,{...view,keep:[false,false]}),null);
+  assert.equal(swell(grid,'2026-05-01T10:30:00',view),null);
+  assert.equal(swell({...grid,at:0},start,view),null);
+  assert.equal(swell(null,start,view),null);
+});
