@@ -1607,7 +1607,7 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .cvp .pin path{fill:var(--accent);stroke:var(--bg);stroke-width:1.5}.cvp .pin circle{fill:var(--bg)}
 .cvp.sel .pin{display:block}.cvp.sel .dt{display:none}
 .cvp .dt{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2.5px var(--oc2);opacity:.45;transition:opacity .3s,background-color .3s}
-.cvp .dt.ok{opacity:1}.cvp .dt.lv0{background:var(--calm-site);box-shadow:inset 0 0 0 1px var(--calm-rim),0 0 0 2.5px var(--oc2)}.cvp .dt.lv2{background:var(--warn-ink)}.cvp .dt.lv3{background:var(--bad-ink)}
+.cvp .dt.ok{opacity:1}.cvp .dt.lv0{background:var(--calm-site);box-shadow:inset 0 0 0 1px var(--calm-rim),0 0 0 2.5px var(--oc2)}.cvp .dt.lv1{background:#FFDA32;box-shadow:inset 0 0 0 1px #967414,0 0 0 2.5px var(--oc2)}.cvp .dt.lv2{background:var(--warn-ink)}.cvp .dt.lv3{background:var(--bad-ink)}
 .cvme .dot{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--bg)}
 .cvme .ring{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--accent);animation:cvr 2.6s ease-out infinite}
 @keyframes cvr{from{transform:scale(1);opacity:.9}to{transform:scale(4.2);opacity:0}}
@@ -1707,6 +1707,7 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 
 .specks{fill:var(--muted);fill-opacity:.7;pointer-events:none}
 .map-legend>div{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--ink)}
+.map-legend .cvp .dt{position:static;flex:none;margin:6px}
 .map-legend svg{width:22px;height:22px;flex:none;pointer-events:none}
 .map-legend>p:first-of-type{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
 .mapbar{display:flex;align-items:center;gap:8px;min-width:0}
@@ -4690,6 +4691,7 @@ function pageMenu(n){
    :n==='map'?(MAPV.M?.groups.length?it('map-card','M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12','Share as an image'):'')
     +it('sites','M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z','Site directory')
     +it('map-legend','M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1','Map legend')
+   :n==='conditions'?it('cnd-legend','M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1','Map legend')
    :n==='planner'?it('plan-pdf',PLANPDF,'Save plan')
    :n==='sites'?''
    :n==='tools'?it('gloss','M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z','Glossary',' data-t="gl"')
@@ -7878,6 +7880,11 @@ function skyIcon(k,day,t){
   return ''}
 /* the site's own figures for an hour */
 const CNDLV=[['Calm',0],['Light',1],['Moderate',2],['Rough',3]];
+function cndLegend(){
+  const row=(label,level)=>`<div class="cvp"><i aria-hidden="true" class="dt${level==null?'':' ok lv'+level}"></i>${label}</div>`;
+  return `<div class="pnote map-legend">${CNDLV.map(([label,level])=>row(label,level)).join('')}${row('No data')}
+    <p>Each dot shows the higher of the wind and swell ratings.</p></div>`
+}
 const cndLv={w:k=>k==null?0:(k=Math.round(k))<7?0:k<12?1:k<18?2:3,s:m=>m==null?0:m<.5?0:m<1?1:m<2?2:3,c:()=>0};   // the current is the model's offshore one, the same for a whole island: shown, never coloured or counted   // from the figure as shown   // calm, light, moderate, rough for each
 const cndLvl=(w,s)=>Math.max(cndLv.w(w),cndLv.s(s));   // the worse of wind and swell, as their figures are coloured
 /* a field for an hour: each grid point's values, then blended over the screen; the points on land are left out */
@@ -7981,7 +7988,7 @@ function cndSub(){const a=CND.at;return a?`<button class="btn yrsub" data-act="c
 function viewConditions(){
   if(!CND.at)CND.at=cndHome();
   const here=cndHere();
-  PGB={title:'Conditions',sub:cndSub(),pills:`<div class="logbar"><div class="sw dtabs" role="group" aria-label="Map or forecast">${[['map','Map'],['forecast','Forecast']].map(([k,l])=>`<button class="btn ${CND.tab===k?'on':''}" data-act="cnd-tab" data-to="${k}" aria-pressed="${CND.tab===k}">${l}</button>`).join('')}</div><button class="btn ctl" data-act="cnd-find" aria-haspopup="dialog" aria-label="Search sites and places">${ICON.find}</button><button class="btn ctl${here?' on':''}" data-act="cnd-here" aria-label="My location" aria-pressed="${!!here}">${locationPointer()}</button></div>`};
+  PGB={title:'Conditions',icon:`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Conditions actions">${ICON.dots}</button>`,sub:cndSub(),pills:`<div class="logbar"><div class="sw dtabs" role="group" aria-label="Map or forecast">${[['map','Map'],['forecast','Forecast']].map(([k,l])=>`<button class="btn ${CND.tab===k?'on':''}" data-act="cnd-tab" data-to="${k}" aria-pressed="${CND.tab===k}">${l}</button>`).join('')}</div><button class="btn ctl" data-act="cnd-find" aria-haspopup="dialog" aria-label="Search sites and places">${ICON.find}</button><button class="btn ctl${here?' on':''}" data-act="cnd-here" aria-label="My location" aria-pressed="${!!here}">${locationPointer()}</button></div>`};
   if(!CNDON())return `<div class="stack"><div class="card empty">${BOWL}<h2>Conditions are off</h2><p class="muted">Turn them on to see wind, swell, and current at your dive sites.</p><button class="btn primary" data-act="cnd-on">Turn on</button></div></div>`;
   if(!CND.at)return `<div class="stack"><div class="card empty">${BOWL}<h2>Choose a dive site</h2><p class="muted">See wind, swell, and current at a site or where you are.</p><div class="actions"><button class="btn primary" data-act="cnd-menu">Dive sites</button><button class="btn" data-act="cnd-here">${locationPointer()}My location</button></div></div></div>`;
   if(CND.tab==='forecast')return `<div class="stack"><div id="cndfc" class="cndfc">${cndLoading()}</div></div>`;
@@ -8178,7 +8185,7 @@ async function cndMap(d){
     all.forEach(q=>{const lab=q.el.querySelector('.lab');if(!q.lw)q.lw=lab.offsetWidth||80;const u=SX(q.x),v=SY(q.y),sel=q.el.classList.contains('sel');let r=sel?[u+12,v-30,u+16+q.lw,v-4]:[u+9,v-10,u+13+q.lw,v+10],lf=false;
       if(!sel&&hit(r)){const r2=[u-13-q.lw,v-10,u-9,v+10];if(!hit(r2)){r=r2;lf=true}}   // the other side, when this one is taken
       const off=u<-40||u>W+40||v<-40||v>H+40,hide=!sel&&(off||hit(r));lab.classList.toggle('hl',hide);lab.classList.toggle('lf',lf);if(!hide)box2.push(r)})};
-  const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,cndSwMax(f)):0;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className='dt ok lv'+n}})};
+  const lvOf=()=>{PS.forEach(q=>{if(!q.d)return;const f=cndSite(q.d,hOf(q.d),svOf(q.p)),n=f?cndLvl(f.ws,cndSwMax(f)):-1;if(n!==q.lv){q.lv=n;const dt=q.el.querySelector('.dt');dt.className=n<0?'dt':'dt ok lv'+n}})};
   const pick=q=>{const p={...q.p,here:0};CND.at=p;const sb=$('#top .yrsub');if(sb)sb.outerHTML=cndSub();$('#top [data-act="cnd-here"]')?.classList.remove('on');markSel();
     cndFor(p).catch(e=>q.d||Promise.reject(e)).then(nd=>{if(!live||CND.at!==p)return;q.d=nd;const h=hOf(nd);d=nd;CND.d=nd;CND.h=h;CND.hk=nd.key;Fk='';
       pan.innerHTML=cndPanel(nd);cndScrub($('#cvtrack'),nd,()=>{});$$('#cvtrack .cvdays button').forEach(b=>b.tabIndex=-1);cndPanFit()},()=>{if(live)toast('No conditions here right now')})};
@@ -10516,6 +10523,7 @@ const ACT={
   'tr-go':el=>{const sec=el.dataset.s;if(route().name==='trends')trScroll(sec);else{TR.pending=sec;go('trends')}},
   phases:el=>{const v=el.dataset.v.split('|');openPop('Phases of the dive',`<div class="legend" style="flex-direction:column;gap:10px;margin:2px 4px 10px">${[['ph-d','Descending'],['ph-l','Level'],['ph-a','Ascending']].map(([c,n],k)=>`<span><i class="${c}"></i>${n}, ${v[k]}</span>`).join('')}</div>`,el)},
   'tank-legend':el=>openPop('Tanks',`<div class="legend" style="margin:0 4px 8px"><span><i class="lg-used"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`,el),   // the bar's colours, as a legend
+  'cnd-legend':()=>openPop('Map legend',cndLegend(),$('#top [data-act="page-menu"]')),
   'map-legend':()=>openPop('Map legend',mapLegend(),$('#top [data-act="page-menu"]')),
   help:el=>openPop(el.dataset.t,`<div class="pnote">${helpParagraphs(el.dataset.h)}</div>`,el,true),
   'tr-year':el=>{TR.year=el.dataset.y;TR.go=true;render()},
