@@ -402,6 +402,7 @@ test('every critter has sourced text and badges reference known hazards and asse
 test('marine hazards use specific species and distinguish electric rays from stingrays',()=>{
   const guide=require('../life/guide.json');
   const matches={
+    spinyShark:['Heterodontus francisci','Squalus suckleyi'],
     trigger:['Balistoides viridescens','Rhinecanthus aculeatus'],
     barracuda:['Sphyraena barracuda'],
     crown:['Acanthaster solaris'],
@@ -455,6 +456,7 @@ test('fatality warnings preserve species and injury qualifiers', () => {
   assert.equal(guide['Chironex fleckeri'].hazard, 'box');
   assert.equal(severity('box'), 'May be fatal');
   assert.equal(severity('jelly'), '');
+  assert.equal(severity('spinyShark'), '');
   const sharks = require('../life/species.json').species.filter(x => guide[x.s]?.hazard === 'shark');
   assert.ok(sharks.some(x => x.c === 'Nurse Shark'));
   assert.deepEqual(sharks.filter(x => severity('shark', x.s)).map(x => x.c).sort(), [

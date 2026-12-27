@@ -27,7 +27,7 @@ A missing entry conveys no assessment. Data Deficient has no scale position.
 
 ## Precautions
 
-All 17 groups in `HAZARDS` have bundled prevention and care sections.
+All 18 groups in `HAZARDS` have bundled prevention and care sections.
 In `PRECAUTIONS`, each row contains a UI heading, a key in `CARE_SOURCES`,
 and one or more verbatim excerpts. Rows keyed to `rq` use the shared
 `STING_ALERTS` list. Online links supplement the local text. Slate's existing
@@ -39,6 +39,10 @@ of excerpts intended for worldwide use.
   availability statement, and nonendorsement notice with the relevant cards.
   The electrical guidance is general first aid. It does not describe treatment
   specific to electric rays.
+* The [horn shark](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/heterodontus-francisci/)
+  and [North Pacific spiny dogfish](https://www.fisheries.noaa.gov/species/pacific-spiny-dogfish)
+  have a spine ahead of each dorsal fin. The bite warning is a handling
+  precaution. It does not imply documented attacks on divers.
 * Check individual species before assigning a group. See the Florida Museum
   profiles for the [great barracuda](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/sphyraena-barracuda/)
   and [lesser electric ray](https://www.floridamuseum.ufl.edu/discover-fish/species-profiles/narcine-bancroftii/),
