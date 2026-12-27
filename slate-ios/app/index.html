@@ -560,6 +560,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .lcard img,.lcard .lph{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--wash)}
 .lcard span{display:block;padding:8px 10px 10px;font-weight:600;font-size:.92rem;line-height:1.25}
 .lcard small,.lrow small{display:block;font-weight:400;font-style:italic;color:var(--muted);font-size:.8rem;margin-top:2px}
+.lcard small.alias{font-style:normal;overflow-wrap:anywhere}
 .lcard .life-photo{position:relative;display:block;width:100%}
 .lcard :is(.lseen,.life-mark){position:absolute;bottom:8px;display:flex;align-items:center;justify-content:center;height:23px;border-radius:24px;background:color-mix(in srgb,var(--surface) 94%,transparent);color:var(--accent);box-shadow:0 1px 4px #0002}
 .lcard .lseen{right:8px;width:23px}
@@ -589,7 +590,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hazard summary>svg{flex:none;width:min(24vw,92px);height:57px;overflow:visible;color:var(--ink2)}
 .hazard summary strong{display:block;color:var(--coral);font-size:.9375rem;line-height:20px}
 .hazard summary small{display:block;color:var(--ink2);font-size:.875rem;margin-top:1px;font-weight:400}
-.hazard .fatal{display:block;margin-top:4px;color:var(--coral);font-size:.875rem;line-height:1.3;font-weight:700}
+.hazard .fatal{display:block;text-wrap:balance;margin-top:4px;color:var(--coral);font-size:.875rem;line-height:1.3;font-weight:700}
 .hazard .prec{margin:0 15px;padding:12px 0 15px;border-top:1px solid color-mix(in srgb,var(--coral) 21%,transparent);font-size:.9375rem;line-height:1.5}
 .hazard .prec h3{font-size:inherit;font-weight:650;margin:0 0 2px}
 .hazard .prec h3:not(:first-child){margin-top:12px}
@@ -5986,7 +5987,7 @@ function diveHay(d){
   if(q){const R=catRegs(),r=R[q.region];t.push(q.name,q.num,(q.aliases||[]).join(' '),r&&r.name,r&&r.group)}
   else if(d.siteMatch)t.push(d.siteMatch.name);
   S.gear.forEach(g=>{if(gearUsedOn(g,d))t.push(g.name,g.brand,g.model,g.type)});
-  if((d.life||[]).length){if(LIFE.data)d.life.forEach(id=>{const x=LIFE.by.get(id);if(x)t.push(x.c,x.s,x.g)});else lifeLoad()}   // what was seen on it: search "turtle" finds the dives with one
+  if((d.life||[]).length){if(LIFE.data)d.life.forEach(id=>{const x=LIFE.by.get(id);if(x)t.push(lifeTerms(x))});else lifeLoad()}   // what was seen on it: search "turtle" finds the dives with one
   const dt=new Date(d.start.slice(0,10)+'T12:00:00'),m=+d.start.slice(5,7)-1;
   t.push(d.start.slice(0,10),d.start.slice(0,7),d.start.slice(0,4),MONTHS[m],MONTHS[m].slice(0,3),isNaN(dt)?'':DAYS[dt.getDay()]);
   const an=analysisFor(d);if(an&&an.deco)t.push('deco');
@@ -8412,7 +8413,7 @@ ${pubP()?`<a class="hlink" href="https://github.com/N955PK/livefreeandfly/issues
    built by tools/life.py from iNaturalist and WoRMS. A dive keeps what was seen on it as d.life, the species' iNaturalist ids. */
 const FISH='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><path d="M18 12v.5"/><path d="M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.030 7 16 7 13.33"/></svg>';
 const LIFE={data:null,guide:{},by:new Map(),job:null,q:'',r:null,g:''},LP={q:'',r:''};   // a species' r: how often it is seen near each region
-const LIFEG=['Fish','Sharks','Rays','Turtles','Mammals','Octopus & squid','Sea slugs','Shells','Crustaceans','Sea stars & urchins','Corals & anemones','Jellies & hydroids','Sponges','Tunicates','Worms'];
+const LIFEG=['Fish','Sharks','Rays','Turtles','Sea snakes','Mammals','Octopus & squid','Sea slugs','Shells','Crustaceans','Sea stars & urchins','Corals & anemones','Jellies & hydroids','Sponges','Tunicates','Worms'];
 const LIC={'cc0':'CC0','cc-by':'CC BY','cc-by-sa':'CC BY-SA','pd':'public domain'};
 function lifeLoad(){
   if(LIFE.data)return Promise.resolve();
@@ -8424,7 +8425,31 @@ function lifeLoad(){
 }
 const lifeName=x=>x.c||x.s;
 const lifePic=(x,big)=>x.by?`<img src="life/${big?'img':'thumb'}/${x.id}.webp" alt="" loading="lazy" decoding="async">`:'<i class="lph"></i>';
-const lifeHit=(x,q)=>{const w=SlateSites.norm(q).split(' ').filter(Boolean);if(!w.length)return true;const t=SlateSites.norm(x.c+' '+x.s+' '+x.g);return w.every(k=>t.includes(k))};
+// Index common names alongside the scientific name. Keep the same taxon ID for sightings.
+function lifeTerms(x){
+  const aliases=LIFE.guide[x.s]?.aliases||[];
+  const extra=[];
+  if(x.c?.includes('Moray'))extra.push('moray eel');
+  const family=LIFE.data?.fam?.[x.f]?.[0];
+  if(family==='Acanthuridae')extra.push('surgeonfish');
+  if(family==='Tetraodontidae')extra.push('pufferfish puffer fish');
+  if(family==='Diodontidae')extra.push('porcupinefish porcupine fish');
+  if(x.c?.includes('Grey'))extra.push(x.c.replace('Grey','Gray'));
+  return [x.c,x.s,x.g,...aliases,...extra].join(' ')
+}
+function lifeAlias(x,q){
+  const names=LIFE.guide[x.s]?.aliases;
+  if(!q||!names)return '';
+  const base=SlateSites.norm([x.c,x.s,x.g].join(' '));
+  const missing=SlateSites.norm(q).split(' ').filter(t=>!base.includes(t));
+  if(!missing.length)return '';
+  return names.find(name=>missing.every(t=>SlateSites.norm(name).includes(t)))||''
+}
+function lifeCaption(x,q){
+  const alias=lifeAlias(x,q);
+  return `<span>${esc(lifeName(x))}${alias?`<small class="alias">Also called ${esc(alias)}</small>`:x.c?`<small>${esc(x.s)}</small>`:''}</span>`
+}
+const lifeHit=(x,q)=>{const w=SlateSites.norm(q).split(' ').filter(Boolean);if(!w.length)return true;const t=SlateSites.norm(lifeTerms(x));return w.every(k=>t.includes(k))};
 /* The guide's region for a dive: its catalogue site's, else the nearest within 150 km. */
 function lifeRegion(d){
   const R=LIFE.data?.regions||{},m=d?.siteMatch?.region;if(m&&R[m])return m;
@@ -8476,7 +8501,9 @@ const lifeAlert='<svg width="15" height="15" viewBox="0 0 24 24" stroke="current
 // Severity is specific to the injury or species. A missing warning never implies safety.
 function lifeSeverity(k,species){
   switch(k){
+    case 'stone':case 'blueRing':case 'seaSnake':case 'irukandji':
     case 'box':return 'May be fatal'
+    case 'porcupine':case 'puffer':return 'Consumption may be fatal'
     case 'cone':return 'Some cone snail stings may be fatal'
     case 'ray':return 'Deep punctures may be fatal'
     case 'barracuda':return 'Severe bites may be fatal'
@@ -8503,8 +8530,15 @@ function lifeConservation({status,assessment}){
     `<div aria-label="${name}"${status===k?` class="active" aria-current="true" style="--status:${color}"`:''}><b></b>${k}</div>`).join('');
   return `<section class="gsec"><h2 class="gh eyebrow">Conservation</h2><div class="spc-conservation"><div class="spc-risk">${REDLIST[status][0]}${lifeLink('https://www.iucnredlist.org/species/'+assessment,'IUCN Red List')}</div>${scale?'<div class="spc-scale">'+scale+'</div>':''}</div></section>`
 }
+function octopusArt(){
+  // Four arms on either side of the beak.
+  const arms='<path d="M10 -5C26 -7 34 9 50 -4M9 -1C28 2 31 22 47 14M6 2C20 9 18 30 36 27M2 4C9 14 1 32 15 34" stroke="currentColor" stroke-width="5" stroke-linecap="round" fill="none"/>';
+  return '<ellipse cx="56" cy="21" rx="18" ry="18"/><ellipse cx="56" cy="36" rx="16" ry="10"/>'+
+    [1,-1].map(side=>`<g transform="translate(56 38) scale(${side} 1)">${arms}</g>`).join('')
+}
 const LIFE_ICONS={
   Rays:'<path d="M2 7Q7 8 12 5L14 3Q16 2 18 5C20 5 25 5 30 7Q25 9 21 14L16 16L10 13Z"/><path d="M16 15Q16 19 22 22T28 27" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  'Sea snakes':'<path d="M7 7C32-5 33 16 15 14S1 31 28 21" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><ellipse cx="6" cy="7" rx="5" ry="3"/>',
   Turtles:'<ellipse cx="16" cy="14.5" rx="7" ry="9"/><ellipse cx="16" cy="3.4" rx="2.7" ry="3.2"/><path d="M9 8Q2 8 1 18Q1 21 4 17L8 13ZM10 20Q4 25 9 26L13 23ZM23 8Q30 8 31 18Q31 21 28 17L24 13ZM22 20Q28 25 23 26L19 23Z"/>',
   Fish:'<path fill-rule="evenodd" d="M1 14Q9 1 23 12L31 6Q28 14 31 22L23 16Q10 27 1 14M8 11a1.5 1.5 0 1 0 .1 0"/>',
   Sharks:'<path d="M0 15Q5 10 12 10L15 4L18 10L25 13L31 5L29 14L31 20L25 15L17 17L19 23L11 18Q4 18 0 15"/>',
@@ -8512,7 +8546,7 @@ const LIFE_ICONS={
   'Sea stars & urchins':'<path d="M16 1L20 10L31 11L22 17L25 27L16 21L7 27L10 17L1 11L12 10Z"/>',
   Shells:'<path d="M12 25Q-4 12 5 9Q5 4 10 5Q16 0 22 5Q27 4 27 9Q36 12 20 25Z"/><path d="M10 10L14 21M16 8V21M22 10L18 21" stroke="var(--surface)" fill="none"/>',
   'Jellies & hydroids':'<path d="M4 14A12 12 0 0 1 28 14Z"/><path d="M9 14q-3 4 0 9M16 14q3 5 0 12M23 14q-3 5 0 9" stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round"/>',
-  'Octopus & squid':'<ellipse cx="16" cy="10" rx="8" ry="9"/><path d="M14 14Q8 24 3 18M15 16Q10 28 7 23M17 16Q22 28 25 23M18 14Q24 24 29 18" stroke="currentColor" stroke-width="3" fill="none" stroke-linecap="round"/>',
+  'Octopus & squid':`<g transform="translate(0 3) scale(.286)">${octopusArt()}</g>`,
   'Corals & anemones':'<path d="M16 25V5M16 14L7 10V5M16 20L25 15V7M24 15L29 14M7 10L3 11M11 25H21" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>',
   Crustaceans:'<ellipse cx="16" cy="15" rx="10" ry="6"/><path d="M9 14L3 8L2 2L6 6L10 3L9 9M23 14L29 8L30 2L26 6L22 3L23 9"/><path d="M8 14L2 17M9 17L3 22M11 18L8 25M24 14L30 17M23 17L29 22M21 18L24 25" stroke="currentColor" stroke-width="2.5"/>',
   Worms:'<path d="M3 20C8 -12 21 42 29 8" stroke="currentColor" fill="none" stroke-linecap="round" stroke-width="6"/>',
@@ -8532,6 +8566,15 @@ function lifeNotes(x){
 // Selected encounter hazards only. No badge is a guarantee of safety.
 const danChapter='https://dan.org/health-medicine/health-resource/dive-medical-reference-books/hazardous-marine-life/';
 const HAZARDS={
+  "surgeon": ["Sharp tail blades", "On either side of the tail base", "If cut"],
+  "rabbit": ["Venomous fin spines", "Dorsal, pelvic, and anal fins", "If stung"],
+  "puffer": ["Potentially poisonous", "", "If poisoning is suspected · Call emergency services"],
+  "porcupine": ["Sharp spines", "", "If punctured"],
+  "stone": ["Venomous spines", "Along the back", "If stung · Call emergency services"],
+  "blueRing": ["Venomous bite", "Beak beneath the arms", "If bitten · Call emergency services"],
+  "seaSnake": ["Venomous bite", "May be painless", "If bitten · Call emergency services"],
+  "irukandji": ["Stinging cells", "Bell and tentacles", "If stung · Call emergency services"],
+  "flower": ["Venomous pincers", "Among the spines", "If stung · Seek urgent medical care"],
   "box": ["Stinging tentacles", "Below the bell", "If stung · Medical emergency"],
   "trigger": ["Bite risk", "Nest defense", "If bitten"],
   "barracuda": ["Bite risk", "Sharp teeth", "If bitten"],
@@ -8553,6 +8596,13 @@ const HAZARDS={
 };
 // Verbatim excerpts. Keep each passage with its source and check it before editing.
 const CARE_SOURCES={
+  "cdcfood": ["CDC · Marine toxins", "https://www.cdc.gov/yellow-book/hcp/environmental-hazards-risks/food-poisoning-from-marine-toxins.html"],
+  "cdcwater": ["CDC · Wound care", "https://www.cdc.gov/vibrio/prevention/index.html"],
+  "qldsnake": ["Queensland Poisons Information Centre", "https://www.poisonsinfo.health.qld.gov.au/bites-and-stings/snake-bites"],
+  "surgeonwiki": ["Surgeonfishes", "https://en.wikipedia.org/w/index.php?oldid=1378974818"],
+  "flowerwiki": ["Flower urchin", "https://en.wikipedia.org/w/index.php?oldid=1379566793"],
+  "porcwiki": ["Porcupinefish", "https://en.wikipedia.org/w/index.php?oldid=1383676415"],
+  "rabbitwiki": ["Scribbled rabbitfish", "https://en.wikipedia.org/w/index.php?oldid=1387144070"],
   "boxwiki": ["Australian box jellyfish", "https://en.wikipedia.org/w/index.php?oldid=1372092044"],
   "triggeraid": ["Triggerfish", "https://en.wikipedia.org/w/index.php?oldid=1388609424"],
   "barracuda": ["Barracuda", "https://en.wikipedia.org/w/index.php?oldid=1378489502"],
@@ -8571,6 +8621,62 @@ const CARE_SOURCES={
 };
 const STING_ALERTS=["rq", "difficulty breathing", "chest pain", "fits or seizures", "severe swelling around the affected area", "severe bleeding", "vomiting", "lightheadedness or loss of consciousness"];
 const PRECAUTIONS={
+  "surgeon": [
+    ["Precautions", "surgeonwiki", "The spines are dangerously sharp and may seriously injure anyone who carelessly handles such a fish."],
+    ["", "ukcuts", "If there's nothing in the wound, put pressure on it using a bandage or a clean, folded cloth (such as a tea towel).", "If there's something stuck in the wound, do not try to take it out. Make sure not to press down on the object. Press firmly either side of it to push the edges of the wound together."],
+    ["Wound care", "cdcwater", "Immediately wash wounds and cuts thoroughly with soap and clean running water after contact with coastal waters or raw seafood, its drippings, or its juices."],
+    ["Medical care", "raynps", "Seek emergency treatment if you have severe symptoms. See your health care provider if your symptoms worsen or the wound shows symptoms of infection."]
+  ],
+  "rabbit": [
+    ["Precautions", "rabbitwiki", "The fin spines hold venom glands."],
+    ["", "npspage", "Seek immediate medical attention if allergic reaction occurs."],
+    ["", "qldsea", "If the spine of a stonefish or other stinging fish goes into your skin, wash the wound site immediately. Soak the affected area in hot but not scalding water, about 45°C, for up to 90 minutes to help ease the pain. Be careful with infants, the elderly, or people who have poor skin condition, as hot water may burn the skin.", "For severe pain or a deep wound go to the nearest hospital immediately."],
+    ["Emergency signs", "rq"]
+  ],
+  "puffer": [
+    ["Precautions", "cdcfood", "Potentially toxic fish are distributed widely worldwide and include pufferfish, porcupine fish, and ocean sunfish.", "Tetrodotoxin is a highly potent neurotoxin that is not destroyed by gastric acid or by canning, cooking, freezing, pickling, salting, or smoking."],
+    ["", "cdcfood", "Symptoms of pufferfish poisoning may develop within 10 minutes of ingestion of toxic fish or may be delayed for more than 4 hours.", "All patients should be admitted to a hospital for observation."]
+  ],
+  "porcupine": [
+    ["Precautions", "porcwiki", "A second defense mechanism is provided by the sharp spines, which radiate outwards when the fish is inflated."],
+    ["", "cdcwater", "Immediately wash wounds and cuts thoroughly with soap and clean running water after contact with coastal waters or raw seafood, its drippings, or its juices."],
+    ["Bleeding", "ukcuts", "If there's nothing in the wound, put pressure on it using a bandage or a clean, folded cloth (such as a tea towel).", "If there's something stuck in the wound, do not try to take it out. Make sure not to press down on the object. Press firmly either side of it to push the edges of the wound together."],
+    ["If poisoning is suspected · Call emergency services", "cdcfood", "Symptoms of pufferfish poisoning may develop within 10 minutes of ingestion of toxic fish or may be delayed for more than 4 hours.", "All patients should be admitted to a hospital for observation."],
+    ["Food safety", "cdcfood", "Potentially toxic fish are distributed widely worldwide and include pufferfish, porcupine fish, and ocean sunfish.", "Tetrodotoxin is a highly potent neurotoxin that is not destroyed by gastric acid or by canning, cooking, freezing, pickling, salting, or smoking."]
+  ],
+  "stone": [
+    ["Precautions", "npspage", "Do not touch marine life."],
+    ["", "cdcsea", "Because stonefish stings can cause life-threatening illness, advise travelers to seek immediate medical attention."],
+    ["Pain", "qldsea", "If the spine of a stonefish or other stinging fish goes into your skin, wash the wound site immediately. Soak the affected area in hot but not scalding water, about 45°C, for up to 90 minutes to help ease the pain. Be careful with infants, the elderly, or people who have poor skin condition, as hot water may burn the skin.", "For severe pain or a deep wound go to the nearest hospital immediately."]
+  ],
+  "blueRing": [
+    ["Precautions", "npspage", "Do not touch marine life."],
+    ["", "qldsea", "Keep the person’s whole body still and don’t remove their clothing. Moving them may cause more venom to enter the blood stream.", "If the person collapses or stops breathing, start resuscitation (CPR)."],
+    ["Leg bites", "qldsea", "Apply a broad pressure bandage over the bite site as soon as you can. Crepe bandages are best, but you can use any flexible material. For example, clothing or towels.", "Bandage upwards from the lower part of the bitten leg. Wrap it firmly without stopping blood circulation. It should be as tight as you would apply to a sprained ankle.", "Wrap the bandage as high as possible up the leg.", "Apply a splint to the leg. You can use any stiff object as a splint, for example, a piece of wood or tree branch, or rolled up newspaper.", "Bind it firmly to as much of the leg as possible."],
+    ["Hand or forearm bites", "qldsea", "Bandage as much of their arm as possible, starting at the fingers.", "Apply a splint to their arm, any stiff object can be used as a splint, for example, a piece of wood or tree branch, or rolled up newspaper.", "Use a sling to stop the arm moving."],
+    ["Chest, abdomen, pelvis and back bites", "qldsea", "Don’t restrict chest movement and keep the person's whole body still until the ambulance arrives."],
+    ["Head and neck bites", "qldsea", "Don't apply any first aid to the bitten area."]
+  ],
+  "seaSnake": [
+    ["Precautions", "npspage", "Do not touch marine life."],
+    ["", "qldsnake", "Keep the person’s whole body still and don’t remove their clothing. Moving them may cause more venom to enter the blood stream.", "If the person collapses or stops breathing, start resuscitation (CPR)."],
+    ["Leg bites", "qldsnake", "Apply a broad pressure bandage over the bite site as soon as you can. Crepe bandages are best, but you can use any flexible material. For example, clothing or towels.", "Bandage upwards from the lower part of the bitten leg. Wrap it firmly without stopping blood circulation. It should be as tight as you would apply to a sprained ankle.", "Wrap the bandage as high as possible up the leg.", "Apply a splint to the leg. You can use any stiff object as a splint, for example, a piece of wood or tree branch, or rolled up newspaper.", "Bind it firmly to as much of the leg as possible."],
+    ["Hand or forearm bites", "qldsnake", "Bandage as much of their arm as possible, starting at the fingers.", "Apply a splint to their arm, any stiff object can be used as a splint, for example, a piece of wood or tree branch, or rolled up newspaper.", "Use a sling to stop the arm moving."],
+    ["Chest, abdomen, pelvis and back bites", "qldsnake", "Don’t restrict chest movement and keep the person's whole body still until the ambulance arrives."],
+    ["Head and neck bites", "qldsnake", "Don't apply any first aid to the bitten area."]
+  ],
+  "irukandji": [
+    ["Precautions", "npspage", "Do not touch marine life."],
+    ["", "qldsea", "Go to the nearest hospital for medical assessment."],
+    ["", "cdcsea", "People stung by this jellyfish might have mild pain at first but can later develop a wide range of symptoms, including goosebumps, headache, waves of muscle spasms, restlessness, sweating, tachycardia, tachypnea, and a sense of doom."],
+    ["", "qldsea", "If the person collapses or stops breathing, start resuscitation (CPR)."]
+  ],
+  "flower": [
+    ["Precautions", "flowerwiki", "Unlike most other venomous sea urchins, flower urchins and related toxopneustids do not deliver their venom through spines. Instead, the venom is administered through the flower-like globiferous pedicellariae."],
+    ["", "cdcsea", "Hot water immersion can help limit the effects of sea urchin and starfish venoms."],
+    ["", "raynps", "Seek emergency treatment if you have severe symptoms."],
+    ["Emergency signs", "rq"]
+  ],
   "box": [
     ["Precautions", "npspage", "Do not touch marine life."],
     ["", "cdcsea", "Effects can occur rapidly, and many victims are unable to reach medical care in time. It is important to seek immediate medical attention without delay."],
@@ -8690,6 +8796,22 @@ function hazardArt(k){
   const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
   let art;
   switch(k){
+    case 'surgeon':case 'rabbit':
+      art='<path d="M6 42Q25 11 45 13Q68 13 85 33L105 21Q94 38 105 55L85 44Q59 69 34 59L15 46Z"/><circle cx="25" cy="32" r="3" fill="var(--surface)"/>'+
+        (k==='surgeon'?line('M73 39h12',4)+dot(80,39):repeat(9,i=>line(`M${29+i*5} 24l5 ${-13+Math.abs(i-4)*2}`))+line('M30 51L38 66M55 53L63 63M62 50L71 59',3)+dot(49,14)+dot(37,62)+dot(64,59));break;
+    case 'puffer':case 'porcupine':
+      art='<path d="M10 41C11 11 54 7 72 24L78 15L82 33L100 27Q105 39 100 49L81 43L75 57L68 53C49 76 15 63 10 41Z"/><circle cx="27" cy="32" r="4" fill="var(--surface)"/>'+
+        (k==='porcupine'?repeat(15,i=>[3,4,5,10,11,12].includes(i)?'':`<path transform="rotate(${i*24} 45 39)" d="M42 21L45 5L48 21Z"/>`)+dot(45,9):'')+dot(49,41);break;
+    case 'blueRing':
+      art=octopusArt()+dot(56,40);break;
+    case 'seaSnake':
+      art=line('M19 24C42 -5 106 19 55 32S12 70 67 61L98 51',10)+'<ellipse cx="19" cy="24" rx="12" ry="7" transform="rotate(-26 19 24)"/><path d="M84 51Q106 35 108 43Q106 53 85 59Z"/>'+dot(11,29);break;
+    case 'flower':
+      art='<ellipse cx="56" cy="40" rx="31" ry="25"/>'+repeat(15,i=>`<g transform="rotate(${i*24} 56 40)"><circle cx="56" cy="14" r="6"/><circle cx="56" cy="14" r="2" fill="var(--surface)"/></g>`)+dot(77,23);break;
+    case 'irukandji':
+      art='<path d="M35 33Q35 6 46 5H66Q77 6 77 33L56 29Z"/>'+repeat(4,i=>line(`M${36+i*13} 29q-9 11 0 21t0 19`,2.4))+dot(54,14)+dot(78,52);break;
+    case 'stone':
+      art='<path d="M6 46Q13 20 35 26L50 22L78 32L103 26L97 49L78 46Q53 60 17 52Z"/><circle cx="23" cy="33" r="3" fill="var(--surface)"/>'+repeat(10,i=>`<path d="M${30+i*5} 34l3 ${-22+Math.abs(i-4)*2}l4 24Z"/>`)+dot(51,16);break;
     case 'box':
       art='<path d="M29 29Q29 8 37 7Q55 3 75 7Q83 8 83 29L74 33L56 30L38 33Z"/>'+repeat(4,i=>repeat(3,j=>line(`M${31+i*15+j*2} 29q-6 7 0 17t0 ${16+j*4}`,1.5)))+dot(77,49);break;
     case 'trigger':
@@ -8739,9 +8861,9 @@ function lifeHazard(k,species){
   const links=[...sources].map(id=>{const [name,url]=CARE_SOURCES[id];return lifeLink(url,name)}).join('')+(chapter?lifeLink(danChapter+chapter,'Divers Alert Network'):'');
   const license=(url,t)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${t}</a>`;
   const credits=[
-    sources.has('electrical')||sources.has('cdcsea')?'Source: CDC. This material is available free on the CDC website. Use of this material and links does not imply endorsement by CDC, ATSDR, HHS, or the U.S. Government.':'',
+    sources.has('electrical')||[...sources].some(id=>id.startsWith('cdc'))?'Source: CDC. This material is available free on the CDC website. Use of this material and links does not imply endorsement by CDC, ATSDR, HHS, or the U.S. Government.':'',
     nhs.size?'Information from the NHS website is licensed under the '+license('https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/','Open Government Licence v3.0')+'.<br>'+[...nhs].map(([url,label])=>license(url,esc(label))).join(' · ')+' (as at 271226)':'',
-    sources.has('qldsea')?'© The State of Queensland 2026 (Queensland Health) · '+license('https://creativecommons.org/licenses/by-nd/4.0/','CC BY-ND 4.0'):'',
+    sources.has('qldsea')||sources.has('qldsnake')?'© The State of Queensland 2026 (Queensland Health) · '+license('https://creativecommons.org/licenses/by-nd/4.0/','CC BY-ND 4.0'):'',
     [...sources].some(id=>CARE_SOURCES[id][1].startsWith('https://en.wikipedia.org/'))?'Excerpts from Wikipedia contributors · '+license('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0'):''
   ].filter(Boolean).join('<br>');
   return `<details class="fold hazard"><summary>${hazardArt(k)}<span><strong>${title}</strong>${where?`<small>${where}</small>`:''}${severity?`<b class="fatal">${esc(severity)}</b>`:''}</span></summary>
@@ -8753,7 +8875,7 @@ function lifeGrid(){
   setTimeout(()=>{const n=$('#life-none');if(n)n.hidden=list.length>0});
   const r=LIFE.q&&LIFE.r,cut=r?list.findIndex(x=>!x.r[r]):-1,R=LIFE.data.regions[r];
   const kin=!LIFE.q;
-  return list.map((x,i)=>(i===cut?`<h3 class="lsep">${i?'Other regions':'Not seen in '+esc(R?R[2]:'this region')}</h3>`:'')+(kin&&(!i||LIFE.kin.get(list[i-1].id)!==LIFE.kin.get(x.id))?`<h3 class="lsep">${esc(lifeGroup(x))}</h3>`:'')+`<button class="lcard" data-act="life-card" data-id="${x.id}">${lifePhoto(x,seen.has(x.id))}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span></button>`).join('')
+  return list.map((x,i)=>(i===cut?`<h3 class="lsep">${i?'Other regions':'Not seen in '+esc(R?R[2]:'this region')}</h3>`:'')+(kin&&(!i||LIFE.kin.get(list[i-1].id)!==LIFE.kin.get(x.id))?`<h3 class="lsep">${esc(lifeGroup(x))}</h3>`:'')+`<button class="lcard" data-act="life-card" data-id="${x.id}">${lifePhoto(x,seen.has(x.id))}${lifeCaption(x,LIFE.q)}</button>`).join('')
 }
 /* The kinds of sea life found in the chosen region, so no choice in the menu comes up empty; a kind it lacks is let go. */
 const lifeHave=()=>{const r=LIFE.r;return new Set(LIFE.data.species.filter(x=>!r||x.r[r]).map(x=>x.g))};
@@ -8786,7 +8908,7 @@ function viewSpecies(id){
 ${lifeNotes(x)}
 ${has||chips?`<section class="gsec"><h2 class="gh eyebrow">Range</h2>${has?`<canvas class="spc-rng" data-id="${x.id}" role="img" aria-label="Range map"></canvas>`:chips}</section>`:''}
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Seen on ${ds.length} dive${ds.length===1?'':'s'}</h2><div class="spc-dives">${diveRowsOf(ds)}</div></section>`:''}
-${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${x.photoId?`<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY</a> · <a href="https://www.inaturalist.org/photos/${x.photoId}" target="_blank" rel="noopener noreferrer">iNaturalist</a> · Resized`:`${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`}`:'',has?'Range: GBIF.org':'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
+${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${x.photoId?`<a href="https://creativecommons.org/licenses/${x.lic==='cc-by-sa'?'by-sa':'by'}/4.0/" target="_blank" rel="noopener noreferrer">${LIC[x.lic]}</a> · <a href="https://www.inaturalist.org/photos/${x.photoId}" target="_blank" rel="noopener noreferrer">iNaturalist</a> · Resized`:`${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`}`:'',has?'Range: GBIF.org':'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
 }
 /* Where a species is seen: GBIF's records of it, gathered into cells of a half, one or two degrees (tools/life.py).
    The map closes in on them, shades each cell by how often it is seen there, lays the land over the shading so it keeps to
@@ -8874,7 +8996,7 @@ function lifeRows(){
   if(r)parts.push([R?R[2]:'',list.filter(x=>x.r[r]).sort((a,b)=>b.r[r]-a.r[r])],['Other regions',list.filter(x=>!x.r[r])]);
   else parts.push(['',list]);
   let left=120;const head=parts.filter(([,l])=>l.length).length>1;
-  const html=parts.filter(([,l])=>l.length).map(([t,l])=>{const some=l.slice(0,left);left-=some.length;return !some.length?'':(head&&t?`<h3 class="lsep">${esc(t)}</h3>`:'')+some.map(x=>`<button type="button" class="lcard" data-act="lp-tog" data-id="${x.id}" aria-pressed="${on.has(x.id)}">${lifePic(x)}<span>${esc(lifeName(x))}${x.c?`<small>${esc(x.s)}</small>`:''}</span></button>`).join('')}).join('');
+  const html=parts.filter(([,l])=>l.length).map(([t,l])=>{const some=l.slice(0,left);left-=some.length;return !some.length?'':(head&&t?`<h3 class="lsep">${esc(t)}</h3>`:'')+some.map(x=>`<button type="button" class="lcard" data-act="lp-tog" data-id="${x.id}" aria-pressed="${on.has(x.id)}">${lifePic(x)}${lifeCaption(x,LP.q)}</button>`).join('')}).join('');
   return html?`<div class="lgrid">${html}</div>`:'<p class="muted small">No critters match.</p>'
 }
 function viewGlossary(){   // searched like the Log, from the bar that stays at the top
@@ -9917,9 +10039,9 @@ function searchSlate(){
   // no focus here: the keyboard rising while the sheet slides up shifted the page under it; it comes when the box is touched, as in every other search
   const norm=s=>String(s).normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/['’‘`´ʻʼ]/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
   const groups=new Map(),expanded=new Set();
-  function add(group,title,detail,open,keywords=''){
+  function add(group,title,detail,open,keywords='',critter){
     if(!groups.has(group))groups.set(group,[]);
-    groups.get(group).push({title,detail,open,key:norm([title,detail,keywords].join(' '))})
+    groups.get(group).push({title,detail,open,critter,key:norm([title,detail,keywords].join(' '))})
   }
   const page=(title,to,words='')=>add('Pages',title,'',()=>go(to),words);
   for(const to of ['home','dives','map','tools','gear','life','trends','emergency','cards'])page(PAGETITLE[to],to,to==='cards'?'certification card c-card license padi ssi naui':to==='life'?'critter guide marine life species fish':to==='emergency'?'phone help DAN hotline resources':'');
@@ -9986,7 +10108,10 @@ function searchSlate(){
       const findBuddy=group==='Buddies'&&pubP()&&ME();
       if(!hits.length&&!findBuddy)continue;
       results.insertAdjacentHTML('beforeend','<h2 class="gh eyebrow">'+group+'</h2>');
-      for(const r of expanded.has(group)?hits:hits.slice(0,5))row(r.title,r.detail,r.open);
+      for(const r of expanded.has(group)?hits:hits.slice(0,5)){
+        const alias=r.critter&&lifeAlias(r.critter,q);
+        row(r.title,alias?'Also called '+alias:r.detail,r.open)
+      }
       if(hits.length>5&&!expanded.has(group)){
         const more=document.createElement('button');more.className='lnk';more.textContent='Show all '+hits.length;
         more.onclick=()=>{expanded.add(group);renderResults()};results.append(more)
@@ -9999,9 +10124,11 @@ function searchSlate(){
   // The marine life guide: what you have seen first, then what is seen most often
   lifeLoad().then(()=>{
     if(!root.isConnected||!LIFE.data)return;
+    // A search started before the guide loaded may have indexed dives without their sightings.
+    if(indexed){groups.delete('Dives');indexed=false}
     const seen=lifeSeen();
     for(const x of [...LIFE.data.species].sort((a,b)=>(seen.get(b.id)||0)-(seen.get(a.id)||0)||b.n-a.n))
-      add('Critters',lifeName(x),x.c?x.s:x.g,()=>spcOpen(x.id),x.s+' '+x.g);
+      add('Critters',lifeName(x),x.c?x.s:x.g,()=>spcOpen(x.id),lifeTerms(x),x);
     renderResults()
   });
   catalogLoad().then(()=>{

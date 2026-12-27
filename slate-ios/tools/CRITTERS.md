@@ -27,7 +27,7 @@ A missing entry conveys no assessment. Data Deficient has no scale position.
 
 ## Precautions
 
-All 18 groups in `HAZARDS` have bundled prevention and care sections.
+All 27 groups in `HAZARDS` have bundled prevention and care sections.
 In `PRECAUTIONS`, each row contains a UI heading, a key in `CARE_SOURCES`,
 and one or more verbatim excerpts. Rows keyed to `rq` use the shared
 `STING_ALERTS` list. Online links supplement the local text. Slate's existing
@@ -114,3 +114,41 @@ establish a recorded fatality for every species in that group.
 
 Australian box jellyfish image by [Kai Squires](https://www.inaturalist.org/photos/157640089),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), resized for Slate.
+
+
+## Alternate names
+
+Keep alternative names in the species entry in `guide.json`. Match the exact
+scientific name and check the source introduction or synonym list before
+adding a name. A name can refer to more than one animal. Never merge IDs
+on a shared name. General family terms, moray eel, and gray/grey spelling
+are search terms in `lifeTerms`. Only a matching named alias replaces the
+scientific name in search results. The species page always keeps it.
+
+## New entries and review before release
+
+The eight additions use the iNaturalist taxon and photo IDs in `species.json`.
+The image credits link to the original and its license. Resized CC BY-SA
+images retain that license. Use the region counts from research-grade
+observations within 25 km, with at least three observations required. Global
+GBIF records do not automatically qualify a species for a region. The
+Irukandji and southern blue-ringed octopus maps limit outliers using the
+Australian ranges in the pinned accounts. These are observed locations,
+not guarantees of presence or absence.
+
+Clinical sign-off is pending. Review the collapsed warnings and expanded
+instructions together in airplane mode. Record the reviewer, credentials,
+date, build, changes requested, and outcome for each group below.
+
+| Cases to open | What to check |
+| --- | --- |
+| Puffer, toby, porcupinefish, burrfish | The [CDC marine toxins chapter](https://www.cdc.gov/yellow-book/hcp/environmental-hazards-risks/food-poisoning-from-marine-toxins.html) identifies possible toxicity at group level. Review ingestion separately from spine punctures and confirm the urgency of suspected poisoning. |
+| Tang, surgeonfish, unicornfish, rabbitfish, lionfish, scorpionfish, stonefish | Check tail cuts versus venomous spines, embedded objects, burn precautions, and the immediate escalation on the stonefish card. |
+| Sea snake, krait, blue-ringed octopus, cone snail | Check local applicability of Queensland advice, pressure immobilization by bite site, respiratory emergencies, and escalation even after a painless bite. |
+| Box jellyfish, Irukandji, other jellyfish, man-of-war, hydroid, fire coral | Review delayed symptoms and species and region differences in tentacle removal and rinsing. |
+| Flower urchin, other urchins, crown-of-thorns, fireworm | Review pincers, spines, and bristles separately. The flower urchin account describes unconfirmed fatality reports. Check severe allergy labels separately from venom toxicity. |
+| Rays, electric rays, sharks, spiny sharks, morays, triggerfish, barracuda | Check deep injury, bleeding, and shock guidance. Verify species scope and the distinction between handling risks and unprovoked incidents. |
+
+The short labels and illustrations are editorial. The paragraph verifier
+checks quotations, not clinical suitability, completeness, or the accuracy
+of a species assignment.

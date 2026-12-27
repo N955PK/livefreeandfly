@@ -37,6 +37,12 @@ class Ranges(unittest.TestCase):
     def has(self, name, wanted):
         self.assertGreaterEqual(oceans(name), set(wanted), name)
 
+    def test_australian_species(self):
+        for name, bounds in [('Carukia barnesi', (110, -30, 155, -9)),
+                             ('Hapalochlaena maculosa', (112, -45, 154, -25))]:
+            self.assertTrue(cells(name))
+            self.assertEqual(cells(name), inside(name, *bounds))
+
     def test_one_ocean(self):
         self.only('Gymnothorax funebris', [ATL])     # green moray: none off Pacific Mexico or Panama
         self.only('Hippocampus reidi', [ATL])        # longsnout seahorse

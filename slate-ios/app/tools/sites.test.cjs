@@ -470,3 +470,45 @@ test('fatality warnings preserve species and injury qualifiers', () => {
   assert.equal(severity('ray'), 'Deep punctures may be fatal');
   assert.equal(severity('crown'), 'Severe allergic reactions may be fatal');
 });
+
+test('alternate critter names resolve to existing sightings without renaming the card',()=>{
+  const data=require('../life/species.json'),guide=require('../life/guide.json');
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const {lifeHit,lifeAlias}=new Function('SlateSites','LIFE',
+    html.slice(html.indexOf('function lifeTerms('),html.indexOf("/* The guide's region"))+
+    ';return {lifeHit,lifeAlias}')(sites,{data,guide});
+  for(const x of data.species){
+    for(const alias of guide[x.s].aliases||[])assert.ok(lifeHit(x,alias),alias);
+    assert.equal(lifeAlias(x,x.c),'');
+  }
+  for(const [q,id] of [['Picasso triggerfish',83884],['balloonfish',49269],['banded sea krait',68343],['sea wasp',321669]]){
+    const hits=data.species.filter(x=>lifeHit(x,q));
+    assert.deepEqual(hits.map(x=>x.id),[id]);
+    assert.equal(lifeAlias(hits[0],q),q);
+  }
+  for(const [q,id] of [['green moray eel', 'Gymnothorax funebris'],['gray reef shark','Carcharhinus amblyrhynchos'],['yellow surgeonfish','Zebrasoma flavescens']])
+    assert.ok(lifeHit(data.species.find(x=>x.s===id),q));
+});
+
+test('new hazard cards distinguish ingestion, contact, and bite risks',()=>{
+  const data=require('../life/species.json'),guide=require('../life/guide.json');
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const severity=new Function(html.slice(html.indexOf('function lifeSeverity('),html.indexOf('function lifePhoto('))+';return lifeSeverity')();
+  const hazards={Acanthuridae:'surgeon',Siganidae:'rabbit',Tetraodontidae:'puffer',Diodontidae:'porcupine'};
+  for(const x of data.species){
+    const expected=hazards[data.fam[x.f]?.[0]];
+    if(expected)assert.equal(guide[x.s].hazard,expected,x.s);
+    const risk=severity(guide[x.s].hazard,x.s);
+    assert.equal(risk==='Consumption may be fatal',['puffer','porcupine'].includes(expected),x.s);
+  }
+  const ranges=require('../life/range.json').species;
+  for(const [k,ids] of Object.entries({stone:[64490,64491],blueRing:[199917,372111],seaSnake:[35164,68343],irukandji:[632189],flower:[319375]})){
+    for(const id of ids){
+      const x=data.species.find(x=>x.id===id);
+      assert.equal(guide[x.s].hazard,k);
+      assert.equal(severity(k,x.s),k==='flower'?'':'May be fatal');
+      assert.ok(x.by&&x.photoId&&ranges[id][1]);
+      for(const size of ['img','thumb'])assert.ok(fs.statSync(require.resolve('../life/'+size+'/'+id+'.webp')).size);
+    }
+  }
+});

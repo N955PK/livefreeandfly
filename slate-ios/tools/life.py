@@ -28,14 +28,16 @@ APP = os.path.join(HERE, '..', 'app')
 OUT = os.path.join(APP, 'life')
 CACHE = os.path.join(HERE, '.life-cache')
 RADIUS, MIN_SEEN, MIN_BIG, MIN_REGION = 25, 10, 3, 3
-NAMES = {321669: 'Australian Box Jellyfish', 93696: 'Common Thresher Shark'}   # names given by hand, where iNaturalist's would be mistaken for another species'
-ALSO = {68050, 321669}   # Pelagic thresher and Australian box jellyfish, even outside bundled regions
+NAMES = {632189: 'Irukandji Jellyfish', 321669: 'Australian Box Jellyfish', 93696: 'Common Thresher Shark'}   # names given by hand, where iNaturalist's would be mistaken for another species'
+# Include selected guide entries even outside bundled regions.
+SEA_SNAKES = {35164, 68343}
+ALSO = SEA_SNAKES | {68050, 321669, 64490, 64491, 199917, 372111, 632189, 319375}
 BIG = {47273, 372234, 152871, 41687, 41736, 46306, 41859}   # sharks and rays, sea turtles, and the marine mammals in GROUPS
 FULL, THUMB = 1200, 480
 FREE = {'cc0', 'cc-by', 'cc-by-sa', 'pd'}
 UA = {'User-Agent': 'Slate-life-guide-builder (dive logbook; one-off build)'}
 # iNaturalist taxa asked for, and the group each species is shown under, the first match in its ancestry winning.
-ASK = [47178, 49099, 47273, 372234, 152871, 41687, 41736, 46306, 41859, 47115, 85493, 47549, 47534, 48824, 130868, 47491, 52319, 51508]
+ASK = sorted(SEA_SNAKES) + [47178, 49099, 47273, 372234, 152871, 41687, 41736, 46306, 41859, 47115, 85493, 47549, 47534, 48824, 130868, 47491, 52319, 51508]
 GROUPS = [  # (taxon id, group, whole group lives in the sea)
     (551307, 'Sharks', True), (448201, 'Rays', True), (47273, 'Sharks', True), (372234, 'Turtles', True), (152871, 'Mammals', True), (41687, 'Mammals', True),
     (41736, 'Mammals', True), (46306, 'Mammals', True), (41859, 'Mammals', True), (47459, 'Octopus & squid', True),
@@ -142,6 +144,8 @@ def marine(names):
 
 
 def group(t):
+    if t["id"] in SEA_SNAKES:
+        return "Sea snakes", True
     anc = set(t.get('ancestor_ids') or []) | {t['id']}
     for tid, g, sea in GROUPS:
         if tid in anc:
@@ -609,6 +613,12 @@ def where(s):
     keep = mainland(pts)
     pts = [p for p in pts if p[:2] in keep]
     pts = vet(s, key, pts)
+    # A few outlying identifications survive the ocean checks. Limit the displayed
+    # observations to the documented areas in the pinned species accounts.
+    if s['s'] == 'Carukia barnesi':
+        pts = [p for p in pts if 110 <= p[0] <= 155 and -30 <= p[1] <= -9]
+    elif s['s'] == 'Hapalochlaena maculosa':
+        pts = [p for p in pts if 112 <= p[0] <= 154 and -45 <= p[1] <= -25]
     if not pts:
         return None
     def grid(size):
@@ -768,7 +778,7 @@ def row_of(tid, by, t, g):
     if ok:
         row['by'] = credit(p.get('attribution'))
         row['lic'] = p['license_code']
-        if tid == 321669 and p.get('license_code') == 'cc-by' and not p.get('src'):
+        if tid in ALSO and p.get('license_code') in ('cc-by', 'cc-by-sa') and not p.get('src'):
             row['photoId'] = p['id']
         if p.get('src'):
             row['src'] = p['src']   # where the photo is from, when it is not iNaturalist
