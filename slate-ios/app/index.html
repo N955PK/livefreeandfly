@@ -593,7 +593,7 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .hazard .prec h3:not(:first-child){margin-top:12px}
 .hazard .prec p+p{margin-top:8px}
 .hazard .prec ul{margin:3px 0;padding-left:19px}
-.hazard .prec button.btn{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;margin:8px 0;color:var(--coral);background:var(--surface);width:100%}
+.hazard .prec button.btn{display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;margin:14px 0 0;color:var(--coral);background:var(--surface);width:100%}
 .hazard .care-credit{display:block;color:var(--ink2);font-size:.78rem;margin-top:8px}
 .hazard .care-credit a{color:inherit}
 .hazard .prec .spc-links{margin:8px 0 0}
@@ -8627,25 +8627,24 @@ function lifeHazard(k){
   if(!HAZARDS[k])return '';
   const [title,where,action]=HAZARDS[k],blocks=PRECAUTIONS[k];
   const chapter={cone:'envenomations/#cone-snails',coral:'envenomations/#fire-coral',ray:'traumatic-injuries-and-complications/#stingrays',manowar:'envenomations/#man-of-war'}[k];
-  const urgent=k==='cone'||k==='shark'||k==='ray';
   const emergency='<button class="btn sm wide" data-act="nav" data-to="emergency">Emergency numbers</button>';
-  const sources=new Set(),content=blocks.map(([heading,id,...text],i)=>{
-    const [,url]=CARE_SOURCES[id],nhs=url.startsWith('https://www.nhs.uk/');
-    if(!nhs)sources.add(id);
+  const sources=new Set(),nhs=new Map(),content=blocks.map(([heading,id,...text],i)=>{
+    const [name,url]=CARE_SOURCES[id];
     const head=i===1&&k==='cone'?'If stung · Medical emergency':i===1?action:heading;
+    if(url.startsWith('https://www.nhs.uk/'))nhs.set(url,head||name);
+    else sources.add(id);
     const body=id===STING_ALERTS[0]?`<ul>${STING_ALERTS.slice(1).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:text.map(t=>`<p>${esc(t)}</p>`).join('');
-    const by=nhs?`<a class="care-credit" target="_blank" rel="noopener noreferrer" href="${esc(url)}">Information from the NHS website as at 271226</a>`:'';
-    return (head?`<h3>${esc(head)}</h3>`:'')+(urgent&&i===1?emergency:'')+body+by
+    return (head?`<h3>${esc(head)}</h3>`:'')+body
   }).join('');
   const links=[...sources].map(id=>{const [name,url]=CARE_SOURCES[id];return lifeLink(url,name)}).join('')+(chapter?lifeLink(danChapter+chapter,'Divers Alert Network'):'');
   const license=(url,t)=>`<a href="${url}" target="_blank" rel="noopener noreferrer">${t}</a>`;
   const credits=[
-    blocks.some(([,id])=>CARE_SOURCES[id][1].startsWith('https://www.nhs.uk/'))?'Information from the NHS website is licensed under the '+license('https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/','Open Government Licence v3.0')+'.':'',
+    nhs.size?'Information from the NHS website is licensed under the '+license('https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/','Open Government Licence v3.0')+'.<br>'+[...nhs].map(([url,label])=>license(url,esc(label))).join(' · ')+' (as at 271226)':'',
     sources.has('qldsea')?'© The State of Queensland 2026 (Queensland Health) · '+license('https://creativecommons.org/licenses/by-nd/4.0/','CC BY-ND 4.0'):'',
     [...sources].some(id=>CARE_SOURCES[id][1].startsWith('https://en.wikipedia.org/'))?'Excerpts from Wikipedia contributors · '+license('https://creativecommons.org/licenses/by-sa/4.0/','CC BY-SA 4.0'):''
   ].filter(Boolean).join('<br>');
   return `<details class="fold hazard"><summary>${hazardArt(k)}<span><strong>${title}</strong><small>${where}</small></span></summary>
-    <div class="prec">${content}${urgent?'':emergency}<div class="spc-links">${links}</div><div class="care-credit">${credits}</div></div></details>`
+    <div class="prec">${content}<div class="spc-links">${links}</div><div class="care-credit">${credits}</div>${emergency}</div></details>`
 }
 
 function lifeGrid(){
