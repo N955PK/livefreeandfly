@@ -1935,14 +1935,19 @@ body.picking #mappins,body.picking #mappins *{pointer-events:none}
 .sheet .sbar .sp{text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:62vw;font-size:1.0625rem}
 .sheet .sbar .btn{width:5rem;min-height:44px;justify-content:center;padding-inline:4px;font-size:.9375rem}
 .spick .sp-for{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 2px 12px}.spick .sp-for b{font-size:1.125rem;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sitemark{border:0;background:none;color:var(--muted);padding:0;flex:none;width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.sitemark[aria-pressed=true]{color:var(--accent)}.sitemark[aria-pressed=true] svg{fill:currentColor}
+.sitemark.filter{width:auto;padding:0 14px;gap:6px;font:inherit;font-size:.88rem;font-weight:600;color:var(--ink2);border-radius:24px;background:var(--wash)}
+.sitemark.filter svg{width:17px;height:17px}.sitemark.filter[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,transparent)}
+.siteg .row>.sitemark{margin:-6px -6px 0}.markrow{display:flex;align-items:center;border-bottom:1px solid var(--line);min-width:0}.markrow>.srow{flex:1;border-bottom:0}
 .book .qbox{display:block;margin:0 0 6px}.book .qbox input{height:44px}
 .bkstick{position:sticky;top:0;z-index:3;background:var(--bg)}.bkstick .sbar{position:static;border-bottom:0}.bksearch{padding:6px 16px;border-bottom:1px solid var(--line);max-width:760px;margin:0 auto;box-sizing:border-box}
 .bkfind{flex:none;width:44px;height:44px;border-radius:999px;border:0;display:grid;place-items:center;background:var(--wash);color:var(--ink);cursor:pointer}.bkfind svg{width:20px;height:20px}.bkfind.tq{width:38px;height:38px;font:700 .95rem/1 inherit;color:var(--ink2)}.mapctl button.tq{font-size:.95rem;color:var(--ink2)}
 .book .body>*+*{margin-top:24px}.book .gsec>.gh{margin:0 4px 8px}.book .bkempty{margin:8px 4px;text-align:center}
 .sheet .sbar .sp{cursor:pointer}
-.bkreg{border-bottom:1px solid var(--line)}.bkreg:last-child{border-bottom:0}.bkreg>.mlist{display:none;padding-left:34px}.bkreg.on>.mlist,.book.finding .bkreg>.mlist{display:block}
+.bkreg{border-bottom:1px solid var(--line)}.bkreg:last-child{border-bottom:0}.bkreg>.mlist{display:none;padding-left:34px}.bkreg.on>.mlist,.book.finding .bkreg:not(.folded)>.mlist{display:block}
 .bkrh{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border:0;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}.bkrh .mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.bkrh .mid b{font-weight:600}.bkrh .mid span{font-size:.85rem;color:var(--ink2)}
-.bkrh .chev{flex:none;color:var(--muted);transition:transform .2s}.bkreg.on .bkrh .chev,.book.finding .bkrh .chev{transform:rotate(90deg)}
+.bkrh .chev{flex:none;color:var(--muted);transition:transform .2s}.bkreg.on .bkrh .chev,.book.finding .bkreg:not(.folded) .bkrh .chev{transform:rotate(90deg)}
 .bkreg>.mlist .mrow:first-child{border-top:1px solid var(--line)}
 .mgo .pi{flex:none;width:22px;display:grid;place-items:center;color:var(--site)}.book .mgo .pi .pinm,.book .mgo .pi svg{width:18px;height:18px;margin:0}
 .mgo .pi.un,.mgo .pi.un .pinm{color:var(--muted)}.mgo .pi.own,.mgo .pi.own .pinm{color:var(--accent)}.book .mgo .pi.own{color:var(--accent)}.book .mgo .chev{flex:none;color:var(--muted)}.book .mgo b.un{color:var(--ink2)}
@@ -2211,7 +2216,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
-let S={dives:[],gear:[],sites:[],certs:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038}};
+let S={dives:[],gear:[],sites:[],bookmarks:[],certs:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038}};
 let memOnly=false,corrupt=false;
 const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
 /* Dive photos. In the iPhone app each photo is a file of its own, named by a hash of its bytes, and a dive holds "ph:"
@@ -2400,7 +2405,11 @@ const cleanCert=x=>{if(!x||typeof x!=='object')return null;   // a certification
   if(!o.agency&&!o.level)return null;if(+x._u)o._u=+x._u;return o};
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
 /* what was deleted and when, kept so that iCloud sync can pass a deletion on to the other devices */
-const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear'||t.kind==='site'||t.kind==='cert')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
+const cleanBookmark=x=>{
+  if(typeof x?.id!=='string'||!/^([oc]):/.test(x.id)||!safeId(x.id.slice(2)))return null;
+  return {id:x.id,_u:nOr(x._u,0,1e16)||0}
+};
+const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear'||t.kind==='site'||t.kind==='bookmark'||t.kind==='cert')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
 const CLOCK0=(()=>{try{return new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hour12===false?'24':'12'}catch(e){return '12'}})();   // what the device itself uses, until the person chooses
 function cleanSettings(o){
   const d={units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038},x={...d,...(o&&typeof o==='object'?o:{})};
@@ -2423,7 +2432,7 @@ function applyRaw(r,fromIdb){
     corrupt=true;if(!fromIdb)try{localStorage.setItem(KEY+'-unreadable-'+Date.now(),r)}catch{}
     return false}
   if(!o||typeof o!=='object'){corrupt=true;return false}
-  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.sites=cleanList(o.sites,cleanSite);S.certs=cleanList(o.certs,cleanCert);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
+  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.sites=cleanList(o.sites,cleanSite);S.bookmarks=cleanList(o.bookmarks,cleanBookmark);S.certs=cleanList(o.certs,cleanCert);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
   SZ=r.length;
   return true;
 }
@@ -2517,15 +2526,15 @@ function save(){saveV++;ownReg();spicSoon();stampTanks();if(CELE){CELE=false;mil
 /* Every save compares the logbook with what it was at the save before. A dive or gear item that changed is stamped with
    the time, and one that is gone leaves a note of its deletion while iCloud sync is on. Sync joins two copies of the
    logbook by these stamps, so no part of the app has to remember to report an edit. */
-const SEEN={ready:false,dives:new Map(),gear:new Map(),sites:new Map(),certs:new Map()};
+const SEEN={ready:false,dives:new Map(),gear:new Map(),sites:new Map(),bookmarks:new Map(),certs:new Map()};
 const strHash=j=>{let h=0;for(let i=0;i<j.length;i++)h=(h*31+j.charCodeAt(i))|0;return j.length+':'+h};
 function feedStamp(d){
   if(d.feedId)return strHash(JSON.stringify([d.feedId,d.site,d.place,d.loc,d.lat,d.lon,d.siteMatch,d.duration,d.tMin,d.notes,d.profile,d.photos,d.slateBuddies]))
 }
-function noteSeen(){['dives','gear','sites','certs'].forEach(k=>{const m=new Map();S[k].forEach(o=>m.set(o.id,{u:o._u||0,h:strHash(JSON.stringify(o)),f:feedStamp(o)}));SEEN[k]=m});SEEN.ready=true}
+function noteSeen(){['dives','gear','sites','certs','bookmarks'].forEach(k=>{const m=new Map();S[k].forEach(o=>m.set(o.id,{u:o._u||0,h:strHash(JSON.stringify(o)),f:feedStamp(o)}));SEEN[k]=m});SEEN.ready=true}
 function trackChanges(){
   if(!SEEN.ready)return;
-  [['dive','dives'],['gear','gear'],['site','sites'],['cert','certs']].forEach(([kind,k])=>{
+  [['dive','dives'],['gear','gear'],['site','sites'],['cert','certs'],['bookmark','bookmarks']].forEach(([kind,k])=>{
     const was=SEEN[k],now=new Map(),gone=new Map();S.tomb.forEach(t=>{if(t.kind===kind)gone.set(t.id,t.u)});
     S[k].forEach(o=>{
       const w=was.get(o.id);let h=strHash(JSON.stringify(o)),put=false;
@@ -2543,13 +2552,13 @@ function trackChanges(){
    with its own copy, and writes the result back when that differs. Joining: for each dive or gear item the copy edited
    last wins, and a deletion wins over an edit made before it. Settings stay with each device. */
 const CL={P:null,known:false,avail:false,busy:false,again:false,t:0,at:0,err:''};
-const cloudDoc=o=>({dives:cleanList(o.dives,cleanDive),gear:cleanList(o.gear,cleanGear),sites:cleanList(o.sites,cleanSite),certs:cleanList(o.certs,cleanCert),tomb:cleanTomb(o.tomb)});
-const cloudSig=d=>[d.dives.map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.gear.map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.sites||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.certs||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.tomb.map(t=>t.kind+t.id+'@'+t.u).sort().join(',')].join('|');
+const cloudDoc=o=>({dives:cleanList(o.dives,cleanDive),gear:cleanList(o.gear,cleanGear),sites:cleanList(o.sites,cleanSite),bookmarks:cleanList(o.bookmarks,cleanBookmark),certs:cleanList(o.certs,cleanCert),tomb:cleanTomb(o.tomb)});
+const cloudSig=d=>[d.dives.map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.gear.map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.sites||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.certs||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),(d.bookmarks||[]).map(o=>o.id+'@'+(o._u||0)).sort().join(','),d.tomb.map(t=>t.kind+t.id+'@'+t.u).sort().join(',')].join('|');
 function cloudMerge(docs){   // the first is this device's copy
-  const tomb=new Map(),items={dive:new Map(),gear:new Map(),site:new Map(),cert:new Map()},mine=docs[0];
+  const tomb=new Map(),items={dive:new Map(),gear:new Map(),site:new Map(),bookmark:new Map(),cert:new Map()},mine=docs[0];
   docs.forEach(d=>{
     d.tomb.forEach(t=>{const k=t.kind+':'+t.id;if(!(tomb.get(k)>=t.u))tomb.set(k,t.u)});
-    [['dive',d.dives],['gear',d.gear],['site',d.sites||[]],['cert',d.certs||[]]].forEach(([kind,l])=>l.forEach(o=>{const h=items[kind].get(o.id);if(!h||(o._u||0)>(h._u||0))items[kind].set(o.id,o)}))});
+    [['dive',d.dives],['gear',d.gear],['site',d.sites||[]],['bookmark',d.bookmarks||[]],['cert',d.certs||[]]].forEach(([kind,l])=>l.forEach(o=>{const h=items[kind].get(o.id);if(!h||(o._u||0)>(h._u||0))items[kind].set(o.id,o)}))});
   const alive=(kind,o)=>!(tomb.get(kind+':'+o.id)>=(o._u||0));
   /* The same dive imported separately on two devices arrives under two ids. Both devices keep the lower id, so they agree. */
   const here=new Set(mine.dives.map(d=>d.id)),byStart=new Map();
@@ -2559,7 +2568,7 @@ function cloudMerge(docs){   // the first is this device's copy
     const x=(byStart.get(String(r.start).slice(0,16))||[]).find(x=>alive('dive',x)&&samePart(x,r));if(!x)return;
     const lose=r.id<x.id?x:r;tomb.set('dive:'+lose.id,Math.max(Date.now(),(lose._u||0)+1))});
   const out={tomb:[]};
-  [['dive','dives'],['gear','gear'],['site','sites'],['cert','certs']].forEach(([kind,k])=>{
+  [['dive','dives'],['gear','gear'],['site','sites'],['cert','certs'],['bookmark','bookmarks']].forEach(([kind,k])=>{
     const got=new Set();out[k]=[];
     (mine[k]||[]).forEach(o=>{const x=items[kind].get(o.id);got.add(o.id);if(alive(kind,x))out[k].push(x)});
     items[kind].forEach((x,id)=>{if(!got.has(id)&&alive(kind,x))out[k].push(x)})});
@@ -2577,7 +2586,7 @@ async function readCloudDocs(){
     return cloudDoc(o)
   })
 }
-const hasLogbook=book=>book.dives.length||book.gear.length||book.sites.length||book.certs.length;
+const hasLogbook=book=>book.dives.length||book.gear.length||book.sites.length||book.certs.length||book.bookmarks?.length;
 async function cloudSync(expectHistory=false){
   clearTimeout(CL.t);CL.t=0;
   if(!CL.avail||!S.settings.cloud||corrupt||!SEEN.ready)return;
@@ -2587,13 +2596,13 @@ async function cloudSync(expectHistory=false){
     const docs=await readCloudDocs();
     if(!S.settings.cloud)return;
     /* nothing awaited between here and the write, so what is written is this logbook as it is now */
-    const mine={dives:S.dives,gear:S.gear,sites:S.sites,certs:S.certs,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
+    const mine={dives:S.dives,gear:S.gear,sites:S.sites,bookmarks:S.bookmarks,certs:S.certs,tomb:S.tomb},m=cloudMerge([mine,...docs]),sig=cloudSig(m);
     if(expectHistory&&!hasLogbook(m))throw new Error('Could not reload the iCloud logbook');
     if(sig!==cloudSig(mine)){
-      S.dives=m.dives;S.gear=m.gear;S.sites=m.sites;S.certs=m.certs;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
+      S.dives=m.dives;S.gear=m.gear;S.sites=m.sites;S.bookmarks=m.bookmarks;S.certs=m.certs;S.tomb=m.tomb;saveV++;clearAC();noteSeen();
       persist();queueDiveTotal();FEED.schedule();MST=mileStats();if(stampTanks())setTimeout(save,0);PHOTO.move();
       if(!$('#sheetRoot .sheet')&&!$('#modalRoot .modal'))render()}
-    if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,certs:m.certs,tomb:m.tomb})});
+    if(docs.length!==1||sig!==cloudSig(docs[0]))await CL.P.write({text:JSON.stringify({app:'slate',v:1,saved:new Date().toISOString(),dives:m.dives,gear:m.gear,sites:m.sites,bookmarks:m.bookmarks,certs:m.certs,tomb:m.tomb})});
     CL.at=Date.now();CL.err='';PHOTO.sync();
   }catch(e){CL.err=(e&&e.message)||'Could not reach iCloud'}
   finally{CL.busy=false;paintCloud();if(CL.again)queueCloud(800)}
@@ -2626,9 +2635,14 @@ function toast(m,undo,page=''){
   t.classList.toggle('act',!!undo);t.classList.toggle('up',!!$('#sheetRoot .sheet'));t.classList.add('on');
   toastH=setTimeout(dismissToast,undo?6000:3400)
 }
-const snapDives=ids=>{const m=new Map([...ids].map(id=>S.dives.find(d=>d.id===id)).filter(Boolean).map(d=>[d.id,JSON.parse(JSON.stringify(d))]));m.sites=JSON.parse(JSON.stringify(S.sites));return m};   // the dives as they were, to undo a change to them
-function undoTo(m){const old=S.dives,oldS=S.sites;if(m.sites)S.sites=m.sites.map(e=>{const w=oldS.find(x=>x.id===e.id);return w&&JSON.stringify(w)===JSON.stringify(e)?w:touch(e)});const have=new Set(old.map(d=>d.id));S.dives=old.map(d=>m.has(d.id)?touch(m.get(d.id)):d).concat([...m.values()].filter(d=>!have.has(d.id)).map(touch));   // a dive deleted since comes back
-  if(!save()){S.dives=old;S.sites=oldS;noteSeen();toast('Could not undo');return}
+const snapDives=ids=>{const m=new Map([...ids].map(id=>S.dives.find(d=>d.id===id)).filter(Boolean).map(d=>[d.id,JSON.parse(JSON.stringify(d))]));m.sites=JSON.parse(JSON.stringify(S.sites));m.siteMarks=S.bookmarks?.filter(b=>b.id.startsWith("o:"));return m};   // the dives as they were, to undo a change to them
+function undoTo(m){const old=S.dives,oldS=S.sites,oldMarks=S.bookmarks;
+  if(m.siteMarks?.length){
+    const present=new Set(oldS.map(e=>'o:'+e.id)),restored=m.siteMarks.filter(b=>!present.has(b.id)&&!oldMarks.some(x=>x.id===b.id));
+    if(restored.length)S.bookmarks=oldMarks.concat(restored)
+  }
+  if(m.sites)S.sites=m.sites.map(e=>{const w=oldS.find(x=>x.id===e.id);return w&&JSON.stringify(w)===JSON.stringify(e)?w:touch(e)});const have=new Set(old.map(d=>d.id));S.dives=old.map(d=>m.has(d.id)?touch(m.get(d.id)):d).concat([...m.values()].filter(d=>!have.has(d.id)).map(touch));   // a dive deleted since comes back
+  if(!save()){S.dives=old;S.sites=oldS;S.bookmarks=oldMarks;noteSeen();toast('Could not undo');return}
   render();if($('#sheetRoot .cleanup'))openSiteCleanup($('#sheetRoot .cleanup').scrollTop);else if($('#sheetRoot .book'))ACT['book-back']();else if($('#sheetRoot .match-sheet'))openSheet(siteMatchesSheet());toast('Undone')}
 
 /* ============ units ============ */
@@ -2926,6 +2940,19 @@ function siteLinksText(r){
 }
 /* Site directory. Keep linked sites even if a later catalog drops them. */
 let BOOK={open:{}},EDITMAP=false;
+const markIcon='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4.5L5 21Z"/></svg>';
+const isBookmarked=id=>S.bookmarks.some(b=>b.id===id);
+const markKey=x=>x.own?'o:'+x.sid:'c:'+x.id;
+const markButton=(id,name)=>`<button type="button" class="sitemark" data-act="bookmark" data-mark="${esc(id)}" aria-label="Bookmark ${esc(name)}" aria-pressed="${isBookmarked(id)}">${markIcon}</button>`;
+const savedFilter=(scope,on=false)=>`<button type="button" class="sitemark filter" data-act="saved-filter" data-scope="${scope}" aria-label="Show saved sites only" aria-pressed="${on}">${markIcon}Saved</button>`;
+function toggleBookmark(id){
+  const old=S.bookmarks,tomb=S.tomb.slice(),on=!isBookmarked(id);
+  S.bookmarks=on?old.concat({id}):old.filter(b=>b.id!==id);
+  if(!save()){S.bookmarks=old;S.tomb=tomb;noteSeen();toast('Could not save');return}
+  document.querySelectorAll('[data-mark]').forEach(b=>{if(b.dataset.mark===id)b.setAttribute('aria-pressed',String(on))});
+  if(BOOK.saved&&$('#sb-q'))bookFilter(BOOK.q||'');
+  buzz('select')
+}
 function needTrips(){   // the dives with no site yet, in trips (none more than three days from the last), the newest trip first
   const T=x=>dObj(x.start).getTime(),trips=[];let cur=null;
   sorted().filter(d=>!d.siteMatch&&!ownSite(d)).forEach(d=>{if(cur&&T(d)-T(cur[cur.length-1])<=3*864e5)cur.push(d);else{cur=[d];trips.push(cur)}});
@@ -2969,11 +2996,11 @@ function destinationCountries(regs){
 }
 function viewSites(){
   if(!CAT.data)catalogLoad().then(c=>{if(c&&route().name==='sites')render()});
-  PGB={pills:`<div class="logbar">${searchPill('sb-q','Search sites','Search sites',BOOK.q||'')}</div>`};
+  PGB={pills:`<div class="logbar">${searchPill('sb-q','Search sites','Search sites',BOOK.q||'')}${savedFilter('directory',!!BOOK.saved)}</div>`};
   const B=bookSites(),dn=n=>n+(n===1?' dive':' dives');
   const key=(...a)=>esc(SlateSites.norm(a.filter(Boolean).join(' ')));
   const dups=siteDups(siteList()).length;
-  const destination=g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.label)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b>${x.n?`<span>${dn(x.n)}</span>`:''}</span>${CHEVR}</button></div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span>${CHEVR}</button></div>`).join('')}</div></div>`;
+  const destination=g=>`<div class="bks bkreg${BOOK.open['r:'+g.key]?' on':''}" data-s="r:${esc(g.key)}"><button class="bkrh" data-act="book-reg" data-s="r:${esc(g.key)}" aria-expanded="${!!BOOK.open['r:'+g.key]}"><span class="mid"><b>${esc(g.label)}</b><span>${g.sites.length} ${g.sites.length===1?'site':'sites'}</span></span>${CHEVR}</button><div class="mlist">${g.sites.map(x=>x.own?`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="own-edit" data-sid="${esc(x.sid)}"><span class="pi own">${PINO}</span><span class="mid"><b>${esc(x.name)}</b>${x.n?`<span>${dn(x.n)}</span>`:''}</span></button>${markButton(markKey(x),x.name)}</div>`:`<div class="mrow bkr" data-k="${key(x.name,g.name,g.country,g.iso)}"><button class="mgo" data-act="site-sheet" data-id="${esc(x.id)}"><span class="pi${x.n?'':' un'}">${x.n?PINM:PINU}</span><span class="mid"><b>${esc(x.name)}${x.num?`<sup class="snum">${esc(x.num)}</sup>`:''}</b>${x.n||x.gone?`<span>${x.n?dn(x.n):''}${x.gone?(x.n?' · ':'')+'No longer in the site list':''}</span>`:''}</span></button>${markButton(markKey(x),x.name)}</div>`).join('')}</div></div>`;
   return `<div class="stack book"><div class="body">
 ${destinationCountries(B.regs).map(([country,regs])=>`<section class="gsec bks"><h2 class="gh eyebrow">${esc(country||'Other destinations')}</h2><div class="bkregs">${regs.map(destination).join('')}</div></section>`).join('')}
 <p class="muted bkempty bknone" hidden>Nothing by that name.</p>
@@ -3006,10 +3033,16 @@ document.addEventListener('touchend',e=>{if(!DSW||DSW.chart&&DSW.chart.mode!=='p
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;
   const ts=dtabsFor(d,analysisFor(d)),i=diveTabAt(),j=i+(dx<0?1:-1);if(i<0||j<0||j>=ts.length)return;ACT.dtab({dataset:{t:ts[j][0]}})},{passive:true});
 function bookFilter(v){BOOK.q=v;
-  const q=SlateSites.norm(v),b=$('#app .book');if(!b)return;b.classList.toggle('finding',!!q);
-  b.querySelectorAll('.bkr').forEach(r=>{r.hidden=!!q&&!r.dataset.k.includes(q)});
-  b.querySelectorAll('.bks').forEach(s=>{s.hidden=!!q&&!s.querySelector('.bkr:not([hidden])')});
-  const none=b.querySelector('.bknone');if(none)none.hidden=!q||!!b.querySelector('.bkr:not([hidden])');
+  const q=SlateSites.norm(v),b=$('#app .book');if(!b)return;b.classList.toggle('finding',!!q||!!BOOK.saved);
+  b.querySelectorAll('.bkr').forEach(r=>{r.hidden=(!!q&&!r.dataset.k.includes(q))||!!BOOK.saved&&!isBookmarked(r.querySelector("[data-mark]").dataset.mark)});
+  b.querySelectorAll('.bks').forEach(s=>{
+    const n=s.querySelectorAll('.bkr:not([hidden])').length;s.hidden=!n;
+    const header=s.querySelector(':scope > .bkrh');if(!header)return;
+    s.classList.remove('folded');s.classList.toggle('on',!!BOOK.open[s.dataset.s]&&!q&&!BOOK.saved);
+    header.setAttribute('aria-expanded',String(!!q||!!BOOK.saved||s.classList.contains('on')));
+    header.querySelector('.mid span').textContent=n+(n===1?' site':' sites')
+  });
+  const none=b.querySelector('.bknone');if(none){none.hidden=!!b.querySelector('.bkr:not([hidden])');none.textContent=q?'Nothing by that name.':'No saved sites yet'}
 }
 function siteEditSheet(name,sid){
   ownReg();
@@ -3017,7 +3050,7 @@ function siteEditSheet(name,sid){
   SH={siteEdit:name,sid:e&&e.id,sites:L.map(x=>x.name)};
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="Edit site">${sheetBar('Edit site','<button class="btn ghost" data-act="book-back">Back</button>','<button class="btn primary" data-act="site-save">Save</button>')}
 <div class="body"><div class="fgrid"><label class="f full">Name<input type="text" id="se-n" value="${esc(name)}"></label><label class="f full">Place<input type="text" id="se-p" value="${esc(e?.place||r.place||'')}" placeholder="Cozumel, Mexico"></label></div>
-<div class="card seopts">${e?`<div class="opt"><div class="ot"><b>On the map</b><small>${esc(fmtLL(+e.lat,+e.lon))}</small></div><div class="row" style="gap:8px"><button class="btn sm" data-act="own-map" data-sid="${esc(e.id)}">Show</button><button class="btn sm" data-act="own-move">Move</button></div></div>`:''}
+<div class="card seopts">${e?`<div class="opt"><div class="ot"><b>Saved sites</b></div>${markButton('o:'+e.id,e.name)}</div><div class="opt"><div class="ot"><b>On the map</b><small>${esc(fmtLL(+e.lat,+e.lon))}</small></div><div class="row" style="gap:8px"><button class="btn sm" data-act="own-map" data-sid="${esc(e.id)}">Show</button><button class="btn sm" data-act="own-move">Move</button></div></div>`:''}
 ${n?`<div class="opt"><div class="ot"><b>Known site</b><small>${r.linked?'Linked to '+siteLinksText(r)+(r.linked<r.n?'<br>'+(r.n-r.linked)+' not linked':''):'Not linked'}</small></div><button class="btn sm" data-act="tidy-pick">Choose</button></div>
 <div class="opt"><div class="ot"><b>Join with another site</b></div><button class="btn sm" data-act="join-open">Choose</button></div>`:`<div class="opt"><div class="ot"><b>No dives here yet</b></div><button class="btn sm danger" data-act="own-remove">Remove</button></div>`}</div></div></div>`;
 }
@@ -3502,6 +3535,7 @@ async function doImport(files){
         if(o.shared){shared.push({list,from:senderOf(o)});continue}
         if(!S.dives.length&&!S.gear.length&&o.settings&&typeof o.settings==='object'){const keep={theme:S.settings.theme,cloud:S.settings.cloud};S.settings={...cleanSettings({...S.settings,...o.settings}),...keep};applyTheme()}
         if(Array.isArray(o.sites)){const have=new Set(S.sites.map(e=>ownKey(e.name,e.lat,e.lon)));cleanList(o.sites,cleanSite).forEach(e=>{const k=ownKey(e.name,e.lat,e.lon);if(!have.has(k)&&!S.sites.some(x=>x.id===e.id)){have.add(k);touch(e);S.sites.push(e)}})}
+        for(const mark of cleanList(o.bookmarks,cleanBookmark))if(!isBookmarked(mark.id))S.bookmarks.push(touch(mark));
         if(o.gear&&Array.isArray(o.gear)){cleanList(o.gear,cleanGear).forEach(g=>{if(!S.gear.some(x=>x.id===g.id)){touch(g);S.gear.push(g)}})}
         if(Array.isArray(o.certs)){cleanList(o.certs,cleanCert).forEach(c=>{if(!S.certs.some(x=>x.id===c.id)){touch(c);S.certs.push(c)}})}
       }else if(/<divelog/i.test(t.slice(0,1500)))list=parseSubsurface(t);
@@ -3658,7 +3692,7 @@ function setSender(name,username){name=String(name||'').trim().slice(0,60);const
     if(tr){const key=username||name;d.buddyTraces=[...(Array.isArray(d.buddyTraces)?d.buddyTraces:[]).filter(x=>(x.id||x.name)!==key),{...(username?{id:username}:{}),name,...tr}];c=true}
     if(c){touch(d);n++}}});BUDNOTES=new Set();BUDTRACE=new Map();
   if(n){clearAC();save();render()}toast(`${name} is on ${ids.length===1?'that dive':'those '+ids.length+' dives'} as your buddy`)}
-const backupJson=(dives=S.dives)=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives,gear:S.gear,sites:S.sites,certs:S.certs,settings:S.settings},null,1);
+const backupJson=(dives=S.dives)=>JSON.stringify({app:'bottomtime',version:1,exported:new Date().toISOString(),dives,gear:S.gear,sites:S.sites,bookmarks:S.bookmarks,certs:S.certs,settings:S.settings},null,1);
 /* A backup holds the photos themselves, at a size a phone shows sharply, so it restores on any device. */
 async function backupWithPhotos(){
   const certs=S.certs;
@@ -4429,19 +4463,21 @@ const plMin=m=>m===Infinity?'No limit':fMin(m);
 const plHm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0');
 function planRows(c,i,print=false){
   const x=c.dives[i],row=(k,v,cls)=>`<div><dt>${k}</dt><dd${cls?` class="${cls}"`:''}>${v}</dd></div>`,R=x.run;
-  if(!R)return row('No-stop limit','–');
-  if(R.short)return row('Dive time','At least '+fMin(R.short),'pl-bad');
+  const columns=(levels,details)=>print?`<div class="schedule"><dl class="rows">${levels}</dl><dl class="rows">${details}</dl></div>`:levels+details;
+  if(!R)return columns(row('No-stop limit','–'),'');
+  if(R.short)return columns(row('Dive time','At least '+fMin(R.short),'pl-bad'),'');
   const n=R.levels.length,m=v=>fMin(Math.max(0,Math.round(v)));
-  const lv=R.custom?row('Dive time',m(R.run))
+  const lv=R.custom?(print?R.levels.map(l=>row(fD(l.d),m(l.t),l.over?'pl-bad':'')).join(''):row('Dive time',m(R.run)))
     :R.levels.map((l,k)=>{const r=row(fD(l.d),(k<n-1?'Up to ':'')+m(l.t),k===n-1&&R.over?'pl-bad':'');
       return k&&!print?`<div class="pl-sw"><button type="button" class="pl-swx" data-act="plan-skip" data-i="${i}" data-d="${l.d}" aria-label="Leave out ${esc(fD(l.d))}">${XICON}</button>${r.replace('<div>','<div class="pl-swc">')}</div>`:r}).join('');
-  return lv+(x.depth>PLN.stop?row('Safety stop',(imp()?'15 ft':PLN.stop+' m')+' · '+PLN.stopMin+' min'):'')+
+  const stop=x.depth>PLN.stop?row('Safety stop',(imp()?'15 ft':PLN.stop+' m')+' · '+PLN.stopMin+' min'):'';
+  return columns(lv+stop,(print?row('Dive time',m(R.run)):'')+
     (x.cut?row('Shortened for gas','To '+fMin(x.cut)):'')+
     (R.over?row('Past the limit','by '+fMin(R.over),'pl-bad'):'')+
     (x.rnt?row('Residual nitrogen',fMin(x.rnt)):'')+
     (x.deep?row('ppO₂ at depth',x.po.toFixed(2)+' bar','pl-bad'):'')+
     row('Gas left',x.left<0?'Runs out':fP(x.left),x.left<c.res?'pl-bad':'')+
-    (R.at==null?'':R.custom?row('Reserve reached','At '+fMin(Math.floor(R.at)),'pl-bad'):row('Gas allows',x.gasMax?'A '+fMin(x.gasMax)+' dive':'Not this dive','pl-bad'));
+    (R.at==null?'':R.custom?row('Reserve reached','At '+fMin(Math.floor(R.at)),'pl-bad'):row('Gas allows',x.gasMax?'A '+fMin(x.gasMax)+' dive':'Not this dive','pl-bad')));
 }
 /* beside each level the diver chose: how long its limit allows there, or how far past it the plan goes */
 function planLvHint(c,i,k){
@@ -4588,14 +4624,13 @@ body{font:14px/1.35 "Avenir Next",system-ui,sans-serif;-webkit-print-color-adjus
 function planPdfHtml(){
   const c=planCalc(),P=planLoad();
   const set=[P.gas===21?'Air':'EAN'+P.gas,P.water==='fresh'?'Fresh water':'Salt water',P.alt?'Altitude '+fD(P.alt,0):'',c.tank&&c.tank[0],'Reserve '+Math.round(pv(c.res))+' '+pu(),'GF high '+Math.round(c.gf.hi)].filter(Boolean).map(esc).join(' · ');
-  const lv=x=>x.lv&&x.lv.length?x.lv.map(l=>fD(l.depth,0)+' for '+fMin(l.time)).join(', then '):x.depth!=null?fD(x.depth,0)+(x.time!=null?' for '+fMin(x.time):''):'';
-  const dives=P.dives.map((x,i)=>`<section><h2>${plNo(c,i)}</h2>${i&&x.si!=null?`<p class="m">After ${plHm(x.si)} on the surface</p>`:''}<p>${esc(lv(x))}</p><dl class="rows">${planRows(c,i,true)}</dl>${planSiNote(c,i)}</section>`);
+  const dives=P.dives.map((x,i)=>`<section><h2>${plNo(c,i)}</h2>${i&&x.si!=null?`<p class="m">After ${plHm(x.si)} on the surface</p>`:''}${(!c.dives[i]?.run||c.dives[i].run.short)&&x.depth!=null?`<p>${esc(fD(x.depth))}${x.time!=null?' for '+esc(fMin(x.time)):''}</p>`:''}${planRows(c,i,true)}${planSiNote(c,i)}</section>`);
   const prof=planProfile(c);
   const summary=dives.length?`<section><h3>After the dives</h3><dl class="rows">${planSummary(c)}</dl></section>`:'';
   const reference=`${prof?`<section><h3>Profile</h3>${prof}</section>`:''}<section><h3>No-stop limits (min)</h3>${planTable(c)}</section>`;
   const pages=[];
   // Keep each dive intact. Allow extra space for long multilevel plans.
-  const short=dives.length===1&&dives[0].split('<dt>').length<=8&&!c.last;
+  const short=dives.length===1&&dives[0].split('<dt>').length<=7&&!c.last;
   if(short)pages.push(dives[0]+summary+reference);
   else{
     for(let i=0;i<dives.length;i+=2)pages.push(dives.slice(i,i+2).join('')+(i+2>=dives.length?summary:''));
@@ -4607,7 +4642,7 @@ ${pdfSheetCss()}
 header{display:flex;align-items:baseline;justify-content:space-between;color:var(--ink2)}
 h1{font-size:26px;color:var(--accent);margin:0 0 4px}h2{font-size:17px;margin:0 0 4px}h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2);margin:0 0 6px}
 .m{color:var(--muted)}p{margin:0 0 5px}section{margin-top:12px;padding-top:8px;border-top:1px solid #dbe4e7}
-dl.rows{margin:4px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:0 26px}dl.rows>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eef1f3;padding:3px 0}dt{color:var(--ink2)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.schedule{display:grid;grid-template-columns:1fr 1fr;gap:26px}.schedule dl.rows{display:block}dl.rows{margin:4px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:0 26px}dl.rows>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #eef1f3;padding:3px 0}dt{color:var(--ink2)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .pl-bad{color:var(--bad-ink)}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px}th,td{text-align:center;padding:2px 8px;border-bottom:1px solid #e4eaed}th{color:var(--ink2);font-weight:600}th:first-child,td:first-child{text-align:left}.pl-at{background:#def2f0;font-weight:700}
 .plprof{display:block;width:460px;margin:auto;fill:var(--ink2);font-size:9px}.plprof line{stroke:var(--line)}
 .plp-l,.plp-done{fill:none;stroke-width:1.6;stroke-dasharray:5 4;stroke-linejoin:round}.plp-done{stroke:var(--ink2);stroke-dasharray:none}
@@ -5147,7 +5182,7 @@ function render(){
   if(dive){fitSlate(dive);bindDive(dive)}
   if(r.name==='map')initMap();
   if(r.name==='planner')planBind();
-  if(r.name==='sites'&&BOOK.q)bookFilter(BOOK.q);
+  if(r.name==='sites'&&(BOOK.q||BOOK.saved))bookFilter(BOOK.q||'');
   if(r.name==='home'){homeFit();homeMapLand();homeBub();setTimeout(homeBub,700);homeIntro(app)}
   if(r.name==='tools'){homeFit();toolLifePaint();emFresh()}
   if(r.name==='emergency')emFresh()
@@ -6880,7 +6915,7 @@ function mapPanel(collapsed=false){
   const link=$('#map-link');if(link){const n=siteSure().length;link.disabled=!n;link.setAttribute('aria-label',n?'Review '+n+' site '+(n===1?'match':'matches'):'No site matches')}
   if(!g){put(site?siteGuide(site):reg?(MAPV.dv===reg.key?dvCard(reg):destCard(reg)):'');return}
   const ds=g.dives,reg0=R[MAPV.dest],own=empty||g.kind==='own'&&S.sites.find(e=>ownMapKey(e)===g.key);   // one of your own sites can be edited from here
-  put(`<div class="card siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>${reg0?`<span class="sreg"><button data-act="map-dest" data-r="${esc(reg0.key)}">${esc(reg0.name)}</button> · ${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`:''}</div><button class="sx" data-act="map-back" aria-label="Close">×</button></div>
+  put(`<div class="card siteg"><div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><h2>${esc(g.label)}</h2>${reg0?`<span class="sreg"><button data-act="map-dest" data-r="${esc(reg0.key)}">${esc(reg0.name)}</button> · ${ds.length} ${ds.length===1?'dive':'dives'} logged</span>`:''}</div>${own?markButton('o:'+own.id,own.name):''}<button class="sx" data-act="map-back" aria-label="Close">×</button></div>
 
 <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">${[...ds].reverse().map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>${own?`<div class="sacts"><button class="btn sm" data-act="map-own" data-sid="${esc(own.id)}">Edit site</button></div>`:''}</div>`);
 }
@@ -6908,7 +6943,7 @@ function siteGuide(q,sheet){
   const own=`<div class="sfacts">${facts.map(f=>`<div><b>${unitSm(f[0])}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,sheet?5:999).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}`;
   return `<div class="${sheet?'':'card '}siteg">${sheet?`<div class="sitehero" data-id="${esc(q.id)}" data-act="site-open" role="button" tabindex="0" aria-label="Show on map"></div>`:''}
-<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${siteNm(q)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}${!sheet&&mine.length?` · <u>${mine.length} ${mine.length===1?'dive':'dives'}</u>`:''}</span>${akaH}</div>${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
+<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${siteNm(q)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}${!sheet&&mine.length?` · <u>${mine.length} ${mine.length===1?'dive':'dives'}</u>`:''}</span>${akaH}</div>${q.id?markButton('c:'+q.id,q.name):''}${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
 ${sheet?own+acts:acts+(mine.length?`<div class="more">${own}</div>`:'')}</div>`;
 }
 // Draw the same markers over regional charts, world coastlines, and saved custom maps.
@@ -7002,15 +7037,23 @@ function ownSheet(sid){BOOK.from=false;
   const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null,rt?['★ '+rt,'Your rating']:null].filter(Boolean),wh=ownWhere(e);
   const acts=`<div class="sacts">${CNDON()?`<button class="btn sm" data-act="own-cnd" data-sid="${esc(e.id)}">Conditions</button>`:''}${googleMapsLink(e.lat,e.lon)}<button class="btn sm" data-act="own-edit" data-sid="${esc(e.id)}">Edit site</button></div>`;
   openSheet(`<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(e.name)}">${sheetBar(esc(e.name),'',DONE)}<div class="body"><div class="siteg"><div class="sitehero" data-sid="${esc(e.id)}" data-act="own-map" role="button" tabindex="0" aria-label="Show on map"></div>
-<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><span class="sreg">${wh?esc(wh)+' · ':''}${fmtLL(e.lat,e.lon)}</span></div></div>
+<div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0"><span class="sreg">${wh?esc(wh)+' · ':''}${fmtLL(e.lat,e.lon)}</span></div>${markButton('o:'+e.id,e.name)}</div>
 <div class="sfacts">${facts.map(f=>`<div><b>${unitSm(f[0])}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,5).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}${acts}</div></div></div>`);
   if(CAT.data)satFill();else catalogLoad().then(c=>{if(c)satFill()});
 }
 /* Searching the map: destinations and sites by name. */
-function findRes(v){   // everything the map can go to, in two lists: where the logbook has been, and what the catalog knows
+function findRes(v,saved=false){   // everything the map can go to, in two lists: where the logbook has been, and what the catalog knows
   const N=SlateSites.norm,q=N(v),R=catRegs(),M=MAPV.M||{groups:[]},dn=n=>n+(n===1?' dive':' dives');
   const row=(attr,name,sub,pin,num)=>`<button type="button" class="srow" data-act="find-go" ${attr}>${pin||SPIN}<div class="nm"><b>${esc(name)}${num?`<sup class="snum">${esc(num)}</sup>`:''}</b></div>${sub?`<span>${sub}</span>`:''}</button>`;   // set as the other site searches are
+  if(saved){
+    const groups=destinationCountries(bookSites().regs);
+    return groups.map(([country,regs])=>regs.map(g=>{
+      const sites=g.sites.filter(x=>isBookmarked(markKey(x))&&N([country,g.name,x.name].join(' ')).includes(q));
+      if(!sites.length)return '';
+      return `<h2 class="gh eyebrow">${esc([g.label,country].filter(Boolean).join(' · '))}</h2><div class="sug">${sites.map(x=>row(x.own?`data-sid="${esc(x.sid)}"`:`data-id="${esc(x.id)}"`,x.name,x.n?dn(x.n):'',x.own?PINO:x.n?PINM:PINU,x.num)).join('')}</div>`
+    }).join('')).join('')||`<p class="muted small">${q?'Nothing by that name.':'No saved sites yet'}</p>`
+  }
   const by={},mine=[];
   const PR=placeRegs(),gp=new Map();for(const k in PR)PR[k].own.forEach(e=>{const gi=ownGi(M,e);if(gi>=0)gp.set(gi,k)});   // your places hold their sites' dives
   M.groups.forEach((g,i)=>{const r=CAT.data&&gReg(g),pk=gp.get(i);
@@ -7047,7 +7090,7 @@ function destCard(r){
   const list=[...rows.map(q=>({q,name:q.name,k:n(q)})),...own].sort((a,b)=>b.k-a.k||a.name.localeCompare(b.name));
   return `<div class="card destc"><div class="row" style="gap:10px"><h2 style="flex:1;min-width:0">${esc(r.name)}</h2><span class="sub">${r.place?`${own.length} ${own.length===1?'site':'sites'}`:done?`${done} of ${rows.length} dived`:`${rows.length} sites`}</span></div>
 ${done?`<div class="meter" role="img" aria-label="${done} of ${rows.length} sites dived"><i style="width:${(done/rows.length*100).toFixed(1)}%"></i></div>`:''}
-<div class="srows">${total&&!r.place?`<button class="srow" data-act="map-dives" data-r="${esc(r.key)}"><i class="lg">${total}</i><b>${total===1?'Dive':'Dives'} logged</b><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`:''}${list.map(x=>x.own?`<button class="srow own${x.k?' done':' yet'}" ${x.gi>=0?`data-act="map-grp" data-i="${x.gi}"`:`data-act="map-own" data-sid="${esc(x.own.id)}"`}>${x.k?PINO:PINU}<b>${esc(x.name)}</b>${x.k?`<span>${x.k}</span>`:''}</button>`:(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${n(q)?PINM:PINU}<b>${siteNm(q)}</b>${n(q)?`<span>${rate(q)?`<u>★ ${rate(q)}</u>`:''}${n(q)}</span>`:''}</button>`)(x.q)).join('')}</div>
+<div class="srows">${total&&!r.place?`<button class="srow" data-act="map-dives" data-r="${esc(r.key)}"><i class="lg">${total}</i><b>${total===1?'Dive':'Dives'} logged</b><svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`:''}${list.map(x=>`<div class="markrow">${x.own?`<button class="srow own${x.k?' done':' yet'}" ${x.gi>=0?`data-act="map-grp" data-i="${x.gi}"`:`data-act="map-own" data-sid="${esc(x.own.id)}"`}>${x.k?PINO:PINU}<b>${esc(x.name)}</b>${x.k?`<span>${x.k}</span>`:''}</button>`:(q=>`<button class="srow${n(q)?' done':' yet'}" data-act="map-site" data-id="${esc(q.id)}">${n(q)?PINM:PINU}<b>${siteNm(q)}</b>${n(q)?`<span>${rate(q)?`<u>★ ${rate(q)}</u>`:''}${n(q)}</span>`:''}</button>`)(x.q)}${markButton(x.own?'o:'+x.own.id:'c:'+x.q.id,x.name)}</div>`).join('')}</div>
 ${r.place?'':`<p class="muted small sitecred">Sites and shoreline from OpenDiveMap and OpenStreetMap contributors, under the <a href="${esc(SlateSites.url(CAT.data.licenseUrl)||'https://opendatacommons.org/licenses/odbl/1-0/')}" target="_blank" rel="noopener noreferrer">Open Database License</a></p>`}</div>`;
 }
 const mapTop=()=>{if(scrollY>4)scrollTo({top:0,behavior:motionOK()?'smooth':'auto'})};
@@ -8415,7 +8458,7 @@ function aboutHtml(){
 <details id="safety"><summary><span><b>Safety</b></span></summary><div class="foldbody"><p>${SAFETY}</p></div></details>
 <details id="refs"><summary><span><b>References</b></span></summary><div class="foldbody">${REFLIST}</div></details>
 <details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody">
-<p>${S.settings.cloud?'Your logbook syncs through your own iCloud.':'Your logbook stays on this device.'} Setup checks iCloud for a logbook and profile. Sync is optional.</p>
+<p>${S.settings.cloud?'Your logbook syncs through your own iCloud.':'Your logbook stays on this device.'} Saved sites stay private. Setup checks iCloud for a logbook and profile. Sync is optional.</p>
 <p><b>Profile.</b> Your full name, display name, dive count, buddy list, photo, and hometown are public. Your birthday stays private.</p>
 <p><b>Buddies.</b> Slate automatically shares dive start times and approximate locations with buddies to match dives. When dives match, Slate also shares depth profiles and site details.</p>
 <p>Use Feed privacy to control which site and location details you share.</p>
@@ -9904,7 +9947,17 @@ function ownPlace(e){   // the place one of your sites is in: the one given for 
   let best='',bk=60;GAZ.forEach(g=>{const km=kmTo({lat:g[1],lon:g[2]},e);if(km<bk){bk=km;best=placeShort(g[0])}});return best}
 function siteRename(from,to,place){   // your sites follow a rename; two that end up the same become one
   S.sites.forEach(e=>{if(e.name===from&&(e.name!==to||place&&e.place!==place)){e.name=to;if(place)e.place=place;touch(e)}});
-  const seen=new Set();S.sites=S.sites.filter(e=>{const k=ownKey(e.name,e.lat,e.lon);if(seen.has(k))return false;seen.add(k);return true});
+  const seen=new Map();
+  S.sites=S.sites.filter(e=>{
+    const k=ownKey(e.name,e.lat,e.lon);
+    if(!seen.has(k)){seen.set(k,e.id);return true}
+    if(isBookmarked('o:'+e.id)){
+      const id='o:'+seen.get(k);
+      S.bookmarks=S.bookmarks.filter(b=>b.id!=='o:'+e.id);
+      if(!isBookmarked(id))S.bookmarks.push({id})
+    }
+    return false
+  });
 }
 function spList(v){
   const d=spDive();if(!d||!CAT.data)return '';const R=catRegs(),N=SlateSites.norm,own=ownSites(d);SP.own=own;
@@ -10380,8 +10433,15 @@ const ACT={
       const src=S.dives.find(o=>o.site===el.dataset.name&&o.lat!=null);if(src&&d.lat==null&&!d.siteMatch){d.lat=src.lat;d.lon=src.lon;d.llBy='hand'}}
     SH.dirty=true;$('#site-sug').innerHTML='';{const e=$('#f-loc');if(e)e.outerHTML=formLoc(d)}buzz('select')},
   'site-sheet':el=>{const id=el.dataset.id,fb=!!el.closest('#sheetRoot .book');if(fb)BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;catalogLoad().then(c=>{if(c)siteSheet(id,fb);else toast('The site list could not be loaded')})},
-  'map-find':()=>{openSheet(`<div class="sheet spick" role="dialog" aria-modal="true" aria-label="Search the map"><div class="bkstick">${sheetBar('Search','',DONE)}<div class="bksearch">${searchPill('site-q','Place or site')}</div></div><div class="body"><div id="site-res">${findRes('')}</div></div></div>`)},   // the list is there to be picked from; the keyboard comes when the box is touched
-  'find-go':el=>{const r=el.dataset.r,id=el.dataset.id,i=el.dataset.i;closeSheet();if(route().name!=='map'){MAPV.want=id||null;location.hash='map';return}mapStop(true);
+  bookmark:el=>toggleBookmark(el.dataset.mark),
+  'saved-filter':el=>{
+    const on=el.getAttribute('aria-pressed')!=='true';
+    el.setAttribute('aria-pressed',String(on));
+    if(el.dataset.scope==='directory'){BOOK.saved=on;bookFilter($('#sb-q').value);scrollTo(0,0)}
+    else{$('#site-res').innerHTML=findRes($('#site-q').value,on);el.closest('.sheet').scrollTop=0}
+  },
+  'map-find':()=>{openSheet(`<div class="sheet spick" role="dialog" aria-modal="true" aria-label="Search the map"><div class="bkstick">${sheetBar('Search','',DONE)}<div class="bksearch logbar">${searchPill('site-q','Place or site')}${savedFilter('map')}</div></div><div class="body"><div id="site-res">${findRes('')}</div></div></div>`)},   // the list is there to be picked from; the keyboard comes when the box is touched
+  'find-go':el=>{if(el.dataset.sid){const e=S.sites.find(x=>x.id===el.dataset.sid);if(e)showOwnMap(e);return}const r=el.dataset.r,id=el.dataset.id,i=el.dataset.i;closeSheet();if(route().name!=='map'){MAPV.want=id||null;location.hash='map';return}mapStop(true);
     if(r)mapDest(r);else if(id)mapSite(id);else if(i!=null)mapSelect(+i,true);else mapGlobe0()},
 
   nav:el=>{const to=el.dataset.to,r=route();
@@ -10483,7 +10543,7 @@ const ACT={
   'plan-unskip':el=>{const x=planLoad().dives[+el.dataset.i];if(!x)return;delete x.skip;planOpen(true)},
   'plan-fit':()=>{const P=planLoad();P.fit=!P.fit;planSave();planOpen(true)},
   'plan-last':()=>{const P=planLoad();P.last=!P.last;planSave();planOpen(true)},
-  sites:()=>{closePop();if(route().name==='sites')return;EDITMAP=false;BOOK.open={};BOOK.sc=0;BOOK.q='';BOOK.ret=null;go('sites')},
+  sites:()=>{closePop();if(route().name==='sites')return;EDITMAP=false;BOOK.open={};BOOK.sc=0;BOOK.saved=false;BOOK.q='';BOOK.ret=null;go('sites')},
   'sp-rename':()=>{if(SP&&SP.name!=null)openSheet(siteEditSheet(SP.name))},
   'join-open':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(joinSheet(n))},
   'join-back':()=>{const n=SH&&SH.siteEdit;if(n!=null)openSheet(siteEditSheet(n,SH.sid))},
@@ -10506,7 +10566,10 @@ const ACT={
   },
   'map-own':el=>{const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;EDITMAP=true;openSheet(siteEditSheet(e.name,e.id))},
   'own-edit':el=>{EDITMAP=false;const e=S.sites.find(x=>x.id===el.dataset.sid);if(!e)return;BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(siteEditSheet(e.name,e.id))},
-  'own-remove':()=>{const e=SH&&S.sites.find(x=>x.id===SH.sid);if(!e||ownIds(e).size)return;const before=snapDives([]);S.sites=S.sites.filter(x=>x!==e);save();ACT['book-back']();toast('Site removed',()=>undoTo(before))},
+  'own-remove':()=>{const e=SH&&S.sites.find(x=>x.id===SH.sid);if(!e||ownIds(e).size)return;const before=snapDives([]),id='o:'+e.id,marks=S.bookmarks,tomb=S.tomb.slice();
+    S.sites=S.sites.filter(x=>x!==e);S.bookmarks=marks.filter(b=>b.id!==id);
+    if(!save()){S.sites=before.sites;S.bookmarks=marks;S.tomb=tomb;noteSeen();toast('Could not remove site');return}
+    ACT['book-back']();toast('Site removed',()=>undoTo(before))},
   'toast-undo':()=>{const f=TUNDO;dismissToast(true);if(f)f()},
   'tidy-sites':()=>openSiteCleanup(0,null),
   'tidy-dive':el=>{
@@ -10531,7 +10594,10 @@ const ACT={
   'match-dive':el=>{if(el.dataset.many){const id=el.dataset.id,l=el.closest('.mrow').nextElementSibling,on=l.hidden;l.hidden=!on;el.setAttribute('aria-expanded',on);BOOK.mx[on?'add':'delete'](id);return}
     BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;BOOK.ret={id:el.dataset.id,from:location.hash.slice(1),sheet:'matches'};closeSheet();go('dive-'+el.dataset.id)},
 
-  'book-reg':el=>{const k=el.dataset.s,w=el.closest('.bkreg'),on=!BOOK.open[k];BOOK.open[k]=on?1:0;w.classList.toggle('on',on);el.setAttribute('aria-expanded',on)},
+  'book-reg':el=>{const k=el.dataset.s,w=el.closest('.bkreg'),on=el.getAttribute('aria-expanded')!=='true';
+    if(w.closest('.finding'))w.classList.toggle('folded',!on);
+    else{BOOK.open[k]=on?1:0;w.classList.toggle('on',on)}
+    el.setAttribute('aria-expanded',on)},
 
   'book-dups':()=>{BOOK.sc=$('#sheetRoot .sheet')?.scrollTop||0;openSheet(dupsSheet())},
   'sheet-top':el=>{const sh=el.closest('.sheet');if(sh)sh.scrollTo({top:0,behavior:'smooth'})},
@@ -10706,7 +10772,7 @@ const ACT={
   storage:el=>{const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
     openPop('Storage',`<div class="stpop"><div class="opt"><div class="ot"><b>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</b>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Deletes your logbook from this device, iCloud, and your other synced devices.':'Deletes your logbook from this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div></div>`,el)},
-  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'This permanently deletes your dives, gear, certifications, and sites from this device, iCloud, and your other synced devices.':'This permanently deletes your dives, gear, certifications, and sites from this device.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();resetLifeHistory();S.dives=[];S.gear=[];S.sites=[];S.certs=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
+  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'This permanently deletes your dives, gear, certifications, and sites from this device, iCloud, and your other synced devices.':'This permanently deletes your dives, gear, certifications, and sites from this device.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();resetLifeHistory();S.dives=[];S.gear=[];S.sites=[];S.bookmarks=[];S.certs=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
     '<div class="exl wipe-backup"><button class="btn primary" data-act="export-json">Back up data</button></div>')},
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
@@ -10813,7 +10879,7 @@ document.addEventListener('input',e=>{
   if(SH&&t.closest&&t.closest('#sheetRoot')&&t.id!=='mp-q')SH.dirty=true;
   if(t.id==='f-site')siteSug(t.value);
   if(t.id==='sp-place'&&SP?.draft){SP.place=t.value;return}
-  if(t.id==='site-q'){$('#site-res').innerHTML=findRes(t.value);return}
+  if(t.id==='site-q'){$('#site-res').innerHTML=findRes(t.value,t.closest('.bksearch').querySelector('[data-scope=map]').getAttribute('aria-pressed')==='true');return}
   if(t.id==='sc-name'){const b=$('#modalRoot [data-act=sc-ok]');if(b)b.disabled=!t.value.trim();return}
   if(t.id==='sb-q'){bookFilter(t.value);return}
   if(t.id==='jn-q'){const q=SlateSites.norm(t.value);$$('#sheetRoot .join .bkr').forEach(r=>{r.hidden=!!q&&!r.dataset.k.includes(q)});return}

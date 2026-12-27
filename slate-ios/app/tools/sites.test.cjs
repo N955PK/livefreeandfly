@@ -541,3 +541,32 @@ test('logbook note continuations preserve line breaks, words, and emoji',()=>{
   assert.ok(pages.every(p=>p.length&&!/[\uD800-\uDBFF]$/.test(p)));
   assert.ok(removed);
 });
+
+test('printed depth levels and safety stop stay together on the left',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const rows=new Function('PLN','imp','fD','fMin','fP',src.slice(src.indexOf('function planRows('),src.indexOf('function planLvHint('))+';return planRows')(
+    {stop:5,stopMin:3},()=>false,n=>n+' m',n=>n+' min',n=>n+' bar');
+  for(const custom of [false,true]){
+    const run={custom,run:32,levels:[{d:20,t:15},{d:10,t:11}]};
+    const [left,right]=rows({dives:[{run,depth:20,left:90,rnt:4}]},0,true).split('</dl><dl class="rows">');
+    assert.match(left,/20 m.*15 min.*10 m.*11 min.*Safety stop/);
+    assert.doesNotMatch(left,/Gas left|Residual nitrogen|button/);
+    assert.match(right,/Dive time.*32 min.*Residual nitrogen.*Gas left/);
+  }
+});
+
+test('private bookmarks merge by site ID and respect deletions and re-saving',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const {cloudMerge,cloudSig}=new Function(src.slice(src.indexOf('const cloudSig='),src.indexOf('function queueCloud('))+';return {cloudMerge,cloudSig}')();
+  const empty={dives:[],gear:[],sites:[],certs:[],tomb:[]};
+  const saved={...empty,bookmarks:[{id:'c:odm:reef',_u:1},{id:'o:reef',_u:1}]};
+  assert.notEqual(cloudSig(empty),cloudSig(saved));
+  const unmarked={...empty,tomb:[{kind:'bookmark',id:'c:odm:reef',u:2}]};
+  for(const docs of [[saved,unmarked],[unmarked,saved]]){
+    const merged=cloudMerge(docs);
+    assert.deepEqual(merged.bookmarks,[{id:'o:reef',_u:1}]);
+    const again=cloudMerge([merged,{...empty,bookmarks:[{id:'c:odm:reef',_u:3}]}]);
+    assert.equal(again.bookmarks.length,2);
+    assert.deepEqual(again.tomb,[]);
+  }
+});

@@ -109,7 +109,7 @@ The manifest declares CA92.1 for app preferences and C617.1 for container file m
 
 Use the following after testing the attachment and arranging the account and hardware access described above. Add the real access instructions in the private review fields.
 
-Slate is an iPhone logbook for scuba and freediving. There is no separate Slate login. Core logging works without iCloud or hardware.
+Slate is an iPhone logbook for scuba and freediving. There is no separate Slate login. Core logging works without iCloud or hardware. Saved sites stay private in the logbook and its backups. They sync through personal iCloud when enabled.
 
 First launch
 Tap Get started, read the safety notice, and choose I understand. Choose local storage or sync. If a saved logbook is found, you may keep this iPhone separate. Profile creation, notifications, and location are optional. Choose Explore Slate first to reach Home.
