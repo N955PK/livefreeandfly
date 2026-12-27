@@ -647,3 +647,19 @@ test('saved swell uses the local timeline at dive time only when covered',()=>{
   assert.equal(swell({...grid,at:0},start,view),null);
   assert.equal(swell(null,start,view),null);
 });
+
+test('Conditions legend follows the wind and swell cutoffs in both unit systems',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const legend=new Function('imp','FT',src.slice(src.indexOf('const CNDLV='),src.indexOf('/* a field for an hour:'))+';return {cndLegend,cndLvl}');
+  for(const feet of [false,true]){
+    const {cndLegend,cndLvl}=legend(()=>feet,3.28084);
+    const html=cndLegend();
+    for(const [i,w] of [6.5,11.5,17.5].entries()){
+      const s=[.5,1,2][i];
+      assert.equal(cndLvl(w-.001,s-.001),i);
+      assert.equal(cndLvl(w,0),i+1);
+      assert.equal(cndLvl(0,s),i+1);
+      assert.ok(html.includes('<td>'+w+'+</td><td>'+(feet?['1.64','3.28','6.56'][i]:s)+'+</td>'));
+    }
+  }
+});

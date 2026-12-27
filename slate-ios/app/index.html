@@ -1708,6 +1708,12 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .specks{fill:var(--muted);fill-opacity:.7;pointer-events:none}
 .map-legend>div{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--ink)}
 .map-legend .cvp .dt{position:static;flex:none;margin:6px}
+.cnd-key{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;color:var(--ink)}
+.cnd-key th,.cnd-key td{padding:5px 0;text-align:right;white-space:nowrap}
+.cnd-key thead th{font-size:.8125rem;color:var(--ink2);font-weight:600;border-bottom:1px solid var(--line);padding-bottom:8px}
+.cnd-key th:first-child{text-align:left}
+.cnd-key tbody th{font-weight:500}
+.cnd-key .cvp{display:flex;align-items:center;gap:8px}
 .map-legend svg{width:22px;height:22px;flex:none;pointer-events:none}
 .map-legend>p:first-of-type{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
 .mapbar{display:flex;align-items:center;gap:8px;min-width:0}
@@ -7927,12 +7933,20 @@ function skyIcon(k,day,t){
   return ''}
 /* the site's own figures for an hour */
 const CNDLV=[['Calm',0],['Light',1],['Moderate',2],['Rough',3]];
+// Wind was classified after rounding to whole knots. Show the exact transition points.
+const cndWind=[6.5,11.5,17.5],cndSwell=[.5,1,2];
+const cndBand=(x,limits)=>x==null||x<limits[0]?0:x<limits[1]?1:x<limits[2]?2:3;
+const cndLv={w:k=>cndBand(k,cndWind),s:m=>cndBand(m,cndSwell),c:()=>0};
 function cndLegend(){
-  const row=(label,level)=>`<div class="cvp"><i aria-hidden="true" class="dt${level==null?'':' ok lv'+level}"></i>${label}</div>`;
-  return `<div class="pnote map-legend">${CNDLV.map(([label,level])=>row(label,level)).join('')}${row('No data')}
+  const feet=imp(),swell=feet?cndSwell.map(m=>(m*FT).toFixed(2)):cndSwell;
+  const mark=(label,n)=>`<span class="cvp"><i aria-hidden="true" class="dt${n==null?'':' ok lv'+n}"></i>${label}</span>`;
+  const limit=(values,n)=>n?values[n-1]+'+':'&lt; '+values[0];
+  return `<div class="pnote map-legend"><table class="cnd-key">
+    <thead><tr><th scope="col">Rating</th><th scope="col">Wind (kn)</th><th scope="col">Swell (${feet?'ft':'m'})</th></tr></thead>
+    <tbody>${CNDLV.map(([label,n])=>`<tr><th scope="row">${mark(label,n)}</th><td>${limit(cndWind,n)}</td><td>${limit(swell,n)}</td></tr>`).join('')}
+    <tr><th colspan="3">${mark('No data')}</th></tr></tbody></table>
     <p>Each dot shows the higher of the wind and swell ratings.</p></div>`
 }
-const cndLv={w:k=>k==null?0:(k=Math.round(k))<7?0:k<12?1:k<18?2:3,s:m=>m==null?0:m<.5?0:m<1?1:m<2?2:3,c:()=>0};   // the current is the model's offshore one, the same for a whole island: shown, never coloured or counted   // from the figure as shown   // calm, light, moderate, rough for each
 const cndLvl=(w,s)=>Math.max(cndLv.w(w),cndLv.s(s));   // the worse of wind and swell, as their figures are coloured
 /* a field for an hour: each grid point's values, then blended over the screen; the points on land are left out */
 function cndField(d,h,keep){
