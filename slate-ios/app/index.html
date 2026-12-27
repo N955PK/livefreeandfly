@@ -1663,6 +1663,9 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 
 
 .specks{fill:var(--muted);fill-opacity:.7;pointer-events:none}
+.map-legend>div{display:flex;align-items:center;gap:10px;font-weight:500;color:var(--ink)}
+.map-legend svg{width:22px;height:22px;flex:none;pointer-events:none}
+.map-legend>p:first-of-type{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
 .mapbar{display:flex;align-items:center;gap:8px;min-width:0}
 .mapbar .yrb{min-width:0;flex:1 1 auto;max-width:440px;justify-content:flex-start}.mapbar .yrb svg{flex:none;width:18px;height:18px;color:var(--ink2);margin-right:4px}.mapbar .yrb span{flex:1;text-align:left}.mapbar .yrb span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mapbar .yrb{min-height:44px;border-radius:22px;padding-inline:16px;background:var(--wash);border-color:transparent}
@@ -4565,6 +4568,7 @@ function pageMenu(n){
     +(S.dives.length?it('nav','M3 20h18M6 16v-5M11 16V6M16 16v-8',PAGETITLE.trends,' data-to="trends"'):'')
    :n==='map'?(MAPV.M?.groups.length?it('map-card','M12 15V4M8 7.5L12 4l4 3.5M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12','Share as an image'):'')
     +it('sites','M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z','Site directory')
+    +it('map-legend','M9 6h12M9 12h12M9 18h12M3 6h1M3 12h1M3 18h1','Map legend')
    :n==='planner'?it('plan-pdf',PLANPDF,'Save plan')
    :n==='sites'?''
    :n==='tools'?it('gloss','M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2zM22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z','Glossary',' data-t="gl"')
@@ -5480,10 +5484,19 @@ ${!currentFix()&&HERE.state==='ask'?`<button class="btn wide emhere" data-act="e
 <div class="calls">${here||e112}${home}${reg?danC(reg):''}</div>
 ${e112?'<p>112 reaches emergency services from a mobile phone in most countries.</p>':''}
 <p class="emo"><b>Other DAN hotlines</b></p><dl class="rows">${Object.keys(DANL).filter(k=>k!==reg).map(dan).join('')}</dl>`}
-/* what a tab or the map shows, behind the ? beside its tabs or its buttons */
-const NOTE=k=>({
-  map:['Map','<ul class="howto"><li><b>Pins</b> group your dives by place. Tap a pin to see the dives.</li><li><b>Rings</b> mark sites you haven’t logged. Tap a ring for site details.</li><li><b>Trail</b> connects your trips in order when all your places are in view. Tap <b>Play</b> to replay them.</li><li><b>Link</b> lights up when Slate finds possible site matches.</li><li><b>Arrow</b> centers the map on your location.</li><li><b>Home</b> shows all your places.</li></ul>'],
- })[k];
+function mapLegend(){
+  const marker=(cls,label,shape=mpin(1.25,'ring'))=>`<div><svg class="${cls}" aria-hidden="true" viewBox="-11 -20 22 22">${shape}</svg>${label}</div>`;
+  return `<div class="pnote map-legend">
+    ${marker('sdot done','Directory site you’ve dived')}
+    ${marker('sdot','Directory site you haven’t dived',`<g transform="translate(0 -2.8)">${mpin(.9,'ring')}</g>`)}
+    ${marker('pin spot','Your own site',mpin(1.25,'pp'))}
+    ${marker('dest','Destination you haven’t dived','<circle class="ring" cy="-9" r="7"/>')}
+    <p>On the globe, each <b>circle</b> shows how many dives you logged there.</p>
+    <p><b>Trail</b> connects your trips in order. Tap <b>Play</b> to replay them.</p>
+    <p><b>Link</b> lights up when Slate finds possible site matches.</p>
+    <p><b>Arrow</b> centers the map on you. <b>Home</b> zooms out to the destination or globe.</p>
+  </div>`
+}
 /* a chart's explanation waits behind a ? beside its name */
 const helpParagraphs=text=>text.split('\n\n').map(part=>`<p>${esc(part)}</p>`).join('');
 const helpQ=(title,text)=>`<button class="lnk" data-act="help" data-t="${esc(title)}" data-h="${esc(text)}" aria-label="About ${esc(title.toLowerCase())}">?</button>`;
@@ -6550,7 +6563,7 @@ function mapPaint(){
   v.areas=visibleAreas(v);
   mapGlobe(v);
   const ps=$('#mappins');ps.setAttribute('viewBox',`0 0 ${v.pw} ${v.ph}`);
-  const rad=n=>Math.min(14,Math.max(5,4+1.4*Math.sqrt(n)));
+
   // during a replay only the places reached so far are on the map, each counting the dives made there up to now
   const at=m.play?m.play.at:null,seen=new Map();
   if(m.play)for(let k=0;k<=at;k++){const q=M.visits[k];seen.set(q.g,(seen.get(q.g)||0)+q.n)}
@@ -6569,6 +6582,7 @@ function mapPaint(){
   if(cat&&farV){const by={};P=P.filter(p=>{if(p.sel||!inr(p.g))return true;(by[p.g.reg]=by[p.g.reg]||[]).push(p);return false});
     for(const k in by){mineK.add(k);const r=RG[k],[X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03)continue;
       P.push({g:{label:((CAT.data.regions||{})[k])||r.name,lat:r.lat,lon:r.lon,key:'@'+k},reg:k,kinds:by[k].map(p=>[p.g.kind,p.n]),ids:by[k].map(p=>p.i),i:by[k][0].i,n:by[k].reduce((a,p)=>a+p.n,0),X,Y,f,sel:m.dest===k&&!m.site&&!m.sel})}}
+  const rad=n=>Math.min(14,Math.max(farV?10:5,4+1.4*Math.sqrt(n)));
   P.forEach(p=>{p.sm=cat&&!farV&&inr(p.g)&&!p.sel;p.R=p.sm?5.5:rad(p.n)});
   const legs=m.play?at:m.trail&&!(m.site||m.sel||m.dest)?M.visits.length-1:0;
   let trail='';
@@ -6589,7 +6603,7 @@ function mapPaint(){
     cl.push({mem,n,sel:p.sel,X:mem.reduce((a,q)=>a+q.X*q.n,0)/n,Y:mem.reduce((a,q)=>a+q.Y*q.n,0)/n,R:mem.length>1?rad(n)+2:p.R,
       reg:mem.length===1&&p.reg||'',sm:mem.length===1&&p.sm,kind:pinKind(mem.flatMap(q=>q.kinds||[[q.g.kind,q.n]])),ids:mem.flatMap(q=>q.ids||[q.i]),
       label:mem.length>1?`${p.g.label} +${mem.length-1}`:p.g.label,
-      spot:mem.length===1&&!p.reg&&!p.kinds&&p.g&&p.g.kind==='own'});   // a spot of the diver's own stands as a pin, like the known sites
+      spot:!farV&&mem.length===1&&!p.reg&&!p.kinds&&p.g&&p.g.kind==='own'});   // show individual site pins only up close
   });
   // from far off, a bubble of dives in the Dutch Caribbean says so, whichever of its islands they were on
   if(cat&&farV&&CAT.data.groups)cl.forEach(c=>{const ns=new Set(c.mem.map(q=>q.reg&&CAT.data.groups[q.reg]||''));if(ns.size===1&&!ns.has('')){c.label=c.grp=[...ns][0];c.reg=''}});
@@ -6661,7 +6675,7 @@ function mapPaint(){
   m.sig=sig;const pop=m.fresh;m.fresh=false;
   ps.innerHTML=`<g>${trail}${lay}</g>`+cl.map((c,k)=>{
     const multi=c.mem.length>1;
-    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${c.sm?' sm':''}${c.spot?' spot':''} k-${c.kind}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${c.grp&&!c.sel?'map-group':c.reg?'map-dest':multi?'map-cluster':'map-pin'}"${c.grp&&!c.sel?` data-g="${esc(c.grp)}"`:''}${c.reg?` data-r="${esc(c.reg)}"`:''} data-i="${c.ids.join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} dives">
+    return `<g class="pin${c.sel?' sel':''}${multi?' cl':''}${c.sm?' sm':''}${c.spot?' spot':''} k-${c.kind}${pop===true||pop==='cur'&&c.sel?' new':''}" style="--d:${pop===true?k*45:0}ms" transform="${at2(c)}" data-act="${c.grp&&!c.sel?'map-group':c.reg?'map-dest':multi?'map-cluster':'map-pin'}"${c.grp&&!c.sel?` data-g="${esc(c.grp)}"`:''}${c.reg?` data-r="${esc(c.reg)}"`:''} data-i="${c.ids.join(',')}" tabindex="0" role="button" aria-label="${esc(c.label)}, ${c.n} ${c.n===1?'dive':'dives'}">
 ${c.spot?`${mpin(PINSZ(c.sel,1),'pp')}${c.lab?`<text class="lbl" x="${c.labelX}" y="${c.sel?15:13}">${esc(c.label)}</text>`:''}</g>`:`${multi&&!farV?`<circle class="ring" r="${c.R+5}"/>`:''}<circle class="dot" r="${c.R}"/><circle r="${Math.max(c.R,14)}" fill="transparent"/>${c.R>=9?`<text class="cnt">${c.n}</text>`:''}${c.lab?`<rect x="${c.labelX-(c.label.length*7.5+16)/2}" y="${c.R+1}" width="${c.label.length*7.5+16}" height="18" fill="transparent"/><text class="lbl" x="${c.labelX}" y="${c.R+13}">${esc(c.label)}</text>`:''}</g>`}`;
   }).join('')+`<g>${locationPin}</g>`;
 }
@@ -6718,7 +6732,7 @@ function mapPanel(collapsed=false){
   /* the places along the top: a destination the catalog knows is one place, however many of its sites have been dived, and the
      destinations not dived yet follow the ones that have been */
   if($('#mapchips')){const at=mapReg(MAPV.dest)?mapReg(MAPV.dest).name:g?g.label:MAPV.grp||'All locations';
-    $('#mapchips').innerHTML=`<button class="btn sm yrb" data-act="map-find" aria-haspopup="dialog" aria-label="Search places and sites. Showing ${esc(at)}">${ICON.find}<span>${esc(at)}</span></button><button class="bkfind tq" data-act="note" data-k="map" aria-label="About the map">?</button>`
+    $('#mapchips').innerHTML=`<button class="btn sm yrb" data-act="map-find" aria-haspopup="dialog" aria-label="Search places and sites. Showing ${esc(at)}">${ICON.find}<span>${esc(at)}</span></button>`
     // On return the header was measured with an empty search row. Size the map before placing its sheet and footer.
     pinHeight()
   }
@@ -9831,7 +9845,7 @@ const ACT={
   'tr-go':el=>{const sec=el.dataset.s;if(route().name==='trends')trScroll(sec);else{TR.pending=sec;go('trends')}},
   phases:el=>{const v=el.dataset.v.split('|');openPop('Phases of the dive',`<div class="legend" style="flex-direction:column;gap:10px;margin:2px 4px 10px">${[['ph-d','Descending'],['ph-l','Level'],['ph-a','Ascending']].map(([c,n],k)=>`<span><i class="${c}"></i>${n}, ${v[k]}</span>`).join('')}</div>`,el)},
   'tank-legend':el=>openPop('Tanks',`<div class="legend" style="margin:0 4px 8px"><span><i class="lg-used"></i>Used</span><span><i style="background:var(--accent)"></i>Left</span><span><i style="background:var(--coral)"></i>Reserve ${fP(RES())}</span></div>`,el),   // the bar's colours, as a legend
-  note:el=>{const n=NOTE(el.dataset.k);if(n)openPop(n[0],`<div class="pnote">${n[1]}</div>`,el)},
+  'map-legend':()=>openPop('Map legend',mapLegend(),$('#top [data-act="page-menu"]')),
   help:el=>openPop(el.dataset.t,`<div class="pnote">${helpParagraphs(el.dataset.h)}</div>`,el,true),
   'tr-year':el=>{TR.year=el.dataset.y;TR.go=true;render()},
   'tr-years':el=>{const ys=[...new Set(trendRows().map(r=>new Date(r.t).getFullYear()))].sort().reverse();openPop('Show',['all',...ys].map(y=>`<button role="menuitemradio" aria-checked="${String(TR.year)===String(y)}" data-act="tr-year" data-y="${y}"><span style="flex:1">${y==='all'?'All time':y}</span>${String(TR.year)===String(y)?'<b style="color:var(--accent)">✓</b>':''}</button>`).join(''),el)},
