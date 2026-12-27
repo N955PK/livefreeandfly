@@ -59,7 +59,7 @@ test('catalog loading shares requests and recovers after a failed load',async()=
  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
  const code=html.slice(html.indexOf('async function catalogLoad(){'),html.indexOf('function catRegs(){'));
  const state={data:null,pending:null,error:false};let count=0;const seen=[];
- const load=new Function('CAT','fetch','catMoved',code+';return catalogLoad;')(state,async()=>{count++;return count===1?{ok:false}:{ok:true,json:async()=>catalog}},c=>seen.push(c));
+ const load=new Function('CAT','fetch','catMoved',code+';return catalogLoad;')(state,async url=>{if(url==='site-guides.json')return {ok:false};count++;return count===1?{ok:false}:{ok:true,json:async()=>catalog}},c=>seen.push(c));
  assert.equal(await load(),null);assert.equal(state.error,true);assert.equal(state.pending,null);
  const results=await Promise.all([load(),load()]);assert.equal(count,2);assert.equal(results[0],catalog);assert.equal(results[1],catalog);assert.equal(state.error,false);assert.deepEqual(seen,[catalog]);
 });
@@ -569,4 +569,47 @@ test('private bookmarks merge by site ID and respect deletions and re-saving',()
     assert.equal(again.bookmarks.length,2);
     assert.deepEqual(again.tomb,[]);
   }
+});
+
+test('site excerpts identify their source, exact revision, and covered directory records',()=>{
+  const excerpts=require('../site-guides.json'),seen=new Map();
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const render=new Function('esc',src.slice(src.indexOf('const siteTexts='),src.indexOf('function siteGuide('))+';return {siteTexts,siteDescription}')(String);
+  for(const row of excerpts){
+    assert.match(row.url,/^https:\/\/en\.wiki(pedia|voyage)\.org\/wiki\/[^"<>]+$/);
+    assert.ok(Number.isInteger(row.revision)&&row.revision>0);
+    assert.ok(row.ids.length&&row.paragraphs.length);
+    assert.ok(row.paragraphs.every(t=>t.trim()===t&&t.length&&!t.includes('[citation needed]')));
+    if(row.ids.length>1)assert.ok(row.area);
+    for(const id of row.ids){
+      assert.ok(catalog.sites.some(x=>x.id===id),id);
+      assert.ok(!seen.has(id),id);
+      seen.set(id,row);
+      render.siteTexts.set(id,row);
+      const html=render.siteDescription({id});
+      assert.ok(html.includes(row.url)&&html.includes('CC BY-SA 4.0'));
+    }
+  }
+  const avalon=catalog.sites.find(x=>x.name==='Avalon Dive Park');
+  assert.match(render.siteDescription(avalon),/Shore entry/);
+  assert.equal(render.siteDescription({name:avalon.name,id:'unknown'}),'');
+});
+
+test('trail combines consecutive sites by destination and preserves return visits',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const regions={a:{key:'a',lat:12,lon:-68},b:{key:'b',lat:13,lon:-69}};
+  const ds=['a','a','b','a'].map((region,i)=>({start:String(i),siteMatch:{region}}));
+  const itinerary=new Function('catRegs','gReg','CAT','sorted','SlateSites',src.slice(src.indexOf('function placeGroups('),src.indexOf('const MAPICO='))+';return mapItinerary')(
+    ()=>regions,()=>null,{data:{regions:{a:'Bonaire',b:'Curaçao'}}},()=>ds,sites);
+  const M={groups:ds.map((d,i)=>({label:'Reef '+i,dives:[d],kind:'site'}))};
+  itinerary(M);
+  assert.deepEqual(M.visits.map(v=>[v.g.label,v.n,v.from,v.to]),[['Bonaire',2,'0','1'],['Curaçao',1,'2','2'],['Bonaire',1,'3','3']]);
+  assert.equal(M.visits[0].g,M.visits[2].g);
+  assert.equal(M.groups.length,4);
+  M.groups=M.groups.slice(0,2);
+  M.groups.forEach((g,i)=>Object.assign(g,{lat:47.9,lon:-116.5,own:true,kind:'own',place:i?'sandpoint':'Sandpoint',dives:[ds[i]]}));
+  ds.forEach(d=>delete d.siteMatch);
+  itinerary(M);
+  assert.equal(M.visits.length,1);
+  assert.equal(M.visits[0].n,2);
 });

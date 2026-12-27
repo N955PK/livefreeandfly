@@ -56,7 +56,7 @@
 .mapctl button.txt{font-size:.75rem;font-weight:700}.mapctl button.on{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .mp-o1{stop-color:var(--oc1)}.mp-o2{stop-color:var(--oc2)}
 .mp-land{fill:var(--land);stroke:var(--coast);stroke-width:.9;vector-effect:non-scaling-stroke;stroke-linejoin:round}
-.mp-trail{fill:none;stroke:var(--accent);stroke-opacity:.7;stroke-width:1.8;stroke-dasharray:3 8;stroke-linecap:round;animation:mflow 1.4s linear infinite}
+.mp-trail{fill:none;stroke:var(--accent);stroke-opacity:.7;stroke-width:1.8;stroke-dasharray:3 8;stroke-linecap:round;animation:mflow 3.6s linear infinite}
 @keyframes mflow{to{stroke-dashoffset:-22}}
 .pin{cursor:pointer;outline:none}
 .pin.new :is(.dot,.ring,text){transform-box:fill-box;transform-origin:center;animation:pinpop .45s cubic-bezier(.34,1.56,.64,1) both;animation-delay:var(--d,0ms)}
@@ -1700,6 +1700,10 @@ html.cvlock{overflow:hidden;overscroll-behavior:none}.cvmap{touch-action:none}
 .pin.sm .dot{stroke-width:1.5}
 #site-res .shd{margin:18px 0 8px;font-size:.8125rem}
 .snum{font-size:.62em;font-weight:600;color:var(--muted);fill:var(--muted);vertical-align:super;line-height:0;margin-left:2px;letter-spacing:0}
+.siteg .site-description{margin:22px 0 10px}
+.siteg .site-description .gh{margin:0 0 9px;font-size:.75rem}
+.site-description .spc-copy,.site-description .spc-links{margin-inline:0}
+.site-description .spc-links{margin-top:8px}
 .siteg .aka{display:block;margin-top:3px;font-size:.8125rem;color:var(--ink2)}
 
 
@@ -1807,7 +1811,7 @@ a.btn{text-decoration:none}
 .match-sheet .body{max-width:640px}
 
 .zoom-pill{display:flex;flex-direction:column;border-radius:22px;overflow:hidden;box-shadow:0 1px 5px rgba(15,23,32,.2)}
-.tpill{transition:opacity .2s,visibility .2s}#mapwrap:not(.home) .tpill{opacity:0;visibility:hidden;pointer-events:none}
+.tpill[hidden]{display:none}.tpill{transition:opacity .2s,visibility .2s}#mapwrap:not(.home) .tpill{opacity:0;visibility:hidden;pointer-events:none}
 .zoom-pill button{height:48px;border-radius:0;box-shadow:none;border-top:0}
 .zoom-pill button:first-child{border-radius:22px 22px 0 0;border-top:1px solid var(--line)}
 .zoom-pill button:last-child{border-radius:0 0 22px 22px}
@@ -2406,7 +2410,7 @@ const cleanCert=x=>{if(!x||typeof x!=='object')return null;   // a certification
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
 /* what was deleted and when, kept so that iCloud sync can pass a deletion on to the other devices */
 const cleanBookmark=x=>{
-  if(typeof x?.id!=='string'||!/^([oc]):/.test(x.id)||!safeId(x.id.slice(2)))return null;
+  if(typeof x?.id!=='string'||!/^([oc]):/.test(x.id)||(!safeId(x.id.slice(2))&&!/^c:osm:(?:node|way)\/\d{1,20}$/.test(x.id)))return null;
   return {id:x.id,_u:nOr(x._u,0,1e16)||0}
 };
 const cleanTomb=a=>(Array.isArray(a)?a:[]).filter(t=>t&&(t.kind==='dive'||t.kind==='gear'||t.kind==='site'||t.kind==='bookmark'||t.kind==='cert')&&typeof t.id==='string'&&t.id&&nOr(t.u,0,1e16)!=null).map(t=>({kind:t.kind,id:t.id,u:t.u})).slice(-5000);
@@ -6322,16 +6326,45 @@ function mapData(){
   });
   const trips=[];let cur=null;
   lost.forEach(d=>{if(cur&&T(d)-T(cur[cur.length-1])<=3*DAY)cur.push(d);else{cur=[d];trips.push(cur)}});
-  // the travels in order: each stay at a place, with how many dives it held and when
-  const of=new Map(),visits=[];groups.forEach(G=>G.dives.forEach(d=>of.set(d,G)));
-  ds.forEach(d=>{const G=of.get(d);if(!G)return;const l=visits[visits.length-1];if(l&&l.g===G){l.n++;l.to=d.start}else visits.push({g:G,n:1,from:d.start,to:d.start})});
-  return{groups,trips,visits};
+  return{groups,trips};
+}
+// The trail follows destination pins. Keep the original site groups for browsing and editing.
+function mapItinerary(M){
+  const regions=catRegs(),known=new Map(),other=[],labels=new Map(),index=new Map();
+  M.groups.forEach((g,i)=>{
+    const match=g.dives.find(d=>d.siteMatch?.region)?.siteMatch;
+    const r=regions[match?.region]||gReg(g);
+    if(r){
+      if(!known.has(r.key))known.set(r.key,{key:'@'+r.key,reg:r.key,label:CAT.data.regions[r.key]||r.name,lat:r.lat,lon:r.lon,dives:[]});
+      known.get(r.key).dives.push(...g.dives)
+    }else{
+      const place=match?.regionName||g.dives.find(d=>d.loc)?.loc||g.place;
+      if(!place||((g.own||g.kind==='site')&&place===g.label&&!match?.regionName))return;
+      const key=SlateSites.norm(place);
+      if(!labels.has(key))labels.set(key,place);
+      other.push({...g,place:labels.get(key)})
+    }
+    g.dives.forEach(d=>index.set(d,i))
+  });
+  const places=[...known.values(),...placeGroups(other)],at=new Map(),visits=[];
+  for(const g of places){
+    g.ids=[...new Set(g.dives.map(d=>index.get(d)))];
+    g.kind=pinKind(g.ids.map(i=>[M.groups[i].kind,M.groups[i].dives.length]));
+    g.dives.forEach(d=>at.set(d,g))
+  }
+  for(const d of sorted()){
+    const g=at.get(d);if(!g)continue;
+    const prev=visits.at(-1);
+    if(prev?.g===g){prev.n++;prev.to=d.start}
+    else visits.push({g,n:1,from:d.start,to:d.start})
+  }
+  M.places=places;M.visits=visits;M.tripCatalog=CAT.data;
 }
 const MAPICO={play:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.5v13l10-6.5z"/></svg>',
   stop:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>'};
 const MAPV={cx:MW/2,cy:MH/2,w:MW,sel:null,M:null,trail:false,landLoaded:false,t:0};
 function viewMap(){
-  MAPV.trail=!!S.settings.mapTrail;MAPV.gm=1;MAPV.cols=null;const M=MAPV.M=mapData();const keys=new Set(M.groups.map(g=>g.key));M.ownU=ownSites().filter(e=>!keys.has(ownMapKey(e)));   // your sites with no dives yet stand on the map too
+  MAPV.trail=!!S.settings.mapTrail;MAPV.gm=1;MAPV.cols=null;const M=MAPV.M=mapData();mapItinerary(M);const keys=new Set(M.groups.map(g=>g.key));M.ownU=ownSites().filter(e=>!keys.has(ownMapKey(e)));   // your sites with no dives yet stand on the map too
   if(MAPV.sel&&!keys.has(MAPV.sel)&&!M.ownU.some(e=>ownMapKey(e)===MAPV.sel))MAPV.sel=null;
   PGB={actions:discSwitch(),icon:pageMenu('map')?`<button class="icon-btn" data-act="page-menu" aria-haspopup="menu" aria-expanded="false" aria-label="Map actions">${ICON.dots}</button>`:'',pills:M.groups.length||CAT.data?'<div class="mapbar" id="mapchips"></div>':''};
   return `<div class="stack"><div class="mapwrap ball" id="mapwrap"><canvas id="mapgl" aria-hidden="true"></canvas>
@@ -6339,7 +6372,7 @@ function viewMap(){
 <a id="mapcredit" hidden target="_blank" rel="noopener noreferrer"></a>
 ${PICK?`<div id="pick-search">${searchPill('pick-query','Search places')}<div id="pick-results" aria-live="polite"></div></div>`:''}
 <div class="mapctl layers"><button id="map-satellite" data-act="map-satellite" aria-pressed="false" aria-label="Satellite" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g transform="rotate(45 12 12)"><rect x="9" y="7" width="6" height="9" rx="1.4"/><path d="M9 9H2v5h7m6-5h7v5h-7M5.5 9v5m13-5v5M12 16v2m-3 0q3 4 6 0"/></g></svg></button></div>
-<div class="mapctl"><button data-act="map-locate" aria-label="Go to my location">${locationPointer()}</button><div class="zoom-pill"><button data-act="map-zoom" data-z="1" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-act="map-zoom" data-z="-1" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button></div><button data-act="map-fit" aria-label="Home: show all places"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></button></div><div class="mapctl left"><button id="map-link" data-act="site-linkall" aria-label="Review site matches" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg></button><div class="zoom-pill tpill"><button data-act="map-trail" id="mtrail" aria-label="Show trip trail" aria-pressed="${MAPV.trail}" class="${MAPV.trail?'on':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="1.8"/><circle cx="18.5" cy="6.5" r="1.8"/><path d="M7.3 17.5H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-5h6.7" stroke-dasharray="2 3"/></svg></button>${M.visits.length>1?`<button data-act="map-play" id="mplay" aria-label="Replay your travels" aria-pressed="false">${MAPICO.play}</button>`:''}</div></div><div class="mapcap" id="mapcap" aria-live="polite"></div><div id="mappanel"></div><div id="mapfoot"></div>${PICK?`<div id="mpick" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 29s10-9.2 10-16.6A10 10 0 0 0 2 12.400C2 19.800 12 29 12 29z"/><circle cx="12" cy="12.400" r="3.600"/></svg></div><output id="mpickll" aria-live="polite"></output><button id="mphere" data-act="map-here" aria-label="Go to my location">${locationPointer()}</button>`:''}</div>
+<div class="mapctl"><button data-act="map-locate" aria-label="Go to my location">${locationPointer()}</button><div class="zoom-pill"><button data-act="map-zoom" data-z="1" aria-label="Zoom in"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button data-act="map-zoom" data-z="-1" aria-label="Zoom out"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button></div><button data-act="map-fit" aria-label="Home: show all places"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5L12 4l8 7.5"/><path d="M6 10.5V20h12v-9.5"/><path d="M10 20v-5h4v5"/></svg></button></div><div class="mapctl left"><button id="map-link" data-act="site-linkall" aria-label="Review site matches" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg></button><div class="zoom-pill tpill"><button data-act="map-trail" id="mtrail" aria-label="Show trip trail" aria-pressed="${MAPV.trail}" class="${MAPV.trail?'on':''}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="17.5" r="1.8"/><circle cx="18.5" cy="6.5" r="1.8"/><path d="M7.3 17.5H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-5h6.7" stroke-dasharray="2 3"/></svg></button><button data-act="map-play" id="mplay" aria-label="Replay your travels" aria-pressed="false">${MAPICO.play}</button></div></div><div class="mapcap" id="mapcap" aria-live="polite"></div><div id="mappanel"></div><div id="mapfoot"></div>${PICK?`<div id="mpick" aria-hidden="true"><svg viewBox="0 0 24 30"><path d="M12 29s10-9.2 10-16.6A10 10 0 0 0 2 12.400C2 19.800 12 29 12 29z"/><circle cx="12" cy="12.400" r="3.600"/></svg></div><output id="mpickll" aria-live="polite"></output><button id="mphere" data-act="map-here" aria-label="Go to my location">${locationPointer()}</button>`:''}</div>
 <div id="mapunplaced"></div></div>`;
 }
 /* The map is a globe at every scale: from far off the whole ball, close in the same ball so near that it is flat to the eye, with the finer
@@ -6713,6 +6746,8 @@ function mapPaint(){
   mapGlobe(v);
   const ps=$('#mappins');ps.setAttribute('viewBox',`0 0 ${v.pw} ${v.ph}`);
 
+  if(!m.play&&M.tripCatalog!==CAT.data)mapItinerary(M);
+  const controls=wrap.querySelector('.tpill');if(controls&&controls.hidden!==(M.visits.length<2))controls.hidden=M.visits.length<2;
   // during a replay only the places reached so far are on the map, each counting the dives made there up to now
   const at=m.play?m.play.at:null,seen=new Map();
   if(m.play)for(let k=0;k<=at;k++){const q=M.visits[k];seen.set(q.g,(seen.get(q.g)||0)+q.n)}
@@ -6726,7 +6761,7 @@ function mapPaint(){
   if(cat&&M.regd!==CAT.data){M.regd=CAT.data;M.groups.forEach(g=>{const r=gReg(g);g.reg=r?r.key:''})}
   const inr=g=>cat&&!!g.reg&&!!RG[g.reg];
   if(cat)M.groups.forEach(g=>{if(inr(g))dcnt[g.reg]=(dcnt[g.reg]||0)+g.dives.length});
-  let P=M.groups.map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,n:m.play?seen.get(g)||0:g.dives.length,X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03);
+  let P=(m.play?M.places:M.groups).map((g,i)=>{const [X,Y,f]=mapXY(g.lon,g.lat,v);return{g,i,ids:g.ids,reg:m.play?g.reg:null,n:m.play?seen.get(g)||0:g.dives.length,X,Y,f,sel:m.play?at>=0&&M.visits[at].g===g:g.key===m.sel}}).filter(p=>p.n>0&&p.f>.03);
   if(cat&&!farV)P=P.filter(p=>p.sel||!inr(p.g)||!(catSite(p.g.key)||p.g.gaz));
   if(cat&&farV){const by={};P=P.filter(p=>{if(p.sel||!inr(p.g))return true;(by[p.g.reg]=by[p.g.reg]||[]).push(p);return false});
     for(const k in by){mineK.add(k);const r=RG[k],[X,Y,f]=mapXY(r.lon,r.lat,v);if(f<=.03)continue;
@@ -6869,13 +6904,15 @@ function mapStop(stay){const m=MAPV,p=m.play;if(!p)return;clearTimeout(p.timer);
 function mapPlay(){
   const m=MAPV,V=m.M&&m.M.visits;if(m.play){mapStop();return}if(!V||V.length<2)return;
   m.sel=null;m.dv=null;m.all=false;mapPanel();
-  const pace=Math.min(1,16/V.length),p=m.play={k:-1,at:-1,timer:0};mapPlayUI();mapPaint();
+  const p=m.play={k:-1,at:-1,timer:0};mapPlayUI();mapPaint();
   const step=()=>{if(m.play!==p)return;
     if(++p.k>=V.length){p.timer=setTimeout(()=>{if(m.play===p)mapStop()},1100);return}
-    const q=V[p.k],x=mX(q.g.lon),y=mY(q.g.lat),o=p.k?V[p.k-1].g:null,w=o?Math.max(MAPMIN*2,Math.min(420,Math.hypot(x-mX(o.lon),y-mY(o.lat))*3)):420,d=Math.hypot(x-m.cx,y-m.cy),ms=Math.round((700+Math.min(700,d/3))*pace);
+    const q=V[p.k],x=mX(q.g.lon),y=mY(q.g.lat),o=p.k?V[p.k-1].g:null;
+    const dx=Math.abs(x-m.cx)%MW,d=Math.hypot(Math.min(dx,MW-dx),y-m.cy);
+    const w=o?clamp(d*3,80,420):420,ms=Math.round(2000+Math.min(1800,d*1.5));
     p.fly=o&&o!==q.g?{a:o,b:q.g,t0:performance.now(),ms}:null;
     mapFly(x,y,w,ms,Math.max(0,Math.min(3,d*1.5/Math.sqrt(m.w*w)-1)));
-    p.timer=setTimeout(()=>{if(m.play!==p)return;p.fly=null;p.at=p.k;m.fresh='cur';mapCap(q);mapPaint();buzz('select');p.timer=setTimeout(step,250+800*pace)},ms+40)};
+    p.timer=setTimeout(()=>{if(m.play!==p)return;p.fly=null;p.at=p.k;m.fresh='cur';mapCap(q);mapPaint();buzz('select');p.timer=setTimeout(step,2400)},ms+40)};
   step()}
 function mapFit(ms){const t=homeView();mapFly(t.cx,t.cy,t.w,ms)}
 /* Home: the whole logbook in view */
@@ -6933,18 +6970,29 @@ document.addEventListener('click',e=>{
   e.preventDefault();
   plugin.googleMaps({point:link.dataset.googlePoint}).catch(()=>toast('Could not open Google Maps'))
 });
+// Openly licensed excerpts are keyed by catalog ID, never inferred from a nearby pin or a name.
+const siteTexts=new Map();
+function siteDescription(q){
+  const g=siteTexts.get(q.id);if(!g)return '';
+  const source=g.url.startsWith('https://en.wikivoyage.org/')?'Wikivoyage':'Wikipedia';
+  const title=g.area||(g.entry?'Shore entry':'Description');
+  return `<section class="site-description gsec"><h2 class="gh eyebrow">${esc(title)}</h2>
+${g.paragraphs.map(p=>`<p class="spc-copy">${esc(p)}</p>`).join('')}
+<div class="spc-links"><a class="spc-link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">${source} contributors</a><a class="spc-link" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></div></section>`
+}
 function siteGuide(q,sheet){
   const mine=sorted().filter(d=>d.siteMatch&&d.siteMatch.id===q.id),nums=diveNums(),guide=catGuide(q);
   const deep=mine.length?Math.max(...mine.map(d=>d.maxDepth||0)):0,rt=rateOf(mine);
   const facts=[mine.length?[mine.length,mine.length===1?'Dive here':'Dives here']:null,deep?[fD(deep),'Your deepest']:null,rt?['★ '+rt,'Your rating']:null].filter(Boolean),reg=esc(catName(q.region));
   const seenA=new Set([SlateSites.norm(q.name)]),aka=(q.aliases||[]).filter(a=>{const k=SlateSites.norm(a);if(!k||seenA.has(k))return false;seenA.add(k);return true});   // the other names it goes by, so a dive logged under one of them is seen to belong
   const akaH=aka.length?`<span class="aka">Also called ${aka.slice(0,6).map(esc).join(' · ')}</span>`:'';
+  const description=siteDescription(q);
   const acts=`<div class="sacts">${CNDON()?`<button class="btn sm" data-act="cnd-site" data-id="${esc(q.id)}">Conditions</button>`:''}${googleMapsLink(q.lat0??q.lat,q.lon0??q.lon)}${guide?`<a class="btn sm" href="${esc(guide)}" target="_blank" rel="noopener noreferrer">Full guide</a>`:''}</div>`;
   const own=`<div class="sfacts">${facts.map(f=>`<div><b>${unitSm(f[0])}</b><span>${f[1]}</span></div>`).join('')}</div>
 ${mine.length?`<div class="sitel">${[...mine].reverse().slice(0,sheet?5:999).map(d=>`<button class="dive" data-act="open" data-id="${esc(d.id)}"><span class="n">${nums.get(d.id)}</span><span class="mid"><b>${esc(d.site||'Untitled dive')}</b><span>${d.rating?`<u>★ ${d.rating}</u>`:''}${fDate(d.start)}</span></span><span class="rt"><b>${fD(d.maxDepth)}</b>${fMin(d.duration)}</span></button>`).join('')}</div>`:''}`;
   return `<div class="${sheet?'':'card '}siteg">${sheet?`<div class="sitehero" data-id="${esc(q.id)}" data-act="site-open" role="button" tabindex="0" aria-label="Show on map"></div>`:''}
 <div class="row" style="gap:10px;align-items:flex-start"><div style="flex:1;min-width:0">${sheet?'':`<h2>${siteNm(q)}</h2>`}<span class="sreg">${sheet?reg:`<button data-act="map-dest" data-r="${esc(q.region)}">${reg}</button>`} · ${fmtLL(q.lat,q.lon)}${!sheet&&mine.length?` · <u>${mine.length} ${mine.length===1?'dive':'dives'}</u>`:''}</span>${akaH}</div>${q.id?markButton('c:'+q.id,q.name):''}${sheet?'':`<button class="sx" data-act="map-back" aria-label="Close">×</button>`}</div>
-${sheet?own+acts:acts+(mine.length?`<div class="more">${own}</div>`:'')}</div>`;
+${sheet?acts+description+own:acts+(description||mine.length?`<div class="more">${description}${own}</div>`:'')}</div>`;
 }
 // Draw the same markers over regional charts, world coastlines, and saved custom maps.
 function siteMarkers(site,custom,W,H,X,Y){
@@ -9738,7 +9786,11 @@ async function catalogLoad(){
   if(CAT.data)return CAT.data;
   if(CAT.pending)return CAT.pending;
   CAT.error=false;
-  CAT.pending=fetch('sites.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()}).then(c=>{if(!Array.isArray(c.sites))throw Error('Invalid catalog');CAT.data=c;catMoved(c);if(typeof catAccents==='function')catAccents();return c}).catch(()=>{CAT.error=true;return null}).finally(()=>CAT.pending=null);
+  const guides=fetch('site-guides.json',{cache:'no-cache'}).then(r=>r.ok?r.json():[]).then(rows=>{
+    for(const row of rows)for(const id of row.ids)siteTexts.set(id,row)
+  }).catch(()=>{}); // Missing optional text must never take the directory offline.
+  const sites=fetch('sites.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw Error('Catalog unavailable');return r.json()});
+  CAT.pending=Promise.all([sites,guides]).then(([c])=>{if(!Array.isArray(c.sites))throw Error('Invalid catalog');CAT.data=c;catMoved(c);if(typeof catAccents==='function')catAccents();return c}).catch(()=>{CAT.error=true;return null}).finally(()=>CAT.pending=null);
   return CAT.pending;
 }
 function catRegs(){   // each destination: its sites, and the box on the chart that holds them

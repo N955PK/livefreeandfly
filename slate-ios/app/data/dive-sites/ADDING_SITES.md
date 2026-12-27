@@ -68,3 +68,12 @@ The build drops the duplicate and records `moved: {oldId: keptId}` in `sites.jso
 - Don't change ids, and don't hand-edit `sites.json`.
 - Don't add sites from a user's own dive log to the bundled list without asking. Those are private, and the app already keeps a person's own sites separately.
 - Don't run the pilot tools (`build_dive_site_pilot.py`), which fetch from the network, unless you mean to re-import upstream data.
+
+## Offline guide excerpts
+
+Keep the text in `app/site-guides.json` separate from the coordinate catalog. The excerpts are from Wikipedia and Wikivoyage contributors under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Each record links to the article and records the revision. To check an excerpt, open the source wiki’s Special:PermanentLink page with that revision number.
+
+- Match each site by destination, position, and aliases. Store the stable catalog ID. Never carry a passage across to a namesake.
+- Copy complete sentences from the source. Omit citation numbers and normalize whitespace. Preserve relevant restrictions and hazards. Leave sites without verified reusable text blank.
+- Set `entry` only for instructions that describe entering the water. Use `area` for shared context, such as the markers on Bonaire’s west coast. Check each ID individually before including it.
+- The catalog license does not grant rights to copy third-party guide pages marked `link_only`.
