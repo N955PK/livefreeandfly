@@ -3870,14 +3870,33 @@ function metChart(an,k,H=156){
 }
 
 /* Rates and depth: phases of the dive, speed statistics and time at depth */
+// Only the phase strip uses a 30-second window. Keep the speed and warning calculations independent.
+function phaseRuns({t,depth}){
+  const runs=[],limit=3*0.3048; // 3 ft/min in meters per minute
+  // Interpolate at the window edges so different recording intervals use the same time span.
+  const sample=()=>{
+    let i=1;
+    return x=>{
+      while(i<t.length-1&&t[i]<x)i++;
+      const dt=t[i]-t[i-1];
+      return dt>0?depth[i-1]+(depth[i]-depth[i-1])*(x-t[i-1])/dt:depth[i]
+    }
+  };
+  const left=sample(),right=sample();
+  for(let i=1;i<t.length;i++){
+    const s=t[i-1],e=t[i];
+    if(e<=s||depth[i]<.8&&depth[i-1]<.8)continue;
+    const mid=(s+e)/2,lo=Math.max(t[0],mid-15),hi=Math.min(t[t.length-1],mid+15);
+    const delta=right(hi)-left(lo),band=limit*(hi-lo)/60+1e-9;
+    const c=delta>band?'d':delta<-band?'a':'l',prev=runs.at(-1);
+    if(prev?.c===c&&prev.e===s)prev.e=e;else runs.push({c,s,e})
+  }
+  return runs
+}
 function rateCard(an){
   const n=an.t.length,tm=an.t[n-1]||1,W=720,R=an.rate;
-  let runs=[],cur=null;
-  for(let i=1;i<n;i++){const v=an.vs[i],dp=an.depth[i];
-    const c=dp<.8&&an.depth[i-1]<.8?'':(v>3?'d':v<-3?'a':'l');
-    if(cur&&cur.c===c)cur.e=an.t[i];else{if(cur)runs.push(cur);cur={c,s:an.t[i-1],e:an.t[i]}}}
-  if(cur)runs.push(cur);
-  const ph=runs.filter(r=>r.c).map(r=>`<rect class="ph-${r.c}" x="${(r.s/tm*W).toFixed(1)}" width="${Math.max(.8,(r.e-r.s)/tm*W).toFixed(1)}" y="0" height="16"/>`).join('');
+  const runs=phaseRuns(an);
+  const ph=runs.map(r=>`<rect class="ph-${r.c}" x="${(r.s/tm*W).toFixed(1)}" width="${Math.max(.8,(r.e-r.s)/tm*W).toFixed(1)}" y="0" height="16"/>`).join('');
   const sum=c=>runs.filter(r=>r.c===c).reduce((a,r)=>a+r.e-r.s,0);
   const dmaxD=dv(an.maxDepth)||1,st=nice(dmaxD,5),nb=Math.max(1,Math.ceil(dmaxD/st-1e-9)),bins=new Array(nb).fill(0);
   for(let i=1;i<n;i++){const dt=an.t[i]-an.t[i-1],dd=dv((an.depth[i]+an.depth[i-1])/2);bins[Math.min(nb-1,Math.floor(Math.max(0,dd)/st))]+=dt}

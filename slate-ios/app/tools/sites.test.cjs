@@ -351,3 +351,19 @@ test('received summaries allow a computer download and unrelated dives stay sepa
   assert.equal(log.dives[0].src,'fit');
   assert.equal(log.dives[0].buddyTraces,undefined);
 });
+
+test('dive phases distinguish gradual slopes from level swimming at 3 ft/min', () => {
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const code=html.slice(html.indexOf('function phaseRuns('),html.indexOf('function rateCard('));
+  const phases=new Function(code+';return phaseRuns')();
+  for(const t of [[0,7,12,33,47,60], [0,60], Array.from({length:61},(_,i)=>i)]){
+    for(const speed of [-6,-3,0,3,6]){
+      const depth=t.map(s=>15+speed*0.3048*s/60);
+      assert.deepEqual(phases({t,depth}),[{c:speed>3?'d':speed< -3?'a':'l',s:0,e:60}]);
+    }
+  }
+  const t=Array.from({length:421},(_,i)=>i);
+  assert.deepEqual(phases({t,depth:t.map(s=>(90-s/7)*0.3048)}),[{c:'a',s:0,e:420}]);
+  assert.deepEqual(phases({t,depth:t.map(s=>12+0.1*Math.sin(s))}),[{c:'l',s:0,e:420}]);
+  assert.deepEqual(phases({t:[0,5,10],depth:[0,.2,.3]}),[]);
+});
