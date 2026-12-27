@@ -54,7 +54,13 @@ def main():
     errors = []
 
     def verify(label, passage, source, kind):
-        if not passage or passage not in source:
+        # Permit an added serial comma only. Keep the original words,
+        # order, and all punctuation already present in the source.
+        source = re.sub(r",(?=[A-Za-z])", ", ", source)
+        passage = re.sub(r",(?=[A-Za-z])", ", ", passage)
+        parts = re.split(r",(?= (?:and|or|nor) )", passage)
+        if not passage or (passage not in source and not re.search(
+                ",?".join(map(re.escape, parts)), source)):
             errors.append(f"{label}: {passage}")
         else:
             counts[kind] += 1

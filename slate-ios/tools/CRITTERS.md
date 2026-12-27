@@ -5,9 +5,9 @@ Run `node --test tools/sites.test.cjs` from `app` after changing either file.
 
 ## Text
 
-For each entry with a `rev`, the paragraphs are verbatim excerpts from English
+For each entry with a `rev`, the paragraphs are excerpts from English
 Wikipedia contributors under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-Formatting and citation markers are omitted. The selection is available under the same license. Use
+Formatting and citation markers are omitted. Add Oxford commas where needed in lists of three or more items. Preserve the source wording. The selection is available under the same license. Use
 `https://en.wikipedia.org/w/index.php?oldid=REV` with the stored revision number
 for the source article and its history. Preserve the source link and credit when
 updating the copy. The hawksbill turtle text comes from
@@ -29,7 +29,7 @@ A missing entry conveys no assessment. Data Deficient has no scale position.
 
 All 27 groups in `HAZARDS` have bundled prevention and care sections.
 In `PRECAUTIONS`, each row contains a UI heading, a key in `CARE_SOURCES`,
-and one or more verbatim excerpts. Rows keyed to `rq` use the shared
+and one or more excerpts. Rows keyed to `rq` use the shared
 `STING_ALERTS` list. Online links supplement the local text. Slate's existing
 Emergency page supplies phone numbers. Keep foreign emergency numbers out
 of excerpts intended for worldwide use.
@@ -49,7 +49,7 @@ of excerpts intended for worldwide use.
   the [Pacific electric ray account](https://en.wikipedia.org/w/index.php?oldid=1386393250),
   and the [triggerfish nest defense account](https://en.wikipedia.org/w/index.php?oldid=1388609424).
   The lagoon triggerfish is also called the Picasso triggerfish.
-* Keep the Queensland Health excerpts unmodified under
+* Preserve the Queensland Health wording under
   [CC BY-ND 4.0](https://creativecommons.org/licenses/by-nd/4.0/legalcode.en)
   and preserve the [required credit](https://www.health.qld.gov.au/global/copyright-statement).
 * The unchanged NHS excerpts were copied December 27, 2026. Keep a dated
@@ -68,7 +68,7 @@ the escalation guidance before release. These are incomplete first aid excerpts.
 
 Run `python3 tools/verify_critter_text.py CACHE` from slate-ios with lxml
 installed. The verifier compares each complete displayed paragraph with a
-contiguous passage. It normalizes whitespace, strips formatting and citation
+contiguous passage. It permits added commas before “and,” “or,” or “nor.” Review each list in context. It normalizes whitespace, strips formatting and citation
 markers, and treats unexpanded templates as gaps. Never infer the words around
 a gap. Use the rendered revision for measurements or other template output.
 The cache is local only. Save the following source files in it.
