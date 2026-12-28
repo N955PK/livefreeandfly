@@ -67,17 +67,28 @@ jobs:
 
           # One file as the only commit of a branch, as the page reads it.
           publish() {  # branch, folder, message
-            local out; out="$(mktemp -d)"
+            local out status; out="$(mktemp -d)"
             cp -r "$2"/. "$out/" && cd "$out" && git init -q -b "$1" && git add -A && git commit -q -m "$3" \
-              && git push -q -f "$REMOTE" "$1"; cd "$code/.."; rm -rf "$out"
+              && git push -q -f "$REMOTE" "$1"
+            status=$?; cd "$code/.."; rm -rf "$out"; return "$status"
           }
           # A record kept as one growing file on its own branch.
           record() {  # branch, file, module
             local out; out="$(mktemp -d)"
-            if git fetch -q --depth=1 origin "$1" 2>/dev/null; then git show "FETCH_HEAD:$2" > "$out/$2" 2>/dev/null || true; fi
+            if git fetch -q --depth=1 origin "$1" 2>/dev/null; then
+              git show "FETCH_HEAD:$2" > "$out/$2" || { echo "::warning::Cannot read $2"; return 1; }
+            elif [ "$(git ls-remote --exit-code origin "$1" >/dev/null 2>&1; echo $?)" != 2 ]; then
+              echo "::warning::Cannot read $1"; return 1
+            fi
             local before=0; [ -f "$out/$2" ] && before="$(wc -l < "$out/$2")"
             (cd "$code" && python3 -m "$3" "$out/$2") || echo "::warning::$3 failed"
-            if [ -s "$out/$2" ] && [ "$(wc -l < "$out/$2")" -gt "$before" ]; then publish "$1" "$out" "$1 $(date -u +%Y-%m-%dT%H:%MZ)"; fi
+            if [ -s "$out/$2" ] && [ "$(wc -l < "$out/$2")" -gt "$before" ]; then
+              publish "$1" "$out" "$1 $(date -u +%Y-%m-%dT%H:%MZ)" || return 1
+            fi
+            if [ "$1" = snow-reports ] && [ -s "$out/$2" ] && ! cmp -s "$out/$2" "$work/scored"; then
+              (cd "$code" && python3 -m tahoe_snow.stake_scores score "$work/history" "$out/$2") \
+                && cp "$out/$2" "$work/scored" || echo "::warning::Snow stake grading failed"
+            fi
             rm -rf "$out"
           }
 
@@ -102,7 +113,7 @@ jobs:
             (cd "$code" && python3 -m tahoe_snow grade --out data/grade.json "${folders[@]}") || echo "::warning::The forecasts could not be graded"
           }
           forecast() {
-            local published="" region out
+            local published="" region out stage=""
             if [ $((SECONDS - tried)) -lt 1800 ]; then return 0; fi
             if git fetch -q --depth=1 origin snow-data 2>/dev/null; then published=1
             elif [ "$(git ls-remote --exit-code origin snow-data >/dev/null 2>&1; echo $?)" != 2 ]; then
@@ -129,7 +140,9 @@ jobs:
             else
               echo "Forecast due for $region"
               (cd "$code" && python3 -m tahoe_snow budget "$region") || { echo "::warning::Forecast skipped for $region: no room in the Open-Meteo allowance"; tried=$SECONDS; return 0; }
-              if (cd "$code" && python3 -m tahoe_snow run "$region" && python3 -m tahoe_snow prune); then :; else
+              stage="$(mktemp)"
+              if (cd "$code" && SNOW_HOURLY_STAGE="$stage" python3 -m tahoe_snow run "$region" && python3 -m tahoe_snow prune); then :; else
+                rm -f "$stage"; stage=""
                 # The failure is noted beside the ledger, so the region waits (half an hour, then longer each time)
                 # while the others are built, and it is published below so the wait outlasts this job. With nothing
                 # published yet there is nowhere to keep the note, so every region waits half an hour instead.
@@ -139,9 +152,17 @@ jobs:
               fi
             fi
             out="$(mktemp -d)"
-            cp "$code/data/index.json" "$out/" && cp -r "$code/data/forecast" "$out/forecast" && cp -r "$code/data/archive" "$out/archive" \
+            if cp "$code/data/index.json" "$out/" && cp -r "$code/data/forecast" "$out/forecast" && cp -r "$code/data/archive" "$out/archive" \
               && for f in forecast.json scorecard.json grade.json; do if [ -f "$code/data/$f" ]; then cp "$code/data/$f" "$out/"; fi; done \
-              && publish snow-data "$out" "Forecast data $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "::error::The forecast was not published"; tried=$SECONDS; gradenow=""; }
+              && publish snow-data "$out" "Forecast data $(date -u +%Y-%m-%dT%H:%MZ)"; then
+              if [ -s "$stage" ]; then
+                (cd "$code" && python3 -m tahoe_snow.stake_scores archive "$work/history" "$stage") \
+                  || echo "::warning::Could not archive hourly snow"
+              fi
+            else
+              echo "::error::The forecast was not published"; tried=$SECONDS; gradenow=""
+            fi
+            if [ -n "$stage" ]; then rm -f "$stage"; fi
             if [ -n "$gradenow" ]; then graded=$SECONDS; fi
             rm -rf "$out"
             (cd "$code" && python3 -m tahoe_snow usage --fail-over 0.9) || echo "::warning::The forecast is using most of the day's Open-Meteo allowance"
@@ -163,7 +184,6 @@ jobs:
             publish snow-lifts "$work/lifts" "Lift status $(date -u +%Y-%m-%dT%H:%MZ)" || echo "::warning::Lift status was not published"
 
             (cd "$code" && python3 -m tahoe_snow.collect "$work/history" --lifts "$work/lifts") || echo "::warning::The history pass failed"
-            (cd "$work/history" && git add -A && git commit -q -m "History $(date -u +%Y-%m-%dT%H:%MZ)" && git push -q origin snow-history) || echo "::warning::The history was not pushed"
 
             forecast
 
@@ -175,6 +195,8 @@ jobs:
               (cd "$code" && python3 -m tahoe_snow.avybundle "$work/avy") || echo "::warning::The avalanche forecasts could not be gathered"
               if [ -s "$work/avy/bundle.json" ] && [ "$(cksum "$work/avy/bundle.json")" != "$was" ]; then publish snow-avy "$work/avy" "Avalanche forecasts $(date -u +%Y-%m-%dT%H:%MZ)" || true; fi
             fi
+
+            (cd "$work/history" && git add -A && git commit -q -m "History $(date -u +%Y-%m-%dT%H:%MZ)" && git push -q origin snow-history) || echo "::warning::The history was not pushed"
 
             # Every five minutes from 5 am to 7 pm Pacific, when lifts and roads change; every fifteen overnight.
             if [ "$hour" -ge 5 ] && [ "$hour" -lt 19 ]; then every=300; else every=900; fi

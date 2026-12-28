@@ -15,7 +15,7 @@ import json
 import re
 import sys
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 FEED = "https://mtnpowder.com/feed?resortId={id}"
@@ -95,6 +95,25 @@ def forecast_for(forecast: dict, key: str, day: str) -> dict:
     return out
 
 
+# https://blog.palisadestahoe.com/operations/how-we-report-snow
+# The stake labels in the feed give the elevations. LastUpdate is a revision
+# timestamp, never a substitute for a resort's measurement cutoff.
+def measurement(key: str, report: dict, day: str) -> dict:
+    plots = {}
+    for level, field in MOUNTAINS[key][1].items():
+        name = (report.get(field) or {}).get("Name")
+        if not name or name == "--":
+            continue
+        match = re.search(r"el[.]?\s*([\d,]+)'", name)
+        plots[level] = {"name": name, "elevation_ft": int(match[1].replace(",", "")) if match else None}
+    result = {"timezone": LOCAL.key, "plots": plots, "start_utc": None, "end_utc": None}
+    if key in ("palisades", "alpine"):
+        end = datetime.fromisoformat(day).replace(hour=5, tzinfo=LOCAL)
+        for field, t in (("start_utc", end - timedelta(days=1)), ("end_utc", end)):
+            result[field] = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return result
+
+
 def row(key: str, feed: dict, forecast: dict, now: datetime) -> dict | None:
     """One mountain's line, or None when its feed carries no dated report."""
     report = feed.get("SnowReport") or {}
@@ -109,6 +128,7 @@ def row(key: str, feed: dict, forecast: dict, now: datetime) -> dict | None:
     out = {"utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "resort": key, "report": stamp, "day": day,
            "surface": None if report.get("BaseConditions") in (None, "", "N/A", "--") else report["BaseConditions"],
            "status": feed.get("OperatingStatus"), "stakes": stakes(report, MOUNTAINS[key][1]),
+           "measurement": measurement(key, report, day),
            "season_in": number(report.get("SeasonTotalIn")), "storm_in": number(report.get("StormTotalIn")),
            "subjects": subjects(words), "forecast": forecast_for(forecast, key, day),
            "forecast_utc": forecast.get("published_utc") or forecast.get("generated_utc")}

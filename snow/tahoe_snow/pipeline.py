@@ -4,11 +4,12 @@ import json
 import os
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from tahoe_snow import biascorrect, blend, cache, config, powder, season, usage
+from tahoe_snow import biascorrect, blend, cache, config, powder, reports, season, usage
 from tahoe_snow.config import ALL_STATIONS, DATA, DET_MODELS, ENS_MODELS, M_PER_FT, MM_PER_IN, MODELS, REGIONS, RESORTS
 from tahoe_snow.snow import features, phase, ratio
 from tahoe_snow.snow.model import SnowModel
@@ -490,6 +491,8 @@ def resort_forecast(resort, snow_model: SnowModel, correction, now: pd.Timestamp
                "observed": observed(resort, now, hours), "elevations": {},
                "models": list(models)}
     archive = []
+    # Keep the verification data separate from the forecast downloaded by phones.
+    capture = resort.key in reports.MOUNTAINS and os.getenv("SNOW_HOURLY_STAGE")
     summit_blend = None
     for label, elev_m in resort.elevations().items():
         snow = pd.DataFrame({m: r[label]["hourly"]["snow_cm"] for m, r in models.items()}).reindex(hours)
@@ -501,6 +504,11 @@ def resort_forecast(resort, snow_model: SnowModel, correction, now: pd.Timestamp
         blended = pd.DataFrame(fields)
         blended["wind_from_deg"] = blend.mean_direction(
             pd.DataFrame({m: r[label]["hourly"]["wind_from_deg"] for m, r in models.items()}).reindex(hours))
+        if capture:
+            future = snow.loc[now:].assign(blend=blended["snow_cm"])
+            payload.setdefault("_verification", {})[label] = {
+                "elevation_ft": round(elev_m / M_PER_FT),
+                "snow_in": {m: _round(future[m] / CM_PER_IN, 4) for m in future}}
         if label == "summit":
             summit_blend = blended
         members = pd.concat([member_snow(frame, models[parent], label).add_prefix(f"{system}:")
@@ -803,9 +811,12 @@ def run(region: str, now: datetime | None = None) -> dict:
     corrections = load_corrections()
     weights = load_weights(region)
     resorts, archive, failed = [], [], []
+    hourly = {}
     for resort in config.resorts_in(region):
         try:
             payload, rows = resort_forecast(resort, snow_model, corrections.get(resort.region), now, weights=weights)
+            if "_verification" in payload:
+                hourly[resort.key] = payload.pop("_verification")
             resorts.append(payload)
             archive.extend(rows)
             print(f"{resort.name}: {payload['elevations']['summit']['windows']['next72']}", flush=True)
@@ -842,4 +853,9 @@ def run(region: str, now: datetime | None = None) -> dict:
     (folder / f"{now.strftime('%d_%H')}z_{region}.json").write_text(json.dumps(
         {"generated_utc": forecast["generated_utc"], "columns": columns,
          "rows": [[row.get(column) for column in columns] for row in upcoming]}, separators=(",", ":")))
+    if hourly:
+        hour_ends = pd.date_range(now, periods=DAYS * 24, freq="h")
+        write_whole(Path(os.environ["SNOW_HOURLY_STAGE"]), {
+            "generated_utc": forecast["generated_utc"], "region": region,
+            "hour_ends_utc": hour_ends.strftime("%Y-%m-%dT%H:00:00Z").tolist(), "resorts": hourly})
     return forecast
