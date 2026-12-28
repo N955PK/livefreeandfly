@@ -81,7 +81,7 @@ jobs:
               echo "::warning::Cannot read $1"; return 1
             fi
             local before=0; [ -f "$out/$2" ] && before="$(wc -l < "$out/$2")"
-            (cd "$code" && python3 -m "$3" "$out/$2") || echo "::warning::$3 failed"
+            (cd "$code" && python3 -m "$3" "$out/$2" "${@:4}") || echo "::warning::$3 failed"
             if [ -s "$out/$2" ] && [ "$(wc -l < "$out/$2")" -gt "$before" ]; then
               publish "$1" "$out" "$1 $(date -u +%Y-%m-%dT%H:%MZ)" || return 1
             fi
@@ -108,6 +108,10 @@ jobs:
             for branch in snow-data-canada snow-data-west snow-data-north snow-data-east; do
               dir="$work/grade/$branch"; rm -rf "$dir"; mkdir -p "$dir"
               if git fetch -q --depth=1 origin "$branch" 2>/dev/null; then git archive FETCH_HEAD archive | tar -x -C "$dir" || true; fi
+              if [ -d "$dir/archive/hourly" ]; then
+                cp -rn "$dir/archive/hourly" "$work/history/" && rm -f "$work/scored" \
+                  || echo "::warning::Could not import hourly forecasts from $branch"
+              fi
               folders+=("$dir")
             done
             (cd "$code" && python3 -m tahoe_snow grade --out data/grade.json "${folders[@]}") || echo "::warning::The forecasts could not be graded"
@@ -189,7 +193,7 @@ jobs:
 
             if [ $((pass % 3)) -eq 1 ]; then
               record snow-holds holds.jsonl tahoe_snow.holds
-              record snow-reports reports.jsonl tahoe_snow.reports
+              record snow-reports reports.jsonl tahoe_snow.reports "$work/lifts"
               # The avalanche file is rewritten only when a forecast has changed, and published only then.
               was="$(cksum "$work/avy/bundle.json" 2>/dev/null || true)"
               (cd "$code" && python3 -m tahoe_snow.avybundle "$work/avy") || echo "::warning::The avalanche forecasts could not be gathered"

@@ -9,25 +9,49 @@ After a few storms this shows where the forecast and the status run high or low 
 
 The report's words are the resort's own writing and are not kept: only the measurements and the subjects it raises.
 Standard library only.
-python -m tahoe_snow.reports reports.jsonl
+python -m tahoe_snow.reports reports.jsonl [lifts_folder]
 """
 import json
 import re
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
+
+from tahoe_snow.config import ALL_REGIONS, ALL_RESORTS
 
 FEED = "https://mtnpowder.com/feed?resortId={id}"
 FORECAST = "https://raw.githubusercontent.com/N955PK/livefreeandfly/snow-data/forecast.json"
-LOCAL = ZoneInfo("America/Los_Angeles")
-# Mountain: (feed id, the feed's name for its base, mid-mountain and summit stakes).
-MOUNTAINS = {
-    "palisades": (61, {"base": "BaseArea", "mid": "MidMountainArea", "summit": "SummitArea"}),
-    "alpine": (61, {"base": "Station4", "mid": "Station5", "summit": "Station6"}),
-    "mammoth": (60, {"base": "BaseArea", "mid": "MidMountainArea", "summit": "SummitArea"}),
-    "june": (59, {"base": "BaseArea", "mid": "MidMountainArea", "summit": "SummitArea"}),
+# Numeric sources are the same public feeds used by the app. The other
+# reports already arrive in the collector's lift files. Never refetch them.
+DIRECT = {"palisades": 61, "alpine": 61, "mammoth": 60, "june": 59,
+          "solitude": 65, "deervalley": 49, "sugarbush": 70, "steamboat": 6,
+          "winterpark": 5, "abasin": 93, "schweitzer": 168, "bluemountain": 3}
+LOCAL_FILES = {
+    "boyne.json": "snoqualmie alpental sundayriver sugarloaf loon",
+    "killington.json": "killington pico",
+    "independents.json": ("alta snowbird brighton snowbasin powdermountain jacksonhole targhee copper "
+                           "aspen highlands buttermilk snowmass telluride bigsky sunvalley hoodmeadows timberline "
+                           "bogusbasin discovery arcticvalley lakelouise sunshine marmot sunpeaks silverstar "
+                           "whitewater fernie montsainteanne lemassif"),
 }
+MOUNTAINS = set(DIRECT).union(*(keys.split() for keys in LOCAL_FILES.values()))
+AREAS = {"base": "BaseArea", "mid": "MidMountainArea", "summit": "SummitArea"}
+SPECIAL = {"alpine": {"base": "Station4", "mid": "Station5", "summit": "Station6"},
+           "alta": {"mid": "BaseArea"}}  # the Collins plot is the resort-wide report
+# Fixed local readings, in contrast to the feed revision timestamp. See docs/stake-verification.md.
+CUTOFF = {"palisades": 5, "alpine": 5, "alpental": 5, "snoqualmie": 5, "steamboat": 5}
+# Match known plots by name too, so a feed changing locations cannot silently inherit a height.
+PLOTS = {("alpental", "Alpental"): 3100, ("alpental", "Alpental Mid"): 4350,
+         ("alpental", "Alpental Top"): 5470, ("steamboat", "Mid-Mountain"): 9080,
+         ("alta", "Mountain"): 9662, ("jacksonhole", "Mid-Mountain"): 8180}
+
+
+def local_zone(key):
+    return ZoneInfo(ALL_REGIONS[ALL_RESORTS[key].region].tz)
+
+
 # What a stake reports, as (field in this record, field in the feed).
 STAKE = (("base_in", "BaseIn"), ("last24_in", "Last24HoursIn"), ("last48_in", "Last48HoursIn"),
          ("last72_in", "Last72HoursIn"), ("since_close_in", "SinceLiftsClosedIn"))
@@ -100,17 +124,28 @@ def forecast_for(forecast: dict, key: str, day: str) -> dict:
 # timestamp, never a substitute for a resort's measurement cutoff.
 def measurement(key: str, report: dict, day: str) -> dict:
     plots = {}
-    for level, field in MOUNTAINS[key][1].items():
+    for level, field in SPECIAL.get(key, AREAS).items():
         name = (report.get(field) or {}).get("Name")
         if not name or name == "--":
             continue
         match = re.search(r"el[.]?\s*([\d,]+)'", name)
-        plots[level] = {"name": name, "elevation_ft": int(match[1].replace(",", "")) if match else None}
-    result = {"timezone": LOCAL.key, "plots": plots, "start_utc": None, "end_utc": None}
-    if key in ("palisades", "alpine"):
-        end = datetime.fromisoformat(day).replace(hour=5, tzinfo=LOCAL)
-        for field, t in (("start_utc", end - timedelta(days=1)), ("end_utc", end)):
-            result[field] = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        plots[level] = {"name": name, "elevation_ft": int(match[1].replace(",", "")) if match else PLOTS.get((key, name))}
+    zone = local_zone(key)
+    result = {"timezone": zone.key, "plots": plots, "start_utc": None, "end_utc": None}
+    if key in CUTOFF:
+        end = datetime.fromisoformat(day).replace(hour=CUTOFF[key], tzinfo=zone)
+        start = end - timedelta(days=1)
+    elif key == "alta":
+        # Alta's reader preserves the measured dated_at field. Take one
+        # fixed morning reading per day, never a later rolling total.
+        end = datetime.fromisoformat(report["LastUpdate"]).astimezone(zone)
+        if (end.hour, end.minute, end.second, end.microsecond) != (4, 0, 0, 0):
+            return result
+        start = end.astimezone(timezone.utc) - timedelta(hours=24)
+    else:
+        return result
+    for field, t in (("start_utc", start), ("end_utc", end)):
+        result[field] = t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return result
 
 
@@ -121,17 +156,23 @@ def row(key: str, feed: dict, forecast: dict, now: datetime) -> dict | None:
     if not stamp:
         return None
     try:
-        day = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%S%z").astimezone(LOCAL).strftime("%Y-%m-%d")
+        posted = datetime.fromisoformat(stamp)
+        if posted.tzinfo is None:
+            return None
+        day = posted.astimezone(local_zone(key)).date().isoformat()
     except ValueError:
         return None
     words = " ".join(plain(report.get(name)) for name in ("Report", "Alert", "LiftNotification", "News"))
     out = {"utc": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "resort": key, "report": stamp, "day": day,
            "surface": None if report.get("BaseConditions") in (None, "", "N/A", "--") else report["BaseConditions"],
-           "status": feed.get("OperatingStatus"), "stakes": stakes(report, MOUNTAINS[key][1]),
+           "status": feed.get("OperatingStatus"), "stakes": stakes(report, SPECIAL.get(key, AREAS)),
            "measurement": measurement(key, report, day),
            "season_in": number(report.get("SeasonTotalIn")), "storm_in": number(report.get("StormTotalIn")),
            "subjects": subjects(words), "forecast": forecast_for(forecast, key, day),
            "forecast_utc": forecast.get("published_utc") or forecast.get("generated_utc")}
+    # The two Washington pages switch to overnight telemetry at 5 p.m.
+    if key in ("alpental", "snoqualmie") and posted.astimezone(local_zone(key)).hour >= 17:
+        out["measurement"]["end_utc"] = out["measurement"]["start_utc"] = None
     out.update({field: number(report.get(source)) for field, source in COUNTS})
     return out
 
@@ -151,12 +192,40 @@ def get(url: str) -> dict:
         return json.load(response)
 
 
-def main(path: str) -> int:
+def cached_feeds(folder):
+    for filename, keys in LOCAL_FILES.items():
+        try:
+            data = json.loads((folder / filename).read_text())["resorts"]
+        except (OSError, ValueError, KeyError) as exc:
+            print(f"Skipping {filename}: {exc}")
+            continue
+        for key in keys.split():
+            if key in data:
+                yield key, data[key]
+
+
+def main(path: str, folder=None) -> int:
     now, have = datetime.now(timezone.utc), seen(path)
-    feeds = {feed_id: get(FEED.format(id=feed_id)) for feed_id in {spec[0] for spec in MOUNTAINS.values()}}
-    forecast = get(FORECAST)
-    found = [line for key, (feed_id, _) in MOUNTAINS.items()
-             if (line := row(key, feeds.get(feed_id) or {}, forecast, now)) and (key, line["report"]) not in have]
+    feeds = dict(cached_feeds(Path(folder))) if folder else {}
+    for feed_id in set(DIRECT.values()):
+        try:
+            data = get(FEED.format(id=feed_id))
+        except (OSError, ValueError) as exc:
+            print(f"Skipping feed {feed_id}: {exc}")
+            continue
+        feeds.update({key: data for key, source in DIRECT.items() if source == feed_id})
+    try:
+        forecast = get(FORECAST)
+    except (OSError, ValueError):
+        forecast = {}  # Stake scoring reads the archived run, independent of this snapshot.
+    found = []
+    for key, feed in feeds.items():
+        try:
+            line = row(key, feed, forecast, now)
+            if line and line["stakes"] and (key, line["report"]) not in have:
+                found.append(line)
+        except (ValueError, TypeError, AttributeError, KeyError) as exc:
+            print(f"Skipping {key}: {exc}")
     with open(path, "a") as handle:
         for line in found:
             handle.write(json.dumps(line, separators=(",", ":")) + "\n")
@@ -165,4 +234,4 @@ def main(path: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:]))

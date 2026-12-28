@@ -53,11 +53,18 @@ jobs:
           git config --global user.name "snow-collect"
           git config --global user.email "actions@users.noreply.github.com"
 
-          # One folder as the only commit of a branch, as the page reads it.
+          # Publish the forecast first so the hourly archive records actual availability.
           publish() {  # branch, folder, message
-            local out; out="$(mktemp -d)"
+            local out status; out="$(mktemp -d)"
             cp -r "$2"/. "$out/" && cd "$out" && git init -q -b "$1" && git add -A && git commit -q -m "$3" \
-              && git push -q -f "$REMOTE" "$1"; cd "$code/.."; rm -rf "$out"
+              && git push -q -f "$REMOTE" "$1"
+            status=$?
+            if [ "$status" -eq 0 ] && [ -s "$4" ]; then
+              (cd "$code" && python3 -m tahoe_snow.stake_scores relay "$out/archive" "$4") \
+                && git add -- archive/hourly && git commit -q -m "Hourly snow $1" && git push -q "$REMOTE" "$1" \
+                || echo "::warning::Hourly snow was not published for $1"
+            fi
+            cd "$code/.."; rm -rf "$out"; return "$status"
           }
 
           # The forecast, one region a pass: the one most overdue on its own hours, if any is. A region whose run fails
@@ -68,7 +75,8 @@ jobs:
           # last three weeks of archive, which carries this collector's ledger and its note of failed runs.
           tried=-1800 mended=-1800
           forecast() {
-            local published="" region out
+            local published="" region out stage="$RUNNER_TEMP/hourly.json"
+            rm -f "$stage"
             if [ $((SECONDS - tried)) -lt 1800 ]; then return 0; fi
             if git fetch -q --depth=1 origin "$DATA_BRANCH" 2>/dev/null; then published=1
             elif [ "$(git ls-remote --exit-code origin "$DATA_BRANCH" >/dev/null 2>&1; echo $?)" != 2 ]; then
@@ -90,7 +98,8 @@ jobs:
             else
               echo "Forecast due for $region"
               (cd "$code" && python3 -m tahoe_snow budget "$region") || { echo "::warning::Forecast skipped for $region: no room in the Open-Meteo allowance"; tried=$SECONDS; return 0; }
-              if (cd "$code" && python3 -m tahoe_snow run "$region" && python3 -m tahoe_snow prune); then :; else
+              if (cd "$code" && SNOW_HOURLY_STAGE="$stage" python3 -m tahoe_snow run "$region" && python3 -m tahoe_snow prune); then :; else
+                rm -f "$stage"
                 # The failure is noted beside the ledger, so the region waits (half an hour, then longer each time)
                 # while the others are built, and it is published below so the wait outlasts this job. With nothing
                 # published yet there is nowhere to keep the note, so every region waits half an hour instead.
@@ -101,7 +110,7 @@ jobs:
             fi
             out="$(mktemp -d)"
             cp "$code/data/index.json" "$out/" && cp -r "$code/data/forecast" "$out/forecast" && cp -r "$code/data/archive" "$out/archive" \
-              && publish "$DATA_BRANCH" "$out" "Forecast data $(date -u +%Y-%m-%dT%H:%MZ)" || { echo "::error::The forecast was not published"; tried=$SECONDS; }
+              && publish "$DATA_BRANCH" "$out" "Forecast data $(date -u +%Y-%m-%dT%H:%MZ)" "$stage" || { echo "::error::The forecast was not published"; tried=$SECONDS; }
             rm -rf "$out"
             (cd "$code" && python3 -m tahoe_snow usage --fail-over 0.9) || echo "::warning::The forecast is using most of the day's Open-Meteo allowance"
           }

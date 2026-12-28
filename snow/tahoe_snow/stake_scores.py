@@ -24,6 +24,15 @@ def archive(root, stage):
     path.write_bytes(gzip.compress(data, mtime=0))
 
 
+def relay(root, stage):
+    """Keep a rolling week for the main collector to copy into permanent history every six hours."""
+    archive(root, stage)
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).date().isoformat()
+    for path in (root / "hourly").glob("*/*.json.gz"):
+        if path.name[:10] < cutoff:
+            path.unlink()
+
+
 def read_run(path):
     with gzip.open(path, "rt") as handle:
         return json.load(handle)
@@ -71,7 +80,7 @@ def replay(root, reports):
         if not end or datetime.fromisoformat(row["report"]) < datetime.fromisoformat(end):
             continue
         key = row["resort"], row["day"]
-        if key not in latest or row["report"] >= latest[key]["report"]:
+        if key not in latest or datetime.fromisoformat(row["report"]) >= datetime.fromisoformat(latest[key]["report"]):
             latest[key] = row
     # Only the timestamps and resort lists stay in memory for the whole season.
     runs = defaultdict(list)
@@ -100,7 +109,7 @@ def score(root, path):
     with path.open() as source:
         rows = list(replay(root, map(json.loads, filter(str.strip, source))))
     for r in rows:
-        # Group Sierra winters by the year in which the ski season ends.
+        # Group winters by the year in which the ski season ends.
         winter = int(r["day"][:4]) + (r["day"][5:7] >= "07")
         groups[winter, r["resort"], r["level"], r["lead_days"], r["model"]].append(r)
     summary = []
@@ -118,4 +127,4 @@ def score(root, path):
 
 if __name__ == "__main__":
     action, folder, source = sys.argv[1:]
-    {"archive": archive, "score": score}[action](Path(folder), Path(source))
+    {"archive": archive, "relay": relay, "score": score}[action](Path(folder), Path(source))
