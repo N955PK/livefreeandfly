@@ -689,3 +689,19 @@ test('Only short offshore fetch can soften light wind in the Conditions strip',(
   const svg=plot([f,f,{...f,chop:null},null],x=>100*x,1);
   assert.deepEqual([...svg.matchAll(/<rect data-rating="(-?\d+)"[^>]*height="10"/g)].map(m=>+m[1]),[0,1,-1]);
 });
+
+test('Daily weather reflects daylight while retaining heavy rain and storm warnings',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const daily=new Function(src.slice(src.indexOf('const skyOf='),src.indexOf('const skyWord='))+';return cndDaySky')();
+  const sky=(code,hours,night=0)=>daily({days:[null,{code}],wx:{
+    day:Array.from({length:48},(_,i)=>+(i>=30&&i<30+hours.length)),
+    code:[...Array(30).fill(night),...hours]}},1);
+  assert.equal(sky(51,[0,0,0,51,0,0,0,0,0,51,0,0]),'clear');
+  assert.equal(sky(61,[2,2,1],61),'part');
+  assert.equal(sky(53,[51,53,0]),'drizzle');
+  assert.equal(sky(61,[61,0,61]),'rain');
+  assert.equal(sky(65,[0,0,0]),'rain');
+  assert.equal(sky(80,[0,0,0],65),'rain');
+  assert.equal(sky(95,[0,0,0]),'storm');
+  assert.equal(sky(51,[]),'drizzle');
+});

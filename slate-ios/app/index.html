@@ -7920,8 +7920,28 @@ const cndDay=(d,i)=>{const s=d.t[Math.max(0,Math.min(d.t.length-1,Math.floor(i))
 const cndDayName=(d,i,short)=>{const k=Math.floor(i/24),t=Math.floor(cndNow(d)/24);return k===t?'Today':k===t+1&&!short?'Tomorrow':cndDay(d,k*24).toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})};
 const cndClock=(d,i)=>{const s=d.t[Math.max(0,Math.min(d.t.length-1,Math.floor(i)))],h=+s.slice(11,13);return S.settings.clock==='24'?String(h).padStart(2,'0')+':00':(h%12||12)+(h<12?' AM':' PM')};
 /* the sky: Open-Meteo's weather codes (WMO), folded into the few a diver needs */
-const SKYW={clear:'Clear',most:'Mostly sunny',part:'Partly cloudy',cloud:'Cloudy',fog:'Fog',rain:'Rain',shower:'Showers',snow:'Snow',storm:'Thunderstorms'};
-const skyOf=c=>c==null?null:c===0?'clear':c===1?'most':c===2?'part':c===3?'cloud':c<50?'fog':c<70?'rain':c<80?'snow':c<95?(c===85||c===86?'snow':'shower'):'storm';
+const SKYW={clear:'Clear',most:'Mostly sunny',part:'Partly cloudy',cloud:'Cloudy',fog:'Fog',drizzle:'Drizzle',rain:'Rain',shower:'Showers',snow:'Snow',storm:'Thunderstorms'};
+const skyOf=c=>c==null?null:c===0?'clear':c===1?'most':c===2?'part':c===3?'cloud':c<50?'fog':c<=55?'drizzle':c<70?'rain':c<80?'snow':c<95?(c===85||c===86?'snow':'shower'):'storm';
+// Open-Meteo's daily code reports the most severe weather, even overnight.
+// Reconsider ordinary rain only. Keep storm, freezing, and heavy weather alerts.
+function cndDaySky(d,k){
+  const code=d.days[k].code,wx=d.wx;
+  if(![51,53,55,61,63,80,81].includes(code)||!wx?.day||!wx.code)return skyOf(code);
+  const dry=[],wet=[];
+  for(let i=k*24;i<(k+1)*24;i++){
+    const c=wx.code[i];
+    if(c>=95)return 'storm';
+    if(c===65||c===82)return 'rain';
+    if(!wx.day[i])continue;
+    if(c==null)return skyOf(code);
+    (c>=50?wet:dry).push(skyOf(c))
+  }
+  if(!dry.length&&!wet.length)return skyOf(code);
+  const group=dry.length>wet.length?dry:wet;
+  const counts=new Map();
+  for(const sky of group)counts.set(sky,(counts.get(sky)||0)+1);
+  return group.reduce((a,b)=>counts.get(b)>counts.get(a)?b:a)
+}
 const skyWord=(k,day)=>!k?'':!day&&k==='clear'?'Clear':!day&&k==='most'?'Mostly clear':SKYW[k];
 function moonPh(t){return(((t/864e5-6.94)%29.5306)+29.5306)%29.5306/29.5306}   // 0 new, .5 full; from a new moon on 7 January 1970
 function skyIcon(k,day,t){
@@ -7939,6 +7959,7 @@ function skyIcon(k,day,t){
     case 'part':return sv((day===0?moon(8,8,4.4):sun(8,8,3,4.6))+`<path d="${cl}"/>`);
     case 'cloud':return sv(`<path d="${cl}"/>`);
     case 'fog':return sv('<path d="M4 9h16M6 13h12M4 17h16"/>');
+    case 'drizzle':return sv(`<path d="${cl}" transform="translate(0 -3)"/><path d="M9 19h.01M12 21h.01M15 19h.01" stroke-width="2.2"/>`);
     case 'rain':return sv(`<path d="${cl}" transform="translate(0 -3)"/>`+drops(3,-1.2));
     case 'shower':return sv((day===0?'':`<path d="M18.5 3.2v1.6M21.6 6.4h-1.6M20.7 4.2l-1.1 1.1"/>`)+`<path d="${cl}" transform="translate(0 -3)"/>`+drops(2,-1.6));
     case 'snow':return sv(`<path d="${cl}" transform="translate(0 -3)"/><path d="M9 20.5h.01M12.5 21.5h.01M16 20.5h.01" stroke-width="2.6"/>`);
@@ -8105,7 +8126,7 @@ function cndEnter(){
 /* the panel: the sky, the three figures, and the nine days */
 function cndPanel(d){
   const n=d.t.length/24|0,today=Math.floor(cndNow(d)/24);
-  const days=[...Array(n)].map((_,k)=>{const D=d.days&&d.days[k],sk=D&&skyOf(D.code);return `<button class="${k<today?'past':''}${k===today?' now':''}" data-k="${k}" aria-label="${esc(cndDayName(d,k*24))}"><i>${cndDayName(d,k*24,1)}</i>${sk?skyIcon(sk,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${D?fTa(D.hi):cndDay(d,k*24).getUTCDate()}</b></button>`}).join('');
+  const days=[...Array(n)].map((_,k)=>{const D=d.days&&d.days[k],sk=D&&cndDaySky(d,k);return `<button class="${k<today?'past':''}${k===today?' now':''}" data-k="${k}" aria-label="${esc(cndDayName(d,k*24))}"><i>${cndDayName(d,k*24,1)}</i>${sk?skyIcon(sk,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${D?fTa(D.hi):cndDay(d,k*24).getUTCDate()}</b></button>`}).join('');
   return `<div class="cvsky" id="cvsky"></div>
 <div class="cvfig" role="group" aria-label="Layers">${[['w','Wind'],['s','Swell'],['c','Current']].map(([k,l])=>`<button data-act="cnd-lay" data-k="${k}" class="${CND.lay[k]?'':'off'}" aria-pressed="${!!CND.lay[k]}"><span class="k"><i class="k${k}"></i>${l}</span><b id="cvf${k}">–</b><small id="cvf${k}2"></small>${k==='s'?'<small id="cvfs3"></small>':''}</button>`).join('')}</div>
 <div class="cvt"><span id="cvt"></span><button class="cvnow" data-act="cnd-now" hidden>Now</button></div>
@@ -8441,7 +8462,7 @@ function cndForecast(d,V){
     let nt='';nights.forEach(([u,dn],k)=>{const a0=k?nights[k-1][1]:0;if(u>0)nt+=`<rect x="${X(Math.max(0,a0)).toFixed(1)}" y="0" width="${(X(u)-X(Math.max(0,a0))).toFixed(1)}" height="${h}"/>`});if(nights.length){const z=nights[nights.length-1][1];if(z>0&&z<N)nt+=`<rect x="${X(z).toFixed(1)}" y="0" width="${(Wd-X(z)).toFixed(1)}" height="${h}"/>`}
     const days=[...Array(N/24|0)].map((_,k)=>k?`<path class="dl" d="M${X(k*24).toFixed(1)} 0V${h}"/>`:'').join('');
     const arr=arrows?[...Array(Math.floor(N/6))].map((_,j)=>{const i=j*6+3,b=arrows(i);if(b==null)return '';return `<path class="ar" d="M0 -4L2.6 3L0 1.6L-2.6 3z" transform="translate(${X(i).toFixed(1)} 9) rotate(${b.toFixed(0)})"/>`}).join(''):'';
-    const sk=sky?(d.days||[]).map((D,k)=>{const k0=D&&skyOf(D.code);return k0?`<g transform="translate(${(X(k*24+12)-7).toFixed(1)} 2) scale(.58)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${skyIcon(k0,1,cndDay(d,k*24).getTime()).replace(/^<svg[^>]*>|<\/svg>$/g,'')}</g>`:''}).join(''):'';
+    const sk=sky?(d.days||[]).map((D,k)=>{const k0=D&&cndDaySky(d,k);return k0?`<g transform="translate(${(X(k*24+12)-7).toFixed(1)} 2) scale(.58)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${skyIcon(k0,1,cndDay(d,k*24).getTime()).replace(/^<svg[^>]*>|<\/svg>$/g,'')}</g>`:''}).join(''):'';
     const br=bars?bars.map((x,i)=>x>0?`<rect class="rb" x="${X(i).toFixed(1)}" y="${(h-Math.min(1,x/4)*(h-top)).toFixed(1)}" width="${(Wd/N).toFixed(2)}" height="${(Math.min(1,x/4)*(h-top)).toFixed(1)}"/>`:'').join(''):'';
     const tk=ticks?ticks.map(([i,t,up])=>`<circle class="tp" cx="${X(i).toFixed(1)}" cy="${Y(ser[i]).toFixed(1)}" r="1.8"/>`).join(''):'';
     const bd=bands?bands.map(([a,b,o])=>a>=hi?'':`<rect class="bd" x="0" y="${Y(Math.min(b,hi)).toFixed(1)}" width="${Wd}" height="${(Y(a)-Y(Math.min(b,hi))).toFixed(1)}" style="opacity:${o}"/>`).join(''):'';
@@ -8509,7 +8530,7 @@ function toolCond(){
   const days=[...Array(5)].map((_,j)=>{
     if(!d){const t=new Date(Date.now()+(j+1)*864e5);return `<span class="tcd"><i>${t.toLocaleDateString(undefined,{weekday:'short'})}</i><span class="sky"></span><b>–</b><small>–</small><small>–</small><small>–</small></span>`}
     const k=Math.floor(i/24)+1+j;if((k+1)*24>d.t.length)return '<span class="tcd"></span>';let mw=0,ms=0,mc=null,lv=0;for(let h=k*24+7;h<k*24+19;h++){const x=cndSite(d,h,V);if(!x)continue;lv=Math.max(lv,cndRating(x));mw=Math.max(mw,x.ws||0);ms=Math.max(ms,cndSwMax(x));if(x.cv!=null)mc=Math.max(mc||0,x.cv)}
-    const D=d.days&&d.days[k],s0=D&&skyOf(D.code);
+    const D=d.days&&d.days[k],s0=D&&cndDaySky(d,k);
     return `<span class="tcd l${lv}"><i>${cndDayName(d,k*24,1)}</i>${s0?skyIcon(s0,1,cndDay(d,k*24).getTime()):'<span class="sky"></span>'}<b>${CNDLV[lv][0]}</b><small class="lv${cndLv.w(mw)}">${Math.round(mw)} kn</small><small class="lv${cndLv.s(ms)}">${fSw(ms)}</small><small class="lv${cndLv.c(mc)}">${fKnC(mc)}</small></span>`}).join('');
   const fig=(v,l,n)=>`<span><b class="lv${n||0}">${v}</b><i>${l}</i></span>`;
   const html=`<button class="hcard htr tcn" data-act="cnd-open" aria-label="Conditions${at?' at '+esc(at.name):''}">
