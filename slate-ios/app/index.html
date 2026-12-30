@@ -532,6 +532,12 @@ details.fold>.foldbody{padding:0 16px 14px}
 .mc-h:has(>.plot-expand) .lnk{flex:none;transform:none}
 .mc-h:has(>.rate-time){padding-right:0}
 .mc-h:has(>.rate-time)>span{width:100%;min-height:30px;box-sizing:border-box;padding-right:42px}
+.mc-h [data-mv="vs"][data-tone="warn"]{color:var(--warn-ink)}
+.mc-h [data-mv="vs"][data-tone="bad"]{color:var(--bad-ink)}
+@media(max-height:610px){
+  :is(#app,#pgin) .dslate:has(#mc-vs) .st3>*{padding-block:7px}
+  :is(#app,#pgin) .dslate:has(#mc-vs) .mc{margin-top:0}
+}
 .rate-time{font-weight:500;font-variant-numeric:tabular-nums}
 .plot-full .mc-h:has(>.plot-expand){padding:0;min-height:0}
 .plot-full .plot-selected .mc-h>span,.plot-full .rate-time,.plot-full .cfc header>b{display:none}
@@ -2887,6 +2893,8 @@ function filteredRates(t,depth,raw){
   }
   return out
 }
+const ascentBand=speed=>speed>ascentRules[1].speed+1e-9?2:speed>ascentRules[0].speed+1e-9?1:0;
+const ascentTone=speed=>ascentRules[ascentBand(speed)-1]?.tone||'';
 function ascentWarnings(t,vs,depth){
   const levels=new Uint8Array(t.length);
   ascentRules.forEach(({speed,seconds},k)=>{
@@ -2901,20 +2909,37 @@ function ascentWarnings(t,vs,depth){
     }
   });
   const runs=[];
-  let peak=0,level=0;
+  let level=0,maximum=0,weighted=0,seconds=0;
   for(let i=1;i<t.length;i++){
+    // A brief crossing stays on the graph but cannot set a record or
+    // inflate the average, even inside a longer, slower warning.
+    const speed=-vs[i],dt=t[i]-t[i-1];
+    if(dt>0&&Number.isFinite(speed)&&speed>0&&ascentBand(speed)<=levels[i]){
+      maximum=Math.max(maximum,speed);
+      if(speed>3){weighted+=speed*dt;seconds+=dt}
+    }
     if(!levels[i])continue;
-    peak=Math.max(peak,-vs[i]);level=Math.max(level,levels[i]);
+    level=Math.max(level,levels[i]);
     if(levels[i]===levels[i-1])runs.at(-1).end=i;
     else runs.push({start:i-1,end:i,level:levels[i]})
   }
-  return {runs,peak,level,tone:ascentRules[level-1]?.tone||''}
+  // If the fitted line stayed above the higher threshold throughout a fast
+  // run but only the lower threshold passed the net-depth check, use the
+  // confirmed net rate for that run instead of reporting a rapid peak.
+  if(level===1&&ascentBand(maximum)===0){
+    for(const {start,end} of runs){
+      const dt=t[end]-t[start],net=(depth[start]-depth[end])*60/dt;
+      maximum=Math.max(maximum,net);
+      weighted+=net*dt;seconds+=dt
+    }
+  }
+  return {runs,levels,level,peak:level?maximum:0,maximum,average:seconds?weighted/seconds:null,tone:ascentTone(maximum)}
 }
 const rateText=v=>dv(v).toFixed(1)+' '+du()+'/min';
 const rateThreshold=r=>imp()?Math.round(dv(r.speed))+' ft/min':rateText(r.speed);
 function ascentHelp(){
   const [fast,rapid]=ascentRules;
-  return `Slate compares nearby depth readings to reduce brief spikes. It uses a five-second window, expanding to four readings when needed. Intervals longer than five seconds stay unchanged. The faint line shows raw rates when they differ.\n\nAmber means above ${rateThreshold(fast)} for at least ${fast.seconds} seconds. Coral means above ${rateThreshold(rapid)} for at least ${rapid.seconds} seconds. Both the filtered rates and the overall depth change must exceed the threshold.\n\nOne long interval can qualify. The log can’t distinguish every wrist movement from a real ascent or confirm a dive computer alert.`
+  return `Slate compares nearby depth readings to reduce brief spikes. It uses a five-second window, expanding to four readings when needed. Intervals longer than five seconds stay unchanged. The faint line shows raw rates when they differ.\n\nAmber means above ${rateThreshold(fast)} for at least ${fast.seconds} seconds. Coral means above ${rateThreshold(rapid)} for at least ${rapid.seconds} seconds. Both the filtered rates and the overall depth change must exceed the threshold. Shorter spikes stay on the plot but don’t count toward average or fastest ascent.\n\nOne long interval can qualify. The log can’t distinguish every wrist movement from a real ascent or confirm a dive computer alert.`
 }
 function analysisFor(d){if(AC.has(d.id))return AC.get(d.id);const a=computeAnalysis(d);AC.set(d.id,a);return a}
 function computeAnalysis(d,fresh){
@@ -2992,14 +3017,11 @@ function computeAnalysis(d,fresh){
     const dt=(A.t[hi]-A.t[lo])/60;if(dt>=.5&&A.pres[lo]!=null&&A.pres[hi]!=null){const am=(A.amb[lo]+A.amb[hi])/2/1.01325;A.sacR[i]=Math.max(0,(A.pres[lo]-A.pres[hi])/dt/am)}}}
   A.vol=(gases[0]&&gases[0].vol>0)?gases[0].vol:null;
   {const pv0=A.pres.find(v=>v!=null),pv1=[...A.pres].reverse().find(v=>v!=null);A.gasP=pv0!=null?{p0:pv0,p1:pv1,used:Math.max(0,pv0-pv1)}:null}
-  let maxAsc=0,maxDesc=0,dS=0,dT=0,aS=0,aT=0,maxDens=0;
-  for(let i=1;i<n;i++){const dt=A.t[i]-A.t[i-1],v=A.vs[i];
-    if(v==null)continue;
-    if(-v>maxAsc)maxAsc=-v;
-    if(v>maxDesc)maxDesc=v;if(v>3){dS+=v*dt;dT+=dt}if(v<-3){aS+=-v*dt;aT+=dt}}
+  let maxDens=0;
   for(let i=0;i<n;i++)if(A.dens[i]>maxDens)maxDens=A.dens[i];
   A.ascent=ascentWarnings(A.t,A.vs,A.depth);
-  A.rate={maxDesc,avgDesc:dT?dS/dT:null,avgAsc:aT?aS/aT:null,maxDens:noDens?null:maxDens};
+  const maxAsc=A.ascent.maximum;
+  A.rate={avgAsc:A.ascent.average,maxDens:noDens?null:maxDens};
   let last8=-1;for(let i=0;i<n;i++)if(A.depth[i]>8)last8=i;
   let ss=null;
   if(maxDepth>9&&last8>=0){ss=0;for(let i=last8+1;i<n;i++)if(A.depth[i]>=3&&A.depth[i]<=6.5)ss+=A.t[i]-A.t[i-1]}
@@ -4054,7 +4076,7 @@ const METD={
  sgf:{name:'Surface GF',hint:'Surface GF estimates how close your most loaded tissue would be to the model’s limit if you surfaced at that moment. It can exceed 100% during a dive.\n\nAt the end of the dive, compare it with the amber line for GF high. The red line marks the model’s limit of 100%. GF99 shows loading at your actual depth.',short:'Surface GF',col:'var(--accent)',type:'line',dec:0,
    arr:a=>a.sgf.map(v=>clamp(v,TFL,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100%'},{v:a.gfHi,cls:'tl-a',lab:Math.round(a.gfHi)+'%'}],
    range:(a,v)=>[Math.min(0,Math.floor(Math.min(...v)/10)*10),Math.max(110,Math.ceil(a.maxSGF/10)*10+10)],txt:(a,i)=>Math.round(clamp(a.sgf[i],-99,999))+'%'},
- vs:{name:'Ascent and descent rate',get hint(){return `The readout and summaries use the filtered line.\n\n${ascentHelp()}`},short:'Rate',col:'var(--accent)',type:'div',dec:0,
+ vs:{name:'Ascent and descent rate',get hint(){return `The readout follows the filtered line.\n\n${ascentHelp()}`},short:'Rate',col:'var(--accent)',type:'div',dec:0,
    arr:a=>a.vs.map(v=>v==null?null:-dv(v)),unit:()=>du()+'/min',
    lines:()=>ascentRules.map((r,k)=>({v:dv(r.speed),cls:k?'tl-r':'tl-a'})),
    range:(_,v)=>{const up=Math.max(dv(14),Math.max(...v)*1.12),dn=Math.max(dv(8),-Math.min(...v)*1.12);return[-dn,up]},
@@ -4110,8 +4132,7 @@ function metChart(an,k,H=156){
     // Split straight segments at zero and warning boundaries in data coordinates.
     // SVG gradients can shift when the viewport changes during pinch zoom.
     const paths=['','','',''],colors=['#477BCE','var(--accent)',...ascentRules.map(r=>r.color)];
-    const levels=new Uint8Array(n);
-    for(const r of an.ascent.runs)levels.fill(r.level,r.start+1,r.end+1);
+    const levels=an.ascent.levels;
     const point=(t,y)=>X(t/60).toFixed(3)+','+Y(y).toFixed(3);
     let prev=-1,rawPath='';
     for(let i=1;i<n;i++){
@@ -4145,7 +4166,7 @@ function metChart(an,k,H=156){
   const dmx=an.maxDepth||1,dy=i=>(Tp+an.depth[i]/dmx*(H-Tp-B)).toFixed(1),dl=idx.map(i=>X(an.t[i]/60).toFixed(1)+','+dy(i)).join(' ');
   const bgd=raw?'':`<polyline class="bgdl" points="${dl}"/>`;
   ls.forEach(l=>{g+=`<line class="thr ${l.cls}" x1="${PL}" x2="${PW-PR}" y1="${Y(l.v)}" y2="${Y(l.v)}"/>`});
-  return `<div class="mc"><div class="mc-h"><span>${v2?'<span style="color:'+m.col+'">T1</span> <span style="color:'+m.col2+'">T2</span>':m.name}${m.hint?helpQ(m.name,m.hint):''}</span>${k==='vs'?'<time class="rate-time"></time>':''}<b data-mv="${k}"></b>${plotExpand}</div>
+  return `<div class="mc"><div class="mc-h"><span>${v2?'<span style="color:'+m.col+'">T1</span> <span style="color:'+m.col2+'">T2</span>':m.name}${m.hint?helpQ(m.name,m.hint):''}</span>${k==='vs'?'<time class="rate-time">0:00</time>':''}<b data-mv="${k}"></b>${plotExpand}</div>
 <svg class="chart" id="mc-${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${bgd}${body}<g class="ylab">${lab}</g>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="4"/></g></svg>${raw?'<div class="legend rate-key"><span><i></i>Filtered</span><span><i></i><em>Raw</em></span></div>':''}</div>`;
 }
@@ -4184,12 +4205,12 @@ function rateCard(an){
   const bm=Math.max(...bins)||1,tot=bins.reduce((a,b)=>a+b,0)||1;
   const hist=bins.map(b=>`<div class="tc"><b>${unitSm(fMin(b/60))}</b><em>${Math.round(b/tot*100)}%</em><i><u style="height:${(b/bm*100).toFixed(1)}%"></u></i></div>`).join('')
     +`<div class="tcax" style="grid-column:1/-1">${Array.from({length:nb+1},(_,k)=>`<span style="left:calc(${k}*(100% + 6px)/${nb} - 3px)">${Math.round(k*st)}</span>`).join('')}</div>`;   // the depths at the bands' edges, like an axis   // one column per depth band: the chart keeps its height however deep the dive
-  const cells=[['Avg ascent',R.avgAsc?fD(R.avgAsc,1)+'/min':'–'],['Fastest ascent',an.maxAsc?rateText(an.maxAsc):'–',an.ascent.tone],['Avg descent',R.avgDesc?fD(R.avgDesc,1)+'/min':'–'],['Fastest descent',R.maxDesc>0?rateText(R.maxDesc):'–']];
+  const cells=[['Avg ascent',R.avgAsc?rateText(R.avgAsc):'–',ascentTone(R.avgAsc)],['Fastest ascent',an.maxAsc?rateText(an.maxAsc):'–',an.ascent.tone]];
   return `<div class="card">
 <div class="mc-h" style="margin:10px 0 6px"><span>Phases of the dive<button class="lnk" data-act="phases" data-v="${fMin(sum('d')/60)}|${fMin(sum('l')/60)}|${fMin(sum('a')/60)}" aria-label="About the phases of the dive">?</button></span></div>
 <svg class="phase" viewBox="0 0 ${W} 16" preserveAspectRatio="none" role="img" aria-label="Descent, level, and ascent phases">${ph}</svg>
 <div class="st3 two" style="margin-top:12px">${cells.map(c=>stBox(c[1],c[0],c[2])).join('')}</div>
-<div class="muted small" style="margin:16px 0 6px">Time at depth (${du()})</div><div class="tcol" style="grid-template-columns:repeat(${nb},1fr)">${hist}</div></div>`;
+<div class="rate-depth"><div class="muted small" style="margin:16px 0 6px">Time at depth (${du()})</div><div class="tcol" style="grid-template-columns:repeat(${nb},1fr)">${hist}</div></div></div>`;
 }
 
 /* A short note inside the tissue card when earlier dives are still carrying gas into this one */
@@ -4603,7 +4624,10 @@ function cursorAt(an,i,curs,mvs){   // the line across every chart, and the figu
         ci.setAttribute('cy',tp+(1-(clamp(v,mn,mx)-mn)/(mx-mn))*(H-tp-bt))}});
     mvs.forEach(e=>{
       const m=METD[e.dataset.mv];if(m)e.textContent=m.txt(an,i);
-      if(e.dataset.mv==='vs')e.previousElementSibling.textContent=an.rateTime[i]==null?'':mmss(Math.round(an.rateTime[i]))
+      if(e.dataset.mv==='vs'){
+        e.previousElementSibling.textContent=an.rateTime[i]==null?'':mmss(Math.round(an.rateTime[i]));
+        e.dataset.tone=ascentRules[an.ascent.levels[i]-1]?.tone||''
+      }
     });
 }
 /* When a dive is opened its profile is traced from the start of the dive to the end, at an even, unhurried pace: a dot runs along
@@ -4631,6 +4655,12 @@ function fitSlate(d,root=$('#app')){   // before anything is shown: grow or shri
      still sliding, scaling, or scrolled from the one before does not change; sizes on screen are taken back to that scale */
   const k=sl.getBoundingClientRect().height/sl.offsetHeight||1,top=()=>{let y=0;for(let e=sl;e;e=e.offsetParent)y+=e.offsetTop;return y},bottom=()=>top()+sl.offsetHeight,hOf=e=>e.getBoundingClientRect().height/k,wOf=e=>e.getBoundingClientRect().width/k;
   const floor=slateFloor();
+  // On short screens keep the rate plot readable and move the histogram
+  // below the slate only when both cannot fit above the navigation bar.
+  const ratePlot=$('#mc-vs',sl),hist=$('.rate-depth',sl);
+  if(ratePlot&&hist&&floor-bottom()+hOf(ratePlot)<108){
+    hist.classList.add('card');sl.after(hist)
+  }
   const tis=$('#tissue',sl);
   if(tis&&an){const gap=floor-bottom();   // Deco: the room left goes to the tissue grid and the bars, so there is more to read
     if(Math.abs(gap)>1){const cv=$('#heat',tis),tb=$('svg.tbars',tis),hg=Math.min(gap*.6,200),bg=Math.min(gap-hg,160);   // short of room, they shrink instead, so the slate never runs under the tab bar
@@ -4642,7 +4672,7 @@ function fitSlate(d,root=$('#app')){   // before anything is shown: grow or shri
     const pc=$('#pc',sl);
     if(pc){const s=hOf(pc)/PH||1,h=Math.round(clamp(PH+gap/s,120,Math.max(120,Math.min(900,floor/s))));   // never taller than the screen has room forif(h===PH)break;
       PH=h;pc.outerHTML=profChart(an,d)}
-    else{const cs=$$('.mc svg.chart',sl);if(!cs.length)break;const s=hOf(cs[0])/SLH||1,h=Math.round(clamp(SLH+gap/s/cs.length,80,Math.max(80,Math.min(400,floor/s/cs.length))));if(h===SLH)break;
+    else{const cs=$$('.mc svg.chart',sl);if(!cs.length)break;const s=hOf(cs[0])/SLH||1,h=Math.round(clamp(SLH+gap/s/cs.length,80,Math.max(80,ratePlot?floor/s:Math.min(400,floor/s/cs.length))));if(h===SLH)break;
       SLH=h;cs.forEach(c=>{c.closest('.mc').outerHTML=metChart(an,c.dataset.k,SLH)})}
   }
   const sc=$('.mc svg.chart',sl),px=sc&&hOf(sc);   // the charts below are drawn as tall on screen as the slate's
@@ -6558,7 +6588,7 @@ function viewDives(){
 function stars(n){return '★'.repeat(n||0)+'☆'.repeat(5-(n||0))}
 const unitSm=v=>{v=String(v);return /^\d+[dhm]( \d+[hm])?$/.test(v)?v.replace(/(\d)([dhm])/g,'$1<small>$2</small>'):v.replace(/^([<>~]?[\d.,]+) ([^\d\s\/<&][^<\d]*)$/,'$1<small>$2</small>')};   // a figure's unit set small beside it, so the two fit on one line
 /* a figure in a box; one past a caution level opens what it means in the glossary */
-const WARNGL={'Surface GF':'gl-sgf','Decompression':'gl-deco','Fastest ascent':'gl-asc','Peak ppO₂':'gl-ppo2','Oxygen clock':'gl-cns','Safety stop':'gl-ss','Peak density':'gl-dens'};
+const WARNGL={'Avg ascent':'gl-asc','Surface GF':'gl-sgf','Decompression':'gl-deco','Fastest ascent':'gl-asc','Peak ppO₂':'gl-ppo2','Oxygen clock':'gl-cns','Safety stop':'gl-ss','Peak density':'gl-dens'};
 /* how the dive began: its word, and a small drawing of it for the overview */
 const ENTRYW={boat:'Boat',shore:'Shore',cave:'Cave'};
 const ENTRYWV='<path d="M2 18.5c1.7-1 3.3-1 5 0s3.3 1 5 0 3.3-1 5 0 3.3 1 5 0"/>';
