@@ -1583,6 +1583,18 @@ footer{margin-top:22px;font-size:0.75rem;color:var(--muted);text-align:center;li
   .panel.summary .heat th.day b,.panel.summary .heat .cell{font-size:.9375rem}
   .panel.summary .heat td.name b{font-size:1rem}
 }
+
+#linkPage{text-align:center}
+#linkPage p{text-align:center;text-wrap:pretty}
+#linkPage button,#linkPage input{display:block;width:100%;box-sizing:border-box;border:0;border-radius:999px;font:inherit;font-size:1rem;text-align:center;padding:12px;margin-top:8px;color:var(--mark);background:var(--wash)}
+#linkPage button{cursor:pointer;font-size:.90625rem;font-weight:650}
+#linkPage .primary{background:var(--mark);color:var(--surface)}
+#linkPage [hidden]{display:none}
+#linkPage input{font-family:monospace;letter-spacing:.06em}
+#linkPage button:disabled{opacity:.55}
+#linkPage #linkStatus{color:var(--mark);font-weight:600;margin:12px 0}
+#linkQr svg{width:min(196px,100%);height:auto;border-radius:14px}
+#linkTicket{font:600 1rem monospace;color:var(--mark);letter-spacing:.06em;display:block;margin:4px auto 12px}
 </style>
 </head>
 <body>
@@ -1701,6 +1713,7 @@ if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &
     <div class="setrow"><span>Map controls</span><div class="seg" role="group" aria-label="Map controls"><button data-pref="finger" data-value="spin">Default</button><button data-pref="finger" data-value="pan">Pan</button></div></div>
     <div class="setrow"><span>Theme</span><div class="swatches" role="group" aria-label="Theme"><button data-pref="accent" data-value="blue" aria-label="Blue" style="--sw:var(--snow)"></button><button data-pref="accent" data-value="evergreen" aria-label="Evergreen" style="--sw:#1f8a5b"></button><button data-pref="accent" data-value="alpenglow" aria-label="Alpenglow" style="--sw:#d6456b"></button><button data-pref="accent" data-value="sunrise" aria-label="Sunrise" style="--sw:#e0752a"></button><button data-pref="accent" data-value="teal" aria-label="Glacier teal" style="--sw:#1697a6"></button><button data-pref="accent" data-value="violet" aria-label="Violet" style="--sw:#7a52d6"></button></div></div>
   </div>
+  <div class="gnav"><button data-page-to="link"><b>Link devices</b><span id="linkSummary">Sync favorites across devices</span></button></div>
   <h4 class="ghead">Coverage</h4>
   <div class="gnav">
     <button data-page-to="where"><b>Coverage map</b><span id="whereSum">A map of every region</span></button>
@@ -1720,6 +1733,22 @@ if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &
     <p>Roads and lifts: Caltrans for road conditions, and each resort's own lift, trail and snow report. Resort and pass names belong to their owners; this app is not affiliated with any of them.</p>
     <p>Tests: NOAA GHCN-Daily and CoCoRaHS hand measurements, USDA SNOTEL sensors, California Data Exchange Center snow pillows, British Columbia's snow stations, and model archives from Open-Meteo.</p>
     <p>The fifty classic descents are the lines of <i>Fifty Classic Ski Descents of North America</i> by Chris Davenport, Art Burrows and Penn Newhard (2010).</p></details>
+  </div>
+  <div class="gpage" id="linkPage" data-page="link" data-title="Link devices" hidden>
+    <p>Sync your favorites and their order through Supabase. Your other settings stay on this device.</p>
+    <p role="status" id="linkStatus"></p>
+    <div id="linkOffer" hidden>
+      <div id="linkQr"></div><output id="linkTicket"></output>
+      <p>Scan with your other device, or enter this code in Link devices. It works once for five minutes.</p>
+    </div>
+    <button id="linkCreate" class="primary">Show pairing code</button>
+    <form id="linkForm">
+      <h5>Have a code?</h5>
+      <input id="linkInput" placeholder="Pairing code" aria-label="Pairing code" autocomplete="off" maxlength="24" spellcheck="false">
+      <p id="linkConfirm" hidden>Only use a code from your own device. Both devices will share a merged list.</p>
+      <button id="linkJoin" type="submit">Link and merge favorites</button>
+    </form>
+    <button id="linkLeave" hidden>Unlink this device</button>
   </div>
   <div class="gpage" id="where" data-page="where" data-title="Coverage map" hidden><div id="whereBody"></div></div>
   <div class="gpage" id="classics" data-page="classics" data-title="Fifty classic descents" hidden><div id="classicsBody"></div></div>
@@ -1915,6 +1944,9 @@ Given the measured water, it misses the snowfall by <b>1.66 in</b> on average, a
   </div>
 </div></dialog>
 <script>
+// Pairing tickets travel in the fragment only. Never treat one as a mountain.
+const pairingTicket = /^#link=([a-f0-9]{16})$/.exec(location.hash)?.[1];
+if (pairingTicket) history.replaceState(null, "", location.pathname + location.search);
 const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seamless: "ICON", gem_seamless: "GEM"};
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
@@ -5303,6 +5335,7 @@ function guidePage(name) {
   $("guideBack").hidden = name === "root";
   $("guideBody").scrollTop = 0;
   if (name === "where") renderWhere();
+  if (name === "link") window.snowLink?.refresh();
   // The test tables are read when their page is first opened, not at launch.
   if (name === "score" && !guidePage.scored) {
     guidePage.scored = true;
@@ -6432,6 +6465,10 @@ function renderScore(card) {
 function toggleFavorite(key) {
   prefs.favorites = isFavorite(key) ? favorites().filter((k) => k !== key) : [...favorites(), key];
   savePrefs();
+  window.snowLink?.refresh();
+  redrawFavorites();
+}
+function redrawFavorites() {
   if (region === FAVORITES && !here().length) {
     region = place(); regionMiss = null;
     try { localStorage.setItem(REGION_KEY, region); } catch (error) { /* private browsing: the choice lasts for this visit */ }
@@ -6697,6 +6734,7 @@ function putInOrder(keys) {
   places.forEach((n, i) => { list[n] = keys[i]; });
   prefs.favorites = list;
   savePrefs();
+  window.snowLink?.refresh();
   HOME = here()[0].key;
   for (const draw of [renderHeadline, renderHeat, renderDetail]) {
     try { draw(); } catch (error) { console.error(error); }
@@ -7060,5 +7098,7 @@ openSavedFirst().then(async () => {
   reveal();
 });
 </script>
+<script src="../cabin/qrcode.js" defer></script>
+<script src="./favorites.js" defer></script>
 </body>
 </html>

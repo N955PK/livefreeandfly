@@ -1,0 +1,171 @@
+// Only apply changes since the last successful sync. A stale offline list must
+// neither resurrect a removed mountain nor overwrite another device's sort.
+function mergeFavorites(base, local, remote) {
+  const kept = base.filter(k => local.includes(k));
+  const moved = local.filter(k => base.includes(k));
+  const result = remote.filter(k => !base.includes(k) || local.includes(k));
+  if (kept.some((k, i) => k !== moved[i])) {
+    const ordered = moved.filter(k => result.includes(k));
+    let i = 0;
+    result.forEach((k, j) => { if (base.includes(k)) result[j] = ordered[i++]; });
+  }
+  return result.concat(local.filter(k => !base.includes(k) && !result.includes(k)));
+}
+
+if (typeof window === "undefined") module.exports = mergeFavorites;
+else (() => {
+  const key = "turbo-snow.link";
+  const read = () => JSON.parse(remembered(key) || "null");
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const input = $("linkInput"), status = $("linkStatus");
+  const format = code => code.toUpperCase().match(/.{1,4}/g).join(" ");
+  let busy = false, queued = false, ticket = "", timer;
+  function display(message) {
+    const state = read();
+    const count = state?.count || 0;
+    const summary = count > 1 ? "Linked on " + count + " devices" : state?.pending ? "Waiting for another device" :
+      state ? "Only this device is linked" : "Sync favorites across devices";
+    $("linkSummary").textContent = summary;
+    status.textContent = message || (state ? summary : "");
+    $("linkOffer").hidden = !ticket;
+    $("linkForm").hidden = !!state;
+    $("linkCreate").hidden = !!ticket || (!state && !!input.value);
+    $("linkConfirm").hidden = !input.value;
+    $("linkLeave").hidden = !state;
+    $("linkLeave").textContent = state?.pending ? "Cancel pairing" : "Unlink this device";
+    for (const el of $("linkPage").querySelectorAll("button,input")) el.disabled = busy;
+  }
+  function offer(code) {
+    ticket = code;
+    $("linkTicket").textContent = format(code);
+    $("linkQr").replaceChildren();
+    if (!window.qrcode) return;
+    const qr = qrcode(0, "M");
+    qr.addData(location.origin + "/snow/#link=" + code);
+    qr.make();
+    $("linkQr").innerHTML = qr.createSvgTag(5);
+  }
+  async function rpc(action, device, args = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    try {
+      const response = await fetch("https://lzbvkrqdrizgnwpbname.supabase.co/rest/v1/rpc/snow_favorites", {
+        method: "POST", signal: controller.signal, referrerPolicy: "no-referrer",
+        headers: {"Content-Type":"application/json", apikey:"sb_publishable_AfcKk4cO5zTDNSsZThrRHA_kLq8YzYa"},
+        body: JSON.stringify({action, device, ...args})
+      });
+      if (!response.ok) throw Error("Sync unavailable");
+      return await response.json();
+    } finally { clearTimeout(timeout); }
+  }
+  function apply(items) {
+    if (same(items, favorites())) return;
+    prefs.favorites = items;
+    savePrefs();
+    if (!rendered) return;
+    if (region === FAVORITES && knownFavorites().length) {
+      loadFavorites().then(() => { if (region === FAVORITES) redrawFavorites(); });
+    } else redrawFavorites();
+  }
+  async function run(action = "read", code) {
+    if (busy) { queued = true; return; }
+    let state = read();
+    if (action === "read" && (!state || document.hidden)) return;
+    if (action === "join" && state) return;
+    if (!navigator.onLine && action !== "read") return display("Connect to the internet and try again.");
+    const initial = [...favorites()];
+    let message;
+    busy = true;
+    display(action === "read" ? status.textContent : "Connecting…");
+    try {
+      if (!state) {
+        if (!["join","invite"].includes(action)) return;
+        const device = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,"0")).join("");
+        // Persist before sending so a lost response can be recovered by reading.
+        state = {device, base:initial, pending:true};
+        localStorage.setItem(key, JSON.stringify(state));
+      }
+      const {device} = state;
+      let remote = await rpc(action, device, {code, ...(["join","invite"].includes(action) ? {items:initial} : {})});
+      if (read()?.device !== device) return;
+      if (remote.left || remote.error) {
+        if (remote.error !== "limit" || !state.count) localStorage.removeItem(key);
+        ticket = "";
+        message = remote.left ? "Disconnected. Your favorites are still here." :
+          remote.error === "code" ? "That code is invalid or expired. Try a new code." :
+          remote.error === "limit" ? "Too many devices or pairing attempts. Try again later." : "Link expired. Your favorites are still here.";
+        return;
+      }
+      if (action === "join") input.value = "";
+      if (remote.code) offer(remote.code);
+      if (!remote.active) ticket = "";
+      // Compare and swap. A competing edit returns the new list for another merge.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const before = [...favorites()];
+        const next = mergeFavorites(state.base, before, remote.items);
+        if (!same(next, remote.items)) {
+          const reply = await rpc("save", device, {items:next, version:remote.version});
+          if (read()?.device !== device) return;
+          if (reply.error) { queued = true; return; }
+          if (!reply.saved) { remote = reply; continue; }
+        }
+        const latest = mergeFavorites(before, favorites(), next);
+        state = {device, base:next, count:remote.count, pending:remote.pending};
+        localStorage.setItem(key, JSON.stringify(state));
+        apply(latest);
+        if (!same(latest, next)) queued = true;
+        return;
+      }
+      queued = true;
+    } catch {
+      message = !read() ? "Allow site storage to link devices." :
+        action === "leave" ? "Couldn’t disconnect. Reconnect and try again." :
+        "Sync paused. Your favorites are saved here. We’ll retry automatically.";
+    } finally {
+      busy = false;
+      display(message);
+      clearTimeout(timer);
+      if (read()) timer = setTimeout(() => run(), queued ? 150 : ticket ? 3000 : 30000);
+      queued = false;
+    }
+  }
+  const refresh = () => run();
+  window.snowLink = {refresh};
+  $("linkCreate").onclick = () => run("invite");
+  $("linkLeave").onclick = () => {
+    if (read()?.pending || confirm("Unlink this device? Your favorites will stay on this device.")) run("leave");
+  };
+  input.oninput = () => display();
+  $("linkForm").onsubmit = e => {
+    e.preventDefault();
+    const code = input.value.replace(/\s/g, "").toLowerCase();
+    if (!/^[0-9a-f]{16}$/.test(code)) return display("Enter the 16 characters from your other device.");
+    run("join", code);
+  };
+  addEventListener("online", refresh);
+  addEventListener("pageshow", e => { if (e.persisted) refresh(); });
+  document.addEventListener("visibilitychange", refresh);
+  addEventListener("storage", e => {
+    if (e.key === key) {
+      ticket = "";
+      display();
+      clearTimeout(timer);
+      if (read()) timer = setTimeout(refresh, 30000);
+    }
+    if (e.key === PREFS_KEY && e.newValue) {
+      const items = JSON.parse(e.newValue).favorites;
+      if (Array.isArray(items) && !same(items, favorites())) {
+        prefs.favorites = items;
+        if (rendered) redrawFavorites();
+      }
+    }
+  });
+  if (pairingTicket && !read()) {
+    input.value = format(pairingTicket);
+    markHeader();
+    guidePage("link");
+    $("settingsSheet").showModal();
+  }
+  display();
+  refresh();
+})();
