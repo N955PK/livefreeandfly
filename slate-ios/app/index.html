@@ -486,8 +486,6 @@ details.fold>.foldbody{padding:0 16px 14px}
 .mc-h em{font-style:normal;font-weight:600;opacity:.8}
 .mc-h b{color:var(--ink);font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chart .zero{stroke:var(--ink2);opacity:.5}
-.chart .m-up{fill:var(--accent);opacity:.38}.chart .m-dn{fill:var(--ink2);opacity:.22}   /* rising in the accent, sinking in grey */
-.chart .m-hot{fill:none;stroke:var(--coral);stroke-width:2.6;stroke-linejoin:round}
 .chart .m-line{fill:none;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round}
 .chart .tl-r{stroke:var(--coral)}.chart .tl-a{stroke:var(--amber)}
 svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(--wash);overflow:hidden}
@@ -2828,10 +2826,15 @@ function computeAnalysis(d,fresh){
   }
   let dsum=0;for(let i=1;i<n;i++)dsum+=(A.depth[i]+A.depth[i-1])/2*(A.t[i]-A.t[i-1]);
   const total=A.t[n-1]-A.t[0];
-  // vertical speed over a centred window of about twenty seconds, positive going down
-  A.vs=new Array(n).fill(0);
-  {let lo=0,hi=0;for(let i=0;i<n;i++){while(lo<i&&A.t[lo]<A.t[i]-10)lo++;if(hi<i)hi=i;while(hi<n-1&&A.t[hi]<A.t[i]+10)hi++;
-    const dt=A.t[hi]-A.t[lo];A.vs[i]=dt>0?(A.depth[hi]-A.depth[lo])/(dt/60):0}}
+  // Rate i covers samples i-1 to i. Positive means descending.
+  A.vs=new Array(n).fill(null);
+  A.rateTime=new Array(n).fill(null);
+  for(let i=1;i<n;i++){
+    const dt=A.t[i]-A.t[i-1];
+    if(dt<=0)continue;
+    A.vs[i]=(A.depth[i]-A.depth[i-1])*60/dt;
+    A.rateTime[i]=A.t[i-1]+dt/2
+  }
   A.avgd=new Array(n);{let ar=0;for(let i=0;i<n;i++){if(i>0)ar+=(A.depth[i]+A.depth[i-1])/2*(A.t[i]-A.t[i-1]);A.avgd[i]=A.t[i]>0?ar/A.t[i]:A.depth[i]}}
   // breathing rate from the tank pressure: bar used per minute at surface pressure, over about a minute and a half
   A.sacR=new Array(n).fill(null);
@@ -2839,16 +2842,13 @@ function computeAnalysis(d,fresh){
     const dt=(A.t[hi]-A.t[lo])/60;if(dt>=.5&&A.pres[lo]!=null&&A.pres[hi]!=null){const am=(A.amb[lo]+A.amb[hi])/2/1.01325;A.sacR[i]=Math.max(0,(A.pres[lo]-A.pres[hi])/dt/am)}}}
   A.vol=(gases[0]&&gases[0].vol>0)?gases[0].vol:null;
   {const pv0=A.pres.find(v=>v!=null),pv1=[...A.pres].reverse().find(v=>v!=null);A.gasP=pv0!=null?{p0:pv0,p1:pv1,used:Math.max(0,pv0-pv1)}:null}
-  let maxDesc=0,dS=0,dT=0,aS=0,aT=0,overSec=0,maxDens=0;
+  let maxAsc=0,maxDesc=0,dS=0,dT=0,aS=0,aT=0,overSec=0,maxDens=0;
   for(let i=1;i<n;i++){const dt=A.t[i]-A.t[i-1],v=A.vs[i];
-    if(v>maxDesc)maxDesc=v;if(v>3){dS+=v*dt;dT+=dt}if(v<-3){aS+=-v*dt;aT+=dt}if(-v>10&&A.depth[i]>=1)overSec+=dt}
+    if(v==null)continue;
+    if(-v>maxAsc)maxAsc=-v;
+    if(v>maxDesc)maxDesc=v;if(v>3){dS+=v*dt;dT+=dt}if(v<-3){aS+=-v*dt;aT+=dt}if(-v>10)overSec+=dt}
   for(let i=0;i<n;i++)if(A.dens[i]>maxDens)maxDens=A.dens[i];
   A.rate={maxDesc,avgDesc:dT?dS/dT:null,avgAsc:aT?aS/aT:null,overSec,maxDens:noDens?null:maxDens};
-  let j=0,maxAsc=0;
-  for(let i=0;i<n;i++){
-    while(j+1<i&&A.t[i]-A.t[j+1]>=20)j++;
-    if(i>0&&A.t[i]-A.t[j]>=20&&A.depth[i]>=1){const rt=(A.depth[j]-A.depth[i])/((A.t[i]-A.t[j])/60);if(rt>maxAsc)maxAsc=rt}
-  }
   let last8=-1;for(let i=0;i<n;i++)if(A.depth[i]>8)last8=i;
   let ss=null;
   if(maxDepth>9&&last8>=0){ss=0;for(let i=last8+1;i<n;i++)if(A.depth[i]>=3&&A.depth[i]<=6.5)ss+=A.t[i]-A.t[i-1]}
@@ -3872,7 +3872,7 @@ function profChart(an,d,layout){
   for(let v=0;v<=topD+1e-9;v+=stepD){const y=Y(dIn(v));g+=`<line class="${v?'faint':''}" x1="${PL}" x2="${width-PR}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}"/>`;lab+=`<text x="${PL+4}" y="${(y-4).toFixed(1)}">${Math.round(v)}${v?'':' '+du()}</text>`}
   const sT=nice(last-first,6);
   for(let t=Math.ceil(first/sT)*sT;t<=last+1e-9;t+=sT){const x=X(t);g+=`<line class="tk" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H-B}" y2="${H-B+4}"/>${x<width-PR-30?`<text x="${x.toFixed(1)}" y="${H-5}" text-anchor="middle">${Math.round(t)}</text>`:''}`}
-  const stride=Math.max(1,Math.ceil(n/700)),idx=[];for(let i=0;i<n;i+=stride)idx.push(i);if(idx[idx.length-1]!==n-1)idx.push(n-1);
+  const idx=an.t.map((_,i)=>i);
   const pt=(i,ar)=>X(an.t[i]/60).toFixed(1)+','+Y(ar[i]).toFixed(1);
   const line=idx.map(i=>pt(i,an.depth)).join(' ');
   const area=`${X(0)},${Y(0)} ${line} ${X(tm).toFixed(1)},${Y(0)}`;
@@ -3882,7 +3882,7 @@ function profChart(an,d,layout){
   for(let i=0;i<n;i++){if(an.ppo2[i]>(an.gi[i]===0?1.4:1.63))run.push(pt(i,an.depth));else flush()}flush();
   let fast='',fr=[];
   const fl=()=>{if(fr.length>1)fast+=`<polyline class="fast" points="${fr.join(' ')}"/>`;fr=[]};
-  for(let i=0;i<n;i++){if(-an.vs[i]>10&&an.depth[i]>=1)fr.push(pt(i,an.depth));else fl()}fl();
+  for(let i=1;i<n;i++){if(-an.vs[i]>10){if(!fr.length)fr.push(pt(i-1,an.depth));fr.push(pt(i,an.depth))}else fl()}fl();
   let gs='';for(let i=1;i<n;i++)if(an.gi[i]!==an.gi[i-1]||an.oc[i]!==an.oc[i-1]){const x=X(an.t[i]/60).toFixed(1),w=an.oc[i]?'OC ':an.oc[i-1]?'CC ':'';gs+=`<g class="gs"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H-B}"/><text x="${(+x+4)}" y="${Tp+11}">${esc(w+(an.gnames[an.gi[i]]||''))}</text></g>`}
   const iso=isoLines(an,X,Y);
   const km=an.depth.indexOf(an.maxDepth),kx=X(an.t[km]/60),mark=`<g class="maxm"><circle cx="${kx.toFixed(1)}" cy="${Y(an.maxDepth).toFixed(1)}" r="3.6"/><text x="${clamp(kx,PL+28,width-PR-28).toFixed(1)}" y="${(Y(an.maxDepth)+(Y(an.maxDepth)+22<H-B?18:-9)).toFixed(1)}" text-anchor="middle">${fD(an.maxDepth,1)}</text></g>`;
@@ -3902,11 +3902,11 @@ const METD={
  sgf:{name:'Surface GF',hint:'Surface GF estimates how close your most loaded tissue would be to the model’s limit if you surfaced at that moment. It can exceed 100% during a dive.\n\nAt the end of the dive, compare it with the amber line for GF high. The red line marks the model’s limit of 100%. GF99 shows loading at your actual depth.',short:'Surface GF',col:'var(--accent)',type:'line',dec:0,
    arr:a=>a.sgf.map(v=>clamp(v,TFL,999)),unit:()=>'%',lines:a=>[{v:100,cls:'tl-r',lab:'100%'},{v:a.gfHi,cls:'tl-a',lab:Math.round(a.gfHi)+'%'}],
    range:(a,v)=>[Math.min(0,Math.floor(Math.min(...v)/10)*10),Math.max(110,Math.ceil(a.maxSGF/10)*10+10)],txt:(a,i)=>Math.round(clamp(a.sgf[i],-99,999))+'%'},
- vs:{name:'Ascent and descent rate',get hint(){return `The chart shows how fast you ascended and descended. The red line marks an ascent rate of ${fD(10,0)}/min.`},short:'Rate',col:'var(--accent)',type:'div',dec:0,
-   arr:a=>a.vs.map(v=>-dv(v)),unit:()=>du()+'/min',
+ vs:{name:'Ascent and descent rate',get hint(){return `Each point shows the rate between two consecutive depth readings, plotted halfway between them. The red line marks an ascent rate of ${fD(10,0)}/min.`},short:'Rate',col:'var(--accent)',type:'div',dec:0,
+   arr:a=>a.vs.map(v=>v==null?null:-dv(v)),unit:()=>du()+'/min',
    lines:()=>[{v:dv(10),cls:'tl-r',lab:'limit '+Math.round(dv(10))}],
    range:(_,v)=>{const up=Math.max(dv(14),Math.max(...v)*1.12),dn=Math.max(dv(8),-Math.min(...v)*1.12);return[-dn,up]},
-   txt:(a,i)=>{const v=a.vs[i];return Math.abs(v)<.5?'level':(v<0?'▲ ':'▼ ')+fD(Math.abs(v),1)+'/min'}},
+   txt:(a,i)=>{const v=a.vs[i];return v==null?'':v===0?'level':(v<0?'▲ ':'▼ ')+fD(Math.abs(v),1)+'/min'}},
  tmp:{name:'Water temperature',short:'Temp',col:'var(--accent)',type:'line',dec:1,avail:a=>a.tMin!=null,
    arr:a=>a.temp.map(v=>v==null?null:tv(v)),unit:()=>tu(),lines:()=>[],
    range:(_,v)=>{const f=v.filter(x=>x!=null),mn=Math.min(...f),mx=Math.max(...f),p=Math.max(1,(mx-mn)*.25);return[mn-p,mx+p]},
@@ -3943,7 +3943,7 @@ function metChart(an,k,H=156){
   const fin=v.filter(x=>x!=null&&isFinite(x));if(!fin.length)return '';
   let [mn,mx]=m.range(an,v2?v.concat(v2):v);if(mx-mn<1e-9)mx=mn+1;
   const X=t=>PL+t/tm*(PW-PL-PR),Y=y=>Tp+(1-(clamp(y,mn,mx)-mn)/(mx-mn))*(H-Tp-B);
-  const stride=Math.max(1,Math.ceil(n/700)),idx=[];for(let i=0;i<n;i+=stride)idx.push(i);if(idx[idx.length-1]!==n-1)idx.push(n-1);
+  const stride=k==='vs'?1:Math.max(1,Math.ceil(n/700)),idx=[];for(let i=0;i<n;i+=stride)idx.push(i);if(idx[idx.length-1]!==n-1)idx.push(n-1);
   const pt=i=>X(an.t[i]/60).toFixed(1)+','+Y(v[i]).toFixed(1);
   const f=x=>(+x).toFixed(m.dec);
   const ls=m.lines(an).filter(l=>l.v>=mn&&l.v<=mx).sort((a,b)=>a.v-b.v);
@@ -3954,11 +3954,16 @@ function metChart(an,k,H=156){
     if(Y(mn)-Y(0)>=15&&Y(0)-Y(mx)>=15)lab+=`<text x="${PL+4}" y="${Y(0)-4}">0</text>`}
   let body='';
   if(m.type==='div'){
-    const z=Y(0).toFixed(1);
-    const poly=(fn,cls)=>`<polygon class="${cls}" points="${X(0)},${z} ${idx.map(i=>X(an.t[i]/60).toFixed(1)+','+Y(fn(v[i])).toFixed(1)).join(' ')} ${X(tm).toFixed(1)},${z}"/>`;
-    body+=poly(x=>Math.max(x,0),'m-up')+poly(x=>Math.min(x,0),'m-dn');
-    let run=[],hot='';const fl=()=>{if(run.length>1)hot+=`<polyline class="m-hot" points="${run.join(' ')}"/>`;run=[]};
-    for(let i=0;i<n;i++){if(-an.vs[i]>10&&an.depth[i]>=1)run.push(pt(i));else fl()}fl();body+=hot;
+    // Color the same straight line on either side of zero, without bending it at crossings.
+    const zero=mx/(mx-mn);
+    body+=`<defs><linearGradient id="rateColor" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${Tp}" y2="${H-B}"><stop offset="${zero}" stop-color="var(--accent)"/><stop offset="${zero}" stop-color="#477BCE"/></linearGradient></defs>`;
+    let path='',move=true;
+    for(let i=1;i<n;i++){
+      if(v[i]==null){move=true;continue}
+      path+=(move?'M':'L')+X(an.rateTime[i]/60)+','+Y(v[i]);
+      move=false
+    }
+    body+=`<path class="m-line" stroke="url(#rateColor)" d="${path}"/>`;
   }else{
     let seg=[],d='',fill='';const b=Y(mn).toFixed(1);
     const fl=()=>{if(seg.length>1){fill+=`<polygon style="fill:${m.col};opacity:${m.type==='area'?.2:.11}" points="${seg[0].split(',')[0]},${b} ${seg.join(' ')} ${seg[seg.length-1].split(',')[0]},${b}"/>`;d+=`<polyline class="m-line" style="stroke:${m.col}" points="${seg.join(' ')}"/>`}seg=[]};
@@ -4009,7 +4014,7 @@ function rateCard(an){
   const bm=Math.max(...bins)||1,tot=bins.reduce((a,b)=>a+b,0)||1;
   const hist=bins.map(b=>`<div class="tc"><b>${unitSm(fMin(b/60))}</b><em>${Math.round(b/tot*100)}%</em><i><u style="height:${(b/bm*100).toFixed(1)}%"></u></i></div>`).join('')
     +`<div class="tcax" style="grid-column:1/-1">${Array.from({length:nb+1},(_,k)=>`<span style="left:calc(${k}*(100% + 6px)/${nb} - 3px)">${Math.round(k*st)}</span>`).join('')}</div>`;   // the depths at the bands' edges, like an axis   // one column per depth band: the chart keeps its height however deep the dive
-  const cells=[['Avg ascent',R.avgAsc?fD(R.avgAsc,1)+'/min':'–'],['Fastest ascent',an.maxAsc?fD(an.maxAsc,1)+'/min':'–',an.maxAsc>12?'bad':an.maxAsc>10?'warn':''],['Avg descent',R.avgDesc?fD(R.avgDesc,1)+'/min':'–'],['Fastest descent',R.maxDesc>.5?fD(R.maxDesc,1)+'/min':'–']];
+  const cells=[['Avg ascent',R.avgAsc?fD(R.avgAsc,1)+'/min':'–'],['Fastest ascent',an.maxAsc?fD(an.maxAsc,1)+'/min':'–',an.maxAsc>12?'bad':an.maxAsc>10?'warn':''],['Avg descent',R.avgDesc?fD(R.avgDesc,1)+'/min':'–'],['Fastest descent',R.maxDesc>0?fD(R.maxDesc,1)+'/min':'–']];
   return `<div class="card">
 <div class="mc-h" style="margin:10px 0 6px"><span>Phases of the dive<button class="lnk" data-act="phases" data-v="${fMin(sum('d')/60)}|${fMin(sum('l')/60)}|${fMin(sum('a')/60)}" aria-label="About the phases of the dive">?</button></span></div>
 <svg class="phase" viewBox="0 0 ${W} 16" preserveAspectRatio="none" role="img" aria-label="Descent, level, and ascent phases">${ph}</svg>
@@ -4185,7 +4190,9 @@ rect={left:r.left,width:r.width};RECTS.set(el,rect)}
 }
 function cursorAt(an,i,curs,mvs){   // the line across every chart, and the figures beside their names, at one moment of the dive
     curs.forEach(g=>{const sv=g.closest('svg'),first=sv.id==='pc'?+sv.dataset.first:0,last=sv.id==='pc'?+sv.dataset.last:an.t[an.t.length-1];
-      const x=PL+(an.t[i]-first)/(last-first||1)*(PW-PL-PR);g.style.display='';const ln=g.querySelector('line');ln.setAttribute('x1',x);ln.setAttribute('x2',x);
+      const time=sv.dataset.k==='vs'?an.rateTime[i]:an.t[i];
+      if(time==null){g.style.display='none';return}
+      const x=PL+(time-first)/(last-first||1)*(PW-PL-PR);g.style.display='';const ln=g.querySelector('line');ln.setAttribute('x1',x);ln.setAttribute('x2',x);
       const ci=g.querySelector('circle');ci.setAttribute('cx',x);
       if(sv.id==='pc'){const H=sv.viewBox.baseVal.height,top=16,bot=PB;ci.setAttribute('cy',top+an.depth[i]/(+sv.dataset.top)*(H-top-bot))}
       else{const m=METD[sv.dataset.k];if(!m)return;const v=m.at(an,i);
@@ -9344,7 +9351,7 @@ const glossHtml=()=>`<dt id="gl-oc-rec" data-kind="Dive types">OC Rec</dt><dd><p
 <dt id="gl-sac">Breathing rate</dt><dd><p>Breathing rate is the volume of gas you use per minute, adjusted to surface pressure. This lets you compare dives at different depths and with different tanks. You may also see this called RMV or SAC.</p> <p>Slate uses the pressure drop and tank size. If you leave the tank blank, Slate uses your default tank from Settings.</p> <p>A typical recreational range is ${fRmv(15)} to ${fRmv(20)} ${imp()?'ft³/min':'L/min'}. The Gas tab shows how your rate changed during the dive. Effort, cold, and stress can increase it.</p></dd>
 <dt id="gl-pres">Tank pressure</dt><dd><p>The chart shows readings from your tank transmitter. A steeper drop means you used gas faster, often because of depth or exertion.</p></dd>
 <dt id="gl-dens">Gas density</dt><dd><p>Gas density measures how much a liter of breathing gas weighs. It increases with depth. Adding helium lowers density.</p> <p>Dense gas takes more effort to breathe and can make it harder to clear carbon dioxide. CO₂ buildup can cause breathlessness, confusion, and panic.</p> <p>Slate marks 5.2 g/L in amber and 6.2 g/L in red.</p></dd>
-<dt id="gl-asc">Ascent and descent rate</dt><dd><p>How fast you moved up or down, averaged over about 20 seconds. Slate marks ascents faster than ${fD(10,0)}/min in amber on the depth profile.</p></dd>
+<dt id="gl-asc">Ascent and descent rate</dt><dd><p>Slate divides the change in depth between consecutive readings by the elapsed time. Slate marks ascents faster than ${fD(10,0)}/min in amber on the depth profile.</p></dd>
 <dt id="gl-avgd">Average depth</dt><dd><p>The Rates tab shows your average depth from the start of the dive to each point on the chart.</p></dd>
 <dt id="gl-diluent">Diluent</dt><dd><p>Gas added to a rebreather’s breathing loop to maintain its volume as pressure increases during descent.</p></dd>
 <dt id="gl-bailout">Bailout</dt><dd><p>An independent gas supply you can use if your primary system fails. A rebreather diver may switch to an open-circuit tank.</p></dd>
