@@ -12,7 +12,7 @@ function mergeFavorites(base, local, remote) {
   return result.concat(local.filter(k => !base.includes(k) && !result.includes(k)));
 }
 
-// On first link the inviting device sets the defaults. After that, reconcile
+// After the initial source choice, reconcile
 // each setting independently, including the preferred area for each region.
 function mergeSettings(base, local, remote) {
   const result = {...remote};
@@ -28,6 +28,9 @@ else (() => {
   const read = () => JSON.parse(remembered(key) || "null");
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const input = $("linkInput"), status = $("linkStatus");
+  const phone = matchMedia("(max-width: 720px)").matches || /iPhone|Android.+Mobile/.test(navigator.userAgent);
+  if (phone) $("linkLocalName").textContent = "This phone";
+  if (phone || pairingTicket) $("linkLocal").checked = true;
   const format = code => code.toUpperCase().match(/.{1,4}/g).join(" ");
   let busy = false, queued = false, ticket = "", timer;
   function display(message) {
@@ -119,7 +122,10 @@ else (() => {
         if (!["join","invite"].includes(action)) return;
         const device = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,"0")).join("");
         // Persist before sending so a lost response can be recovered by reading.
-        state = {device, base:initial, settings:settings(), pending:true};
+        // An empty baseline marks every local preference as an edit. Keep
+        // that intent across retries until the first versioned save succeeds.
+        const useLocal = action === "join" && $("linkLocal").checked;
+        state = {device, base:initial, settings:useLocal ? {} : settings(), pending:true};
         localStorage.setItem(key, JSON.stringify(state));
       }
       const {device} = state;

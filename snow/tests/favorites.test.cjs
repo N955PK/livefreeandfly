@@ -22,3 +22,8 @@ test("offline changes merge independently by setting and region", () => {
   assert.deepEqual(mergeSettings(base, {...base,clock:"24"}, {units:"metric",clock:"12",area_seattle:"all"}),
     {units:"metric",clock:"24",area_seattle:"all"});
 });
+test("choosing the phone publishes even default values and keeps other saved areas", () => {
+  const phone = {units:"us", clock:"12", area_seattle:"north"};
+  const desktop = {units:"metric", clock:"24", area_seattle:"all", area_hood:"all"};
+  assert.deepEqual(mergeSettings({}, phone, desktop), {...phone, area_hood:"all"});
+});
