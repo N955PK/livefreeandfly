@@ -246,6 +246,12 @@ details[open]>summary{margin-bottom:10px}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 @media (min-width:860px){.toast{bottom:24px}}
 /* charts */
+#pc.time-zoom .grid :is(.tk,text),.plprof.time-zoom>text.minute{display:none}
+svg.time-zoom :is(path,line,polyline){vector-effect:non-scaling-stroke}
+svg.time-zoom :is(circle,g.tp){transform-box:fill-box;transform-origin:center;transform:scaleX(var(--unzoom))}
+svg.time-zoom g.tp circle{transform:none}
+svg.chart.sc{touch-action:pan-y}
+.cvtrack{overflow:hidden}
 .chartwrap{position:relative;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 /* the warnings' key sits in the plot's bottom right corner, which the end of a dive near the surface leaves empty */
 .legend.plot-key{position:absolute;right:6px;bottom:calc(26 / 240 * 100% + 6px);margin:0;flex-direction:column;align-items:flex-end;gap:2px;font-size:.75rem;pointer-events:none;
@@ -4082,7 +4088,7 @@ function tissueCard(an,carry){
 ${carry||''}</div>
 <div class="tg"><div class="hwrap"><div class="hgut" style="width:${(PL/PW*100).toFixed(2)}%" aria-hidden="true">${rows}</div>
 <div class="chartwrap"><div class="heatbox" style="${fm}"><canvas id="heat" role="img" aria-label="Tissue loading through the dive, fast tissues at the top"></canvas>
-<svg class="hdepth" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg><div class="hcur" id="hcur" style="left:${(an.t[pi]/tm*100).toFixed(2)}%"></div></div>
+<svg class="hdepth" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}"/></svg><div class="hcur" id="hcur" data-time="${an.t[pi]/tm}" style="left:${(an.t[pi]/tm*100).toFixed(2)}%"></div></div>
 <div class="haxis" style="${fm}" aria-hidden="true">${ticks}<em>min</em></div></div></div>
 <div class="hleg" style="background:linear-gradient(90deg,${grad})" aria-hidden="true"><i style="left:${lp}%"></i><i class="m" style="left:${mp}%"></i></div>
 <div class="hlegl" aria-hidden="true"><span>Below surface pressure</span><span class="ya" style="left:${lp}%">Your limit</span><span class="yb" style="left:${mp}%">Hard limit</span></div></div>
@@ -4107,7 +4113,7 @@ function tissueAt(an,i,root=document){
   const lr=svg.querySelector('.tbar[data-k="'+lk+'"]');lr.classList.add('lead');
   const v=$('#tb-val',root);if(v){const y=T+(1-tnorm(row[lk],125))*H;v.setAttribute('x',(lk===0?lk*bw+3:lk*bw+bw/2).toFixed(1));v.setAttribute('text-anchor',lk===0?'start':'middle');v.setAttribute('y',Math.max(11,y-5).toFixed(1));v.textContent=Math.round(row[lk])+'%'}
   $('#tb-lbl',root).textContent='At '+mmss(an.t[i])+' · '+fD(an.depth[i]);
-  const h=$('#hcur',root);if(h)h.style.left=(an.t[i]/(an.t[an.t.length-1]||1)*100).toFixed(2)+'%';
+  const h=$('#hcur',root);if(h){h.dataset.time=an.t[i]/(an.t.at(-1)||1);h.style.left=plotScreen(h.parentElement,+h.dataset.time)*100+'%'}
 }
 const TIS={raf:0};
 function tissuePlay(){
@@ -4124,6 +4130,118 @@ function tissuePlay(){
 }
 // Share the initial touch with the page swipe handlers. Once a chart starts reading,
 // even a fast movement later in the drag stays on the chart.
+// A window into the full time axis, shared by plots with a common cursor.
+const timeWindows=new WeakMap();
+function plotTime(el,x){
+  const z=timeWindows.get(el);
+  return z?z.start+x/z.scale:x
+}
+function plotScreen(el,x){
+  const z=timeWindows.get(el);
+  return z?(x-z.start)*z.scale:x
+}
+// Retick the visible minutes, leaving space for the unit and depth labels.
+function zoomMinutes(svg,start,scale,W,H){
+  const plan=svg.matches('.plprof');
+  if(!plan&&svg.id!=='pc')return;
+  const left=plan?PLCH.left:0,right=plan?PLCH.right:0;
+  const first=plan?0:+svg.dataset.first/60,last=plan?PLCH.maxX:+svg.dataset.last/60;
+  const span=last-first,step=nice(span/scale,5);
+  const group=svg.querySelector('.zoom-minutes')||document.createElementNS(svg.namespaceURI,'g');
+  if(scale===1){group.remove();return}
+  if(!group.parentNode){group.setAttribute('class','zoom-minutes');svg.append(group)}
+  let ticks='';
+  for(let i=Math.ceil(first/step);i*step<=last;i++){
+    const t=i*step,x=left+(t-first)/span*(W-left-right),screen=(x-start*W)*scale;
+    if(screen>left+14&&screen<W-right-32)ticks+=`<text x="${x}" y="${H-6}" text-anchor="middle">${+t.toFixed(3)}</text>`
+  }
+  group.innerHTML=ticks
+}
+function zoomSVG(svg,start,scale){
+  const box=svg.viewBox.baseVal;
+  const W=+(svg.dataset.fullWidth||box.width),H=box.height;
+  svg.dataset.fullWidth=W;
+  svg.style.aspectRatio=scale===1?'':W+'/'+H;
+  svg.style.overflow=scale===1?'':'hidden';
+  svg.setAttribute('preserveAspectRatio',scale===1?'xMidYMid meet':'none');
+  svg.setAttribute('viewBox',[start*W,0,W/scale,H].join(' '));
+  svg.classList.toggle('time-zoom',scale!==1);
+  zoomMinutes(svg,start,scale,W,H);
+  // Keep the vertical labels fixed and the time labels at their original size.
+  for(const t of svg.querySelectorAll('text')){
+    const x=+t.getAttribute('x'),fixed=t.matches('.ylab text,.ax,.thl')||t.textContent==='min'||(svg.matches('.plprof')&&x<PLCH.left);
+    const dx=fixed?start*W:x*(1-1/scale);
+    if(scale===1)t.removeAttribute('transform');
+    else t.setAttribute('transform',`translate(${dx} 0) scale(${1/scale} 1)`)
+  }
+  for(const icon of svg.querySelectorAll('.ars>path,.sks>g')){
+    const original=icon.dataset.base||(icon.dataset.base=icon.getAttribute('transform'));
+    icon.setAttribute('transform',scale===1?original:original.replace(')',') scale('+(1/scale)+' 1)'))
+  }
+  svg.style.setProperty('--unzoom',1/scale)
+}
+function showTimeWindow(nodes,start,scale){
+  for(const el of nodes){
+    timeWindows.set(el,{start,scale});
+    if(el instanceof SVGSVGElement){zoomSVG(el,start,scale);continue}
+    if(el.matches('.heatbox')){
+      for(const layer of el.querySelectorAll('canvas,.hdepth')){
+        layer.style.transformOrigin='left';
+        layer.style.transform=`translateX(${-start*scale*100}%) scaleX(${scale})`
+      }
+      const cursor=el.querySelector('.hcur');
+
+      const axis=el.nextElementSibling;
+      axis.style.overflow='hidden';
+      for(const t of axis.querySelectorAll('span')){
+        const x=+(t.dataset.x??(t.dataset.x=parseFloat(t.style.left)/100)),u=(x-start)*scale;
+        t.style.left=u*100+'%';t.hidden=u<0||u>.9
+      }
+      cursor.style.left=100*plotScreen(el,+cursor.dataset.time)+'%';
+      continue
+    }
+    const days=el.matches('.cvdays')?el:el.querySelector('.cvdays');
+    days.style.overflow='hidden';
+    const n=days.children.length;
+    [...days.children].forEach((day,i)=>{
+      const a=(i/n-start)*scale,b=a+scale/n;
+      const mid=(Math.max(a,0)+Math.min(b,1))/2;
+      day.style.visibility=b<=0||a>=1||Math.min(b,1)-Math.max(a,0)<.06?'hidden':'';
+      day.style.transform=scale===1?'':`translateX(${(mid*n-i-.5)*100}%)`
+    });
+    const head=el.querySelector('#cvhead');
+    if(head&&CND.d)head.style.transform=`translateX(${4+(el.clientWidth-8)*plotScreen(el,CND.h/(CND.d.t.length-1))}px)`
+  }
+}
+const timePlots='.chartwrap svg.chart,.chartwrap .heatbox,svg.chart.sc,#pl-prof .plprof,.cfc svg,#fcbar .fcd,#cvtrack';
+function linkedPlots(el){
+  if(el.closest('#cndfc'))return $$('.cfc svg,#fcbar .fcd',el.closest('#cndfc'));
+  if(el.closest('.chartwrap'))return $$('#app .chartwrap svg.chart,#app .chartwrap .heatbox');
+  return [el]
+}
+let pinch=null;
+document.addEventListener('touchstart',e=>{
+  pinch=null;
+  if(e.touches.length!==2)return;
+  const [a,b]=e.touches,el=a.target.closest(timePlots);
+  if(!el||!el.closest('#app'))return;
+  const nodes=linkedPlots(el);
+  if(!nodes.includes(b.target.closest(timePlots)))return;
+  const r=el.getBoundingClientRect(),mid=((a.clientX+b.clientX)/2-r.left)/r.width;
+  const dist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  if(!r.width||dist<8)return;
+  if(e.cancelable)e.preventDefault();
+  pinch={nodes,r,dist,anchor:plotTime(el,mid),scale:timeWindows.get(el)?.scale||1}
+},{capture:true,passive:false});
+document.addEventListener('touchmove',e=>{
+  if(!pinch||e.touches.length!==2)return;
+  if(e.cancelable)e.preventDefault();
+  const {nodes,r,dist,anchor,scale}=pinch,[a,b]=e.touches;
+  const k=clamp(scale*Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)/dist,1,16);
+  const mid=((a.clientX+b.clientX)/2-r.left)/r.width;
+  showTimeWindow(nodes,clamp(anchor-mid/k,0,1-1/k),k)
+},{capture:true,passive:false});
+for(const type of ['touchend','touchcancel'])document.addEventListener(type,()=>{pinch=null},{capture:true,passive:true});
 const chartStarts=new WeakMap();
 function chartTouch(el,read,canSwipe,leave){
   let g=null;
@@ -4135,7 +4253,7 @@ function chartTouch(el,read,canSwipe,leave){
     const t=e.touches[0];
     g={x:t.clientX,y:t.clientY,t:e.timeStamp,mode:''};
     chartStarts.set(e,g);
-    g.timer=setTimeout(()=>{if(el.isConnected&&!g.mode){g.mode='read';read(t)}},110)
+    g.timer=setTimeout(()=>{if(el.isConnected&&g&&!g.mode&&!pinch){g.mode='read';read(t)}},110)
   });
   listen('touchmove',e=>{
     if(!g)return;
@@ -4150,7 +4268,7 @@ function chartTouch(el,read,canSwipe,leave){
     }
     if(g.mode==='read')read(t)
   });
-  listen('touchend',e=>{if(g&&!g.mode)read(e.changedTouches[0]);clear()});
+  listen('touchend',e=>{if(g&&!g.mode&&!e.touches.length)read(e.changedTouches[0]);clear()});
   listen('touchcancel',clear)
 }
 let CUR=null,SETAT=null;
@@ -4173,7 +4291,7 @@ function bindProfile(an,d){
     if(!rect||ev.type==='pointerdown'||now-rect.at>400){const r=(el.querySelector('svg.chart')||el).getBoundingClientRect();   // the plot itself, which can sit inset in its card
 rect={left:r.left,width:r.width};RECTS.set(el,rect)}
     rect.at=now;
-    const xv=(ev.clientX-rect.left)/rect.width*PW;
+    const xv=plotTime(el.querySelector('svg.chart,.heatbox'),(ev.clientX-rect.left)/rect.width)*PW;
     const pc=el.querySelector('#pc'),first=pc?+pc.dataset.first:0,last=pc?+pc.dataset.last:tmx;
     const tsec=first+clamp((xv-PL)/(PW-PL-PR),0,1)*(last-first);
     let lo=0,hi=an.t.length-1;while(lo<hi){const m=(lo+hi)>>1;if(an.t[m]<tsec)lo=m+1;else hi=m}
@@ -4550,7 +4668,7 @@ function planProfile(c){
   const step=[3,5,10,15,20].map(v=>imp()?v/FT*2:v).find(v=>deep/v<=4)||10,maxY=Math.ceil(deep/step)*step,tick=[5,10,15,20,30].find(v=>run/v<=5)||60,maxX=run;
   const X=t=>(left+t*(W-left-right)/maxX).toFixed(1),Y=d=>(top+d*(H-top-bot)/maxY).toFixed(1);
   const grid=[];for(let v=0;v<=maxY+1e-6;v+=step)grid.push(`<line x1="${left}" x2="${W-right}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${left-6}" y="${(+Y(v)+4).toFixed(1)}" text-anchor="end">${imp()?Math.round(v*FT):Math.round(v)}</text>`);
-  for(let t=0;+X(t)<=W-right-34;t+=tick)grid.push(`<text x="${X(t)}" y="${H-6}" text-anchor="${t?'middle':'start'}">${t}</text>`);   // clear of the unit at the end
+  for(let t=0;+X(t)<=W-right-34;t+=tick)grid.push(`<text class="minute" x="${X(t)}" y="${H-6}" text-anchor="${t?'middle':'start'}">${t}</text>`);   // clear of the unit at the end
   grid.push(`<text x="${W-right}" y="${H-6}" text-anchor="end">min</text>`);
   const col=(x,i)=>x.over?'var(--bad-ink)':PLCOL[i%4];
   const lines=L.map(({x,i})=>`<path class="plp-l" style="stroke:${col(x,i)}" d="${x.run.pts.map(([a,b],j)=>(j?'L':'M')+X(a)+' '+Y(b)).join('')}"/>`).reverse().join('');   // the first dive drawn last, on top
@@ -4563,7 +4681,7 @@ function planProfile(c){
 /* a finger on the chart: the minute under it and each dive's depth then, in its own colour */
 function planRead(e){
   const w=$('#pl-prof'),sv=w&&w.querySelector('svg'),ro=w&&w.querySelector('.plp-ro'),cur=sv&&sv.querySelector('.plp-cur');if(!PLCH||!sv||!ro||!cur)return;
-  const b=sv.getBoundingClientRect(),C=PLCH,x=(e.clientX-b.left)/b.width*C.W,t=clamp((x-C.left)/(C.W-C.left-C.right)*C.maxX,0,C.maxX);
+  const b=sv.getBoundingClientRect(),C=PLCH,x=plotTime(sv,(e.clientX-b.left)/b.width)*C.W,t=clamp((x-C.left)/(C.W-C.left-C.right)*C.maxX,0,C.maxX);
   const v=C.series.map(q=>{const d=plAt(q.pts,t);return d==null?'':`<b style="color:${q.col}">${esc(fD(d))}</b>`}).filter(Boolean);
   cur.setAttribute('x1',C.X(t));cur.setAttribute('x2',C.X(t));w.classList.add('reading');
   ro.innerHTML=`<span>${Math.round(t)} min</span>${v.join('')}`;
@@ -5043,7 +5161,7 @@ document.addEventListener('touchstart',e=>{
   PD=null;if(!$('#welcome').hidden||BK||e.touches.length!==1||e.target.closest('dialog'))return;
   if($('#sheetRoot .sheet')||$('#modalRoot .modal')||$('#pop'))return;
   const n=route().name,chart=chartStarts.get(e),base={chart,x:t.clientX,y:t.clientY,on:false,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]};
-  if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n)}}
+  if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n),startY:scrollY}}
   else if(n==='dive'&&t.clientX>28&&motionOK()&&!TRN&&(chart||!takesDrag(e.target))&&diveTabAt()>=0)PD={...base,dv:diveTabAt()}   // a dive's tabs follow the finger as the main pages do; the screen's edge still goes back
   else if(n==='trends'&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&TR.tabs.includes(TR.tab))PD={...base,tv:TR.tabs.indexOf(TR.tab)}   // Trends' slates too
   else if((n==='profile'||n==='activity')&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&$('#budsw'))PD={...base,bv:n==='profile'?0:1}   // your profile and its activity, side by side
@@ -5053,6 +5171,15 @@ document.addEventListener('touchstart',e=>{
 },{passive:true});
 document.addEventListener('touchmove',e=>{
   if(!PD||(PD.chart&&PD.chart.mode!=='page'))return;const t=e.touches[0],dx=t.clientX-PD.x,dy=t.clientY-PD.y;
+  // Commit to one axis before the browser starts native scrolling.
+  if(PD.here!=null){
+    if(!PD.on){
+      if(!e.cancelable||Math.abs(scrollY-PD.startY)>1){PD=null;return}
+      if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
+      if(Math.abs(dx)<1.1*Math.abs(dy)){PD=null;return}
+    }
+    if(e.cancelable)e.preventDefault()
+  }
   if(!PD.on){
     if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)*1.2){PD=null;return}   // up and down is the page scrolling
     if(PD.back?(dx<6||dx<1.1*Math.abs(dy)):(Math.abs(dx)<6||Math.abs(dx)<1.1*Math.abs(dy))){if(PD.back&&dx<-12)PD=null;return}
@@ -5068,7 +5195,7 @@ document.addEventListener('touchmove',e=>{
   if(!PG&&want)pagerOpen(want);
   if(PG)swipeMove(PG,move);
   else{const g=moving(scrollY<1);g.forEach(el=>{el.style.transition='none';el.style.transform=`translate3d(${move*.22}px,0,0)`});PD.give=g}   // no page on that side: the page gives a little
-},{passive:true});
+},{passive:false});
 function dragEnd(e){
   if(!PD||!PD.on){PD=null;if(PG&&!PG.busy)pagerSettle(false);if(DG&&!DG.busy)dgSettle(false);if(BK&&!BK.busy)backSettle(false);return}   // never leave a half-open page behind
   const {move=0,give,h,t0,back}=PD;PD=null;const recent=e&&h&&e.timeStamp-h[h.length-1][1]>90?0:PD0(h),avg=Math.abs(move)/Math.max(1,(e?e.timeStamp:h[h.length-1][1])-t0),speed=Math.abs(recent)>avg?recent:Math.sign(move)*avg;
@@ -8147,15 +8274,15 @@ function cndFigs(d,f){
   [['cvfw',cndLv.w(f.ws)],['cvfs',cndLv.s(cndSwMax(f))],['cvfc',cndLv.c(f.cv)]].forEach(([id,n])=>{const e=document.getElementById(id);if(e){e.classList.toggle('lv2',n===2);e.classList.toggle('lv3',n===3)}});set('cvfc2',f.cv!=null?'Set '+C16(f.cd):'');
   const sk=skyOf(f.code),sky=$('#cvsky');
   if(sky){const t=sk?`${skyWord(sk,f.day)} · ${fTa(f.ta)}${tu().slice(1)}`:'';if(sky.dataset.t!==t){sky.dataset.t=t;sky.innerHTML=sk?skyIcon(sk,f.day,cndDay(d,h).getTime())+`<span>${t}</span>`:''}}
-  const tr=$('#cvtrack'),hd=$('#cvhead');if(tr&&hd){const w=tr.clientWidth;hd.style.transform=`translateX(${(4+(w-8)*(h/d.t.length)).toFixed(1)}px)`;tr.setAttribute('aria-valuenow',Math.round(h));tr.setAttribute('aria-valuetext',cndDayName(d,h)+' '+cndClock(d,h))}
+  const tr=$('#cvtrack'),hd=$('#cvhead');if(tr&&hd){const w=tr.clientWidth;hd.style.transform=`translateX(${(4+(w-8)*plotScreen(tr,h/(d.t.length-1))).toFixed(1)}px)`;tr.setAttribute('aria-valuenow',Math.round(h));tr.setAttribute('aria-valuetext',cndDayName(d,h)+' '+cndClock(d,h))}
   set('cvt',cndDayName(d,h)+' · '+cndClock(d,h));
   {const b=$('#cvmap .cvnow');if(b)b.hidden=Math.abs(h-cndNow(d))<.75}}
 /* dragging along the days moves the hour */
 function cndScrub(el,d,on){
   if(!el)return;let p=null;const loose=el.matches('.cfc svg');   // a chart lets the page scroll: it takes the time only once the finger goes across
-  const at=e=>{const r=el.getBoundingClientRect();CND.h=clamp((e.clientX-r.left-4)/(r.width-8),0,.9999)*(d.t.length-1);on()};
-  if(loose)chartTouch(el,at,dx=>dx>0);
-  el.addEventListener('pointerdown',e=>{if(loose&&e.pointerType==='touch')return;p={x:e.clientX,y:e.clientY,go:!loose||e.pointerType==='mouse'};if(p.go){el.setPointerCapture?.(e.pointerId);at(e);e.preventDefault()}});
+  const at=e=>{const r=el.getBoundingClientRect(),pad=el.id==='cvtrack'?4:0;CND.h=clamp(plotTime(el,(e.clientX-r.left-pad)/(r.width-2*pad)),0,1)*(d.t.length-1);on()};
+  chartTouch(el,at,dx=>loose&&dx>0);
+  el.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;p={x:e.clientX,y:e.clientY,go:!loose||e.pointerType==='mouse'};if(p.go){el.setPointerCapture?.(e.pointerId);at(e);e.preventDefault()}});
   el.addEventListener('pointermove',e=>{if(!p)return;
     if(!p.go){const dx=Math.abs(e.clientX-p.x),dy=Math.abs(e.clientY-p.y);if(dy>8&&dy>=dx){p=null;return}if(dx<10||dx<dy*1.4)return;p.go=true;el.setPointerCapture?.(e.pointerId)}
     at(e)});
@@ -10752,7 +10879,10 @@ const ACT={
   'cnd-pick':el=>{const i=el.dataset.i,M=CND.mn||{},p=i==='cur'?M.cur:i==='last'?M.last:i[0]==='n'?(M.near||[])[+i.slice(1)]:i[0]==='p'?(CND.places||[])[+i.slice(1)]:(CND.found||[])[+i.slice(1)];if((i[0]==='f'||i[0]==='p')&&p)closeSheet();cndGo(p&&{...p,here:0})},
   'cnd-find':()=>{closePop();catalogLoad().then(c=>{if(!c){toast('The site list could not be loaded');return}
     openSheet(`<div class="sheet spick" role="dialog" aria-modal="true" aria-label="Search sites and places"><div class="bkstick">${sheetBar('Search','',DONE)}<div class="bksearch">${searchPill('cnd-q','Search sites and places')}</div></div><div class="body"><div id="cnd-res">${cndFindHtml('')}</div></div></div>`)})},
-  'cnd-now':()=>{if(!CND.d)return;CND.h=cndNow(CND.d);if(CND.repaint)CND.repaint()},
+  'cnd-now':()=>{if(!CND.d)return;CND.h=cndNow(CND.d);
+    const el=$('#cndfc .rating svg,#cvtrack'),z=timeWindows.get(el);
+    if(z&&z.scale>1)showTimeWindow(linkedPlots(el),clamp(CND.h/(CND.d.t.length-1)-.5/z.scale,0,1-1/z.scale),z.scale);
+    if(CND.repaint)CND.repaint()},
   'cnd-here':()=>{if(cndHere()){const h=cndHome();cndGo(h&&!h.here?h:cndLast()||CND.at);return}hereNow().then(p=>{if(!p){hereState().then(s=>toast(s==='denied'?'Location is off for Slate in Settings':'Location unavailable'));return}cndGo({name:'My location',lat:p.lat,lon:p.lon,here:1})})},
   'cnd-lay':el=>{const k=el.dataset.k;CND.lay[k]=CND.lay[k]?0:1;el.classList.toggle('off',!CND.lay[k]);el.setAttribute('aria-pressed',String(!!CND.lay[k]))},
   'cnd-retry':()=>render(),
