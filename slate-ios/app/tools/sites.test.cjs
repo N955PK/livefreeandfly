@@ -705,3 +705,26 @@ test('Daily weather reflects daylight while retaining heavy rain and storm warni
   assert.equal(sky(95,[0,0,0]),'storm');
   assert.equal(sky(51,[]),'drizzle');
 });
+
+test('ascent flags use elapsed time across consecutive intervals and preserve the raw peak',()=>{
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const code=html.slice(html.indexOf('const ascentRules='),html.indexOf('const rateText='));
+  const warnings=new Function(code+';return ascentWarnings')();
+  const check=(t,rates)=>warnings(t,[null,...rates.map(v=>v==null?null:-v*.3048)]);
+  assert.equal(check([0,2,4],[38,38]).level,0);
+  assert.equal(check([0,2,4,6],[38,38,38]).level,1);
+  assert.equal(check([0,2,4],[65,65]).level,2);
+  assert.equal(check([0,10],[36.6]).level,1);
+  assert.equal(check([0,10],[65]).level,2);
+  assert.equal(check([0,10],[33]).level,0);
+  assert.equal(check([0,4],[60]).level,0);
+  assert.equal(check([0,3,6],[39,39]).level,1);
+  assert.equal(check([0,1.25,5.99],[39,39]).level,0);
+  assert.equal(check([0,1.25,6],[39,39]).level,1);
+  for(const v of [null,0,33,-40])assert.equal(check([0,3,4,7],[44,v,44]).level,0);
+  assert.equal(check([0,3,3,6],[44,44,44]).level,0);
+  const mixed=check([0,1,3,5,6,9,12,13],[99,0,38,63,64,41,0]);
+  assert.deepEqual(mixed.runs,[{start:2,end:3,level:1},{start:3,end:5,level:2},{start:5,end:6,level:1}]);
+  assert.equal(mixed.peak,64*.3048);
+  assert.equal(mixed.tone,'bad');
+});
