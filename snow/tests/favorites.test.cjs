@@ -27,3 +27,12 @@ test("choosing the phone publishes even default values and keeps other saved are
   const desktop = {units:"metric", clock:"24", area_seattle:"all", area_hood:"all"};
   assert.deepEqual(mergeSettings({}, phone, desktop), {...phone, area_hood:"all"});
 });
+test("scanner accepts only a Turbo Snow pairing URL from the current origin", () => {
+  const {pairingCode} = require("../favorites.js");
+  const origin = "https://test.local", code = "0123456789abcdef";
+  const url = origin + "/snow/#link=" + code;
+  assert.equal(pairingCode(url, origin), code);
+  for (const invalid of [code, url+"1", url+"?x", url.replace("test.local","elsewhere.test"), url.replace("/snow/","/"), "javascript:void(0)"]) {
+    assert.equal(pairingCode(invalid, origin), null);
+  }
+});

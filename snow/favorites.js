@@ -22,7 +22,13 @@ function mergeSettings(base, local, remote) {
   return result;
 }
 
-if (typeof window === "undefined") module.exports = {mergeFavorites, mergeSettings};
+function pairingCode(text, origin) {
+  const prefix = origin + "/snow/#link=";
+  const code = text.startsWith(prefix) ? text.slice(prefix.length) : "";
+  return /^[a-f0-9]{16}$/.test(code) ? code : null;
+}
+
+if (typeof window === "undefined") module.exports = {mergeFavorites, mergeSettings, pairingCode};
 else (() => {
   const key = "turbo-snow.link";
   const read = () => JSON.parse(remembered(key) || "null");
@@ -33,6 +39,7 @@ else (() => {
   if (phone || pairingTicket) $("linkLocal").checked = true;
   const format = code => code.toUpperCase().match(/.{1,4}/g).join(" ");
   let busy = false, queued = false, ticket = "", timer;
+  let manual = false;
   function display(message) {
     const state = read();
     const count = state?.count || 0;
@@ -41,13 +48,86 @@ else (() => {
     $("linkSummary").textContent = summary;
     status.textContent = message || (state ? summary : "");
     $("linkOffer").hidden = !ticket;
-    $("linkForm").hidden = !!state;
-    $("linkCreate").hidden = !!ticket || (!state && !!input.value);
+    const choosing = manual || !!input.value;
+    $("linkCamera").hidden = !scan;
+    $("linkScan").hidden = !!state || !!scan || choosing;
+    $("linkCreate").hidden = !!ticket || !!scan || (!state && choosing);
+    $("linkCreate").classList.toggle("primary", !phone || !!state);
+    $("linkScan").classList.toggle("primary", phone);
+    $("linkForm").hidden = !!state || !!scan;
+    $("linkManual").hidden = choosing;
+    input.hidden = !manual;
+    $("linkJoin").hidden = $("linkReset").hidden = !choosing;
     $("linkConfirm").hidden = !input.value;
     $("linkLeave").hidden = !state;
     $("linkLeave").textContent = state?.pending ? "Cancel pairing" : "Unlink this device";
     for (const el of $("linkPage").querySelectorAll("button,input")) el.disabled = busy;
   }
+  // A late permission reply must never reopen the camera after dismissal.
+  const video = $("linkVideo");
+  let scan = null;
+  function stopScan(message) {
+    if (!scan) return;
+    clearTimeout(scan.timer);
+    scan = null;
+    video.srcObject?.getTracks().forEach(track => track.stop());
+    video.srcObject = null;
+    display(message);
+  }
+  async function startScan() {
+    if (scan || busy || read()) return;
+    if (!navigator.mediaDevices?.getUserMedia) return display("Camera unavailable. Check camera access and try again.");
+    const session = scan = {};
+    display("Point your camera at the Turbo Snow QR code.");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:"environment"}, width:{ideal:1280}}, audio:false
+      });
+      if (scan !== session) return stream.getTracks().forEach(track => track.stop());
+      video.srcObject = stream;
+      stream.getVideoTracks()[0].onended = () => {
+        if (scan === session) stopScan("Camera stopped. Try again.");
+      };
+      // jsQR 1.4.0 runs locally, including on Safari without BarcodeDetector.
+      await Promise.all([video.play(), import("./vendor/jsqr/jsQR.js")]);
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", {willReadFrequently:true});
+      canvas.width = canvas.height = 480;
+      function frame() {
+        if (scan !== session) return;
+        try {
+          const w = video.videoWidth, h = video.videoHeight, size = Math.min(w,h);
+          if (size && video.readyState >= 2) {
+            ctx.drawImage(video, (w-size)/2, (h-size)/2, size, size, 0,0,480,480);
+            const qr = window.jsQR(ctx.getImageData(0,0,480,480).data,480,480,{inversionAttempts:"dontInvert"});
+            if (qr) {
+              const code = pairingCode(qr.data, location.origin);
+              if (code) {
+                input.value = format(code);
+                $("linkLocal").checked = true;
+                stopScan("Pairing code scanned");
+                return;
+              }
+              status.textContent = "Scan the QR code from Turbo Snow’s Link devices screen.";
+            }
+          }
+          session.timer = setTimeout(frame, 160);
+        } catch { stopScan("Couldn’t read the camera. Try again."); }
+      }
+      frame();
+    } catch (err) {
+      if (scan === session) stopScan(err.name === "NotAllowedError" ?
+        "Allow camera access for Turbo Snow, then try again." : "Couldn’t start the scanner. Try again.");
+    }
+  }
+  $("linkScan").onclick = startScan;
+  $("linkCancelScan").onclick = () => stopScan();
+  $("linkReset").onclick = () => { manual = false; input.value = ""; display(); };
+  $("guideBack").addEventListener("click", () => stopScan());
+  $("settingsSheet").addEventListener("close", () => stopScan());
+  addEventListener("pagehide", () => stopScan());
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopScan(); });
+  $("linkManual").onclick = () => { manual = true; display(); input.focus(); };
   function offer(code) {
     ticket = code;
     $("linkTicket").textContent = format(code);
@@ -134,12 +214,13 @@ else (() => {
       if (remote.left || remote.error) {
         if (remote.error !== "limit" || !state.count) localStorage.removeItem(key);
         ticket = "";
+        if (remote.error === "code") input.value = "";
         message = remote.left ? "Disconnected. Your favorites are still here." :
           remote.error === "code" ? "That code is invalid or expired. Try a new code." :
           remote.error === "limit" ? "Too many devices or pairing attempts. Try again later." : "Link expired. Your favorites are still here.";
         return;
       }
-      if (action === "join") input.value = "";
+      if (action === "join") { manual = false; input.value = ""; }
       if (remote.code) offer(remote.code);
       if (!remote.active) ticket = "";
       // Compare and swap. A competing edit returns the new list for another merge.
@@ -193,6 +274,7 @@ else (() => {
   document.addEventListener("visibilitychange", refresh);
   addEventListener("storage", e => {
     if (e.key === key) {
+      stopScan();
       ticket = "";
       display();
       clearTimeout(timer);
