@@ -1713,7 +1713,7 @@ if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &
     <div class="setrow"><span>Map controls</span><div class="seg" role="group" aria-label="Map controls"><button data-pref="finger" data-value="spin">Default</button><button data-pref="finger" data-value="pan">Pan</button></div></div>
     <div class="setrow"><span>Theme</span><div class="swatches" role="group" aria-label="Theme"><button data-pref="accent" data-value="blue" aria-label="Blue" style="--sw:var(--snow)"></button><button data-pref="accent" data-value="evergreen" aria-label="Evergreen" style="--sw:#1f8a5b"></button><button data-pref="accent" data-value="alpenglow" aria-label="Alpenglow" style="--sw:#d6456b"></button><button data-pref="accent" data-value="sunrise" aria-label="Sunrise" style="--sw:#e0752a"></button><button data-pref="accent" data-value="teal" aria-label="Glacier teal" style="--sw:#1697a6"></button><button data-pref="accent" data-value="violet" aria-label="Violet" style="--sw:#7a52d6"></button></div></div>
   </div>
-  <div class="gnav"><button data-page-to="link"><b>Link devices</b><span id="linkSummary">Sync favorites across devices</span></button></div>
+  <div class="gnav"><button data-page-to="link"><b>Link devices</b><span id="linkSummary">Sync favorites and settings</span></button></div>
   <h4 class="ghead">Coverage</h4>
   <div class="gnav">
     <button data-page-to="where"><b>Coverage map</b><span id="whereSum">A map of every region</span></button>
@@ -1735,7 +1735,7 @@ if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &
     <p>The fifty classic descents are the lines of <i>Fifty Classic Ski Descents of North America</i> by Chris Davenport, Art Burrows and Penn Newhard (2010).</p></details>
   </div>
   <div class="gpage" id="linkPage" data-page="link" data-title="Link devices" hidden>
-    <p>Sync your favorites and their order through Supabase. Your other settings stay on this device.</p>
+    <p>Sync favorites and settings through Supabase without an account.</p>
     <p role="status" id="linkStatus"></p>
     <div id="linkOffer" hidden>
       <div id="linkQr"></div><output id="linkTicket"></output>
@@ -1745,8 +1745,8 @@ if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &
     <form id="linkForm">
       <h5>Have a code?</h5>
       <input id="linkInput" placeholder="Pairing code" aria-label="Pairing code" autocomplete="off" maxlength="24" spellcheck="false">
-      <p id="linkConfirm" hidden>Only use a code from your own device. Both devices will share a merged list.</p>
-      <button id="linkJoin" type="submit">Link and merge favorites</button>
+      <p id="linkConfirm" hidden>Only use a code from your own device. Favorites will merge, and this device will use the other device’s settings.</p>
+      <button id="linkJoin" type="submit">Link devices</button>
     </form>
     <button id="linkLeave" hidden>Unlink this device</button>
   </div>
@@ -4691,20 +4691,25 @@ function showPrefs() {
 showPrefs();
 for (const [id, pref] of [["labelsToggle", "labels"], ["shieldsToggle", "shields"]]) $(id).addEventListener("click", () => {
   prefs[pref] = prefs[pref] === "off" ? "on" : "off";
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (error) { /* private browsing: the choice lasts for this visit */ }
+  savePrefs();
+  window.snowLink?.refresh();
   showPrefs();
 });
 document.addEventListener("click", (event) => {
   const b = event.target.closest && event.target.closest("[data-pref]");
   if (!b || prefs[b.dataset.pref] === b.dataset.value || (HOSTED && b.dataset.pref === "accent")) return;
   prefs[b.dataset.pref] = b.dataset.value;
-  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (error) { /* private browsing: the choice lasts for this visit */ }
+  savePrefs();
+  window.snowLink?.refresh();
   showPrefs();
   if (b.dataset.pref === "layout") { applyLayout(document.documentElement.dataset.view || "map"); if (data) renderDetail(); return; }
+  refreshUnits();
+});
+function refreshUnits() {
   if (!data) return;
   renderAll(); renderAvalanche(); loadRoads();
   if (map) { map.setDepthUnits(mapDepth()); showTime(+$("scrub").value); }
-});
+}
 
 // Playback runs the map's whole window in this long, whatever its length.
 const PLAY_SECONDS = 10;
@@ -5024,6 +5029,7 @@ document.addEventListener("click", (e) => {
   if (!b || !map || b.dataset.area === mapArea) return;
   prefs.areas = {...prefs.areas, [mapPlace]: b.dataset.area};
   savePrefs();
+  window.snowLink?.refresh();
   showArea(b.dataset.area);
 });
 // A mountain selected from outside the map (the summary, the Mountain chooser, Favorites, a region's opening) that the

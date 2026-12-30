@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const merge = require("../favorites.js");
+const {mergeFavorites:merge, mergeSettings} = require("../favorites.js");
 
 test("an unchanged browser follows the other device's order and deletions", () => {
   assert.deepEqual(merge(["a","b","c"], ["a","b","c"], ["c","a"]), ["c","a"]);
@@ -13,4 +13,12 @@ test("local reorder preserves the position of concurrent remote additions", () =
 });
 test("an addition is idempotent if the save reply was lost", () => {
   assert.deepEqual(merge(["a"], ["a","b"], ["a","b"]), ["a","b"]);
+});
+test("pairing adopts the settings of the inviting device", () => {
+  assert.deepEqual(mergeSettings({units:"us"}, {units:"us"}, {units:"metric"}), {units:"metric"});
+});
+test("offline changes merge independently by setting and region", () => {
+  const base = {units:"us", clock:"12", area_seattle:"north"};
+  assert.deepEqual(mergeSettings(base, {...base,clock:"24"}, {units:"metric",clock:"12",area_seattle:"all"}),
+    {units:"metric",clock:"24",area_seattle:"all"});
 });

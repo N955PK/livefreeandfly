@@ -12,7 +12,17 @@ function mergeFavorites(base, local, remote) {
   return result.concat(local.filter(k => !base.includes(k) && !result.includes(k)));
 }
 
-if (typeof window === "undefined") module.exports = mergeFavorites;
+// On first link the inviting device sets the defaults. After that, reconcile
+// each setting independently, including the preferred area for each region.
+function mergeSettings(base, local, remote) {
+  const result = {...remote};
+  for (const [k, v] of Object.entries(local)) {
+    if (!(k in remote) || (base && v !== base[k])) result[k] = v;
+  }
+  return result;
+}
+
+if (typeof window === "undefined") module.exports = {mergeFavorites, mergeSettings};
 else (() => {
   const key = "turbo-snow.link";
   const read = () => JSON.parse(remembered(key) || "null");
@@ -24,7 +34,7 @@ else (() => {
     const state = read();
     const count = state?.count || 0;
     const summary = count > 1 ? "Linked on " + count + " devices" : state?.pending ? "Waiting for another device" :
-      state ? "Only this device is linked" : "Sync favorites across devices";
+      state ? "Only this device is linked" : "Sync favorites and settings";
     $("linkSummary").textContent = summary;
     status.textContent = message || (state ? summary : "");
     $("linkOffer").hidden = !ticket;
@@ -49,7 +59,7 @@ else (() => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch("https://lzbvkrqdrizgnwpbname.supabase.co/rest/v1/rpc/snow_favorites", {
+      const response = await fetch("https://lzbvkrqdrizgnwpbname.supabase.co/rest/v1/rpc/snow_sync", {
         method: "POST", signal: controller.signal, referrerPolicy: "no-referrer",
         headers: {"Content-Type":"application/json", apikey:"sb_publishable_AfcKk4cO5zTDNSsZThrRHA_kLq8YzYa"},
         body: JSON.stringify({action, device, ...args})
@@ -57,6 +67,33 @@ else (() => {
       if (!response.ok) throw Error("Sync unavailable");
       return await response.json();
     } finally { clearTimeout(timeout); }
+  }
+  const allowed = {
+    units:["us","metric"], clock:["12","24"], finger:["spin","pan"],
+    labels:["on","off"], shields:["on","off"],
+    accent:["blue","evergreen","violet","sunrise","teal","alpenglow"]
+  };
+  function settings(source = prefs) {
+    const out = {};
+    for (const [k, choices] of Object.entries(allowed)) if (choices.includes(source[k])) out[k] = source[k];
+    for (const [id, area] of Object.entries(source.areas || {})) {
+      if (areasOf(id) && (area === "all" || areaFor(id, area))) out["area_" + id] = area;
+    }
+    return out;
+  }
+  const equalSettings = (a,b) => Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(a).every(k => a[k] === b[k]);
+  function applySettings(values, persist = true) {
+    const before = settings();
+    for (const [k, choices] of Object.entries(allowed)) if (choices.includes(values[k])) prefs[k] = values[k];
+    for (const id of Object.keys(REGIONS)) {
+      const area = values["area_" + id];
+      if (area && (area === "all" || areaFor(id, area))) prefs.areas = {...prefs.areas, [id]:area};
+    }
+    if (equalSettings(before, settings())) return;
+    if (persist) savePrefs();
+    showPrefs();
+    if (rendered && (before.units !== prefs.units || before.clock !== prefs.clock)) refreshUnits();
   }
   function apply(items) {
     if (same(items, favorites())) return;
@@ -82,11 +119,11 @@ else (() => {
         if (!["join","invite"].includes(action)) return;
         const device = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2,"0")).join("");
         // Persist before sending so a lost response can be recovered by reading.
-        state = {device, base:initial, pending:true};
+        state = {device, base:initial, settings:settings(), pending:true};
         localStorage.setItem(key, JSON.stringify(state));
       }
       const {device} = state;
-      let remote = await rpc(action, device, {code, ...(["join","invite"].includes(action) ? {items:initial} : {})});
+      let remote = await rpc(action, device, {code, ...(["join","invite"].includes(action) ? {items:initial, preferences:settings()} : {})});
       if (read()?.device !== device) return;
       if (remote.left || remote.error) {
         if (remote.error !== "limit" || !state.count) localStorage.removeItem(key);
@@ -103,15 +140,18 @@ else (() => {
       for (let attempt = 0; attempt < 4; attempt++) {
         const before = [...favorites()];
         const next = mergeFavorites(state.base, before, remote.items);
-        if (!same(next, remote.items)) {
-          const reply = await rpc("save", device, {items:next, version:remote.version});
+        const local = settings();
+        const values = mergeSettings(state.settings, local, remote.settings);
+        if (!same(next, remote.items) || !equalSettings(values, remote.settings)) {
+          const reply = await rpc("save", device, {items:next, version:remote.version, preferences:values});
           if (read()?.device !== device) return;
           if (reply.error) { queued = true; return; }
           if (!reply.saved) { remote = reply; continue; }
         }
         const latest = mergeFavorites(before, favorites(), next);
-        state = {device, base:next, count:remote.count, pending:remote.pending};
+        state = {device, base:next, settings:values, count:remote.count, pending:remote.pending};
         localStorage.setItem(key, JSON.stringify(state));
+        applySettings(mergeSettings(local, settings(), values));
         apply(latest);
         if (!same(latest, next)) queued = true;
         return;
@@ -120,7 +160,7 @@ else (() => {
     } catch {
       message = !read() ? "Allow site storage to link devices." :
         action === "leave" ? "Couldn’t disconnect. Reconnect and try again." :
-        "Sync paused. Your favorites are saved here. We’ll retry automatically.";
+        "Sync paused. Changes are saved here. We’ll retry automatically.";
     } finally {
       busy = false;
       display(message);
@@ -153,7 +193,9 @@ else (() => {
       if (read()) timer = setTimeout(refresh, 30000);
     }
     if (e.key === PREFS_KEY && e.newValue) {
-      const items = JSON.parse(e.newValue).favorites;
+      const saved = JSON.parse(e.newValue);
+      applySettings(settings(saved), false);
+      const items = saved.favorites;
       if (Array.isArray(items) && !same(items, favorites())) {
         prefs.favorites = items;
         if (rendered) redrawFavorites();
