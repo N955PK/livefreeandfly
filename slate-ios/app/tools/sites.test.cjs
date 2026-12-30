@@ -668,7 +668,7 @@ test('Only short offshore fetch can soften light wind in the Conditions strip',(
   const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
   const block=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
   const {cndOffshoreFetch:fetchM,cndChop:chop,cndRating:rate,cndRatingPlot:plot}=new Function(
-    block('const CNDLV=', '/* a field for an hour:')+block('function cndOffshoreFetch(', '/* the site: the field')+
+    block('const plotExpand=', '// Keep the live chart')+block('const CNDLV=', '/* a field for an hour:')+block('function cndOffshoreFetch(', '/* the site: the field')+
     block('const cndSwMax=', 'const fSw2=')+block('const cndSheltered=', 'function cndForecast(')+
     ';return {cndOffshoreFetch,cndChop,cndRating,cndRatingPlot}')();
   const view={land:x=>x>.5,s:1,px:0,py:0};
@@ -706,11 +706,15 @@ test('Daily weather reflects daylight while retaining heavy rain and storm warni
   assert.equal(sky(51,[]),'drizzle');
 });
 
-test('ascent flags use elapsed time across consecutive intervals and preserve the raw peak',()=>{
+test('ascent flags use elapsed time across consecutive intervals and preserve the qualifying peak',()=>{
   const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
   const code=html.slice(html.indexOf('const ascentRules='),html.indexOf('const rateText='));
   const warnings=new Function(code+';return ascentWarnings')();
-  const check=(t,rates)=>warnings(t,[null,...rates.map(v=>v==null?null:-v*.3048)]);
+  const check=(t,rates)=>{
+    const vs=[null,...rates.map(v=>v==null?null:-v*.3048)],depth=[20];
+    for(let i=1;i<t.length;i++)depth.push(depth.at(-1)+vs[i]*(t[i]-t[i-1])/60);
+    return warnings(t,vs,depth)
+  };
   assert.equal(check([0,2,4],[38,38]).level,0);
   assert.equal(check([0,2,4,6],[38,38,38]).level,1);
   assert.equal(check([0,2,4],[65,65]).level,2);
@@ -719,12 +723,35 @@ test('ascent flags use elapsed time across consecutive intervals and preserve th
   assert.equal(check([0,10],[33]).level,0);
   assert.equal(check([0,4],[60]).level,0);
   assert.equal(check([0,3,6],[39,39]).level,1);
-  assert.equal(check([0,1.25,5.99],[39,39]).level,0);
-  assert.equal(check([0,1.25,6],[39,39]).level,1);
+  assert.equal(check([0,1.25,4.99],[39,39]).level,0);
+  assert.equal(check([0,1.25,5],[39,39]).level,1);
   for(const v of [null,0,33,-40])assert.equal(check([0,3,4,7],[44,v,44]).level,0);
   assert.equal(check([0,3,3,6],[44,44,44]).level,0);
   const mixed=check([0,1,3,5,6,9,12,13],[99,0,38,63,64,41,0]);
   assert.deepEqual(mixed.runs,[{start:2,end:3,level:1},{start:3,end:5,level:2},{start:5,end:6,level:1}]);
   assert.equal(mixed.peak,64*.3048);
   assert.equal(mixed.tone,'bad');
+});
+
+test('local slopes reject a depth outlier while preserving real motion at varying cadences',()=>{
+  const html=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const code=html.slice(html.indexOf('const ascentRules='),html.indexOf('const rateText='));
+  const {filteredRates,ascentWarnings}=new Function(code+';return {filteredRates,ascentWarnings}')();
+  const rates=(t,z)=>filteredRates(t,z,t.map((x,i)=>i&&x>t[i-1]?(z[i]-z[i-1])*60/(x-t[i-1]):null));
+  for(const dt of [.05,.25,.5,1,1.5,2,2.5,3,4,5]){
+    const t=Array.from({length:Math.max(9,Math.ceil(15/dt)+1)},(_,i)=>i*dt);
+    for(const speed of [-12,0,14]){
+      const z=t.map((x,i)=>30+x*speed/60+(i===Math.floor(t.length/2)?.61:0));
+      const v=rates(t,z);
+      assert.ok(v.slice(1).every(x=>Math.abs(x-speed)<1e-7),String(dt));
+      assert.equal(ascentWarnings(t,v,z).level,speed<0?1:0)
+    }
+  }
+  const t=[0,.4,1.3,2.9,3.1,4.5,5,7,9,10,11];
+  const z=t.map(x=>20-x*.4);
+  assert.equal(ascentWarnings(t,rates(t,z),z).level,2);
+  assert.deepEqual(rates([0,6,13,23],[12,9,16,12]),[null,-30,60,-24]);
+  assert.deepEqual(rates([0,2,4,4,6,16],[20,21,20,22,21,20]),[null,30,-30,null,-30,-6]);
+  assert.equal(ascentWarnings([0,2,4,6],[null,-12,-12,-12],[20,19.8,19.7,19.5]).level,0);
+  assert.deepEqual(rates([0,2,4,6],[20,19,17,14]),[null,-60,-60,-60]);
 });
