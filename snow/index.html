@@ -2133,7 +2133,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "304";
+const BUILD = "305";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -5810,10 +5810,12 @@ function renderWhere() {
   const bound = (v, max) => Math.max(0, Math.min(v, max));
   let z = 1, left = 0, top = 0;
   function draw() {
-    left = bound(left, w - w/z);
-    top = bound(top, h - h/z);
+    // Allow edge regions to reach the center, keeping the viewport center on the map.
+    left = bound(left + w/(2*z), w) - w/(2*z);
+    top = bound(top + h/(2*z), h) - h/(2*z);
     map.setAttribute("viewBox", [left, top, w/z, h/z].join(" "));
-    $("whereReset").disabled = $("whereOut").disabled = z === 1;
+    $("whereOut").disabled = z === 1;
+    $("whereReset").disabled = z === 1 && !left && !top;
     $("whereIn").disabled = z === 12;
     dots.forEach((dot,i) => dot.setAttribute("r", spots[i].r/z));
     if (picked) {
@@ -5852,7 +5854,7 @@ function renderWhere() {
   }
   // Keep the point beneath the fingers fixed as their distance and midpoint change.
   function zoom(factor, from, to = from) {
-    const next = Math.max(1, Math.min(12, z*factor));
+    const next = Math.max(1, Math.min(12, z*(Math.abs(factor - 1) < 1e-9 ? 1 : factor)));
     left += from.x/z - to.x/next;
     top += from.y/z - to.y/next;
     z = next;
@@ -5864,35 +5866,45 @@ function renderWhere() {
   }
   $("whereIn").onclick = () => step(2);
   $("whereOut").onclick = () => step(.5);
-  $("whereReset").onclick = () => step(0);
+  $("whereReset").onclick = () => { z = 1; left = top = 0; draw(); };
   function point(e) {
     const b = map.getBoundingClientRect();
     return {x:(e.clientX-b.left)*w/b.width, y:(e.clientY-b.top)*h/b.height};
   }
   const touches = new Map();
-  let tap = null;
+  let tap = null, start;
   function gesture() {
     const [a,b=a] = touches.values();
     return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, distance:Math.hypot(a.x-b.x,a.y-b.y)};
   }
+  // Rebase only when fingers change. Individual pointer events arrive separately,
+  // so accumulating their clamped zoom deltas can turn a two-finger pan into a pinch.
+  function anchor() {
+    start = touches.size ? {...gesture(), left, top, z} : null;
+  }
   map.onpointerdown = e => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || touches.size >= 2) return;
     map.setPointerCapture(e.pointerId);
     touches.set(e.pointerId, point(e));
+    anchor();
     tap = touches.size === 1 ? e : null;
   };
   map.onpointermove = e => {
     if (!touches.has(e.pointerId)) return;
     if (tap && Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<6) return;
     tap = null;
-    const before = gesture();
     touches.set(e.pointerId,point(e));
     const after = gesture();
-    zoom(before.distance ? after.distance/before.distance : 1,before,after);
+    left = start.left; top = start.top; z = start.z;
+    zoom(start.distance ? after.distance/start.distance : 1, start, after);
   };
-  map.onpointercancel = map.onlostpointercapture = e => { touches.delete(e.pointerId); tap = null; };
+  map.onpointercancel = map.onlostpointercapture = e => {
+    if (touches.delete(e.pointerId)) { tap = null; anchor(); }
+  };
   map.onpointerup = e => {
-    if (!touches.delete(e.pointerId) || !tap) return;
+    if (!touches.delete(e.pointerId)) return;
+    anchor();
+    if (!tap) return;
     const name = tap.target.dataset.name;
     tap = null;
     if (name) return choose(spots.find(s => s.key === name));
