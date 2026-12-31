@@ -228,7 +228,8 @@ SKI_DAY_START_H, SKI_DAY_END_H = 8, 16
 
 
 def day_part(hourly: pd.DataFrame, summit: pd.DataFrame, day: pd.Timestamp, members: pd.DataFrame | None = None,
-             recenter: bool = True, by_model: pd.DataFrame | None = None, *, tz: str) -> dict:
+             recenter: bool = True, by_model: pd.DataFrame | None = None, *, tz: str,
+             previous: dict | None = None) -> dict:
     """The ski day ``day``: snow from 4 pm the day before to 4 pm that day, split into overnight and daytime,
     with the powder score and the conditions during lift hours (8 am to 4 pm)."""
     def utc(hour: int, back_days: int = 0) -> pd.Timestamp:
@@ -263,7 +264,22 @@ def day_part(hourly: pd.DataFrame, summit: pd.DataFrame, day: pd.Timestamp, memb
         window = members.loc[(members.index > start) & (members.index <= end)]
         totals = window.sum().where(window.notna().sum() >= 20)
         out["pm_in"] = spread(float(snow.sum()), totals, recenter)["pm_in"]
+    liquid = piece["liquid_mm"].fillna(0.0)
+    rain = liquid * (1 - piece["snow_fraction"].fillna(1.0))
+
+    def powder_rating(fresh):
+        if not previous or previous["snow_in"] <= 6:
+            return round(fresh, 1)
+        ridge = summit.loc[(summit.index > start) & (summit.index <= end), "wind_ms"]
+        # Avoid treating a missing rain or temperature forecast as good conditions.
+        valid = piece[["temp_c", "liquid_mm", "snow_fraction"]].notna().all(axis=1)
+        if valid.sum() >= 20 and ridge.count() >= 20:
+            return round(powder.with_leftovers(
+                fresh, previous, piece["temp_c"].max() * 1.8 + 32, ridge.mean() * MPH_PER_MS, rain.sum()), 1)
+        return round(fresh, 1)
+
     if snow.sum() < 0.25:
+        out["score"] = powder_rating(0.0)
         return out
     slr = float((piece["slr"] * snow).sum() / snow.sum())
     half = len(piece) // 2
@@ -276,17 +292,16 @@ def day_part(hourly: pd.DataFrame, summit: pd.DataFrame, day: pd.Timestamp, memb
     change = mean_slr(second) - mean_slr(first)
     last_snow = snow[snow > 0].index[-1]
     windy = summit.loc[(summit.index > start) & (summit.index <= last_snow + pd.Timedelta(hours=12)), "wind_ms"]
-    liquid = piece["liquid_mm"].fillna(0.0)
-    rain = liquid * (1 - piece["snow_fraction"].fillna(1.0))
     part = powder.DayPart(snow_in=float(snow.sum() / CM_PER_IN), slr=slr,
                           slr_change=0.0 if np.isnan(change) else change,
                           ridge_wind_mph=float(windy.mean() * MPH_PER_MS) if len(windy) else 0.0,
                           rain_share=float(rain.sum() / liquid.sum()) if liquid.sum() > 0 else 0.0,
                           late_rain_mm=float(rain.iloc[-6:].sum()),
                           overnight_share=float(night / snow.sum()))
+    fresh = powder.score(part)
     out.update({"snow_in": round(part.snow_in, 1), "slr": round(slr, 1), "slr_change": round(part.slr_change, 1),
                 "ridge_wind_mph": round(part.ridge_wind_mph), "rain_share": round(part.rain_share, 2),
-                "overnight_share": round(part.overnight_share, 2), "score": round(powder.score(part), 1)})
+                "overnight_share": round(part.overnight_share, 2), "score": powder_rating(fresh)})
     return out
 
 
@@ -530,6 +545,9 @@ def resort_forecast(resort, snow_model: SnowModel, correction, now: pd.Timestamp
                 continue
             row = member_days.loc[day] if day in member_days.index else pd.Series(dtype=float)
             stats = spread(daily.loc[day, "snow_cm"], row, recenter=lead <= DETERMINISTIC_DAYS)
+            previous = None
+            if resort.kind == "resort" and days and days[-1]["lead_day"] == lead - 1:
+                previous = days[-1]["powder"]
             entry = {"date": day.strftime("%Y-%m-%d"), "lead_day": lead,
                      "snow_in": _round([daily.loc[day, "snow_cm"] / CM_PER_IN])[0],
                      "liquid_in": _round([daily.loc[day, "liquid_mm"] / MM_PER_IN], 2)[0],
@@ -538,7 +556,7 @@ def resort_forecast(resort, snow_model: SnowModel, correction, now: pd.Timestamp
                      "by_model": {m: _round([by_model.loc[day, m] / CM_PER_IN])[0] for m in by_model.columns},
                      "past": bool(day < today),
                      "powder": day_part(blended, summit_blend if summit_blend is not None else blended, day,
-                                        members, recenter=lead <= DETERMINISTIC_DAYS, by_model=snow, tz=tz)}
+                                        members, recenter=lead <= DETERMINISTIC_DAYS, by_model=snow, tz=tz, previous=previous)}
             days.append(entry)
             for model in by_model.columns:
                 archive.append({"resort": resort.key, "elevation": label, "date": entry["date"], "lead_day": lead,

@@ -289,3 +289,26 @@ def test_blank_depth_on_dry_days_after_bare_ground_is_bare():
     filled = season.bare_through_dry_days(depth, snowfall)
     assert filled.tolist()[:3] == [0.0, 0.0, 0.0]
     assert filled.iloc[3:5].isna().all() and filled.iloc[5] == 2.5 and filled.iloc[6:].isna().all()
+
+
+def test_storm_credit_lasts_one_ski_day_and_never_changes_totals():
+    def ski_day(previous=None, inches=0, wind=5, temp=-5, rain=0, gust=10):
+        hours = pd.date_range("2026-01-01 17:00", periods=24, freq="h")
+        frame = pd.DataFrame(dict(snow_cm=0., slr=12., liquid_mm=rain / 24, snow_fraction=0.,
+                                  wind_ms=wind, temp_c=temp, gust_ms=gust, cloud_pct=10., wind_from_deg=90.),
+                             index=hours)
+        if inches:
+            frame.iloc[-8:, :3] = [inches * 2.54 / 8, 12., inches * 25.4 / 12 / 8]
+            frame["snow_fraction"] = 1.
+        return pipeline.day_part(frame, frame, pd.Timestamp("2026-01-02"), tz="UTC", previous=previous)
+
+    storm = ski_day(inches=24, wind=18, gust=30)
+    calm = ski_day(storm)
+    assert 8 < calm["score"] <= 10 and calm["score"] > storm["score"]
+    assert calm["snow_in"] == calm["day_in"] == calm["night_in"] == 0
+    assert ski_day(calm)["score"] == ski_day(ski_day(inches=6))["score"] == 0
+    assert ski_day(storm, rain=3)["score"] == ski_day(storm, temp=5)["score"] == 0
+    assert ski_day(storm, wind=20)["score"] < calm["score"]
+    assert calm["score"] < ski_day(storm, inches=3)["score"] <= 10
+    overnight = dict(storm, day_in=0, gust_mph=10)
+    assert ski_day(overnight)["score"] < ski_day(dict(overnight, gust_mph=65))["score"]
