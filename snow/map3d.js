@@ -154,16 +154,17 @@ export function stormWindow(rate, nowIndex) {
 // is hidden. ``was`` (key to the spot it had) keeps a name on its side until centred is clear by a margin, so it does
 // not flip back and forth as the view moves. Returns [{item, spot: [side, mini], box}] for the names that show.
 const TAIL_IN = 22, SETTLE_PX = 10;
-function layoutLabels(list, width, was = null) {
+function layoutLabels(list, width, was = null, blocked = []) {
   const placed = [];
   const boxOf = (p, [side, mini], grow = 0) => {
     const wide = mini ? 46 : p.item.width, tall = mini ? 24 : p.item.tall, inset = Math.min(TAIL_IN, wide / 2);
     const x0 = side === "c" ? p.x - wide / 2 : side === "e" ? p.x - inset : p.x + inset - wide;
     return {x0: x0 - 2 - grow, x1: x0 + wide + 2 + grow, y0: p.y - tall - 6 - grow, y1: p.y + grow};
   };
-  const clear = (box, skip) => !placed.some((q) => q !== skip && box.x0 < q.box.x1 && box.x1 > q.box.x0 && box.y0 < q.box.y1 && box.y1 > q.box.y0);
+  const overlaps = (a, b) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  const clear = (box, skip) => !blocked.some((b) => overlaps(box, b)) && !placed.some((q) => q !== skip && overlaps(box, q.box));
   // A name moved to a side must stay on the screen.
-  const fits = (p, spot, grow) => { const box = boxOf(p, spot, grow); return clear(box) && (spot[0] === "c" || (box.x0 >= 0 && box.x1 <= width)); };
+  const fits = (p, spot, grow) => { const box = boxOf(p, spot, grow); return clear(box) && ((!blocked.length && spot[0] === "c") || (box.x0 >= 0 && box.x1 <= width)); };
   const spotsFor = (p) => {
     const [near, far] = p.x > width / 2 ? ["w", "e"] : ["e", "w"];
     return [["c", false], [near, false], [far, false], ["c", true], [near, true], [far, true]];
@@ -662,6 +663,68 @@ export async function createMap(container, data, {region, onSelect, elevation = 
   ribbons.renderOrder = 2;
   scene.add(ribbons);
   const closures = [];
+  // Cluster by screen distance so cameras separate naturally on zoom and regroup on rotation.
+  const webcams = [];
+  let cameraLayer = false;
+  function setWebcams(cameras, open, icon) {
+    for (const cam of webcams) cam.tag.remove();
+    webcams.length = 0;
+    for (const cam of cameras) {
+      const x = xOf(cam.lon), y = yOf(cam.lat);
+      if (!inGlobe(x, y, 1)) continue;
+      const tag = document.createElement("button");
+      tag.className = "map-camera";
+      tag.innerHTML = icon + "<span></span>";
+      const item = {tag, cam, group: [], point: new THREE.Vector3(x, y, zOf(heightAt(cam.lat, cam.lon)) + 0.45)};
+      let down;
+      tag.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
+      tag.addEventListener("click", (e) => {
+        if (e.detail && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+        if (cameraLayer && item.group.length) open(item.group.slice());
+      });
+      tag.hidden = true;
+      overlay.appendChild(tag);
+      webcams.push(item);
+    }
+    return webcams.length;
+  }
+  function placeWebcams(project, w, h, placed) {
+    if (!cameraLayer) return;
+    const closed = closures.map((c) => project(c.point));
+    const groups = [];
+    for (const item of webcams) {
+      const p = project(item.point);
+      item.group.length = 0;
+      if (!p.shown || p.x < 17 || p.x > w - 17 || p.y < 17 || p.y > h - 17) {
+        if (!item.tag.hidden) item.tag.hidden = true;
+        continue;
+      }
+      // Leave closure signs visible and keep the camera within reach next to them.
+      for (const q of closed) if (Math.hypot(q.x - p.x, q.y - p.y) < 32) p.y = q.y + (q.y > 52 ? -34 : 34);
+      const near = groups.find((g) => Math.hypot(g.x - p.x, g.y - p.y) < 46);
+      if (near) {
+        near.group.push(item.cam);
+        if (!item.tag.hidden) item.tag.hidden = true;
+        continue;
+      }
+      item.x = p.x; item.y = p.y;
+      item.group.push(item.cam);
+      groups.push(item);
+    }
+    for (const {tag, cam, group, x, y} of groups) {
+      if (tag.hidden) tag.hidden = false;
+      const count = group.length;
+      if (tag.count !== count) {
+        tag.count = count;
+        tag.lastElementChild.textContent = count > 1 ? count : "";
+        tag.title = count > 1 ? count + " webcams near " + cam.name : cam.name;
+        tag.setAttribute("aria-label", tag.title);
+      }
+      tag.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) translate(-50%,-50%)`;
+      placed.push({x0: x-19, x1: x+(count > 1 ? 27 : 19), y0: y-(count > 1 ? 27 : 19), y1: y+19});
+    }
+  }
+
 
   // ---------- resorts ----------
   const stakes = new THREE.Group();
@@ -1070,6 +1133,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     // The selected and nearest labels are placed first; one that would cover another moves to one side of its stake,
     // or shrinks to its number (see layoutLabels).
     const placed = [];
+    placeWebcams(project, w, h, placed);
     const hits = (r) => placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
     // A mountain outside the part of the region on screen has no label, no tap target, and no room kept for it.
     for (const item of items) if (item.off) item.label.style.display = "none";
@@ -1080,7 +1144,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     const onScreen = order.filter(({p}) => p.shown);
     for (const {item, p} of order) if (!p.shown) item.label.style.display = "none";
     // A label that finds no room is hidden rather than floated away from its stake.
-    const names = layoutLabels(onScreen.map(({item, p}) => ({item, x: p.x, y: p.y, depth: p.depth})), w, spotOf);
+    const names = layoutLabels(onScreen.map(({item, p}) => ({item, x: p.x, y: p.y, depth: p.depth})), w, spotOf, placed);
     const named = new Map(names.map((name) => [name.item.key, name]));
     spotOf.clear();
     for (const {item, p} of onScreen) {
@@ -1161,6 +1225,11 @@ export async function createMap(container, data, {region, onSelect, elevation = 
 
   return {
     steps, nowStep, stormActive: storm.active,
+    setWebcams,
+    showWebcams(on) {
+      cameraLayer = on;
+      if (!on) for (const {tag} of webcams) tag.hidden = true;
+    },
     // False when the region's road file is missing or empty: there are no road lines and no shields to show.
     hasRoads: roads.length > 0,
     timeAt: (i) => new Date(hoursUtc[storm.start + Math.min(steps - 1, Math.max(0, Math.round(i)))]),

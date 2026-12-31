@@ -1090,6 +1090,21 @@ table.plain td:first-child,table.plain th:first-child{text-align:left}
 .map-label.mini b,.map-label.mini em{display:none}
 .map-shield{position:absolute;left:0;top:0;line-height:0;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.35))}
 .map-closed{position:absolute;left:0;top:0;width:22px;height:22px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));pointer-events:auto}
+.roadlayers{display:flex;gap:8px;margin:2px 18px 12px}
+.roadlayers > *{display:flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;height:42px;box-sizing:border-box;border-radius:24px;font-family:inherit;font-size:.875rem;font-weight:600;border:1px solid var(--border);color:var(--mark);background:var(--surface);text-decoration:none;cursor:pointer}
+.roadlayers > [aria-pressed=true],.map-camera{background:var(--mark);color:var(--surface)}
+.roadlayers svg,.map-camera svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linejoin:round}
+#cameraHint:not(:empty){margin:0 18px 12px;color:var(--mark-dull);font-size:.8125rem}
+.map-camera{position:absolute;left:0;top:0;pointer-events:auto;border:2px solid var(--surface);padding:0;border-radius:50%;width:34px;height:34px;box-shadow:0 2px 6px #0005;cursor:pointer;line-height:0}
+.map-camera:hover,.map-camera:focus-visible{background:var(--accent);color:white}
+.map-camera span:not(:empty){position:absolute;bottom:19px;left:19px;padding:0 5px;border-radius:12px;background:var(--surface);color:var(--mark);font:700 11px/18px system-ui;box-shadow:0 1px 4px #0004}
+#cameraSheet{max-width:720px}
+#cameraPick,#cameraRefresh{border:1px solid var(--border);background:var(--wash);color:var(--mark);border-radius:22px;padding:0 12px;height:42px;font:600 .875rem system-ui;cursor:pointer}
+#cameraPick{width:100%;margin-bottom:10px}
+#cameraImage{width:100%;max-height:55dvh;object-fit:contain;border-radius:12px;background:#10151b}
+.camfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:.8125rem;color:var(--mark-dull)}
+@media(min-width:900px){#cameraSheet{margin:auto}}
+@media(max-width:540px){.roadlayers > *{flex:1;padding:0 4px;font-size:.8125rem}}
 .map-closed svg{display:block;width:100%;height:100%}
 .roadnote{padding:0 16px 12px;font-size:0.8125rem;color:var(--ink2);display:flex;gap:6px 16px;flex-wrap:wrap;align-items:center}
 .roadnote .sw{display:inline-flex;align-items:center;gap:5px}
@@ -1708,6 +1723,13 @@ if (HOSTED) {
 </script>
 <dialog id="findSheet" class="sheet top" aria-label="Search"><div class="grab"><b>Search</b><button id="findClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="findbox"><input id="findInput" type="search" placeholder="Mountain or region" aria-label="Mountain or region" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" autofocus></div><div class="picklist" id="findList"></div></dialog>
 <dialog id="pickSheet" class="sheet top" aria-labelledby="pickTitle"><div class="grab"><b id="pickTitle" tabindex="-1" autofocus></b><button id="pickClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="pickpin" id="pickPin"></div><div class="picklist" id="pickList"></div></dialog>
+<dialog id="cameraSheet" class="sheet" aria-labelledby="cameraTitle">
+  <div class="grab"><b id="cameraTitle">Webcams</b><button id="cameraClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div>
+  <div class="sheetbody"><select id="cameraPick" aria-label="Nearby webcams"></select>
+    <img id="cameraImage" hidden alt="">
+    <div class="camfoot"><span id="cameraStatus" role="status"></span><button id="cameraRefresh">Refresh</button></div>
+  </div>
+</dialog>
 <dialog id="avySheet" class="sheet" aria-labelledby="avyMapTitle"><div class="grab"><b id="avyMapTitle" tabindex="-1" autofocus></b><button id="avyMapClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="amap" id="avyMapBody"></div></dialog>
 <dialog id="favSheet" class="sheet" aria-labelledby="favTitle"><div class="grab"><b id="favTitle" tabindex="-1" autofocus></b><button id="favClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="picklist"><button class="pickopt" id="favGo"></button></div></dialog>
 <dialog id="installSheet" class="sheet" aria-labelledby="installTitle"><div class="grab"><b id="installTitle" tabindex="-1" autofocus>Add Turbo Snow to your home screen</b></div><div class="sheetbody" id="installBody"></div></dialog>
@@ -1736,7 +1758,7 @@ if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &
       <button id="backNow" aria-label="Back to now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button>
       <p class="cap"><b id="mapWhen"></b><span id="mapWhat"></span></p>
     </div>
-    <div class="roadsheet" id="roadSheet"><div class="grab"><b>Roads</b><button id="roadClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="roadnote" id="roadNote"></div></div>
+    <div class="roadsheet" id="roadSheet"><div class="grab"><b>Roads</b><button id="roadClose" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button></div><div class="roadlayers"><button id="cameraToggle" aria-pressed="false">Webcams</button><a id="plowLink" href="https://quickmap.dot.ca.gov/" target="_blank" rel="noopener">Plows on QuickMap<svg viewBox="0 0 24 24" aria-hidden="true" style="width:14px;height:14px"><path d="M5 19 19 5M6 5h13v13"/></svg></a></div><div id="cameraHint" role="status"></div><div class="roadnote" id="roadNote"></div></div>
   </div>
 
   <div class="panel summary" data-tab="forecast">
@@ -2023,7 +2045,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "290";
+const BUILD = "291";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -2095,7 +2117,7 @@ const CALTRANS_CLOSURES = (district) => `https://cwwp2.dot.ca.gov/data/d${distri
 const CALTRANS = (district) => `https://cwwp2.dot.ca.gov/data/d${district}/cc/ccStatusD${String(district).padStart(2, "0")}.json`;
 const REGIONS = {
   tahoe: {name: "Tahoe", terrain: "data/terrain", roads: "data/roads.json", center: [39.05, -120.04], waterM: 1897, pick: "palisades",
-    lake: {name: "Lake Tahoe", lat: 39.09, lon: -120.04}, chainFeeds: [CALTRANS(3), CALTRANS(10)],
+    lake: {name: "Lake Tahoe", lat: 39.09, lon: -120.04}, cameraDistricts: [3, 10], chainFeeds: [CALTRANS(3), CALTRANS(10)],
     avalanche: [{id: "SAC", name: "Sierra Avalanche Center", url: "https://www.sierraavalanchecenter.org/", state: "CA"}]},
   mammoth: {name: "Central Sierras", terrain: "data/terrain-mammoth", roads: "data/roads-mammoth.json", center: [37.537, -119.173], rev: "?v=4", waterM: 1945, pick: "mammoth",
     // Since the Sierra's west slope joined the region (2026-11-26) the disc is 154 km in radius, a kilometre inside
@@ -2106,7 +2128,7 @@ const REGIONS = {
       {key: "westslope", name: "West Slope", mountains: ["bearvalley", "dodgeridge", "badgerpass", "chinapeak"]},
       {key: "mammoth", name: "Mammoth", mountains: ["matterhorn", "danaplateau", "june", "carsonpeak", "mammoth", "sherwins", "bloodycouloir"]},
       {key: "whitney", name: "Whitney", mountains: ["whitney", "splitcouloir", "giantsteps"]}],
-    lake: {name: "Mono Lake", lat: 38.01, lon: -119.01}, chainFeeds: [CALTRANS(9)], closureFeeds: [CALTRANS_CLOSURES(9)],
+    lake: {name: "Mono Lake", lat: 38.01, lon: -119.01}, cameraDistricts: [9, 10, 6], chainFeeds: [CALTRANS(9)], closureFeeds: [CALTRANS_CLOSURES(9)],
     // East of the crest the low ground is sagebrush, not forest.
     land: [[1300, [0.72, 0.66, 0.48]], [2000, [0.62, 0.60, 0.42]], [2350, [0.36, 0.44, 0.30]], [2800, [0.27, 0.40, 0.30]],
       [3200, [0.55, 0.53, 0.48]], [3800, [0.72, 0.70, 0.67]]],
@@ -4689,7 +4711,7 @@ function letGo() {
 }
 document.addEventListener("pointerdown", (e) => {
   let el = e.target.closest && e.target.closest("button, label.mtnpick, label.regionpick, #regionName, a.abtn, summary");
-  if (!el || el.classList.contains("map-label") || el.disabled) return;
+  if (!el || el.matches(".map-label,.map-camera") || el.disabled) return;
   const pill = el.closest("#tabbar, .seg:not(.tri), .jump");
   if (pill) el = pill;
   letGo();
@@ -4817,6 +4839,7 @@ function scrubMode() {
   setTime(now);
 }
 function showTime(value) {
+  cameraTime();
   if (radarShowing()) return showRadarTime(value);
   const t = map.timeAt(value), rate = map.rateAt(value), level = Math.round(map.snowLevelFtAt(value) / 100) * 100;
   const atNow = Math.abs(value - map.nowStep) < 0.3;
@@ -4834,6 +4857,7 @@ function setTime(value) {
 }
 function togglePlay(on) {
   playing = on;
+  cameraTime();
   $("play").innerHTML = on ? '<svg viewBox="0 0 12 12"><rect x="1.5" y="1" width="3.2" height="10" rx="1"/><rect x="7.3" y="1" width="3.2" height="10" rx="1"/></svg>'
     : '<svg viewBox="0 0 12 12"><path d="M3 1.2v9.6a.6.6 0 0 0 .9.5l7.2-4.8a.6.6 0 0 0 0-1L3.9.7a.6.6 0 0 0-.9.5z"/></svg>';
   $("play").setAttribute("aria-label", on ? "Pause" : radarShowing() ? "Play the radar" : "Play the storm");
@@ -4850,6 +4874,117 @@ function togglePlay(on) {
     setTime(Math.min(value, end)); playFrame = requestAnimationFrame(tick);
   };
   playFrame = requestAnimationFrame(tick);
+}
+
+// Camera locations are loaded only on request. Only the selected camera downloads a photo.
+const CAMERA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h2l2-3h6l2 3h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="3.6"/></svg>';
+const cameraButton = $("cameraToggle"), cameraSheet = $("cameraSheet");
+let cameraRequest, photoRequest, photoURL, cameraGroup = [], camerasOn = false;
+cameraButton.innerHTML = CAMERA_ICON + "Webcams";
+function clearPhoto() {
+  photoRequest?.abort();
+  if (photoURL) URL.revokeObjectURL(photoURL);
+  photoURL = null;
+  $("cameraImage").removeAttribute("src");
+  $("cameraImage").hidden = true;
+}
+async function loadPhoto() {
+  clearPhoto();
+  const cam = cameraGroup[$("cameraPick").selectedIndex];
+  if (!cam) return;
+  const status = $("cameraStatus"), image = $("cameraImage");
+  const request = photoRequest = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 15000);
+  status.textContent = "Loading image…";
+  $("cameraTitle").textContent = cameraGroup.length > 1 ? "Nearby webcams" : cam.name;
+  try {
+    const response = await fetch(cam.url, {cache:"no-store", signal:request.signal});
+    if (!response.ok) throw Error();
+    const blob = await response.blob();
+    if (request.signal.aborted) return;
+    photoURL = URL.createObjectURL(blob);
+    image.alt = cam.name;
+    image.src = photoURL;
+    await image.decode();
+    if (request.signal.aborted) return;
+    const stamp = Date.parse(response.headers.get("last-modified"));
+    const when = Number.isFinite(stamp) ? "Updated " + new Date(stamp).toLocaleString("en-US", clockOpts({timeZone:"America/Los_Angeles", timeZoneName:"short", month:"short", day:"numeric", hour:"numeric", minute:"2-digit"})) : "Update time unavailable";
+    status.textContent = "Caltrans · " + when;
+    image.hidden = false;
+  } catch {
+    if (request === photoRequest) status.textContent = "Image unavailable";
+  } finally { clearTimeout(timeout); }
+}
+function openCameras(group) {
+  cameraGroup = group;
+  const pick = $("cameraPick");
+  pick.replaceChildren(...group.map((cam) => new Option(cam.name)));
+  pick.hidden = group.length === 1;
+  cameraSheet.showModal();
+  loadPhoto();
+}
+$("cameraPick").onchange = $("cameraRefresh").onclick = loadPhoto;
+$("cameraClose").onclick = () => cameraSheet.close();
+cameraSheet.onclick = (e) => { if (e.target === cameraSheet) cameraSheet.close(); };
+cameraSheet.onclose = () => { clearPhoto(); cameraGroup = []; };
+function cameraTime() {
+  if (!map || !camerasOn) return;
+  const live = !playing && Math.abs(+$("scrub").value - scrubNow()) < (radarShowing() ? .5 : .3);
+  if (cameraTime.live === live) return;
+  cameraTime.live = live;
+  map.showWebcams(live);
+  $("cameraHint").textContent = live ? "" : "Webcams appear at Now";
+}
+function stopCameras() {
+  cameraRequest?.abort();
+  camerasOn = false;
+  cameraTime.live = false;
+  map?.showWebcams(false);
+  cameraButton.setAttribute("aria-pressed","false");
+  $("cameraHint").textContent = "";
+  if (cameraSheet.open) cameraSheet.close();
+}
+window.addEventListener("offline", stopCameras);
+async function districtCameras(district, signal) {
+  const url = `https://cwwp2.dot.ca.gov/data/d${district}/cctv/cctvStatusD${String(district).padStart(2,"0")}.json`;
+  const response = await fetch(url, {cache:"no-store", signal});
+  if (!response.ok) throw Error();
+  const {data} = await response.json(), cameras = [];
+  for (const {cctv} of data) {
+    const loc = cctv?.location, src = cctv?.imageData?.static?.currentImageURL;
+    if (String(cctv?.inService) !== "true" || !loc || !src?.startsWith("https://cwwp2.dot.ca.gov/data/")) continue;
+    const lat = Number(loc.latitude), lon = Number(loc.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) cameras.push({lat, lon, url:src, name:loc.locationName || loc.route});
+  }
+  return cameras;
+}
+cameraButton.onclick = async () => {
+  if (cameraButton.getAttribute("aria-pressed") === "true") return stopCameras();
+  const hint = $("cameraHint"), districts = REGIONS[place()].cameraDistricts;
+  if (!navigator.onLine || !map || !districts) { hint.textContent = "Webcams unavailable"; return; }
+  cameraButton.setAttribute("aria-pressed","true");
+  hint.textContent = "Loading webcams…";
+  const request = cameraRequest = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 15000);
+  const results = await Promise.allSettled(districts.map((d) => districtCameras(d, request.signal)));
+  clearTimeout(timeout);
+  if (cameraRequest !== request || cameraButton.getAttribute("aria-pressed") !== "true" || !map) return;
+  const cams = results.flatMap((r) => r.status === "fulfilled" ? r.value : []);
+  if (!map.setWebcams(cams, openCameras, CAMERA_ICON)) {
+    stopCameras();
+    hint.textContent = "Webcams unavailable";
+    return;
+  }
+  camerasOn = true;
+  togglePlay(false);
+  setTime(scrubNow());
+  $("roadSheet").classList.remove("open");
+};
+function plowLink() {
+  const part = areaFor(place(), mapArea);
+  const peaks = part && inPlace().filter((r) => part.mountains.includes(r.key));
+  const center = peaks?.length ? ["lat","lon"].map((k) => (peaks.reduce((v,r) => v + r[k],0) / peaks.length).toFixed(4)) : REGIONS[place()].center;
+  $("plowLink").href = `https://quickmap.dot.ca.gov/?view=${center.join(",")},${peaks?.length ? 10 : 9}&layers=snow_plows`;
 }
 
 const CHAIN_LEVELS = {"R-1": "chains", "R-2": "chains", "R-3": "chains", "RC": "closed", "ROAD CLOSED": "closed"};
@@ -4998,6 +5133,7 @@ let mapPlace = null;
 const mapShowing = () => !tabbed() || document.documentElement.dataset.view === "map" || (pager && pager.to === "map");
 // early: the build is wanted although the Map tab is not showing yet (a finger has come down on its button).
 async function startMap(early = false) {
+  stopCameras();
   mapPlace = place();
   const list = inPlace(), build = ++mapBuild;
   if (!list.length || !list[0].lat) return;
@@ -5484,7 +5620,7 @@ $("settingsSheet").addEventListener("click", (e) => { const to = e.target.closes
 // Hosted in ski/lease, the house at the top left hands the screen back to it.
 $("hostBack").addEventListener("click", () => { try { parent.postMessage({snow: "back"}, location.origin); } catch (error) { /* no host to go back to */ } });
 // The roads pill opens the sheet; Done, the pill again, or a touch on the map puts it away.
-$("roadPill").addEventListener("click", () => $("roadSheet").classList.toggle("open"));
+$("roadPill").addEventListener("click", () => { plowLink(); $("roadSheet").classList.toggle("open"); });
 // The button names the view it switches to: 2D is straight down with north up, 3D is the tilted view the map opens in.
 $("flatToggle").addEventListener("click", () => {
   if (!map) return;
