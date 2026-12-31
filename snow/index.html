@@ -2150,7 +2150,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "311";
+const BUILD = "312";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -7198,12 +7198,7 @@ document.addEventListener("click", (e) => {
   renderAll();
 });
 window.addEventListener("scroll", () => { $("heat").parentElement.classList.toggle("scrolled", window.scrollX > 2); }, {passive: true});
-// Browser chrome sits outside the page backdrop. Update it once per popup change,
-// including Escape and native dismissal, without flashing between consecutive sheets.
-function refreshTint() { markTop.done = false; markTop(); }
-desktopToolbar.addEventListener("change", refreshTint);
-const sheetTint = new MutationObserver(refreshTint);
-for (const sheet of document.querySelectorAll("dialog.sheet")) sheetTint.observe(sheet, {attributeFilter:["open"]});
+desktopToolbar.addEventListener("change", () => { markTop.done = false; markTop(); });
 systemDark.addEventListener("change", () => { if (prefs.accent === "auto") showPrefs(); });
 // The jump bars: a chip for each part of a tab's pane, in the frozen bar at its top. A tap goes to the part; the chip
 // of the part being read is filled. Long names take a short form on the chip.
@@ -7223,13 +7218,7 @@ function markTop() {
   if (document.documentElement.classList.contains("stuck") === stuck && markTop.done) return;
   markTop.done = true;
   document.documentElement.classList.toggle("stuck", stuck);
-  let color = getComputedStyle(document.documentElement).getPropertyValue(stuck ? "--surface" : "--page").trim();
-  if (!desktopToolbar.matches && document.querySelector("dialog.sheet[open]")) {
-    // Composite the same translucent shade as body::after into an opaque theme color.
-    const [r,g,b,a] = getComputedStyle(document.body,"::after").backgroundColor.match(/[\d.]+/g).map(Number);
-    const base = color.slice(1).match(/../g);
-    color = "#" + [r,g,b].map((v,i) => Math.round(v*a + parseInt(base[i],16)*(1-a)).toString(16).padStart(2,"0")).join("");
-  }
+  const color = getComputedStyle(document.documentElement).getPropertyValue(stuck ? "--surface" : "--page").trim();
   if (color) for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute("content", color);
 }
 function markJump() {
