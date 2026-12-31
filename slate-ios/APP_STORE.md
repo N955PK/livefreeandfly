@@ -60,7 +60,7 @@ Look back over time
 See how your depth, dive time, and breathing change across trips and years. Keep scuba and freediving logs in the same app.
 
 Get ready for the next trip
-Track gear service, save photos of both sides of your certification cards, and export a backup.
+Track gear service, save certification cards, and export a backup. Keep dive and medical insurance cards on your device.
 
 You can use the logbook without a buddy profile. iCloud sync is optional. Buddy features require iCloud. Creating a profile makes your name and dive count public. Slate automatically matches dives with buddies using time and, when enabled, location. You control feed details in Settings.
 
@@ -100,6 +100,8 @@ Use [Apple’s privacy definitions](https://developer.apple.com/app-store/app-pr
 * Photos or Videos and Other User Content for photos, comments, notes, shared profiles, and other material.
 * Precise Location and Coarse Location for shared pins and areas.
 * Product Interaction for reactions and activity.
+
+Insurance details and images stay on the device. Slate excludes them from sync, backups, and sharing. Test Tools → Cards → Insurance and the shortcut in Emergency.
 
 Check whether off-device diving activity meets Fitness, whether reports or private service contacts require Customer Support or Email Address, and whether provider retention requires further disclosure. Inspect the actual built SDK reports. The logbook stored solely on the device or in private iCloud is distinct from profile and feed data. Public profile fields include full and display names, optional photo and hometown, identifiers, and total dives. Requests and activity metadata may also be public. Feed payloads are encrypted. Matching can send dive time and location even without a feed post. Check consent, retention, account deletion, and the policy in the app.
 

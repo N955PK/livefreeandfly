@@ -1353,6 +1353,10 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select{min-height
 .ccard.ct-entry{--c1:#127f86;--c2:#042b30}.ccard.ct-spec{--c1:#2a8560;--c2:#06291c}.ccard.ct-adv{--c1:#2465b0;--c2:#071a38}
 .ccard.ct-rescue{--c1:#c0533a;--c2:#3d1009}.ccard.ct-master{--c1:#7d48b3;--c2:#200b38}.ccard.ct-pro{--c1:#a57d22;--c2:#2b1d04}
 .ccard.ct-tech{--c1:#3f4a66;--c2:#06080e}.ccard.ct-free{--c1:#1b9bb5;--c2:#05303d}.ccard.ct-aid{--c1:#b02a47;--c2:#300611}
+.card-tabs.sw{width:100%}
+.ccard.insurance .cc-lv{overflow-wrap:anywhere;font-size:5.4cqi}
+.ccard.insurance .cc-ft{grid-template-columns:1fr;gap:2cqi}
+.ccard.insurance .cc-ft b{white-space:normal;overflow-wrap:anywhere}
 .ccard.big{width:min(100%,520px);border-radius:22px}
 .ccard{position:relative;isolation:isolate}.ccard::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--fp,none) center/100% 100% no-repeat;opacity:.22;mask-image:linear-gradient(110deg,#000,#0007 40%,#000 70%);-webkit-mask-image:linear-gradient(110deg,#000,#0007 40%,#000 70%);pointer-events:none}
 /* the type scales with the card, as on a printed one, so every card reads alike at any size */
@@ -1646,7 +1650,8 @@ body:has(#popback,.modal) :is(#app,#top,#strip) *{animation-play-state:paused!im
 .cardfmt{display:flex;margin:0 0 12px}.cardfmt .btn{flex:1;justify-content:center}
 .cardrow.story .sharecard,.modal.fromtop .cardrow.story .sharecard{max-height:calc(100dvh - var(--popt,70px) - var(--popb,96px) - 270px)}
 /* Tools: Home's three slates, for the gear, the guide, and the planner */
-.tgg .tg-svc{flex:1 1 auto;display:flex!important;flex-direction:column;justify-content:center;gap:12px;margin:6px 0 4px}
+.tgg .tg-svc{flex:1 1 auto;display:flex!important;flex-direction:column;justify-content:center;gap:12px;margin:6px 0 16px}
+.tgg .tg-m:first-child{margin-top:auto}
 /* Tools' slates in shades of the teal: the conditions deepest, the planner lightest, the gear halfway between */
 .tgp.htr{background:linear-gradient(168deg,color-mix(in srgb,var(--accent) 32%,var(--surface)) 0%,color-mix(in srgb,var(--accent) 12%,var(--surface)) 100%)}
 .tgg.htr{color:#fff;background:linear-gradient(168deg,color-mix(in srgb,color-mix(in srgb,var(--accent) 62%,#00131a) 66%,color-mix(in srgb,var(--accent) 32%,var(--surface))) 0%,color-mix(in srgb,color-mix(in srgb,var(--accent) 28%,#00131a) 66%,color-mix(in srgb,var(--accent) 12%,var(--surface))) 100%);box-shadow:0 10px 26px -14px color-mix(in srgb,var(--accent) 60%,#000)}
@@ -2340,7 +2345,7 @@ const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const uid=()=>'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const KEY='tidemark-v1';
 const MODES={'oc-rec':'OC Rec','oc-tec':'OC Tec','ccr':'CCR','gauge':'Gauge','free':'Freedive'};
-let S={dives:[],gear:[],sites:[],bookmarks:[],certs:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038}};
+let S={dives:[],gear:[],sites:[],bookmarks:[],certs:[],insurance:[],tomb:[],settings:{units:'imperial',theme:'auto',gfLo:50,gfHi:85,startNum:0,reserve:750/14.5038}};
 let memOnly=false,corrupt=false;
 const isImg=v=>typeof v==='string'&&/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
 /* Dive photos. In the iPhone app each photo is a file of its own, named by a hash of its bytes, and a dive holds "ph:"
@@ -2527,6 +2532,14 @@ const cleanCert=x=>{if(!x||typeof x!=='object')return null;   // a certification
   const nm=sOr(x.name,80).trim();if(nm)o.name=nm;if(typeof x.born==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.born))o.born=x.born;   // the diver as the card names them
   for(const k of ['front','back'])if(isPhoto(x[k])&&(isRef(x[k])||x[k].length<=1500000))o[k]=x[k];   // photos of the card itself
   if(!o.agency&&!o.level)return null;if(+x._u)o._u=+x._u;return o};
+// Insurance lives only in local state, outside the certification sync and export lists.
+function cleanInsurance(x){
+  if(!x||!['Dive','Medical'].includes(x.kind))return null;
+  const c={id:safeId(x.id)||uid(),kind:x.kind,provider:sOr(x.provider,60).trim(),num:sOr(x.num,48).trim(),
+    phone:sOr(x.phone,40).trim(),expires:/^\d{4}-\d{2}-\d{2}$/.test(x.expires)?x.expires:''};
+  for(const side of ['front','back'])if(isImg(x[side]))c[side]=x[side];
+  return c.provider||c.num||c.front||c.back?c:null
+}
 const cleanList=(a,f)=>{const seen=new Set(),out=[];(Array.isArray(a)?a:[]).forEach(x=>{const c=f(x);if(c&&!seen.has(c.id)){seen.add(c.id);out.push(c)}});return out};
 /* what was deleted and when, kept so that iCloud sync can pass a deletion on to the other devices */
 const cleanBookmark=x=>{
@@ -2556,7 +2569,7 @@ function applyRaw(r,fromIdb){
     corrupt=true;if(!fromIdb)try{localStorage.setItem(KEY+'-unreadable-'+Date.now(),r)}catch{}
     return false}
   if(!o||typeof o!=='object'){corrupt=true;return false}
-  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.sites=cleanList(o.sites,cleanSite);S.bookmarks=cleanList(o.bookmarks,cleanBookmark);S.certs=cleanList(o.certs,cleanCert);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
+  S.dives=cleanList(o.dives,cleanDive);S.gear=cleanList(o.gear,cleanGear);S.sites=cleanList(o.sites,cleanSite);S.bookmarks=cleanList(o.bookmarks,cleanBookmark);S.certs=cleanList(o.certs,cleanCert);S.insurance=cleanList(o.insurance,cleanInsurance);S.settings=cleanSettings(o.settings);S.tomb=cleanTomb(o.tomb);
   SZ=r.length;
   return true;
 }
@@ -4867,7 +4880,7 @@ function navThumb(snap){
   NAVT=r;
 }
 let PGB=null;   // what the page being drawn wants in its pinned bar: {sub, actions, pills}
-const PAGETITLE={planner:'Dive planner',sites:'Site directory',conditions:'Conditions',emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide',cards:'Certifications',activity:'Activity',profile:'Profile',myprofile:'Edit profile'};
+const PAGETITLE={planner:'Dive planner',sites:'Site directory',conditions:'Conditions',emergency:'Emergency',home:'Slate',dives:'Log',tools:'Tools',gear:'Gear',map:'Map',trends:'Trends',settings:'Settings',slate:'Slate',glossary:'Glossary',buddies:'Buddies',life:'Critter guide',cards:'Cards',activity:'Activity',profile:'Profile',myprofile:'Edit profile'};
 const jumpPills=(items,label)=>items.length<2?'':`<div class="sw dtabs jmp" role="group" aria-label="${label}" data-jump>${items.map(([k,l],i)=>`<button class="btn ${i===0?'on':''}" data-act="jump" data-s="${k}">${l}</button>`).join('')}</div>`;
 function pageBar(r){
   const pb=PGB||{};
@@ -5919,6 +5932,7 @@ function onHash(){const h=location.hash;
     }else if(!LEVEL[b]||nt)buddyDivePath.length=0;
     if(!returning&&b==='buddy'&&a!=='buddy'&&LEVEL[b]>LEVEL[a])BUDBACK=String(lastRoute||'').replace(/^#/,'')||'buddies';   // likewise a buddy's page, opened from the Buddies tab or a dive   // back to the very page it came from, a dive's included
     if(b==='conditions'&&a!=='conditions')CND.from=String(lastRoute||'').replace(/^#/,'')||a||'tools';   // back, by the button or the swipe, to the very page that opened it
+    if(b==='cards'&&a==='profile')insuranceTab=false;
     if(b==='cards'&&LEVEL[b]>LEVEL[a])CARDBACK=nameOf(lastRoute)==='profile'?'profile':'tools';   // back to the profile or to Tools, wherever the cards were opened
     let up=false;for(let x=a,i=0;i<6&&LEVEL[x]>0;i++){const p=parentOf(x);if(PGKEY(p)===PGKEY(h)){up=true;break}x=nameOf(p)}   // going back up the way it came
     if(!returning&&LEVEL[b]>LEVEL[a])PARENT[b]=nt?(b==='dive'?'dives':b==='glossary'?'tools':'home'):b==='dive'&&a==='home'?'dives':PGKEY(lastRoute);   // back, by the button or the swipe, to the very page that opened it; the latest dive on Home goes back to the log
@@ -8172,24 +8186,40 @@ function certCard(c,big){
   const f=(l,v)=>v?`<span><i>${l}</i><b>${esc(v)}</b></span>`:'';
   return `<span class="ccard ct-${certTone(c)}${big?' big':''}"><span class="cc-ag">${esc(c.agency)}</span><span class="cc-lv">${esc(c.level)}</span><span class="cc-ft">${f('Diver',c.name)}${f('Born',cDate(c.born))}${f('Number',c.num)}${f('Certified',cDate(c.date))}</span></span>`}
 const CCADD=`<button class="ccadd" data-act="new-cert"><span>${ICON.plus}</span>Add certification</button>`;
+let insuranceTab=false;
+const insuranceName=c=>c.kind+' insurance';
+function insuranceCard(c,big=false){
+  certPrint();
+  return `<span class="ccard insurance ct-${c.kind==='Dive'?'entry':'adv'}${big?' big':''}">
+    <span class="cc-ag">${insuranceName(c)}</span><span class="cc-lv">${esc(c.provider||'')}</span>
+    <span class="cc-ft">${big&&c.num?`<span><i>Policy or member ID</i><b>${esc(c.num)}</b></span>`:''}
+    ${c.expires?`<span><i>Expires</i><b>${esc(cDate(c.expires))}</b></span>`:''}</span></span>`
+}
 function viewCards(){
   PGB={};
+  const tabs=`<div class="sw card-tabs" data-tk="cards" role="group" aria-label="Card type">${['Certifications','Insurance'].map((label,i)=>`<button class="btn${insuranceTab===!!i?' on':''}" data-act="card-tab" data-v="${i}">${label}</button>`).join('')}</div>`;
+  const list=S.insurance.map(c=>`<button class="ccbtn" data-act="insurance-open" data-id="${esc(c.id)}">${insuranceCard(c)}</button>`).join('');
+  return `<div class="stack ccards">${tabs}${!insuranceTab?certList():list?list+`<button class="ccadd" data-act="new-insurance"><span>${ICON.plus}</span>Add insurance</button>`:
+    `<div class="card empty">${BOWL}<h2>No insurance cards yet</h2><div class="actions"><button class="btn primary" data-act="new-insurance">Add insurance</button></div></div>`}</div>`
+}
+function certList(){
   if(!S.certs.length)return `<div class="stack"><div class="card empty">${BOWL}<h2>No certifications yet</h2><p class="muted">Keep your cards here to show at the dive shop.</p>
 <div class="actions"><button class="btn primary" data-act="new-cert" style="justify-content:center">Add your first card</button></div></div></div>`;
-  return `<div class="stack ccards">${certsSorted().map(certBtn).join('')}${CCADD}</div>`}
+  return certsSorted().map(certBtn).join('')+CCADD}
 const certBtn=c=>`<button class="ccbtn" data-act="cert-open" data-id="${esc(c.id)}" aria-label="${esc(c.agency+' '+c.level)}">${certCard(c)}</button>`;
 function toolCards(){   // the newest card on top of the stack, the next two peeking out behind it
   const l=certsSorted();
-  return `<button class="hcard tgc" data-act="nav" data-to="cards" aria-label="Certifications: ${l.length}"><span class="hc-head"><b>Certifications</b><i aria-hidden="true">›</i></span>
-${l.length?`<span class="cstack n${Math.min(l.length,3)}">${l.slice(0,3).reverse().map(c=>certCard(c)).join('')}</span>`:`<span class="tgc-none">${CARDI}<span>No cards yet</span></span>`}</button>`}
+  return `<button class="hcard tgc" data-act="nav" data-to="cards" aria-label="Cards, ${l.length} certifications"><span class="hc-head"><b>Cards</b><i aria-hidden="true">›</i></span>
+${l.length?`<span class="cstack n${Math.min(l.length,3)}">${l.slice(0,3).reverse().map(c=>certCard(c)).join('')}</span>`:`<span class="tgc-none">${CARDI}<span>No certifications yet</span></span>`}</button>`}
 /* A card opened full screen, large and bright, to hand to a dive shop */
-function certShow(id){
-  const c=S.certs.find(x=>x.id===id);if(!c)return;$('#cardwin')?.remove();
+function certShow(id,insurance=false){
+  const c=(insurance?S.insurance:S.certs).find(x=>x.id===id);if(!c)return;$('#cardwin')?.remove();
   const views=[['card','Card'],...[['front','Front'],['back','Back']].filter(([k])=>c[k])];
-  const face=k=>k==='card'?certCard(c,true):`<img class="cw-ph" src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="${k==='front'?'Front':'Back'} of the card">`;
-  const win=document.createElement('div');win.id='cardwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label',c.agency+' '+c.level);
+  const face=k=>k==='card'?(insurance?insuranceCard(c,true):certCard(c,true)):`<img class="cw-ph" src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="${k==='front'?'Front':'Back'} of the card">`;
+  const win=document.createElement('div');win.id='cardwin';win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label',insurance?insuranceName(c):c.agency+' '+c.level);
   win.innerHTML=`<div class="cw-stage">${face('card')}</div>${views.length>1?`<div class="sw cw-seg" data-tk="cert-face" role="tablist" aria-label="Card view">${views.map(([k,l],i)=>`<button type="button" class="btn${i?'':' on'}" role="tab" data-v="${k}" aria-selected="${!i}">${l}</button>`).join('')}</div>`:''}
-${CLOOKUP[c.agency]?`<a class="cw-look" href="${CLOOKUP[c.agency]}" target="_blank" rel="noopener">Verify with ${esc(c.agency)}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>`:''}
+${insurance&&c.phone&&/\d/.test(c.phone)?`<a class="cw-look" href="tel:${c.phone.replace(/[^+0-9]/g,'')}">Call ${esc(c.phone)}</a>`:''}
+${!insurance&&CLOOKUP[c.agency]?`<a class="cw-look" href="${CLOOKUP[c.agency]}" target="_blank" rel="noopener">Verify with ${esc(c.agency)}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg></a>`:''}
 <div class="cw-btns"><button type="button" class="btn" data-cw="edit">Edit</button><button type="button" class="btn primary" data-cw="done">Done</button></div>`;
   document.body.appendChild(win);const back=document.activeElement,stage=win.querySelector('.cw-stage');
   if(views.length>1)thumbs(true);
@@ -8212,7 +8242,7 @@ ${CLOOKUP[c.agency]?`<a class="cw-look" href="${CLOOKUP[c.agency]}" target="_bla
   stage.onpointerleave=stage.onpointercancel=()=>{stage.style.removeProperty('--rx');stage.style.removeProperty('--ry');stage.style.removeProperty('--sx')};
   const close=()=>{win.classList.add('gone');win.inert=true;setTimeout(()=>win.remove(),200);if(back&&document.contains(back))back.focus({preventScroll:true})};
   win.querySelector('[data-cw=done]').onclick=close;
-  win.querySelector('[data-cw=edit]').onclick=()=>{close();SH={cert:{...c}};openSheet(certSheet(SH.cert))};
+  win.querySelector('[data-cw=edit]').onclick=()=>{close();SH={cert:{...c}};openSheet(insurance?insuranceSheet(SH.cert):certSheet(SH.cert))};
   win.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}else if(views.length>1&&(e.key==='ArrowRight'||e.key==='ArrowLeft'))show((at+(e.key==='ArrowRight'?1:views.length-1))%views.length)};
   win.querySelector('[data-cw=done]').focus({preventScroll:true})}
 const certPh=(c,k)=>`<div class="cph"><button type="button" class="cph-pick" data-act="cert-photo" data-k="${k}" aria-label="${c[k]?'Replace':'Add'} a photo of the ${k}">${c[k]?`<img src="${esc(PHOTO.src(c[k]))}"${PHOTO.attr(c[k])} alt="">`:`<span>${CAMI}</span>`}</button>${c[k]?`<button type="button" class="cph-x" data-act="cert-photo-x" data-k="${k}" aria-label="Remove the photo of the ${k}">${XICON}</button>`:''}<i>${k==='front'?'Front':'Back'}</i></div>`;
@@ -8243,17 +8273,36 @@ async function frameCert(k,file){
     cropWindow(img,async({side,paint})=>{
       if(SH?.cert!==c)return;
       const out=document.createElement('canvas');
-      out.width=Math.max(1,Math.round(Math.min(side,PHOTO.P?2048:1400)));
+      const fileStore=PHOTO.P&&!c.kind;
+      out.width=Math.max(1,Math.round(Math.min(side,fileStore?2048:1400)));
       out.height=Math.max(1,Math.round(out.width/CARD_RATIO));paint(out);
-      let v=out.toDataURL('image/jpeg',PHOTO.P?.85:.62);
+      let v=out.toDataURL('image/jpeg',c.kind?.82:PHOTO.P?.85:.62);
       if(!v.startsWith('data:image/jpeg'))throw Error('Could not frame card');
-      if(PHOTO.P){const r=await PHOTO.P.save({data:v});PHOTO.known(r.ref,r.path);v=r.ref}
+      if(fileStore){const r=await PHOTO.P.save({data:v});PHOTO.known(r.ref,r.path);v=r.ref}
       if(SH?.cert===c){c[k]=v;certPhPaint()}
     },k)
   }catch(e){if(SH?.cert===c)toast('Could not open photo')}
   finally{if(url)URL.revokeObjectURL(url)}
 }
 const certPhPaint=()=>{const w=$('#ce-ph');if(w&&SH?.cert)w.innerHTML=certPh(SH.cert,'front')+certPh(SH.cert,'back')};
+function insuranceSheet(c){
+  const title=c.id?'Edit insurance':'Add insurance';
+  return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${title}">${sheetBar(title,'<button class="btn ghost" data-act="close-sheet">Cancel</button>','<button class="btn primary" data-act="save-insurance">Save</button>')}
+<div class="body form" id="cfrm"><section class="fsec"><div class="fgrid">
+<label class="f full">Insurance<select id="ins-type">${['Dive','Medical'].map(k=>`<option${k===c.kind?' selected':''}>${k}</option>`).join('')}</select></label>
+<label class="f full">Provider<input id="ins-provider" type="text" maxlength="60" value="${esc(c.provider||'')}"></label>
+<label class="f full">Policy or member ID<input id="ins-num" type="text" maxlength="48" autocomplete="off" spellcheck="false" value="${esc(c.num||'')}"></label>
+<label class="f full">Assistance phone<input id="ins-phone" type="text" inputmode="tel" autocomplete="off" maxlength="40" value="${esc(c.phone||'')}"></label>
+<label class="f full">Expiration date<input id="ins-date" type="date" value="${esc(c.expires||'')}"></label></div></section>
+<section class="fsec"><h3 class="fh">Photos of the card</h3><div class="cphotos" id="ce-ph">${certPh(c,'front')+certPh(c,'back')}</div></section>
+<p class="muted small">Saved on this device only. Slate excludes insurance from sync and backups.</p>
+${c.id?'<button class="btn textdanger" data-act="del-insurance">Delete this card</button>':''}</div></div>`
+}
+function saveInsurance(list){
+  const old=S.insurance;S.insurance=list;
+  if(persist())return true;
+  S.insurance=old;return false
+}
 function certSheet(c){
   const isNew=!c.id,known=CAGENCIES.includes(c.agency),ag=known?c.agency:'',other=!!c.agency&&!known;
   return `<div class="sheet" role="dialog" aria-modal="true" aria-label="${isNew?'Add certification':'Edit certification'}">${sheetBar(isNew?'Add certification':'Edit certification','<button class="btn ghost" data-act="close-sheet">Cancel</button>','<button class="btn primary" data-act="save-cert">Save</button>')}
@@ -8335,6 +8384,7 @@ const REFLIST=`<div class="reslist">${[
 const RESLIST=`<div class="reslist"><a href="https://dan.org" target="_blank" rel="noopener"><b>Divers Alert Network (DAN)</b><span>Dive medicine and safety research</span></a><a href="https://www.daneurope.org" target="_blank" rel="noopener"><b>DAN Europe</b><span>Dive medicine and safety research in Europe</span></a><a href="https://www.padi.com" target="_blank" rel="noopener"><b>PADI</b><span>Courses from first dive to instructor</span></a><a href="https://www.divessi.com" target="_blank" rel="noopener"><b>SSI</b><span>Courses from first dive to instructor</span></a><a href="https://www.naui.org" target="_blank" rel="noopener"><b>NAUI</b><span>Courses from first dive to instructor</span></a><a href="https://www.tdisdi.com" target="_blank" rel="noopener"><b>TDI</b><span>Technical training, from nitrox to trimix</span></a><a href="https://www.gue.org" target="_blank" rel="noopener"><b>GUE</b><span>Technical and cave training</span></a></div>`;
 function viewEmergency(){
   return `<div class="stack"><section class="gsec"><div class="card hlp" id="emergency"><div class="foldbody">${emergencyHtml()}</div></div></section>
+${S.insurance.length?`<section class="gsec"><h2 class="gh eyebrow">Insurance</h2><div class="card hlp">${S.insurance.map(c=>`<button class="hlink" data-act="insurance-open" data-id="${esc(c.id)}"><b>${esc([c.kind,c.provider].filter(Boolean).join(' · '))}</b></button>`).join('')}</div></section>`:''}
 <section class="gsec"><h2 class="gh eyebrow">Resources</h2><div class="card hlp"><div class="foldbody">${RESLIST}</div></div></section></div>`
 }
 /* With location allowed, the numbers follow where you are: a fresh fix each time the page opens */
@@ -9282,6 +9332,7 @@ function aboutHtml(){
 <details id="refs"><summary><span><b>References</b></span></summary><div class="foldbody">${REFLIST}</div></details>
 <details id="privacy"><summary><span><b>Privacy</b></span></summary><div class="foldbody">
 <p>${S.settings.cloud?'Your logbook syncs through your own iCloud.':'Your logbook stays on this device.'} Saved sites stay private. Setup checks iCloud for a logbook and profile. Sync is optional.</p>
+<p><b>Insurance.</b> Card details and photos stay on this device. Slate excludes them from sync, backups, and sharing.</p>
 <p><b>Profile.</b> Your full name, display name, dive count, buddy list, photo, and hometown are public. Your birthday stays private.</p>
 <p><b>Buddies.</b> Slate automatically shares dive start times and approximate locations with buddies to match dives. When dives match, Slate also shares depth profiles and site details.</p>
 <p>Use Feed privacy to control which site and location details you share.</p>
@@ -10956,7 +11007,7 @@ function searchSlate(){
     groups.get(group).push({title,detail,open,critter,key:norm([title,detail,keywords].join(' '))})
   }
   const page=(title,to,words='')=>add('Pages',title,'',()=>go(to),words);
-  for(const to of ['home','dives','map','tools','gear','life','trends','emergency','cards'])page(PAGETITLE[to],to,to==='cards'?'certification card c-card license padi ssi naui':to==='life'?'critter guide marine life species fish':to==='emergency'?'phone help DAN hotline resources':'');
+  for(const to of ['home','dives','map','tools','gear','life','trends','emergency','cards'])page(PAGETITLE[to],to,to==='cards'?'certification card c-card license padi ssi naui dive medical insurance policy':to==='life'?'critter guide marine life species fish':to==='emergency'?'phone help DAN hotline resources':'');
   page('Settings','settings','units clock theme gradient factors reserve pressure default tank feed privacy');
   page('Glossary','glossary','reference terms');
   add('Pages','Site directory','',ACT.sites);
@@ -11604,7 +11655,7 @@ const ACT={
   storage:el=>{const sz=SZ||(SZ=JSON.stringify(S).length),pct=Math.min(100,sz/5e6*100),mb=sz/1048576;
     openPop('Storage',`<div class="stpop"><div class="opt"><div class="ot"><b>${mb<0.1?(sz/1024).toFixed(0)+' KB':mb.toFixed(1)+' MB'} used${IDBX.ok?'':' of about 5 MB'}</b>${IDBX.ok?'':`<div class="meter" aria-label="Storage used"><i style="width:${pct.toFixed(1)}%"></i></div>`}</div></div>
 <div class="opt"><div class="ot"><b class="dng">Delete all data</b><small>${S.settings.cloud?'Deletes your logbook from this device, iCloud, and your other synced devices.':'Deletes your logbook from this device.'} Back up first.</small></div><button class="btn sm danger" data-act="wipe"><svg class="bi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10 11v5M14 11v5"/></svg>Delete</button></div></div>`,el)},
-  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'This permanently deletes your dives, gear, certifications, and sites from this device, iCloud, and your other synced devices.':'This permanently deletes your dives, gear, certifications, and sites from this device.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();resetLifeHistory();S.dives=[];S.gear=[];S.sites=[];S.bookmarks=[];S.certs=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
+  wipe:()=>{closePop();confirmBox('Delete everything?',S.settings.cloud?'This permanently deletes your dives, gear, certifications, and sites from this device, iCloud, and your other synced devices. Insurance cards are deleted from this device.':'This permanently deletes your dives, gear, certifications, insurance cards, and sites from this device.','Delete everything',async()=>{try{await FEED.clear()}catch(e){toast('Could not clear your feed');return}S.dives.forEach(pubDrop);budDrop();resetLifeHistory();S.dives=[];S.gear=[];S.sites=[];S.bookmarks=[];S.certs=[];S.insurance=[];clearAC();save();confirmBox.close();render();toast('Logbook cleared')},false,
     '<div class="exl wipe-backup"><button class="btn primary" data-act="export-json">Back up data</button></div>')},
   'new-gear':()=>{const d=GSVC['Dive computer']||[];SH={gear:{type:'Dive computer',everyMonths:d[0]||null,everyDives:d[1]||null}};openSheet(gearSheet(SH.gear))},
   'gear-typical':()=>{const t=$('#ge-t').value,d=GSVC[t];if(!d)return;$('#ge-m').value=d[0]||'';$('#ge-d').value=d[1]||'';$('#ge-typ').remove()},
@@ -11617,7 +11668,25 @@ const ACT={
   'del-gear':el=>{const id=el.dataset.id;confirmBox('Delete this item?','It will be removed from your gear list.','Delete item',()=>{const was=S.gear.find(x=>x.id===id),copy=was&&JSON.parse(JSON.stringify(was));S.gear=S.gear.filter(x=>x.id!==id);save();confirmBox.close();closeSheet();render();
     toast('Item deleted',copy&&(()=>{const old=S.gear;S.gear=old.concat(touch(copy));if(!save()){S.gear=old;noteSeen();toast('Could not undo');return}render();toast('Undone')}))})},
   'cert-later':()=>{S.settings.certInviteDone=true;if(!persist()){delete S.settings.certInviteDone;return}render()},
-  'new-cert':()=>{closePop();const l=certsSorted().find(c=>c.name);SH={cert:{...(l?{name:l.name,born:l.born}:{})}};openSheet(certSheet(SH.cert))},
+  'card-tab':el=>{insuranceTab=el.dataset.v==='1';render()},
+  'new-insurance':()=>{SH={cert:{kind:'Dive'}};openSheet(insuranceSheet(SH.cert))},
+  'insurance-open':el=>certShow(el.dataset.id,true),
+  'save-insurance':()=>{
+    const c=cleanInsurance({...SH.cert,kind:$('#ins-type').value,provider:$('#ins-provider').value,num:$('#ins-num').value,phone:$('#ins-phone').value,expires:$('#ins-date').value});
+    if(!c){toast('Add a provider, ID, or card photo');return}
+    if(!saveInsurance([c,...S.insurance.filter(x=>x.id!==c.id)]))return;
+    closeSheet();render();toast('Card saved')
+  },
+  'del-insurance':()=>{
+    const id=SH.cert.id;
+    confirmBox('Delete this card?','This removes the insurance details and photos from Slate.','Delete card',()=>{
+      const card=S.insurance.find(x=>x.id===id);
+      if(!saveInsurance(S.insurance.filter(x=>x.id!==id)))return;
+      confirmBox.close();closeSheet();render();
+      toast('Card deleted',card&&(()=>{if(saveInsurance([card,...S.insurance])){render();toast('Undone')}}))
+    })
+  },
+  'new-cert':()=>{insuranceTab=false;closePop();const l=certsSorted().find(c=>c.name);SH={cert:{...(l?{name:l.name,born:l.born}:{})}};openSheet(certSheet(SH.cert))},
   'cert-open':el=>certShow(el.dataset.id),
   'cert-photo':el=>certPhoto(el),
   'cert-source':el=>{const {k,source}=el.dataset;closePop();if(source==='photos')frameCert(k);else certFile(k,source)},
