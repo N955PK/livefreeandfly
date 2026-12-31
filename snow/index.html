@@ -1192,15 +1192,26 @@ dialog.sheet .grab .gback[hidden]{display:none}
 dialog.sheet.guide .grab b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gnav{display:grid;gap:8px}
 /* The coverage map: the continent drawn flat and quiet, each region a dot sized by its mountains. The chosen one is
-   filled solid and named on the button below, which opens it. A map is a static thing, so its corners are squared. */
-.namap{display:block;width:100%;height:auto;border-radius:11px;background:var(--nasea);--nasea:color-mix(in oklab,var(--mark-dull) 9%,var(--surface));touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+   filled solid and named on the button below, which opens it. */
+.namap{display:block;width:100%;height:auto;border-radius:11px;background:var(--nasea);--nasea:color-mix(in oklab,var(--mark-dull) 9%,var(--surface));touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.namap:active{cursor:grabbing}
+.namap .land,.namap circle{vector-effect:non-scaling-stroke}
+.namap text{fill:var(--mark);stroke:var(--surface);paint-order:stroke;stroke-linejoin:round;font-weight:700;cursor:pointer;pointer-events:bounding-box}
+.wherebar{display:flex;align-items:center;gap:6px;margin:2px 0 10px}
+.wherebar span{flex:1;font-size:.84rem;color:var(--mark-dull)}
+.wherebar button,#pickMap{background:var(--wash);border:none;border-radius:24px;color:var(--mark);font:inherit;cursor:pointer}
+.wherebar button{width:40px;height:40px;font-size:1.25rem}
+.wherebar button:disabled{opacity:.4;cursor:default}
+.wherebar svg,#pickMap svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+#pickMap{display:flex;align-items:center;gap:10px;width:100%;padding:0 14px;min-height:44px;color:var(--accent);font-weight:650;font-size:.92rem;margin-bottom:4px}
+#pickMap::after{content:"";width:7px;height:7px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);margin-left:auto;margin-right:5px}
 .namap .land{fill:color-mix(in oklab,var(--mark-dull) 30%,var(--surface));stroke:var(--surface);stroke-width:1.5;stroke-linejoin:round}
 .namap .land.far{opacity:.55}
 .namap .lake{fill:var(--nasea)}
 .namap .dot{fill:var(--accent);fill-opacity:.72;stroke:var(--surface);stroke-width:2;cursor:pointer}
 .namap .dot.on{fill:var(--mark);fill-opacity:1}
 .namap .here{fill:none;stroke:var(--mark);stroke-width:2.5}
-.wheresum{margin:2px 0 12px;font-size:0.8438rem;line-height:1.45;color:var(--mark-dull)}
+
 /* The region touched on the map, as a button that opens it: its whole name, with how many mountains it has on a
    line beneath, and an arrow at the right. The name is never cut short; a very long one runs onto a second line. */
 .wherego{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;margin:12px 0 4px;padding:8px 20px 8px 22px;border:0;border-radius:28px;background:var(--mark);color:var(--surface);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
@@ -2097,7 +2108,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "295";
+const BUILD = "296";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -5677,7 +5688,6 @@ function naXY(lat, lon) {
 // Every region the page offers, as a dot at the middle of its mountains, larger with more of them. A touch picks the
 // nearest dot and names it on the button under the map; the button opens that region. The region on screen is
 // ringed, and is the one picked when the map opens.
-let wherePick = null;
 function renderWhere() {
   const body = $("whereBody");
   if (!body || !index && !data) return;
@@ -5689,33 +5699,139 @@ function renderWhere() {
     return {key, x, y, count: mine.length, r: 9 + 2.6 * Math.sqrt(mine.length)};
   });
   const shown = regionKeys().includes(place()) ? place() : null;
-  if (!keys.includes(wherePick)) wherePick = shown;
-  const total = spots.reduce((sum, spot) => sum + spot.count, 0), picked = spots.find((spot) => spot.key === wherePick);
-  // Small dots are drawn last, so a small region beside a large one stays on top and can be touched.
-  const dots = [...spots].sort((a, b) => b.r - a.r).map((spot) => `<circle class="dot${spot.key === wherePick ? " on" : ""}" cx="${spot.x.toFixed(0)}" cy="${spot.y.toFixed(0)}" r="${spot.r.toFixed(1)}"/>`).join("");
-  const here = spots.find((spot) => spot.key === shown);
-  const ring = here ? `<circle class="here" cx="${here.x.toFixed(0)}" cy="${here.y.toFixed(0)}" r="${(here.r + 6).toFixed(1)}"/>` : "";
-  const mountainsOf = (count) => `${count} mountain${count === 1 ? "" : "s"}`;
-  body.innerHTML = `<p class="wheresum">${mountainsOf(total)} in ${keys.length} regions of the USA and Canada. Touch a region to name it, then open it.</p>
-    <svg class="namap" id="whereMap" viewBox="0 0 ${NA_MAP.w} ${NA_MAP.h}" role="img" aria-label="Map of North America with a dot for each region">
-      <path class="land far" d="${NA_MAP.paths.mx}"/><path class="land" d="${NA_MAP.paths.ca}"/><path class="land" d="${NA_MAP.paths.us}"/><path class="lake" fill-rule="evenodd" d="${NA_MAP.paths.lakes}"/>${dots}${ring}</svg>
-    <button class="wherego" id="whereGo"${picked ? "" : " disabled"}>${picked ? `<div><b>${esc(REGIONS[picked.key].name)}</b><span>${mountainsOf(picked.count)}${picked.key === shown ? " · on screen now" : ""}</span></div>${picked.key === shown ? "" : '<svg viewBox="0 0 9 15" aria-hidden="true"><path d="M1.500 1.500 7.500 7.500 1.500 13.500"/></svg>'}` : "<div><b>Touch a region</b></div>"}</button>`;
+  const {w,h,paths} = NA_MAP;
+  const total = spots.reduce((sum, spot) => sum + spot.count, 0);
+  const mountainsOf = count => `${count} mountain${count === 1 ? "" : "s"}`;
+  const here = spots.find(spot => spot.key === shown);
+  let picked = here;
   $("whereSum").textContent = `${mountainsOf(total)} in ${keys.length} regions`;
-  $("whereMap").addEventListener("click", (e) => {
-    const box = e.currentTarget.getBoundingClientRect(), scale = NA_MAP.w / box.width;
-    const x = (e.clientX - box.left) * scale, y = (e.clientY - box.top) * scale;
-    // The nearest dot's edge, within a finger's width of the touch.
-    const near = spots.map((spot) => [Math.hypot(spot.x - x, spot.y - y) - spot.r, spot]).sort((a, b) => a[0] - b[0])[0];
-    if (!near || near[0] > 28 * scale / 2) return;
-    wherePick = near[1].key;
-    renderWhere();
-  });
-  $("whereGo").addEventListener("click", async () => {
-    if (!wherePick) return;
-    const key = wherePick;
+  spots.sort((a,b) => b.r - a.r);
+  body.innerHTML = `<div class="wherebar"><span>${mountainsOf(total)} · ${keys.length} regions</span>
+    <button id="whereOut" aria-label="Zoom out">−</button><button id="whereIn" aria-label="Zoom in">+</button>
+    <button id="whereReset" aria-label="Show full coverage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
+    <svg class="namap" id="whereMap" viewBox="0 0 ${w} ${h}" tabindex="0" role="group" aria-label="North America coverage map">
+      <path class="land far" d="${paths.mx}"/><path class="land" d="${paths.ca}"/><path class="land" d="${paths.us}"/><path class="lake" fill-rule="evenodd" d="${paths.lakes}"/>
+      ${spots.map(s => `<circle class="dot" data-region="${s.key}" cx="${s.x}" cy="${s.y}"><title>${esc(REGIONS[s.key].name)}</title></circle>`).join("")}
+      <circle class="here"/><g class="names" text-anchor="middle"></g></svg>
+    <button class="wherego" id="whereGo" aria-live="polite"></button>`;
+  const map = $("whereMap"), go = $("whereGo"), dots = map.querySelectorAll(".dot");
+  const ring = map.querySelector(".here"), names = map.querySelector(".names");
+  const measure = document.createElement("canvas").getContext("2d");
+  measure.font = "700 31px system-ui";
+  for (const spot of spots) {
+    spot.name = REGIONS[spot.key].short || REGIONS[spot.key].name;
+    spot.width = measure.measureText(spot.name).width + 18;
+  }
+  const bound = (v, max) => Math.max(0, Math.min(v, max));
+  let z = 1, left = 0, top = 0;
+  function draw() {
+    left = bound(left, w - w/z);
+    top = bound(top, h - h/z);
+    map.setAttribute("viewBox", [left, top, w/z, h/z].join(" "));
+    $("whereReset").disabled = $("whereOut").disabled = z === 1;
+    $("whereIn").disabled = z === 12;
+    dots.forEach((dot,i) => dot.setAttribute("r", spots[i].r/z));
+    if (picked) {
+      ring.setAttribute("cx", picked.x);
+      ring.setAttribute("cy", picked.y);
+      ring.setAttribute("r", (picked.r + 8)/z);
+    }
+    // Place names in screen space so they stay readable without covering adjacent dots.
+    const visible = spots.map(s => ({s, x:(s.x-left)*z, y:(s.y-top)*z}))
+      .filter(({x,y}) => x>=0 && x<=w && y>=0 && y<=h);
+    const blocks = visible.map(({s,x,y}) => [x,y,s.r+5,s.r+5]);
+    const labels = [];
+    for (const {s,x,y} of visible.sort((a,b) => Number(b.s===picked)-Number(a.s===picked))) {
+      if (z < 1.5 && s !== picked) continue;
+      const half = s.width/2, cx = half + bound(x-half,w-s.width);
+      const candidates = [[cx,y-s.r-32],[cx,y+s.r+32],[x+s.r+half+7,y],[x-s.r-half-7,y]];
+      const at = candidates.find(([u,v]) => u>=half && u<=w-half && v>=22 && v<=h-22 &&
+        blocks.every(([bx,by,bw,bh]) => Math.abs(bx-u)>=bw+half || Math.abs(by-v)>=bh+22));
+      if (!at) continue;
+      const [u,v] = at;
+      blocks.push([u,v,half,22]);
+      labels.push(`<text data-name="${s.key}" x="${u}" y="${v+10}" stroke-width="8">${esc(s.name)}</text>`);
+    }
+    names.setAttribute("transform", `translate(${left} ${top}) scale(${1/z})`);
+    names.setAttribute("font-size", 31);
+    names.innerHTML = labels.join("");
+  }
+  function choose(spot) {
+    picked = spot;
+    dots.forEach((dot,i) => dot.classList.toggle("on", spots[i] === spot));
+    ring.style.display = spot ? "" : "none";
+    go.disabled = !spot;
+    const active = spot === here && region !== FAVORITES;
+    go.innerHTML = spot ? `<div><b>${esc(REGIONS[spot.key].name)}</b><span>${mountainsOf(spot.count)}${active ? " · on screen now" : ""}</span></div>${active ? "" : '<svg viewBox="0 0 9 15" aria-hidden="true"><path d="M1.5 1.5 7.5 7.5 1.5 13.5"/></svg>'}` : "Select a region";
+    draw();
+  }
+  // Keep the point beneath the fingers fixed as their distance and midpoint change.
+  function zoom(factor, from, to = from) {
+    const next = Math.max(1, Math.min(12, z*factor));
+    left += from.x/z - to.x/next;
+    top += from.y/z - to.y/next;
+    z = next;
+    draw();
+  }
+  function step(factor) {
+    const x = (picked?.x-left)*z, y = (picked?.y-top)*z;
+    zoom(factor, x>=0 && x<=w && y>=0 && y<=h ? {x,y} : {x:w/2,y:h/2});
+  }
+  $("whereIn").onclick = () => step(2);
+  $("whereOut").onclick = () => step(.5);
+  $("whereReset").onclick = () => step(0);
+  function point(e) {
+    const b = map.getBoundingClientRect();
+    return {x:(e.clientX-b.left)*w/b.width, y:(e.clientY-b.top)*h/b.height};
+  }
+  const touches = new Map();
+  let tap = null;
+  function gesture() {
+    const [a,b=a] = touches.values();
+    return {x:(a.x+b.x)/2, y:(a.y+b.y)/2, distance:Math.hypot(a.x-b.x,a.y-b.y)};
+  }
+  map.onpointerdown = e => {
+    if (e.button !== 0) return;
+    map.setPointerCapture(e.pointerId);
+    touches.set(e.pointerId, point(e));
+    tap = touches.size === 1 ? e : null;
+  };
+  map.onpointermove = e => {
+    if (!touches.has(e.pointerId)) return;
+    if (tap && Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<6) return;
+    tap = null;
+    const before = gesture();
+    touches.set(e.pointerId,point(e));
+    const after = gesture();
+    zoom(before.distance ? after.distance/before.distance : 1,before,after);
+  };
+  map.onpointercancel = map.onlostpointercapture = e => { touches.delete(e.pointerId); tap = null; };
+  map.onpointerup = e => {
+    if (!touches.delete(e.pointerId) || !tap) return;
+    const name = tap.target.dataset.name;
+    tap = null;
+    if (name) return choose(spots.find(s => s.key === name));
+    const p = point(e);
+    const distance = s => Math.hypot((s.x-left)*z-p.x,(s.y-top)*z-p.y);
+    const near = spots.reduce((a,b) => distance(a) < distance(b) ? a : b, spots[0]);
+    if (near && distance(near) <= near.r + 14*w/map.clientWidth) choose(near);
+  };
+  map.addEventListener("wheel", e => {
+    e.preventDefault();
+    zoom(Math.exp(-.002*e.deltaY*(e.deltaMode ? 16 : 1)),point(e));
+  }, {passive:false});
+  map.onkeydown = e => {
+    const dir = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if (!dir) return;
+    e.preventDefault();
+    left += dir[0]*w/(5*z); top += dir[1]*h/(5*z); draw();
+  };
+  choose(here);
+  go.onclick = async () => {
+    if (!picked) return;
     $("settingsSheet").close();
-    if (key !== place() || region === FAVORITES) await setRegion(key);
-  });
+    if (picked.key !== place() || region === FAVORITES) await setRegion(picked.key);
+  };
 }
 function guidePage(name) {
   let title = "";
@@ -5742,7 +5858,15 @@ function guidePage(name) {
   placeSegs(true);
 }
 $("setBtn").addEventListener("click", () => { markHeader(); guidePage("root"); $("settingsSheet").showModal(); placeSegs(true); });
-$("guideBack").addEventListener("click", () => guidePage("root"));
+$("settingsSheet").addEventListener("close", () => { delete $("settingsSheet").dataset.fromPicker; });
+$("guideBack").addEventListener("click", () => {
+  if ($("settingsSheet").dataset.fromPicker) {
+    $("settingsSheet").close();
+    $("pickSheet").showModal();
+    $("pickMap").focus();
+  }
+  else guidePage("root");
+});
 $("settingsSheet").addEventListener("click", (e) => { const to = e.target.closest("[data-page-to]"); if (to) guidePage(to.dataset.pageTo); });
 // The summary table's sideways slide is the page's doing on a phone (the CSS leaves the phone only the up-and-down
 // drags), so that a drag moves the table one way or the other and never both. A drag that starts sideways slides
@@ -5829,6 +5953,15 @@ function openPicker(select) {
   // choice: it says how one gets there.
   if ((select.id === "regionPick" || select.id === "sumPick") && !select.querySelector(`option[value="${FAVORITES}"]`))
     $("pickPin").innerHTML = ('<div class="pickhint"><b><i class="pinstar" aria-hidden="true">★</i>Favorites</b><span>None yet. Tap the ☆ by a mountain\'s name on the Mountain tab to add it here.</span></div>');
+  if (regional) {
+    $("pickPin").insertAdjacentHTML("afterbegin", `<button id="pickMap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17m6-14v17"/></svg>Select on map</button>`);
+    $("pickMap").onclick = () => {
+      $("pickSheet").close();
+      $("settingsSheet").dataset.fromPicker = "true";
+      $("settingsSheet").showModal();
+      guidePage("where");
+    };
+  }
   markHeader();
   $("pickSheet").showModal();
   const now = $("pickList").querySelector('[aria-current="true"]');
