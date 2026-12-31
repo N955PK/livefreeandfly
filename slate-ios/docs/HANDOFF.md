@@ -49,7 +49,7 @@ just built, and what comes next. Read it before changing anything.
   - Never commit the owner's real dive data.
   - Screenshots and examples use made-up data only.
   - Never send the owner's personal details to outside services.
-  - `support.html` keeps its link to GitHub issues.
+  - Use `support@livefreeandfly.org` for support and email reports. Keep `support.html` live for the App Store.
 - **Be careful, not fast.** Check every claim. Don't change more than was asked. Show screenshots of UI changes.
 - **Plan large changes first:** for anything large, write a task list, and ask before choices that are the owner's to make.
 
