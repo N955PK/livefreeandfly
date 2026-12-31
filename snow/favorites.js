@@ -156,7 +156,7 @@ else (() => {
   const allowed = {
     units:["us","metric"], clock:["12","24"], finger:["spin","pan"],
     labels:["on","off"], shields:["on","off"],
-    accent:["blue","evergreen","violet","sunrise","teal","alpenglow"]
+    accent:themeModes
   };
   function settings(source = prefs) {
     const out = {};

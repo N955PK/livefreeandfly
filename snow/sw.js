@@ -4,11 +4,11 @@
 // each region it loaded. Road status is never saved, so it is never shown stale. The page keeps the last
 // avalanche forecast it read as well, and marks it as a saved copy when it shows it without a signal.
 // Bump VERSION to drop old copies.
-const VERSION = 'sierra-snow-v141';
+const VERSION = 'sierra-snow-v142';
 // The map library is served with the page (vendor/three, MIT), not from another site.
 const THREE = 'vendor/three/';
 // The page itself and what it cannot start without. These are fetched afresh with every VERSION.
-const SHELL = ['./', 'data/towns.json', 'favorites.js?v=4', 'vendor/jsqr/jsQR.js', 'map3d.js', 'manifest.webmanifest', 'icons/mark.svg', 'icons/mark-white.svg', 'icons/icon-192.png?v=2'];
+const SHELL = ['./', 'data/towns.json', 'favorites.js?v=5', 'vendor/jsqr/jsQR.js', 'map3d.js', 'manifest.webmanifest', 'icons/mark.svg', 'icons/mark-white.svg', 'icons/icon-192.png?v=2'];
 // Every region's map: its terrain and roads, as the page asks for them (a rebuilt map carries a ?v= so the old copy
 // is not served for it). They are large (about 27 MB in all) and seldom change, so they are kept in a store of their
 // own that outlives VERSION: a new version of the page fetches only the maps the phone does not have yet.
