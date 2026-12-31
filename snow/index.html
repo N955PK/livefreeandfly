@@ -2150,7 +2150,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "310";
+const BUILD = "311";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -4813,7 +4813,7 @@ function switchTab(view, onShown) {
   if (pager || view === document.documentElement.dataset.view) return;
   for (const b of document.querySelectorAll("#tabbar button")) { if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   placeTabInd();
-  requestAnimationFrame(() => requestAnimationFrame(() => { showView(view); onShown?.(); }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { try { showView(view); } finally { onShown?.(); } }));
 }
 window.addEventListener("resize", () => placeTabInd(true));
 function showView(view) {
@@ -4947,16 +4947,28 @@ let wheelSwipe;
 document.addEventListener("wheel", e => {
   if (!desktopToolbar.matches || !tabbed() || e.deltaMode !== 0 || e.ctrlKey || e.metaKey || e.shiftKey ||
       e.target.closest("dialog, input, select, .mapbar, .roadsheet, .jump") || document.querySelector("dialog[open]")) return;
-  const x = Math.abs(e.deltaX), y = Math.abs(e.deltaY), now = e.timeStamp;
-  if (!wheelSwipe || (!wheelSwipe.pending && now - wheelSwipe.last > (wheelSwipe.done ? 400 : 190))) {
+  const x = Math.abs(e.deltaX), y = Math.abs(e.deltaY), now = performance.now();
+  // Momentum can run into the next gesture. Accept a fresh push after the tail
+  // slows, or a deliberate reversal, without waiting for complete silence.
+  const prev = wheelSwipe, horizontal = x > 2*y;
+  const gap = prev ? now - prev.last : Infinity;
+  const restart = prev && horizontal && !prev.pending && (
+    (prev.done && x >= 8 && Math.sign(e.deltaX) !== Math.sign(prev.dx)) ||
+    (now - prev.start > 150 && prev.speed < 8 && x >= Math.max(6,prev.speed*2.2)) ||
+    (prev.ignore && !prev.local && x >= 6 && now - prev.start > 80));
+  if (!prev || restart || (!prev.pending && gap > (prev.done && prev.speed >= 8 ? 400 : 160))) {
     wheelSwipe = {start:now, dx:0, local:!!e.target.closest(".tl-scroll, .hchips, .gridwrap:not(.fits)")};
   }
   const swipe = wheelSwipe;
-  swipe.last = Math.max(swipe.last || 0, now);
+  swipe.last = now;
+  swipe.speed = x;
   if (swipe.ignore) return;
-  if (!swipe.done && y > x/2) { swipe.ignore = true; return; }
+  if (!swipe.done && y > Math.max(3,x/2)) { swipe.ignore = true; return; }
   if (!x || y > x) return;
-  if (swipe.local && !swipe.done && (now - swipe.start > 110 || x < 8)) { swipe.ignore = true; return; }
+  if (swipe.local && !swipe.done) {
+    if (now - swipe.start > 110) { swipe.ignore = true; return; }
+    if (x < 8) return;
+  }
   if (e.cancelable) e.preventDefault();
   e.stopPropagation();
   if (swipe.done) return;
@@ -4966,7 +4978,7 @@ document.addEventListener("wheel", e => {
   const to = adjacentTab(Math.sign(swipe.dx));
   if (to && !drag && !pager) {
     swipe.pending = true;
-    switchTab(to, () => { swipe.pending = false; swipe.last = performance.now(); });
+    switchTab(to, () => { requestAnimationFrame(() => { swipe.pending = false; swipe.last = performance.now(); }); });
   }
 }, {capture:true, passive:false});
 applyLayout("forecast");
