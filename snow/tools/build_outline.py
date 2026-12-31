@@ -1,7 +1,7 @@
 """North America's outline for the coverage map in the About sheet (NA_MAP in index.html): Canada, the USA and
 Mexico from Natural Earth's 1:50m countries, in an Albers conic projection, simplified, as SVG paths in a box
 1,000 wide. Run it in a folder that holds world-atlas's ``package/countries-50m.json`` (``npm pack world-atlas@2``
-and unpack) and ``lakes50.geojson``; it writes ``na.json``, whose figures and paths are pasted into the page as NA_MAP."""
+and unpack), ``lakes50.geojson``, and Natural Earth’s ``ne_50m_admin_1_states_provinces_lines.geojson``; it writes ``na.json``, whose figures and paths are pasted into the page as NA_MAP."""
 import json, math
 import numpy as np
 T = json.load(open('package/countries-50m.json'))
@@ -76,6 +76,16 @@ for f in json.load(open('lakes50.geojson'))['features']:
             s_ = dp(r, 0.7)
             if len(s_) >= 4: lakes += 'M' + 'L'.join(f'{x:.0f} {y:.0f}' for x, y in s_) + 'Z'
         named.append((f['properties'].get('name'), round(area)))
+# Internal boundaries only. The coverage map draws the lakes over these lines.
+borders = []
+with open('ne_50m_admin_1_states_provinces_lines.geojson') as lines:
+    for feature in json.load(lines)['features']:
+        if feature['properties']['ADM0_A3'] not in ('USA', 'CAN'):
+            continue
+        points = [proj(lon, lat) for lon, lat in feature['geometry']['coordinates']]
+        line = dp([((x-x0)*k, (y-y0)*k) for x,y in points], 0.35)
+        borders.append('M' + 'L'.join(f'{x:.1f} {y:.1f}' for x,y in line))
+out['borders'] = ''.join(borders)
 out['lakes'] = lakes
 print(len(named), 'lakes', len(lakes), 'characters', sorted(named, key=lambda t: -t[1])[:40])
 json.dump({'w': 1000, 'h': H, 'x0': x0, 'y0': y0, 'k': k, 'n': n, 'C': C, 'R0': R0, 'L0': -100, 'paths': out}, open('na.json', 'w'))
