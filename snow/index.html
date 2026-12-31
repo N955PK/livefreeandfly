@@ -2163,7 +2163,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "316";
+const BUILD = "317";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -4881,7 +4881,7 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("pointermove", (e) => { if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) letGo(); }, {passive: true});
 for (const kind of ["pointerup", "pointercancel", "blur"]) window.addEventListener(kind, letGo, {passive: true});
 // A sideways swipe on anything that does not itself move goes to the next tab (swipe left) or the one before (swipe
-// right). Maps and forecast tables share quick flicks with the pager.
+// right). On mobile, maps and tables keep their own gestures. Desktop also accepts quick flicks.
 const takesDrag = (el) => {
   if (el.closest("#map3d, .mapbar, #seasonChart, dialog, input, select, .roadsheet, #heat")) return true;
   for (let node = el; node && node !== document.body; node = node.parentElement) {
@@ -4897,7 +4897,7 @@ document.addEventListener("touchstart", (e) => {
   // A touch while a page is still sliding finishes the slide at once, so the next swipe is never refused.
   if (pager) { clearTimeout(pager.timer); pagerClose(pager.busy ? pager.go : false); }
   // A start at the very edge is the phone's own back gesture, and two fingers are a pinch.
-  const shared = e.target.closest(flickSurface);
+  const shared = desktopToolbar.matches && e.target.closest(flickSurface);
   drag = tabbed() && !pager && e.touches.length === 1 && t.clientX > 16 && t.clientX < window.innerWidth - 16 && (shared || !takesDrag(e.target))
     ? {shared, x: t.clientX, y: t.clientY, on: false, t0: e.timeStamp, h: [[t.clientX, e.timeStamp]]} : null;
 }, {passive: true});
@@ -4908,25 +4908,15 @@ function moveTabDrag(e) {
   if (drag.shared) {
     if (!drag.on) {
       const x = Math.abs(dx), y = Math.abs(dy), ms = e.timeStamp - drag.t0;
-      if (!e.cancelable || hold?.lifted || ms > 110 || (x > 6 && !adjacentTab(dx < 0 ? 1 : -1))) {
+      if (!e.cancelable || hold?.lifted || ms > 110 || y > Math.max(8,x/2) || (x > 6 && !adjacentTab(dx < 0 ? 1 : -1))) {
         drag = null; return;
       }
-      if (!desktopToolbar.matches) {
-        // Once the table has enough motion to pan, let it follow the finger
-        // immediately unless the gesture is still fast enough to switch pages.
-        const fast = x >= .65*ms && x >= 1.5*y;
-        if ((y > 8 && y >= x) || (drag.shared.id === "heat" && x >= 6 && !fast)) {
-          drag = null; return;
-        }
-        if (x < 28 && ms < 44) { e.stopPropagation(); return; }
-        if (x < 28 || !fast) { drag = null; return; }
-      } else {
-        if (y > Math.max(8,x/2) || x < 24 && (drag.shared.matches(".tl-scroll, .hchips") || ms > 38)) {
-          drag = null; return;
-        }
-        if (x < 24) { e.stopPropagation(); return; }
-        if (x < ms) { drag = null; return; }
+      if (x < 24) {
+        if (drag.shared.matches(".tl-scroll, .hchips") || ms > 38) { drag = null; return; }
+        e.stopPropagation();
+        return;
       }
+      if (x < ms) { drag = null; return; }
       dropHold();
     }
     e.stopPropagation();
@@ -4935,8 +4925,7 @@ function moveTabDrag(e) {
     // Up-and-down is the page scrolling, and is left to it; a clearly sideways start takes the page with it.
     if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx) * 1.2) { drag = null; return; }
     if (Math.abs(dx) < 6 || Math.abs(dx) < 1.1 * Math.abs(dy)) return;
-    drag.on = true;
-    if (!drag.shared || desktopToolbar.matches) drag.x = t.clientX - Math.sign(dx) * Math.min(Math.abs(dx), 6);
+    drag.on = true; drag.x = t.clientX - Math.sign(dx) * Math.min(Math.abs(dx), 6);
   }
   if (e.cancelable) e.preventDefault();
   const move = t.clientX - drag.x, here = TAB_ORDER.indexOf(document.documentElement.dataset.view), want = move ? TAB_ORDER[here + (move < 0 ? 1 : -1)] : null;
@@ -4949,7 +4938,12 @@ function moveTabDrag(e) {
   if (pager) pagerMove(move, true);
   else { const pane = PANES[TAB_ORDER[here]](); pane.style.transition = "none"; pane.style.transform = `translate3d(${move * 0.22}px,0,0)`; drag.give = pane; }
 }
-document.addEventListener("touchmove", moveTabDrag, {capture:true, passive:false});
+function bindTabDrag() {
+  document.removeEventListener("touchmove", moveTabDrag, !desktopToolbar.matches);
+  document.addEventListener("touchmove", moveTabDrag, {capture:desktopToolbar.matches, passive:false});
+}
+bindTabDrag();
+desktopToolbar.addEventListener("change", bindTabDrag);
 const dragSpeed = (h) => { const a = h[0], z = h[h.length - 1]; return z[1] > a[1] ? (z[0] - a[0]) / (z[1] - a[1]) : 0; };
 const dragEnd = (e) => {
   if (!drag || !drag.on) { drag = null; if (pager && !pager.busy) pagerSettle(false); return; }   // never leave a half-open pane behind
@@ -4962,7 +4956,7 @@ const dragEnd = (e) => {
   if (!pager) return;
   // Far enough across, or flicked that way, and the new pane takes over; otherwise the old one comes back.
   const toward = -pager.sign, far = move * toward > pager.w * 0.28, flick = speed * toward > 0.22 && move * toward > 14;
-  pagerSettle(e.type !== "touchcancel" && (far || flick));
+  pagerSettle((!desktopToolbar.matches || e.type !== "touchcancel") && (far || flick));
 };
 document.addEventListener("touchend", dragEnd, {passive: true});
 document.addEventListener("touchcancel", dragEnd, {passive: true});
@@ -6082,8 +6076,7 @@ $("settingsSheet").addEventListener("click", (e) => { const to = e.target.closes
   const limit = () => Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
   $("heat").addEventListener("touchstart", (e) => {
     cancelAnimationFrame(coast);
-    const max = limit();
-    pan = e.touches.length === 1 && tabbed() && max > 0 ? {max, x: e.touches[0].clientX, y: e.touches[0].clientY, from: window.scrollX, on: null, v: 0, at: e.timeStamp, last: e.touches[0].clientX} : null;
+    pan = e.touches.length === 1 && tabbed() && limit() > 0 ? {x: e.touches[0].clientX, y: e.touches[0].clientY, from: window.scrollX, on: null, v: 0, at: e.timeStamp, last: e.touches[0].clientX} : null;
   }, {passive: true});
   $("heat").addEventListener("touchmove", (e) => {
     if (!pan || pan.on === false || (hold && hold.lifted)) return;
@@ -6094,16 +6087,16 @@ $("settingsSheet").addEventListener("click", (e) => { const to = e.target.closes
       if (!pan.on) return;
     }
     if (e.cancelable) e.preventDefault();
-    window.scrollTo(Math.max(0, Math.min(pan.max, pan.from - dx)), window.scrollY);
+    window.scrollTo(Math.max(0, Math.min(limit(), pan.from - dx)), window.scrollY);
     const dt = Math.max(1, e.timeStamp - pan.at);
     pan.v = 0.7 * ((pan.last - t.clientX) / dt) + 0.3 * pan.v; pan.at = e.timeStamp; pan.last = t.clientX;
   }, {passive: false});
   const lift = (e) => {
-    if (!pan || !pan.on || e.type === "touchcancel") { pan = null; return; }
+    if (!pan || !pan.on) { pan = null; return; }
     let v = e.timeStamp - pan.at > 80 ? 0 : pan.v, then = performance.now(), x = window.scrollX;
     pan = null;
     const step = (now) => {
-      const dt = Math.max(0, Math.min(40, now - then)); then = now;
+      const dt = Math.min(40, now - then); then = now;
       x += v * dt; v *= Math.pow(0.95, dt / 16);
       const to = Math.max(0, Math.min(limit(), x));
       window.scrollTo(to, window.scrollY);
