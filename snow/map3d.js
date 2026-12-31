@@ -352,7 +352,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
   controls.addEventListener("start", () => { dragging = true; });
   controls.addEventListener("end", () => { dragging = false; lastInput = performance.now(); });
   const sway = (t, dt) => {
-    const idle = !calm && !dragging && !gesture && !glide && !flat && t - Math.max(lastInput, lastTouch) > IDLE_S * 1000;
+    const idle = !roadsOnly && !calm && !dragging && !gesture && !glide && !flat && t - Math.max(lastInput, lastTouch) > IDLE_S * 1000;
     if (!idle) { swayEase = 0; swayClock = 0; return; }
     swayEase = Math.min(1, swayEase + dt / 3);
     const before = Math.sin(2 * Math.PI * swayClock / SWAY_PERIOD_S);
@@ -369,7 +369,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
   const setPose = ({r, polar, turn}) => camera.position.set(
     controls.target.x + r * Math.sin(polar) * Math.sin(turn), controls.target.y - r * Math.sin(polar) * Math.cos(turn), controls.target.z + r * Math.cos(polar));
   const TILT_MIN = controls.minPolarAngle, TILT_MAX = controls.maxPolarAngle, HOME_POLAR = pose().polar, HOME_TURN = pose().turn, FLAT_POLAR = 0.02, GLIDE_MS = 450;
-  let flat = false, glide = null;
+  let flat = false, glide = null, roadsOnly = false;
   const settle = () => { controls.minPolarAngle = flat ? 0 : TILT_MIN; controls.maxPolarAngle = flat ? FLAT_POLAR : TILT_MAX; lastInput = performance.now(); };
   // Eases the camera to a new tilt and turn, the short way round. The tilt limits open up while it moves.
   const glideTo = (to) => {
@@ -399,7 +399,8 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     setPose({r: glide.fly ? from.r * (goal.r / from.r) ** e : pose().r, polar: from.polar + (goal.polar - from.polar) * e, turn: from.turn + (goal.turn - from.turn) * e});
     if (f >= 1) { if (glide.fly && goal.position) camera.position.copy(goal.position); glide = null; settle(); }
   };
-  scene.add(new THREE.HemisphereLight(0xe8f1fa, 0x6b6253, 1.15));
+  const skyLight = new THREE.HemisphereLight(0xe8f1fa, 0x6b6253, 1.15);
+  scene.add(skyLight);
   const sun = new THREE.DirectionalLight(0xfff4e2, 2.1);
   sun.position.set(-70, 60, 55);
   scene.add(sun);
@@ -584,7 +585,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
         let dx = xOf(nlon) - xOf(plon), dy = yOf(nlat) - yOf(plat);
         const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
         roadPositions.push(x - dy * half, y + dx * half, z, x + dy * half, y - dx * half, z);
-        if (sizeUp > 1) roadSides.push(-dy * halfBase, dx * halfBase, dy * halfBase, -dx * halfBase);
+        roadSides.push(-dy * halfBase, dx * halfBase, dy * halfBase, -dx * halfBase);
         roadPoints.push({route: road.route, lon, lat});
         if (i) { const a = startVertex + 2 * (i - 1); roadIndex.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
       });
@@ -652,14 +653,12 @@ export async function createMap(container, data, {region, onSelect, elevation = 
   // A region drawn larger than Tahoe's narrows its ribbons as the view comes closer (see scaleTo): each edge moves
   // along its own sideways step by roadWiden (0 at the opening scale, so the opening view is drawn as it was built).
   const roadWiden = {value: 0};
-  if (sizeUp > 1) {
-    roadGeometry.setAttribute("side", new THREE.Float32BufferAttribute(roadSides, 2));
-    ribbons.material.onBeforeCompile = (shader) => {
-      shader.uniforms.roadWiden = roadWiden;
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 side;\nuniform float roadWiden;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.xy += side * roadWiden;");
-    };
-  }
+  roadGeometry.setAttribute("side", new THREE.Float32BufferAttribute(roadSides, 2));
+  ribbons.material.onBeforeCompile = (shader) => {
+    shader.uniforms.roadWiden = roadWiden;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 side;\nuniform float roadWiden;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed.xy += side * roadWiden;");
+  };
   ribbons.renderOrder = 2;
   scene.add(ribbons);
   const closures = [];
@@ -935,7 +934,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
       item.fill.position.z = item.point.position.z = item.z;
       item.ghost.position.z = item.z + item.fill.scale.z;
     }
-    roadWiden.value = s - sizeUp;
+    roadWiden.value = s * (roadsOnly ? 1.65 : 1) - sizeUp;
     const near = shieldSpreads.reduce((a, b) => Math.abs(Math.log(b / s)) < Math.abs(Math.log(a / s)) ? b : a), set = shieldSets[shieldSpreads.indexOf(near)];
     if (set !== shields) { for (const shield of shields) shield.tag.style.display = "none"; shields = set; }
   }
@@ -1076,7 +1075,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
   function paint() {
     const i = Math.min(steps - 1, Math.floor(time)), j = Math.min(steps - 1, i + 1), f = time - i;
     const nowAt = Math.max(0, Math.min(steps - 1, Math.round(nowStep)));
-    const ri = Math.floor(radarAt), rf = radarAt - ri, e0 = radarOn ? radarEcho(ri) : null, e1 = e0 && rf ? radarEcho(ri + 1) : e0;
+    const ri = Math.floor(radarAt), rf = radarAt - ri, e0 = !roadsOnly && radarOn ? radarEcho(ri) : null, e1 = e0 && rf ? radarEcho(ri + 1) : e0;
     for (let v = 0; v < count; v++) {
       if (shore[v]) continue;
       const b = Math.min(bins - 1, Math.floor(heights[v] / BIN_M));
@@ -1085,11 +1084,11 @@ export async function createMap(container, data, {region, onSelect, elevation = 
       const lying = Math.max(0, pack[b] - Math.max(0, fresh[nowAt][b] - fell));
       const amount = fell + lying * WHITEN_AT_IN / PACK_WHITE_IN;
       const w = Math.min(1, amount / WHITEN_AT_IN), s = w * w * (3 - 2 * w);
-      const tint = dangerOn && zoneOf[v] ? dangerColors[zoneOf[v] - 1] : null;
+      const tint = !roadsOnly && dangerOn && zoneOf[v] ? dangerColors[zoneOf[v] - 1] : null;
       // Between two radar pictures the echoes fade from one to the next.
       const a0 = e0 ? e0[4 * v + 3] * (1 - rf) : 0, a1 = e0 ? e1[4 * v + 3] * rf : 0, echo = (a0 + a1) / 255 * RADAR_TINT;
       for (let k = 0; k < 3; k++) {
-        const land = radarOn ? RADAR_LAND[k] : base[3 * v + k] + s * (SNOW[k] - base[3 * v + k]);
+        const land = roadsOnly || radarOn ? RADAR_LAND[k] : base[3 * v + k] + s * (SNOW[k] - base[3 * v + k]);
         const shown = tint ? land + DANGER_TINT * (tint[k] - land) : land;
         colors[4 * v + k] = echo ? shown + echo * ((e0[4 * v + k] * a0 + e1[4 * v + k] * a1) / (a0 + a1) / 255 - shown) : shown;
       }
@@ -1137,7 +1136,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     const hits = (r) => placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
     // A mountain outside the part of the region on screen has no label, no tap target, and no room kept for it.
     for (const item of items) if (item.off) item.label.style.display = "none";
-    const order = items.filter((item) => !item.off).map((item) => {
+    const order = roadsOnly ? [] : items.filter((item) => !item.off).map((item) => {
       item.top.set(item.x, item.y, item.z + Math.max(item.fill.scale.z, 0.02) + 0.7);
       return {item, p: project(item.top)};
     }).sort((a, b) => (b.item.key === picked) - (a.item.key === picked) || a.item.backcountry - b.item.backcountry || a.p.depth - b.p.depth);
@@ -1170,7 +1169,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     };
     if (lake) put(lake, lakeAt);
     // A shield gives way to anything more important: a resort label, or a stake standing in front of it.
-    const stakeLines = items.filter((item) => !item.off).map((item) => [project(new THREE.Vector3(item.x, item.y, item.z)), project(item.top)]);
+    const stakeLines = roadsOnly ? [] : items.filter((item) => !item.off).map((item) => [project(new THREE.Vector3(item.x, item.y, item.z)), project(item.top)]);
     for (const shield of shields) {
       const q = project(shield.point), box = {x0: q.x - 15, x1: q.x + 15, y0: q.y - 15, y1: q.y + 15};
       const behindStake = stakeLines.some(([a, b]) => Math.abs(q.x - (a.x + b.x) / 2) < 16 && q.y > Math.min(a.y, b.y) - 14 && q.y < Math.max(a.y, b.y) + 14);
@@ -1199,7 +1198,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     const dt = Math.min(0.05, (t - last) / 1000); last = t;
     if (!visible) return;
     if (paintedAt !== time) paint();
-    if (flakeLook.opacity.value > 0.01 && !calm) {
+    if (!roadsOnly && flakeLook.opacity.value > 0.01 && !calm) {
       flakeLook.clock.value = t / 1000;
       for (let i = 0; i < FLAKES; i++) {
         let z = flakePositions[3 * i + 2] - flakeSpeed[i] * dt;
@@ -1225,6 +1224,19 @@ export async function createMap(container, data, {region, onSelect, elevation = 
 
   return {
     steps, nowStep, stormActive: storm.active,
+    // Preserve the camera, storm time, and selected forecast layers while looking at roads.
+    showRoads(on) {
+      roadsOnly = on;
+      // Soften the relief so the highway colors stay legible across steep slopes.
+      sun.intensity = on ? 0.72 : 2.1;
+      skyLight.intensity = on ? 2.6 : 1.15;
+      canvas.setAttribute("aria-label", on ? "Highways and road conditions" : "Map of the region’s mountains, shaded by new snow");
+      stakes.visible = snowfall.visible = !on;
+      if (on) for (const item of items) item.label.style.display = "none";
+      roadWiden.value = drawnAt * (on ? 1.65 : 1) - sizeUp;
+      ground.material = !on && radarOn ? flatMaterial : litMaterial;
+      paintedAt = -1;
+    },
     setWebcams,
     showWebcams(on) {
       cameraLayer = on;
@@ -1282,7 +1294,7 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     setAvalanche,
     showAvalanche(on) { dangerOn = on; paintedAt = -1; },
     // Turns the radar on (fetching the latest picture first; rejects if none could be had) or off.
-    async showRadar(on) { if (on) await loadRadar(); radarOn = on; ground.material = on ? flatMaterial : litMaterial; paintedAt = -1; },
+    async showRadar(on) { if (on) await loadRadar(); radarOn = on; ground.material = !roadsOnly && on ? flatMaterial : litMaterial; paintedAt = -1; },
     // The radar's pictures, oldest first and the live one last: when each was taken (ms), fetching the past ones
     // (resolves when they are all in), and showing the one at a place along them (between two, a fade).
     radarTimes: () => radarFrames.map((f) => f.at),
