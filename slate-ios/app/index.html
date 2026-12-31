@@ -546,6 +546,33 @@ details.fold>.foldbody{padding:0 16px 14px}
 .plot-full .plot-bar output{white-space:nowrap}
 .plot-full .plot-bar:has(output:not(:empty)){flex-wrap:wrap}
 .plot-full .plot-bar:has(output:not(:empty))>b{min-width:7em}
+.plot-full{overflow:hidden;overscroll-behavior:none}
+.plot-full .plot-add,.plot-full .plot-remove{display:grid;place-items:center;position:relative;background:var(--wash);color:var(--accent);border-radius:50%;border:0;width:36px;height:36px;flex:none;font-size:1.3rem}
+.plot-full .plot-add[hidden]{display:none}
+.plot-add select{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+.plot-full .plot-remove{width:28px;height:28px;font-size:1rem;color:var(--ink2)}
+.plot-full .plot-extra{border-top:1px solid var(--line);padding-top:6px;gap:4px}
+.plot-full .plot-extra .mc-h{display:flex;align-items:center;flex-wrap:nowrap;margin:0}
+#app .plot-full #ro [data-k="t"],.plot-full #pc :is(.grid text,.tk,.zoom-minutes,.maxm text),.plot-full #pc>text{display:none}
+.plot-full .plot-extra strong{font-weight:600;margin-right:auto}
+.plot-full .plot-extra .mc-h>b{font-size:.88rem}
+.plot-full .legend.plot-key{flex-wrap:wrap;gap:4px 12px;align-items:center}
+.plot-full .buddy-key{margin:0;max-height:18vh;overflow:auto}
+#app .plot-full #ro{position:static;transform:none;visibility:visible;background:none;padding:0;box-shadow:none;justify-content:center}
+.plot-full #tissue{padding:0;background:none;box-shadow:none;border:0}
+.plot-full #tissue>.tg:first-child{display:none}
+.plot-full #tissue>.tg:nth-child(2){display:flex;flex-direction:column;flex:1;min-height:0}
+.plot-full .tbhead{margin-top:6px}
+.plot-full .tbwrap{max-width:min(100%,75vh);margin:auto}
+.plot-full #tbars svg{height:auto!important;margin:0}
+@media(orientation:landscape) and (max-height:540px){
+  .plot-full #tissue{display:grid;grid-template-columns:1.4fr 1fr;align-items:center;gap:18px}
+  .plot-full #tissue>.tg:nth-child(2){height:100%}
+  .plot-full #tissue>.tg{min-width:0}
+  .plot-full .tbwrap{max-width:min(100%,62vh)}
+  .plot-full[open],.plot-full :is(.chartwrap,.plot-selected){gap:3px}
+  .plot-full .plot-extra{padding-top:2px}
+}
 .mc-h em{font-style:normal;font-weight:600;opacity:.8}
 .mc-h b{color:var(--ink);font-size:.85rem;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chart .zero{stroke:var(--ink2);opacity:.5}
@@ -3232,8 +3259,22 @@ function dupsSheet(){   // names that look like the same place, each to join und
 }
 let DSW=null;
 const diveTabAt=()=>{const r=route(),d=r.name==='dive'&&S.dives.find(x=>x.id===r.id);if(!d)return -1;const an=analysisFor(d);return dtabsFor(d,an).findIndex(x=>x[0]===dtabCur(d,an))};
-document.addEventListener('touchstart',e=>{const t=e.touches[0];DSW=!e.target.closest('dialog')&&route().name==='dive'&&!motionOK()&&e.touches.length===1&&t.clientX>28&&!$('#sheetRoot .sheet')&&!$('#modalRoot .modal')&&!$('#pop')&&(chartStarts.has(e)||!takesDrag(e.target))?{x:t.clientX,y:t.clientY,chart:chartStarts.get(e)}:null},{passive:true});
-document.addEventListener('touchend',e=>{if(!DSW||DSW.chart&&DSW.chart.mode!=='page'){DSW=null;return}const t=e.changedTouches[0],dx=t.clientX-DSW.x,dy=t.clientY-DSW.y;DSW=null;   // swipe left for the next tab, right for the one before
+document.addEventListener('touchstart',e=>{const t=e.touches[0];DSW=!e.target.closest('dialog')&&route().name==='dive'&&!motionOK()&&e.touches.length===1&&t.clientX>28&&!$('#sheetRoot .sheet')&&!$('#modalRoot .modal')&&!$('#pop')&&(chartStarts.has(e)||!takesDrag(e.target))?{x:t.clientX,y:t.clientY,startY:scrollY,chart:chartStarts.get(e)}:null},{passive:true});
+// Once vertical scrolling starts, a change of direction cannot turn it into navigation.
+function swipeAxis(g,e,dx,dy){
+  if(g.on)return 'page';
+  if(!e.cancelable||Math.abs(scrollY-g.startY)>1||e.touches.length!==1)return 'scroll';
+  if(Math.max(Math.abs(dx),Math.abs(dy))<6)return 'wait';
+  return Math.abs(dx)>=1.1*Math.abs(dy)?'page':'scroll'
+}
+document.addEventListener('touchmove',e=>{
+  if(!DSW||DSW.chart&&DSW.chart.mode!=='page')return;
+  const t=e.touches[0],axis=swipeAxis(DSW,e,t.clientX-DSW.x,t.clientY-DSW.y);
+  if(axis==='scroll')DSW=null;
+  if(axis==='page'){DSW.on=true;if(e.cancelable)e.preventDefault()}
+},{passive:false});
+document.addEventListener('touchcancel',()=>{DSW=null});
+document.addEventListener('touchend',e=>{if(!DSW?.on||DSW.chart&&DSW.chart.mode!=='page'){DSW=null;return}const t=e.changedTouches[0],dx=t.clientX-DSW.x,dy=t.clientY-DSW.y;DSW=null;   // swipe left for the next tab, right for the one before
   if(Math.abs(dx)<60||Math.abs(dx)<Math.abs(dy)*1.5)return;const r=route(),d=S.dives.find(x=>x.id===r.id);if(!d)return;
   const ts=dtabsFor(d,analysisFor(d)),i=diveTabAt(),j=i+(dx<0?1:-1);if(i<0||j<0||j>=ts.length)return;ACT.dtab({dataset:{t:ts[j][0]}})},{passive:true});
 function bookFilter(v){BOOK.q=v;
@@ -4035,6 +4076,11 @@ function isoLines(an,X,Y){
   }
   return out+lab;
 }
+function depthLegend(an){
+    const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
+    const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,...ascentRules.map((r,k)=>an.ascent.runs.some(run=>run.level===k+1)?[r.color,'&gt;'+rateThreshold(r)]:null),hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
+    return leg.length?`<div class="legend plot-key">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''
+}
 function profChart(an,d,layout){
   const width=layout?.width??PW,H=layout?.height??PH,Tp=16,B=PB,n=an.t.length,tm=an.t[n-1]/60||1;
   const buddies=layout?.buddies??grpProfiles(d),samples=buddies.flatMap(x=>x.points);
@@ -4112,12 +4158,13 @@ const METD={
 Object.keys(METD).forEach(k=>{const m=METD[k];if(m.arr)m.at=(a,i)=>{const v=(m._c&&m._c.a===a?m._c.v:(m._c={a,v:m.arr(a)}).v)[i];return v}});
 const hasMet=(an,k)=>{const m=METD[k];return!!m&&(!m.avail||m.avail(an))&&m.arr(an).some(x=>x!=null&&isFinite(x))};
 const metSet=(an,keys,h)=>keys.filter(k=>!METD[k].avail||METD[k].avail(an)).map(k=>metChart(an,k,h)).join('');
-function metChart(an,k,H=156){
+function metChart(an,k,H=156,domain=null){
   const m=METD[k],Tp=18,B=8,n=an.t.length,tm=an.t[n-1]/60||1,v=m.arr(an),v2=m.arr2?m.arr2(an):null;
   const fin=v.filter(x=>x!=null&&isFinite(x));if(!fin.length)return '';
   const raw=k==='vs'&&an.rawRates?an.rawRates.map(x=>x==null?null:-dv(x)):null;
   let [mn,mx]=m.range(an,raw?v.concat(raw):v2?v.concat(v2):v);if(mx-mn<1e-9)mx=mn+1;
-  const X=t=>PL+t/tm*(PW-PL-PR),Y=y=>Tp+(1-(clamp(y,mn,mx)-mn)/(mx-mn))*(H-Tp-B);
+  const first=+(domain?.dataset.first||0)/60,last=+(domain?.dataset.last||0)/60||tm;
+  const X=t=>PL+(t-first)/(last-first)*(PW-PL-PR),Y=y=>Tp+(1-(clamp(y,mn,mx)-mn)/(mx-mn))*(H-Tp-B);
   const stride=k==='vs'?1:Math.max(1,Math.ceil(n/700)),idx=[];for(let i=0;i<n;i+=stride)idx.push(i);if(idx[idx.length-1]!==n-1)idx.push(n-1);
   const pt=i=>X(an.t[i]/60).toFixed(1)+','+Y(v[i]).toFixed(1);
   const f=x=>(+x).toFixed(m.dec);
@@ -4167,7 +4214,7 @@ function metChart(an,k,H=156){
   const bgd=raw?'':`<polyline class="bgdl" points="${dl}"/>`;
   ls.forEach(l=>{g+=`<line class="thr ${l.cls}" x1="${PL}" x2="${PW-PR}" y1="${Y(l.v)}" y2="${Y(l.v)}"/>`});
   return `<div class="mc"><div class="mc-h"><span>${v2?'<span style="color:'+m.col+'">T1</span> <span style="color:'+m.col2+'">T2</span>':m.name}${m.hint?helpQ(m.name,m.hint):''}</span>${k==='vs'?'<time class="rate-time">0:00</time>':''}<b data-mv="${k}"></b>${plotExpand}</div>
-<svg class="chart" id="mc-${k}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${bgd}${body}<g class="ylab">${lab}</g>
+<svg class="chart" id="mc-${k}" data-first="${first*60}" data-last="${last*60}" data-k="${k}" data-min="${mn}" data-max="${mx}" data-h="${H}" data-tp="${Tp}" data-b="${B}" viewBox="0 0 ${PW} ${H}" role="img" aria-label="${m.name}"><g class="grid">${g}</g>${bgd}${body}<g class="ylab">${lab}</g>
 <g class="cur" style="display:none"><line y1="${Tp}" y2="${H-B}"/><circle r="4"/></g></svg>${raw?'<div class="legend rate-key"><span><i></i>Filtered</span><span><i></i><em>Raw</em></span></div>':''}</div>`;
 }
 
@@ -4322,7 +4369,7 @@ function expandPlot(button){
   const source=button.closest('.mc,.cfc,.chartwrap,.card,#pl-pw');
   const plot=source.querySelector('svg.chart,.heatbox,.plprof,.cfc>svg');
   if(!plot)return;
-  const box=plot.matches('.heatbox')?plot.closest('.hwrap'):plot.closest('.chartwrap,.cfc,#pl-prof,.card');
+  const box=plot.matches('.heatbox')?plot.closest('#tissue'):plot.closest('.chartwrap,.cfc,#pl-prof,.card');
   const holder=document.createElement('div'),dlg=document.createElement('dialog');
   holder.style.height=box.offsetHeight+'px';
   const selected=plot.closest('.mc'),forecast=plot.closest('.cfc');
@@ -4332,14 +4379,20 @@ function expandPlot(button){
   dlg.className='plot-full';
   dlg.setAttribute('aria-label',title);
   dlg.innerHTML=`<div class="plot-bar"><b>${esc(title)}</b><output></output><button class="plot-reset">Reset</button><button class="plot-close" aria-label="Close chart">×</button></div>`;
+  const buddyKey=box.parentElement.querySelector(':scope > .buddy-key');
+  if(buddyKey){holder.style.height=box.offsetHeight+buddyKey.offsetHeight+12+'px';box.append(buddyKey)}
   box.before(holder,dlg);dlg.append(box);
   const info=selected?.querySelector('.mc-h')||forecast?.querySelector('header');
   if(info)info.prepend($('output',dlg));
   dlg.classList.toggle('zoomed',(timeWindows.get(plot)?.scale||1)>1);
   selected?.classList.add('plot-selected');
-  if(selected||forecast)dlg.insertAdjacentHTML('beforeend','<div class="plot-axis"></div>');
+  if(selected||forecast||plot.id==='pc')dlg.insertAdjacentHTML('beforeend','<div class="plot-axis"></div>');
   const fit=()=>{
     if(plot instanceof SVGSVGElement){
+      for(const extra of $$('.plot-extra svg.chart',dlg)){
+        const z=timeWindows.get(plot);
+        zoomSVG(extra,z?.start||0,z?.scale||1)
+      }
       const z=timeWindows.get(plot);
       zoomSVG(plot,z?.start||0,z?.scale||1)
     }
@@ -4348,23 +4401,70 @@ function expandPlot(button){
   const label=forecast?$('#cndfc-t'):null;
   const observer=new MutationObserver(()=>{out.textContent=label.textContent});
   if(label){observer.observe(label,{childList:true});out.textContent=label.textContent}
-  else if(CUR&&box.querySelector('.chartwrap,svg.chart:not(.sc)'))readPlotTime(dlg,CUR,+box.querySelector('[data-sample]')?.dataset.sample||+box.dataset.sample||0);
+  else if(CUR&&box.matches('.chartwrap'))readPlotTime(dlg,CUR,+box.querySelector('[data-sample]')?.dataset.sample||+box.dataset.sample||0);
+  if(plot.matches('.heatbox'))out.remove();
+  if(CUR&&box.matches('.chartwrap'))comparePlots(dlg,box,plot,CUR,fit);
   $('.plot-reset',dlg).onclick=()=>showTimeWindow(linkedPlots(plot),0,1);
   $('.plot-close',dlg).onclick=()=>dlg.close();
   dlg.onclose=()=>{
     observer.disconnect();removeEventListener('resize',fit);out.remove();
     selected?.classList.remove('plot-selected');
     const raw=$('.rate-key em',dlg);if(raw)raw.textContent='Raw';
-    holder.replaceWith(box);dlg.remove();
+    $$('.plot-extra',dlg).forEach(node=>node.remove());
+    holder.replaceWith(box);if(buddyKey)box.after(buddyKey);dlg.remove();
+    if(selected&&plot.dataset.k==='vs')SETAT(+box.dataset.sample||0);
     if(box.id==='pl-prof')box.classList.remove('reading');
     showTimeWindow(linkedPlots(plot),0,1);
     button.focus({preventScroll:true})
   };
   dlg.showModal();fit();addEventListener('resize',fit)
 }
+// Temporary plots share the original wrapper's gestures and the dive's sample index.
+function comparePlots(dlg,wrap,plot,an,fit){
+  const primary=plot.dataset.k||'depth',picker=document.createElement('label');
+  picker.className='plot-add';
+  picker.innerHTML='<span aria-hidden="true">+</span><select aria-label="Add comparison plot"><option value="">Add plot</option></select>';
+  const menu=$('select',picker);
+  const choices=[['depth','Depth profile'],...Object.entries(METD)
+    .filter(([,m])=>(!m.avail||m.avail(an))&&m.arr(an).some(v=>v!=null&&Number.isFinite(v)))
+    .map(([key,m])=>[key,m.name])];
+  for(const [key,name] of choices)if(key!==primary)menu.add(new Option(name,key));
+  $('.plot-close',dlg).before(picker);
+  const refresh=()=>{
+    const extras=$$('.plot-extra',wrap);
+    picker.hidden=extras.length>=2;
+    for(const option of menu.options)option.disabled=extras.some(el=>el.dataset.compare===option.value);
+    SETAT(+wrap.dataset.sample||0);
+    fit()
+  };
+  menu.onchange=()=>{
+    const key=menu.value;if(!key)return;
+    menu.value='';
+    const depth=key==='depth',m=METD[key],name=depth?'Depth':m.short||m.name;
+    const tmp=document.createElement('template');
+    tmp.innerHTML=depth?'<div class="mc"><div class="mc-h"><b class="extra-depth"></b></div>'+profChart(an,null,{height:220,buddies:[]})+depthLegend(an)+'</div>':metChart(an,key,180,plot);
+    const node=tmp.content.firstElementChild;if(!node)return;
+    node.classList.add('plot-selected','plot-extra');node.dataset.compare=key;
+    const svg=$('svg.chart',node);
+    if(!depth)svg.id='extra-'+key;
+    const header=$('.mc-h',node);
+    header.insertAdjacentHTML('afterbegin','<strong>'+esc(name)+'</strong>');
+    const remove=document.createElement('button');
+    remove.className='plot-remove';remove.textContent='×';remove.setAttribute('aria-label','Remove '+name);
+    remove.onclick=()=>{node.remove();refresh()};
+    header.append(remove);wrap.append(node);
+    timeWindows.set(svg,timeWindows.get(plot)||{start:0,scale:1});
+    refresh()
+  }
+}
 function readPlotTime(dlg,an,i){
-  const rate=$('.plot-selected #mc-vs',dlg),sec=rate?an.rateTime[i]:an.t[i];
-  $('output',dlg).textContent=sec==null?'':mmss(Math.round(sec));
+  const extras=$$('.plot-extra',dlg);
+  for(const node of extras){
+    cursorAt(an,i,$$('g.cur',node),$$('[data-mv]',node));
+    const depth=$('.extra-depth',node);if(depth)depth.textContent=fD(an.depth[i])
+  }
+  const rate=!extras.length&&$('.plot-selected #mc-vs',dlg),sec=rate?an.rateTime[i]:an.t[i];
+  const output=$('output',dlg);if(output)output.textContent=sec==null?'':mmss(Math.round(sec));
   const raw=$('.plot-selected .rate-key span+span em',dlg);
   if(raw){const v=an.rawRates[i];raw.textContent=v==null?'Raw':'Raw '+(v<0?'▲ ':v>0?'▼ ':'')+rateText(Math.abs(v))}
 }
@@ -4398,11 +4498,11 @@ function plotAxis(svg,start,scale){
   const axis=svg.closest('dialog').querySelector('.plot-axis');
   if(!axis)return;
   const forecast=svg.closest('.cfc'),n=Math.max(2,Math.floor(svg.clientWidth/(forecast?96:64)));
-  const span=forecast?CND.d.t.length-1:CUR.t.at(-1);
+  const first=+svg.dataset.first||0,span=forecast?CND.d.t.length-1:(+svg.dataset.last||CUR.t.at(-1))-first;
   const labels=[];
   for(let i=0;i<=n;i++){
-    const t=Math.round(span*(start+i/(scale*n)));
-    labels.push(forecast?cndDayName(CND.d,t,1)+' '+cndClock(CND.d,t):mmss(t))
+    const t=Math.round(first+span*(start+i/(scale*n)));
+    labels.push(forecast?cndDayName(CND.d,t,1)+' '+cndClock(CND.d,t):(t<0?'−':'')+mmss(Math.abs(t)))
   }
   axis.replaceChildren(...labels.map(label=>{const node=document.createElement('span');node.textContent=label;return node}))
 }
@@ -4413,7 +4513,7 @@ function zoomSVG(svg,start,scale){
   svg.style.aspectRatio=scale===1?'':W+'/'+H;
   svg.style.overflow=scale===1?'':'hidden';
   const full=!!svg.closest('.plot-full')&&!svg.closest('.mc:not(.plot-selected)');
-  if(full)plotAxis(svg,start,scale);
+  if(full&&!svg.closest('.plot-extra'))plotAxis(svg,start,scale);
   svg.setAttribute('preserveAspectRatio',scale===1&&!full?'xMidYMid meet':'none');
   svg.setAttribute('viewBox',[start*W,0,W/scale,H].join(' '));
   svg.classList.toggle('time-zoom',scale!==1);
@@ -4425,7 +4525,8 @@ function zoomSVG(svg,start,scale){
     const dx=fixed?start*W:x*(1-1/scale);
     if(full){
       const y=+t.getAttribute('y');
-      t.setAttribute('transform',`translate(${dx+x*(1-sx)/scale} ${y*(1-sy)}) scale(${sx/scale} ${sy})`)
+      const adjust=t.closest('.ylab')?Math.max(0,12*sy-y):0;
+      t.setAttribute('transform',`translate(${dx+x*(1-sx)/scale} ${y*(1-sy)+adjust}) scale(${sx/scale} ${sy})`)
     }else if(scale===1)t.removeAttribute('transform');
     else t.setAttribute('transform',`translate(${dx} 0) scale(${1/scale} 1)`)
   }
@@ -4613,14 +4714,14 @@ function bindProfile(an,d){
   const move=(el,ev)=>{
     if(TIS.raf){cancelAnimationFrame(TIS.raf);TIS.raf=0;const b=$('#tis-play');if(b)b.innerHTML=PLAYI+'<span>Replay</span>'}
     const now=performance.now();let rect=RECTS.get(el);
-    const target=el.querySelector('.plot-selected svg.chart')||el.querySelector('svg.chart,.heatbox')||el;
+    const target=ev.target?.closest?.('svg.chart')||el.querySelector('.plot-selected svg.chart')||el.querySelector('svg.chart,.heatbox')||el;
     if(!rect||ev.type==='pointerdown'||now-rect.at>400||rect.target!==target||rect.full!==!!el.closest('dialog')){const r=target.getBoundingClientRect();   // the plot itself, which can sit inset in its card
       rect={left:r.left,width:r.width,target,full:!!el.closest('dialog'),at:now};RECTS.set(el,rect)}
     const xv=plotTime(target,(ev.clientX-rect.left)/rect.width)*PW;
     const pc=el.querySelector('#pc'),first=pc?+pc.dataset.first:0,last=pc?+pc.dataset.last:tmx;
     const tsec=first+clamp((xv-PL)/(PW-PL-PR),0,1)*(last-first);
     let lo=0,hi=an.t.length-1;while(lo<hi){const m=(lo+hi)>>1;if(an.t[m]<tsec)lo=m+1;else hi=m}
-    pend=target.id==='mc-vs'?Math.max(1,lo):lo;ro.classList.remove('idle');if(!raf)raf=requestAnimationFrame(()=>{raf=0;setAt(pend)});
+    pend=target.dataset.k==='vs'?Math.max(1,lo):lo;ro.classList.remove('idle');if(!raf)raf=requestAnimationFrame(()=>{raf=0;setAt(pend)});
   };
   wraps.forEach(w=>{
     const pointer=e=>{if(e.pointerType!=='touch')move(w,e)};
@@ -4632,10 +4733,11 @@ function bindProfile(an,d){
   });
 }
 function cursorAt(an,i,curs,mvs){   // the line across every chart, and the figures beside their names, at one moment of the dive
-    curs.forEach(g=>{const sv=g.closest('svg'),first=sv.id==='pc'?+sv.dataset.first:0,last=sv.id==='pc'?+sv.dataset.last:an.t[an.t.length-1];
-      const time=sv.dataset.k==='vs'?an.rateTime[i]:an.t[i];
+    curs.forEach(g=>{const sv=g.closest('svg'),first=+sv.dataset.first||0,last=+sv.dataset.last||an.t.at(-1);
+      const rate=sv.dataset.k==='vs',time=rate?an.rateTime[i]:an.t[i];
       if(time==null){g.style.display='none';return}
-      const x=PL+(time-first)/(last-first||1)*(PW-PL-PR);g.style.display='';const ln=g.querySelector('line');ln.setAttribute('x1',x);ln.setAttribute('x2',x);
+      const x=PL+(time-first)/(last-first||1)*(PW-PL-PR);g.style.display='';const ln=g.querySelector('line');const lineX=rate&&sv.closest('.plot-full:has(.plot-extra)')?PL+(an.t[i]-first)/(last-first||1)*(PW-PL-PR):x;
+      ln.setAttribute('x1',lineX);ln.setAttribute('x2',lineX);
       const ci=g.querySelector('circle');ci.setAttribute('cx',x);
       if(sv.id==='pc'){const H=sv.viewBox.baseVal.height,top=16,bot=PB;ci.setAttribute('cy',top+an.depth[i]/(+sv.dataset.top)*(H-top-bot))}
       else{const m=METD[sv.dataset.k];if(!m)return;const v=m.at(an,i);
@@ -5497,8 +5599,8 @@ document.addEventListener('touchstart',e=>{
   if(DG)dgClose(DG.busy&&DG.go);
   PD=null;if(!$('#welcome').hidden||BK||e.touches.length!==1||e.target.closest('dialog'))return;
   if($('#sheetRoot .sheet')||$('#modalRoot .modal')||$('#pop'))return;
-  const n=route().name,chart=chartStarts.get(e),base={chart,x:t.clientX,y:t.clientY,on:false,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]};
-  if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n),startY:scrollY}}
+  const n=route().name,chart=chartStarts.get(e),base={chart,startY:scrollY,x:t.clientX,y:t.clientY,on:false,t0:e.timeStamp,h:[[t.clientX,e.timeStamp]]};
+  if(TAB_ORDER.includes(n)){if(t.clientX>16&&t.clientX<innerWidth-16&&!takesDrag(e.target))PD={...base,here:TAB_ORDER.indexOf(n)}}
   else if(n==='dive'&&t.clientX>28&&motionOK()&&!TRN&&(chart||!takesDrag(e.target))&&diveTabAt()>=0)PD={...base,dv:diveTabAt()}   // a dive's tabs follow the finger as the main pages do; the screen's edge still goes back
   else if(n==='trends'&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&TR.tabs.includes(TR.tab))PD={...base,tv:TR.tabs.indexOf(TR.tab)}   // Trends' slates too
   else if((n==='profile'||n==='activity')&&t.clientX>28&&motionOK()&&!TRN&&!takesDrag(e.target)&&$('#budsw'))PD={...base,bv:n==='profile'?0:1}   // your profile and its activity, side by side
@@ -5508,18 +5610,11 @@ document.addEventListener('touchstart',e=>{
 },{passive:true});
 document.addEventListener('touchmove',e=>{
   if(!PD||(PD.chart&&PD.chart.mode!=='page'))return;const t=e.touches[0],dx=t.clientX-PD.x,dy=t.clientY-PD.y;
-  // Commit to one axis before the browser starts native scrolling.
-  if(PD.here!=null){
-    if(!PD.on){
-      if(!e.cancelable||Math.abs(scrollY-PD.startY)>1){PD=null;return}
-      if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
-      if(Math.abs(dx)<1.1*Math.abs(dy)){PD=null;return}
-    }
-    if(e.cancelable)e.preventDefault()
-  }
+  const axis=swipeAxis(PD,e,dx,dy);
+  if(axis==='wait')return;
+  if(axis==='scroll'||(!PD.on&&PD.back&&dx<0)){PD=null;return}
+  if(e.cancelable)e.preventDefault();
   if(!PD.on){
-    if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)*1.2){PD=null;return}   // up and down is the page scrolling
-    if(PD.back?(dx<6||dx<1.1*Math.abs(dy)):(Math.abs(dx)<6||Math.abs(dx)<1.1*Math.abs(dy))){if(PD.back&&dx<-12)PD=null;return}
     if((PD.dv===0||PD.tv===0||PD.bv===0)&&dx>0)PD.back=true;   // right from the first tab is back
     PD.on=true;if(!PD.chart)PD.x=t.clientX-Math.sign(dx)*Math.min(Math.abs(dx),6);if(PD.back)backOpen()}
   PD.h.push([t.clientX,e.timeStamp]);while(PD.h.length>2&&e.timeStamp-PD.h[0][1]>90)PD.h.shift();   // speed over about the last 90 ms
@@ -6669,11 +6764,9 @@ function viewDive(d){
       labels.unshift(`<span class="otag p ring" style="--ring:var(--accent)" aria-label="Profile recorded by ${esc(name)} and shared with you">${buddyAvatar(name,BUD.divers.get(id)?.photo)}${esc(SN.get(name))} + You</span>`)
     }
     const buddyKey=labels.length?`<div class="otags buddy-key" role="group" aria-label="Buddies">${labels.join('')}</div>`:'';
-    const hiPO=an.ppo2.some((v,i)=>v>(an.gi[i]===0?1.4:1.63));
-    const leg=[an.deco?['color-mix(in srgb,var(--amber) 40%,transparent)','Deco ceiling']:null,...ascentRules.map((r,k)=>an.ascent.runs.some(run=>run.level===k+1)?[r.color,'&gt;'+rateThreshold(r)]:null),hiPO?['var(--coral)','High ppO₂']:null].filter(Boolean);
-    profile=`<div class="card"><div class="chartwrap">${plotExpand}<div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}${leg.length?`<div class="legend plot-key">${leg.map(l=>`<span><i style="background:${l[0]}"></i>${l[1]}</span>`).join('')}</div>`:''}</div>${buddyKey}</div>`;
+    profile=`<div class="card"><div class="chartwrap">${plotExpand}<div class="readout idle" id="ro" aria-live="off"><b data-k="t"></b><b data-k="d"></b>${an.temp.some(v=>v!=null)?'<b data-k="tp"></b>':''}${new Set(an.gi).size>1?'<b data-k="g"></b>':''}</div>${pc}${depthLegend(an)}</div>${buddyKey}</div>`;
     const lim=an.gfHi,sgfC=an.endSGF>lim+.5?(an.endSGF>100?'bad':'warn'):'ok';
-    const decoC=an.deco?'warn':'ok',ascC=an.ascent.tone,poC=an.poC||'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
+    const decoC=an.deco?'warn':'ok',ascC=an.ascent.tone||(an.maxAsc>0?'ok':''),poC=an.poC||'ok',cnsC=an.cns>80?'bad':an.cns>50?'warn':'ok';
     const stopOk=an.safetySec!=null&&an.safetySec>=120;
     {const K=c=>c;
     tiles=`<div class="card"><h3>Dive check</h3><div class="st3 chk" style="margin-top:12px">${[
@@ -8651,13 +8744,17 @@ function cndSwap(k,dx0=0){
   const put=(c,k)=>{c.th.style.width=(c.aw+(c.bw-c.aw)*k).toFixed(1)+'px';c.th.style.transform=`translateX(${(c.al+(c.bl-c.al)*k).toFixed(1)}px)`};
   document.addEventListener('touchstart',e=>{sw=null;if(route().name!=='conditions'||e.touches.length!==1||!CNDON()||!CND.at)return;const t=e.touches[0];
     if(t.clientX<=28||e.target.closest('.fcd,.cvtrack,#top,#nav,#pop,#popback,#sheetRoot,#modalRoot,dialog')||e.target.closest('#cvmap')&&!e.target.closest('#cvpanel'))return;
-    sw={chart:chartStarts.get(e),x:t.clientX,y:t.clientY,t:e.timeStamp,on:false,to:CND.tab==='map'?'forecast':'map',dir:CND.tab==='map'?-1:1,m:0}},{passive:true});
+    sw={chart:chartStarts.get(e),startY:scrollY,x:t.clientX,y:t.clientY,t:e.timeStamp,on:false,to:CND.tab==='map'?'forecast':'map',dir:CND.tab==='map'?-1:1,m:0}},{passive:true});
   document.addEventListener('touchmove',e=>{if(!sw||sw.chart&&sw.chart.mode!=='page')return;const t=e.touches[0],dx=t.clientX-sw.x,dy=t.clientY-sw.y;
-    if(!sw.on){if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)){sw=null;return}if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.5)return;if(sw.dir<0&&dx>0&&motionOK()){sw=null;return}   // right, from the map, is back
-      sw.on=true;if(!sw.chart)sw.x=t.clientX-Math.sign(dx)*10;sw.still=!motionOK();if(!sw.still){sw.c=cap(sw.to);sw.app=$('#app')}}
+    if(!sw.on){
+      const axis=swipeAxis(sw,e,dx,dy);
+      if(axis==='wait')return;
+      if(axis==='scroll'||Math.abs(dx)<Math.abs(dy)*1.5){sw=null;return}if(sw.dir<0&&dx>0&&motionOK()){sw=null;return}   // right, from the map, is back
+      sw.on=true;if(!sw.chart)sw.x=t.clientX-Math.sign(dx)*6;sw.still=!motionOK();if(!sw.still){sw.c=cap(sw.to);sw.app=$('#app')}}
+    if(e.cancelable)e.preventDefault();
     const m=t.clientX-sw.x;sw.m=m;sw.ts=e.timeStamp;if(sw.still||!sw.app)return;
     const ok=m*sw.dir>0;sw.d=ok?m:m*.22;sw.app.style.transition='none';sw.app.style.transform=`translate3d(${sw.d}px,0,0)`;
-    if(sw.c){sw.c.th.style.transition='none';put(sw.c,ok?Math.min(1,Math.abs(m)/innerWidth):0)}},{passive:true});
+    if(sw.c){sw.c.th.style.transition='none';put(sw.c,ok?Math.min(1,Math.abs(m)/innerWidth):0)}},{passive:false});
   const end=e=>{const w=sw;sw=null;if(!w||!w.on)return;
     const ok=w.m*w.dir>0,go=e.type==='touchend'&&ok&&(Math.abs(w.m)>innerWidth*.28||Math.abs(w.m)>40&&e.timeStamp-w.t<280);
     if(go){if(w.c)w.c.th.style.transition='';cndSwap(w.to,w.d||0);return}

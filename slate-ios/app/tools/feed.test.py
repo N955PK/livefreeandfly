@@ -882,35 +882,61 @@ def incoming_pills(browser,theme):
           const app=document.querySelector('#app'),left=to==='buddies';
           window.drag=(type,x)=>{
             const t=new Touch({identifier:1,target:app,clientX:left?x:innerWidth-x,clientY:340});
-            app.dispatchEvent(new TouchEvent('touch'+type,{touches:type==='end'?[]:[t],changedTouches:[t],bubbles:true}))
+            app.dispatchEvent(new TouchEvent('touch'+type,{touches:type==='end'?[]:[t],changedTouches:[t],bubbles:true,cancelable:true}))
           };
           drag('start',380);drag('move',370);drag('move',25)
         }""",target)
         page.wait_for_selector('#pgin')
-        if target=='tools':
-            # Tools has no pills: nothing to draw on the incoming page.
-            assert page.locator('#pgin .dtabs').count()==0
-            page.evaluate("drag('end',25)")
-            page.wait_for_function("name=>location.hash==='#'+name&&!document.querySelector('#pgin')",arg=target)
-            continue
-        page.wait_for_selector('#pgin .dtabs .on')
-        assert page.locator('#pgin .dtabs .thumb').count()==1,target
+        # Tools and the feed have no section pills. Their shared nav tracks the swipe.
+        if target=='buddies':
+            page.wait_for_selector('#pgin .buddies')
+        page.wait_for_function("""name=>{
+          const pill=document.querySelector('#nav .nthumb').getBoundingClientRect();
+          const button=document.querySelector('#nav [data-to="'+name+'"]').getBoundingClientRect();
+          return Math.abs(pill.left-button.left)<button.width/3
+        }""",arg=target,timeout=5000)
         if 'SLATE_SHOTS' in os.environ:
             page.screenshot(path=str(Path(os.environ['SLATE_SHOTS'])/f'incoming-{target}-{theme}.png'))
-        def pill(selector):
-            return page.eval_on_selector(selector,"""bar=>{
-              const on=bar.querySelector('.on').getBoundingClientRect(),th=bar.querySelector('.thumb');
-              const box=th.getBoundingClientRect();
-              return [Math.round(box.left-on.left),Math.round(box.width),Math.round(box.top),getComputedStyle(th).backgroundColor]
-            }""")
-        before=pill('#pgin .dtabs')
-        assert abs(before[0])<=1 and before[1]>0
         page.evaluate("drag('end',25)")
         page.wait_for_function("name=>location.hash==='#'+name&&!document.querySelector('#pgin')",arg=target)
-        after=pill('#top .dtabs')
-        assert before==after,(before,after)
+        assert page.locator('#nav button.on').get_attribute('data-to')==target
     page.close()
     print(theme,'incoming pills passed')
+
+
+def dive_plots(browser):
+    page=browser.new_page(viewport=dict(width=390,height=844),has_touch=True,is_mobile=True,reduced_motion='reduce')
+    page.route('https://slate.test/**',lambda r:r.fulfill(path=ROOT/(r.request.url.split('slate.test/')[1].split('?')[0] or 'index.html')))
+    page.add_init_script(INIT.replace("localStorage.setItem('tidemark-v1'", """
+        dive.profile=Array.from({length:181},(_,i)=>[10*i, Math.min(i,18,(180-i)*.9),27]);
+        localStorage.setItem('tidemark-v1'"""))
+    page.goto('https://slate.test/#dive-demo')
+    page.locator('#splash').wait_for(state='hidden')
+    page.locator('.chk .ok').filter(has_text='Fastest ascent').wait_for(state='visible')
+    page.locator('.chartwrap>.plot-expand').first.tap()
+    dialog=page.locator('dialog.plot-full')
+    assert dialog.locator('.buddy-key').is_visible()
+    for key in ('vs','sgf'):
+        dialog.locator('select').select_option(key)
+    assert dialog.locator('.plot-extra').count()==2
+    assert not dialog.locator('.plot-add').is_visible()
+    dialog.locator('#extra-sgf').tap()
+    assert page.evaluate("""()=>{
+        const x=[...document.querySelectorAll('.plot-full g.cur line')].map(l=>l.getBoundingClientRect().left);
+        return x.length===3 && Math.max(...x)-Math.min(...x)<1
+    }""")
+    dialog.locator('.plot-remove').first.tap()
+    assert dialog.locator('.plot-add').is_visible()
+    dialog.locator('.plot-close').tap()
+    dialog.wait_for(state='detached')
+    assert page.locator('.buddy-key').is_visible()
+    page.locator('[data-t="deco"]').first.click()
+    page.locator('.hwrap .plot-expand').tap()
+    assert dialog.locator('#tbars').is_visible() and dialog.locator('.tbar').count()==16
+    dialog.locator('#tis-play').tap()
+    dialog.locator('#tis-play').filter(has_text='Pause').wait_for(state='visible')
+    page.close()
+    print('Dive plots passed')
 
 
 def swipe_tabs(browser):
@@ -928,7 +954,7 @@ def swipe_tabs(browser):
           const frame=()=>new Promise(requestAnimationFrame);
           function touchAt(type,x){
             const t=new Touch({target:app,identifier:1,clientX:x,clientY:300});
-            app.dispatchEvent(new TouchEvent('touch'+type,{bubbles:true,changedTouches:[t],touches:type==='move'||type==='start'?[t]:[]}))
+            app.dispatchEvent(new TouchEvent('touch'+type,{bubbles:true,cancelable:true,changedTouches:[t],touches:type==='move'||type==='start'?[t]:[]}))
           }
           const start=bar.scrollLeft,first=bar.querySelector('.on');
           touchAt('start',280);touchAt('move',265);await frame();touchAt('move',70);await frame();await frame();
@@ -1032,6 +1058,7 @@ if __name__ == '__main__':
         automatic_pairing(browser)
         single_refresh_fish(browser)
         accept_request(browser)
+        dive_plots(browser)
         swipe_tabs(browser)
         bridge_and_keyboard(browser)
         for scenario in ('existing','new','offline','web'):
