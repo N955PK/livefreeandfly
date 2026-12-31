@@ -2133,7 +2133,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "303";
+const BUILD = "304";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -3055,7 +3055,9 @@ function renderHeat() {
     html += "</tr>";
    }
   }
+  logoRows?.disconnect();
   $("heat").innerHTML = html;
+  if (logoRows) for (const row of $("heat").querySelectorAll("tr[data-key]")) logoRows.observe(row);
   badges();
   $("legend").innerHTML = `<span class="blocks">Snow<span><b class="rainb">rain</b><b style="background:var(--q0)">wet</b><b style="background:var(--q1)">medium</b><b class="dark" style="background:var(--q2)">dry</b></span></span>` +
     `<span class="sw"><i class="gauge"></i>fill = ${metric() ? "cm" : "inches"}, full at ${Math.round(asLen(BAR_FULL_IN))}</span>`;
@@ -4538,6 +4540,7 @@ function renderDetail() {
   const resort = here().find((r) => r.key === selected) || inPlace().find((r) => r.key === selected) || opener();
   selected = resort.key;
   if (avyShown !== selected && avy[place()] && avy[place()].loaded) renderAvalanche();
+  prepareLogo(selected);
   if (!detailShowing()) { detailDue = true; loadLifts(resort); return; }
   detailDue = false;
   fitted = $("detail").clientWidth;
@@ -4546,7 +4549,7 @@ function renderDetail() {
   const tile = (k, x) => `<div class="tile"><div class="k">${k}</div><div class="v">${inches(x.snow_in)} <small>${LEN()}</small></div><div class="r">${x.pm_in == null ? "&nbsp;" : `± ${inches(x.pm_in)} ${LEN()}`}</div></div>`;
   const g = timeline(resort, el);
   const toggle = ["summit", "mid", "base"].map((key) => `<button data-el="${key}" aria-pressed="${key === elevation}">${key[0].toUpperCase() + key.slice(1)}</button>`).join("");
-  $("detail").innerHTML = `<div class="dtop${LOGO_MARKS.has(resort.key) ? ` marked" style="--logo:url(logos/${LOGO_SHARED[resort.key] || resort.key}.png)${LOGO_PLACE[resort.key] ? `;--logo-x:${LOGO_PLACE[resort.key][0]}px;--logo-y:${LOGO_PLACE[resort.key][1]}px;--logo-size:${LOGO_PLACE[resort.key][2]}px` : ""}` : ""}"><div class="dhead"><div class="who"><h2><label class="mtnpick">${esc(headName(resort.name))}${classicTag(resort.key)}<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1.500 1.500 6 6l4.500-4.500"/></svg><select id="mtnPick" aria-label="Mountain">${here().some((r) => r.key === resort.key) ? "" : `<option value="${resort.key}" selected>${esc(resort.name)}</option>`}${byPass().map(([pass, list]) => { const options = list.map((r) => `<option value="${r.key}"${r.key === resort.key ? " selected" : ""}>${esc(r.name)}</option>`).join(""); return pass ? `<optgroup label="${esc(pass)}">${options}</optgroup>` : options; }).join("")}</select></label>${resort.kind === "backcountry" ? `<span data-avy="${resort.key}" data-form="icon"></span>` : ""}</h2>
+  $("detail").innerHTML = `<div class="dtop${LOGO_MARKS.has(resort.key) ? ` marked" style="--logo:url(${logoURL(resort.key)})${LOGO_PLACE[resort.key] ? `;--logo-x:${LOGO_PLACE[resort.key][0]}px;--logo-y:${LOGO_PLACE[resort.key][1]}px;--logo-size:${LOGO_PLACE[resort.key][2]}px` : ""}` : ""}"><div class="dhead"><div class="who"><h2><label class="mtnpick">${esc(headName(resort.name))}${classicTag(resort.key)}<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1.500 1.500 6 6l4.500-4.500"/></svg><select id="mtnPick" aria-label="Mountain">${here().some((r) => r.key === resort.key) ? "" : `<option value="${resort.key}" selected>${esc(resort.name)}</option>`}${byPass().map(([pass, list]) => { const options = list.map((r) => `<option value="${r.key}"${r.key === resort.key ? " selected" : ""}>${esc(r.name)}</option>`).join(""); return pass ? `<optgroup label="${esc(pass)}">${options}</optgroup>` : options; }).join("")}</select></label>${resort.kind === "backcountry" ? `<span data-avy="${resort.key}" data-form="icon"></span>` : ""}</h2>
       <span class="meta dfresh" id="detailFresh">${freshShort()}</span>
       <span>${tabbed() ? "" : `${height(el.elevation_ft)}${resort.kind === "backcountry" && elevation === "base" ? " trailhead" : ""} · `}${star(resort.key)}${tabbed() && underName(resort) ? ` · <span class="under">${esc(underName(resort))}</span>` : ""}</span></div>
       ${tabbed() ? `<div class="lvlft" aria-hidden="true">${["summit", "mid", "base"].map((key) => `<span${key === elevation ? ' class="on"' : ""}>${height(resort.elevations[key].elevation_ft)}</span>`).join("")}</div>` : ""}<div class="seg tri" role="group" aria-label="Elevation">${toggle}</div></div>
@@ -4687,6 +4690,28 @@ document.addEventListener("click", (e) => {
 const LOGO_MARKS = new Set("abasin alpental alpine alta alyeska angelfire antelopebutte anthonylakes apex arcticvalley ashland aspen attitash azsnowbowl bachelor bakerskiarea bearmountain bearvalley beavercreek belleayre bigpowderhorn bigsky blackmountain blacktail bluemountain bluemountainpa bogusbasin bohemia bolton boreal boynehighlands boynemountain breckenridge brettonwoods brianhead bridger brighton bristol bromley bromont brundage burke buttermilk caberfae calabogie camelback canaanvalley castlemountain chinapeak cooperspur copper cranmore crotched crystal crystalmi cypress deervalley discovery dodgeridge dollar eaglecrest eaglepoint eldora elkmountain fernie fortyninenorth gore granitepeak grouse heavenly highlands hogadon holidayvalley homewood hoodmeadows hoodoo horseshoe hudsonbay hunter hurricaneridge jacksonhole jaypeak june keystone kickinghorse killington kimberley kirkwood lakelouise leecanyon lemassif lookoutpass loon losttrail loveland lutsen madriverglen magic mammoth manning marmot massanutten missionridge monarch montage montanasnowbowl montblanc montcomi montedouard montmiller montsainteanne mountsima mountsnow mountstlouis mtbaldy mtrose mtspokane mtwashington nakiska norquay northstar nubsnob okemo orford owlshead pajarito palisades panorama parkcity pico pinecreek pinrouge plattekill powderhorn purgatory redmountain redriver revelstoke saddleback saintsauveur sasquatch schuss schweitzer seymour shames shastaskipark sierra silvermountain silverstar silverton sipapu skeetawk skibigbear skibowl skicooper skisantafe smugglers snoqualmie snowbasin snowbird snowmass snowriver snowshoe snowsummit snowvalley snowyrange soldier solitude spiritmtn steamboat stevens stoneham stowe sugarbowl sugarbush sugarloaf sunapee sundance sundayriver sunlight sunpeaks sunrisepark sunshine sunvalley sutton tamarack taos targhee telluride terrypeak timberline timberlinewv tremblant vail valdirene valinouet waterville westmountain whistler whitecap whiteface whitefish whitehills whitepass whitepine whitewater willamettepass windham wintergreen winterpark wisp wolfcreek".split(" "));
 // Mountains with no logo of their own take the mark of the resort they belong to: one picture serves them all.
 const LOGO_SHARED = {buttermilk: "aspen", highlands: "aspen", snowmass: "aspen", dollar: "sunvalley", alpental: "snoqualmie", alpine: "palisades"};
+// Decode the selected mountain and nearby Summary rows before the header needs its mask.
+const logoURL = key => `logos/${LOGO_SHARED[key] || key}.png`;
+const readyLogos = new Map();
+function prepareLogo(key) {
+  if (!LOGO_MARKS.has(key)) return;
+  const url = logoURL(key);
+  if (readyLogos.has(url)) return;
+  const image = new Image();
+  image.crossOrigin = "anonymous";
+  image.fetchPriority = key === selected ? "auto" : "low";
+  image.onerror = () => { if (readyLogos.get(url) === image) readyLogos.delete(url); };
+  image.src = url;
+  image.decode?.().catch(() => {}); // A failed preload must never delay navigation.
+  readyLogos.set(url, image);
+  if (readyLogos.size > 32) readyLogos.delete(readyLogos.keys().next().value);
+}
+const logoRows = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+  for (const entry of entries) if (entry.isIntersecting) {
+    prepareLogo(entry.target.dataset.key);
+    logoRows.unobserve(entry.target);
+  }
+}, {rootMargin:"180px 0px"}) : null;
 // A mark that does not read when drawn large and run off the corner is placed by hand: left, top and size in px
 // (the usual is -46, -36, 220). Jackson Hole's bronco is tall and narrow: it stays behind the name, drawn smaller
 // so the whole figure shows above the row of sections.
