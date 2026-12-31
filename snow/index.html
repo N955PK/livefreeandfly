@@ -1083,13 +1083,22 @@ table.plain td:first-child,table.plain th:first-child{text-align:left}
 .map-closed{position:absolute;left:0;top:0;width:22px;height:22px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));pointer-events:auto}
 #mapLayers{position:absolute;z-index:400001;right:10px;top:14px}
 #map3d:has(#mapAreasWrap:not([hidden])) #mapLayers{top:calc(24px + var(--mapbar-h,56px))}
-#layerButton,#layerChoices,#layerStatus:not(:empty){background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 1px 6px #0f172034;border-radius:24px}
+#mapLayers,#layerStatus:not(:empty){background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 1px 6px #0f172034;border-radius:24px}
 #mapLayers button{display:flex;align-items:center;justify-content:center;border:0;padding:0;cursor:pointer;color:var(--mark);font:600 .875rem system-ui}
-#layerButton{width:44px;height:44px}
+/* Clip the two choices inside the expanding circle. The icon stays under the finger. */
+#mapLayers{display:flex;flex-direction:row-reverse;overflow:hidden;width:44px;height:44px;transition:width .28s cubic-bezier(.22,.8,.25,1)}
+#mapLayers:has([aria-expanded=true]){width:224px}
+#mapLayers button:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+#layerButton{width:44px;flex:none;background:none;border-radius:50%;transition:background-color .18s,color .18s}
 #layerButton svg{width:23px;height:23px;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linecap:round;stroke-linejoin:round}
-#layerChoices{display:flex;position:absolute;top:0;right:52px;padding:4px}
-#layerChoices button{min-width:90px;height:36px;background:none;border-radius:20px}
-#layerChoices button[aria-pressed=true],#mapPanel.roadview #layerButton{background:var(--mark);color:var(--surface)}
+#mapPanel.roadview #layerButton[aria-expanded=false]{background:var(--mark);color:var(--surface)}
+#layerChoices{display:flex;position:relative;flex:none;padding-left:4px;opacity:1;transition:opacity .16s .07s}
+#layerChoices[inert]{visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s,visibility 0s .12s}
+#layerChoices::before{content:"";position:absolute;top:4px;left:4px;width:88px;height:36px;background:var(--mark);border-radius:20px;transition:transform .2s ease}
+#mapPanel.roadview #layerChoices::before{transform:translateX(100%)}
+#layerChoices button{position:relative;width:88px;height:44px;background:none;border-radius:22px;transition:color .15s}
+#layerChoices button[aria-pressed=true]{color:var(--surface)}
+@media(prefers-reduced-motion:reduce){#mapLayers,#layerButton,#layerChoices,#layerChoices[inert],#layerChoices::before,#layerChoices button{transition:none}}
 #layerStatus:not(:empty){position:absolute;z-index:400000;bottom:calc(var(--tabbar) + 20px);left:50%;transform:translateX(-50%);padding:10px 14px;font-size:.8125rem;color:var(--mark);white-space:nowrap;pointer-events:none}
 html.tabs #mapPanel.roadview #map3d{--rail:calc(var(--tabbar) + 14px)}
 #mapPanel.roadview :is(.mapbar,#labelsToggle,#radarToggle,#avyToggle,#avyKey){display:none}
@@ -1795,7 +1804,7 @@ if ((navigator.standalone || matchMedia("(display-mode: standalone)").matches) &
     <div id="map3d">
       <div id="mapLayers" hidden>
         <button id="layerButton" aria-label="Map layers" aria-expanded="false" aria-controls="layerChoices" title="Map layers"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg></button>
-        <div id="layerChoices" role="group" aria-label="Map layers" hidden>
+        <div id="layerChoices" role="group" aria-label="Map layers" inert>
           <button id="standardLayer" aria-pressed="true">Standard</button>
           <button id="roadsLayer" aria-pressed="false">Roads</button>
         </div>
@@ -2108,7 +2117,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "296";
+const BUILD = "297";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -4961,12 +4970,16 @@ const CAMERA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h2
 const layerButton = $("layerButton"), layerChoices = $("layerChoices");
 let roadsOnly = false;
 function layerMenu(open) {
-  layerChoices.hidden = !open;
+  if (!open && layerChoices.contains(document.activeElement)) layerButton.focus({preventScroll:true});
+  layerChoices.inert = !open;
   layerButton.setAttribute("aria-expanded", String(open));
 }
-layerButton.onclick = () => layerMenu(layerChoices.hidden);
-document.addEventListener("pointerdown", (e) => { if (!layerChoices.hidden && !e.target.closest("#mapLayers")) layerMenu(false); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !layerChoices.hidden) { layerMenu(false); layerButton.focus(); } });
+layerButton.onclick = () => layerMenu(layerChoices.inert);
+$("mapLayers").addEventListener("focusout", e => {
+  if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) layerMenu(false);
+});
+document.addEventListener("pointerdown", (e) => { if (!layerChoices.inert && !e.target.closest("#mapLayers")) layerMenu(false); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !layerChoices.inert) { layerMenu(false); layerButton.focus(); } });
 function selectMapLayer(roads) {
   layerMenu(false);
   $("roadSheet").classList.remove("open");
