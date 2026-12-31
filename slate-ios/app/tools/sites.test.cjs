@@ -687,7 +687,13 @@ test('Only short offshore fetch can soften light wind in the Conditions strip',(
   assert.equal(rate({...f,sh2:1.2}),2);
   assert.equal(rate(null),-1);
   const svg=plot([f,f,{...f,chop:null},null],x=>100*x,1);
-  assert.deepEqual([...svg.matchAll(/<rect data-rating="(-?\d+)"[^>]*height="10"/g)].map(m=>+m[1]),[0,1,-1]);
+  const stops=markup=>[...markup.matchAll(/<stop offset="([^"]+)" data-rating="(-?\d+)"/g)].map(m=>[+m[1],+m[2]]);
+  const band=stops(svg);
+  assert.deepEqual(band.map(s=>s[1]),[0,0,1,1,-1,-1]);
+  assert.ok(band[1][0]<.5 && band[2][0]>.5);
+  assert.equal(band[3][0],band[4][0]); // no data starts at a hard edge
+  const peak=stops(plot([f,f,{...f,ws:20},f,f],x=>85*x,2));
+  assert.deepEqual(peak.filter(s=>s[1]===3),[[.475,3],[.525,3]]);
 });
 
 test('Daily weather reflects daylight while retaining heavy rain and storm warnings',()=>{
