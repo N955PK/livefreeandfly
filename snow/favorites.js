@@ -45,6 +45,8 @@ else (() => {
     const count = state?.count || 0;
     const summary = count > 1 ? "Linked on " + count + " devices" : state?.pending ? "Waiting for another device" :
       state ? "Only this device is linked" : "Sync favorites and settings";
+    $("linkPage").classList.toggle("paired", count > 1 && !state.pending && !ticket);
+    updateLinkDone();
     $("linkSummary").textContent = summary;
     status.textContent = message || (state ? summary : "");
     $("linkOffer").hidden = !ticket;
