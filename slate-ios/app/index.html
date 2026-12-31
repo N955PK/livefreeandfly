@@ -4355,7 +4355,9 @@ function expandPlot(button){
     observer.disconnect();removeEventListener('resize',fit);out.remove();
     selected?.classList.remove('plot-selected');
     const raw=$('.rate-key em',dlg);if(raw)raw.textContent='Raw';
-    holder.replaceWith(box);dlg.remove();fit();
+    holder.replaceWith(box);dlg.remove();
+    if(box.id==='pl-prof')box.classList.remove('reading');
+    showTimeWindow(linkedPlots(plot),0,1);
     button.focus({preventScroll:true})
   };
   dlg.showModal();fit();addEventListener('resize',fit)
@@ -4537,7 +4539,7 @@ document.addEventListener('touchmove',e=>{
   g.next=clamp(g.start-dx/(g.r.width*g.scale),0,1-1/g.scale);
   if(!g.frame)g.frame=requestAnimationFrame(()=>{
     g.frame=0;
-    if(pinch||!g.plot.isConnected)return;
+    if(pinch||!g.plot.isConnected||timeWindows.get(g.plot)?.scale!==g.scale)return;
     showTimeWindow(g.nodes,g.next,g.scale);
     keepPlotReading(g.plot,g.r)
   })
@@ -4554,6 +4556,18 @@ function chartTouch(el,read,canSwipe,leave){
     const t=e.touches[0];
     g=chartStarts.get(e)||{x:t.clientX,y:t.clientY,t:e.timeStamp,mode:''};
     chartStarts.set(e,g);
+    // Give the visible cursor a 44 px touch target along its full height.
+    // Measure in screen coordinates so pinch scale and rotation don't matter.
+    const plot=t.target.closest(timePlots);
+    if(plot?.closest('.plot-full')){
+      const line=plot.querySelector('.cur line,path.cur,.hcur,#pl-prof.reading .plp-cur');
+      const r=line?.getBoundingClientRect();
+      if(r?.height&&Math.abs(t.clientX-(r.left+r.width/2))<=22){
+        g.mode='read';
+        g.offset=t.clientX-(r.left+r.width/2);
+        return
+      }
+    }
     g.timer=setTimeout(()=>{if(el.isConnected&&g&&!g.mode&&!pinch){g.mode='read';read(t)}},g.nodes?300:110)
   });
   listen('touchmove',e=>{
@@ -4568,9 +4582,15 @@ function chartTouch(el,read,canSwipe,leave){
       if(x<28&&ms<55)return;
       g.mode=!el.closest('dialog')&&x>=28&&x>=y*1.5&&x>=.55*ms&&canSwipe(dx)?'page':'read'
     }
-    if(g.mode==='read')read(t)
+    if(g.mode==='read'){
+      g.moved=true;
+      read(g.offset?{clientX:t.clientX-g.offset}:t)
+    }
   });
-  listen('touchend',e=>{if(g&&!g.mode&&!e.touches.length)read(e.changedTouches[0]);clear()});
+  listen('touchend',e=>{
+    if(g&&(!g.mode||g.offset!=null&&!g.moved)&&!e.touches.length)read(e.changedTouches[0]);
+    clear()
+  });
   listen('touchcancel',clear)
 }
 let CUR=null,SETAT=null;
@@ -5077,7 +5097,7 @@ function planOpen(keep){   // the plan drawn afresh where it stands, after a cha
 function planBind(){
   plSwipe($('#app .plan'));
   const w=$('#pl-prof');if(!w)return;
-  const leave=()=>w.classList.remove('reading');
+  const leave=()=>{if(!w.closest('.plot-full'))w.classList.remove('reading')};
   chartTouch(w,planRead,dx=>dx>0&&motionOK(),leave);
   w.onpointerdown=w.onpointermove=e=>{if(e.pointerType!=='touch'&&(e.pointerType==='mouse'||e.type==='pointerdown'||w.classList.contains('reading')))planRead(e)};
   w.onpointerleave=leave
