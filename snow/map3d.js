@@ -662,36 +662,80 @@ export async function createMap(container, data, {region, onSelect, elevation = 
   ribbons.renderOrder = 2;
   scene.add(ribbons);
   const closures = [];
+  // Keep the DOM small even on a map containing hundreds of towns. Larger places get first choice.
+  const towns = [], townTags = [];
+  let townLoad;
+  function loadTowns() {
+    townLoad ||= fetch("data/towns.json").then((r) => r.json()).then((catalog) => {
+      const measure = document.createElement("canvas").getContext("2d");
+      measure.font = "650 12px system-ui";
+      for (const [name, lat, lon] of catalog[region.terrain.split("/").pop()] || []) {
+        const x = xOf(lon), y = yOf(lat);
+        if (inGlobe(x, y, 1)) towns.push({name, width: measure.measureText(name).width,
+          point: new THREE.Vector3(x, y, zOf(heightAt(lat, lon)) + 0.25)});
+      }
+    }).catch(() => { townLoad = null; });
+  }
+  function placeTowns(project, w, h, placed, hits) {
+    let shown = 0;
+    const limit = Math.ceil(w * h / 32000);
+    for (const town of towns) {
+      const {x, y, shown: visible} = project(town.point);
+      if (!visible || y < 14 || y > h - 14 || x < 6 || x > w - 6) continue;
+      const width = town.width;
+      for (const [left, top] of [[x-width/2,y-23],[x-width/2,y+7],[x+8,y-8],[x-width-8,y-8],
+        [x-width/2,y-48],[x-width/2,y+34],[x+26,y-26],[x-width-26,y-26],[x+26,y+12],[x-width-26,y+12]]) {
+        const box = {x0:left-5, x1:left+width+5, y0:top-3, y1:top+19};
+        if (box.x0 < 0 || box.x1 > w || box.y0 < 0 || box.y1 > h || hits(box)) continue;
+        let tag = townTags[shown++];
+        if (!tag) {
+          tag = document.createElement("span");
+          tag.className = "map-town";
+          tag.appendChild(document.createElement("span"));
+          townTags.push(tag);
+          overlay.appendChild(tag);
+        }
+        if (tag.hidden) tag.hidden = false;
+        const label = tag.firstChild;
+        if (label.textContent !== town.name) label.textContent = town.name;
+        tag.style.transform = `translate3d(${x}px,${y}px,0)`;
+        label.style.transform = `translate(${left-x}px,${top-y}px)`;
+        placed.push({x0:box.x0-3,x1:box.x1+3,y0:box.y0-4,y1:box.y1+4});
+        break;
+      }
+      if (shown >= limit) break;
+    }
+    for (let i = shown; i < townTags.length; i++) if (!townTags[i].hidden) townTags[i].hidden = true;
+  }
+
   // Cluster by screen distance so cameras separate naturally on zoom and regroup on rotation.
-  const webcams = [];
+  const webcams = [], plows = [];
   let cameraLayer = false;
-  function setWebcams(cameras, open, icon) {
-    for (const cam of webcams) cam.tag.remove();
-    webcams.length = 0;
-    for (const cam of cameras) {
-      const x = xOf(cam.lon), y = yOf(cam.lat);
+  function setMarkers(markers, records, open, icon) {
+    for (const record of markers) record.tag.remove();
+    markers.length = 0;
+    for (const record of records) {
+      const x = xOf(record.lon), y = yOf(record.lat);
       if (!inGlobe(x, y, 1)) continue;
       const tag = document.createElement("button");
-      tag.className = "map-camera";
+      tag.className = markers === plows ? "map-plow" : "map-camera";
       tag.innerHTML = icon + "<span></span>";
-      const item = {tag, cam, group: [], point: new THREE.Vector3(x, y, zOf(heightAt(cam.lat, cam.lon)) + 0.45)};
+      const item = {tag, record, group: [], point: new THREE.Vector3(x, y, zOf(heightAt(record.lat, record.lon)) + 0.45)};
       let down;
       tag.addEventListener("pointerdown", (e) => { down = [e.clientX, e.clientY]; });
       tag.addEventListener("click", (e) => {
         if (e.detail && down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
-        if (cameraLayer && item.group.length) open(item.group.slice());
+        if (item.group.length && !tag.hidden) open(item.group.slice());
       });
       tag.hidden = true;
       overlay.appendChild(tag);
-      webcams.push(item);
+      markers.push(item);
     }
-    return webcams.length;
+    return markers.length;
   }
-  function placeWebcams(project, w, h, placed) {
-    if (!cameraLayer) return;
-    const closed = closures.map((c) => project(c.point));
+  function placeMarkers(markers, project, w, h, placed, occupied) {
     const groups = [];
-    for (const item of webcams) {
+    for (const item of markers) {
       const p = project(item.point);
       item.group.length = 0;
       if (!p.shown || p.x < 17 || p.x > w - 17 || p.y < 17 || p.y > h - 17) {
@@ -699,27 +743,29 @@ export async function createMap(container, data, {region, onSelect, elevation = 
         continue;
       }
       // Leave closure signs visible and keep the camera within reach next to them.
-      for (const q of closed) if (Math.hypot(q.x - p.x, q.y - p.y) < 32) p.y = q.y + (q.y > 52 ? -34 : 34);
+      for (const q of occupied) if (Math.hypot(q.x - p.x, q.y - p.y) < 38) p.y = q.y + (q.y > 60 ? -42 : 42);
       const near = groups.find((g) => Math.hypot(g.x - p.x, g.y - p.y) < 46);
       if (near) {
-        near.group.push(item.cam);
+        near.group.push(item.record);
         if (!item.tag.hidden) item.tag.hidden = true;
         continue;
       }
       item.x = p.x; item.y = p.y;
-      item.group.push(item.cam);
+      item.group.push(item.record);
       groups.push(item);
     }
-    for (const {tag, cam, group, x, y} of groups) {
+    for (const {tag, record, group, x, y} of groups) {
       if (tag.hidden) tag.hidden = false;
       const count = group.length;
       if (tag.count !== count) {
         tag.count = count;
         tag.lastElementChild.textContent = count > 1 ? count : "";
-        tag.title = count > 1 ? count + " webcams near " + cam.name : cam.name;
+        tag.title = markers === plows ? (count > 1 ? count + " snowplows" : "Snowplow near " + record.name)
+          : count > 1 ? count + " webcams near " + record.name : record.name;
         tag.setAttribute("aria-label", tag.title);
       }
       tag.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) translate(-50%,-50%)`;
+      if (markers === plows) occupied.push({x,y});
       placed.push({x0: x-19, x1: x+(count > 1 ? 27 : 19), y0: y-(count > 1 ? 27 : 19), y1: y+19});
     }
   }
@@ -1132,7 +1178,11 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     // The selected and nearest labels are placed first; one that would cover another moves to one side of its stake,
     // or shrinks to its number (see layoutLabels).
     const placed = [];
-    placeWebcams(project, w, h, placed);
+    if (cameraLayer || plows.length) {
+      const occupied = closures.map((c) => project(c.point));
+      if (plows.length) placeMarkers(plows, project, w, h, placed, occupied);
+      if (cameraLayer) placeMarkers(webcams, project, w, h, placed, occupied);
+    }
     const hits = (r) => placed.some((q) => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
     // A mountain outside the part of the region on screen has no label, no tap target, and no room kept for it.
     for (const item of items) if (item.off) item.label.style.display = "none";
@@ -1168,6 +1218,13 @@ export async function createMap(container, data, {region, onSelect, elevation = 
       element.style.transform = `translate3d(${p.x.toFixed(2)}px, ${p.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
     };
     if (lake) put(lake, lakeAt);
+    if (roadsOnly) {
+      for (const {point} of closures) {
+        const {x,y} = project(point);
+        placed.push({x0:x-13,x1:x+13,y0:y-13,y1:y+13});
+      }
+      placeTowns(project, w, h, placed, hits);
+    }
     // A shield gives way to anything more important: a resort label, or a stake standing in front of it.
     const stakeLines = roadsOnly ? [] : items.filter((item) => !item.off).map((item) => [project(new THREE.Vector3(item.x, item.y, item.z)), project(item.top)]);
     for (const shield of shields) {
@@ -1227,6 +1284,8 @@ export async function createMap(container, data, {region, onSelect, elevation = 
     // Preserve the camera, storm time, and selected forecast layers while looking at roads.
     showRoads(on) {
       roadsOnly = on;
+      if (on) loadTowns();
+      else for (const tag of townTags) tag.hidden = true;
       // Soften the relief so the highway colors stay legible across steep slopes.
       sun.intensity = on ? 0.72 : 2.1;
       skyLight.intensity = on ? 2.6 : 1.15;
@@ -1237,7 +1296,8 @@ export async function createMap(container, data, {region, onSelect, elevation = 
       ground.material = !on && radarOn ? flatMaterial : litMaterial;
       paintedAt = -1;
     },
-    setWebcams,
+    setWebcams(records, open, icon) { return setMarkers(webcams, records, open, icon); },
+    setPlows(records, open, icon) { return setMarkers(plows, records, open, icon); },
     showWebcams(on) {
       cameraLayer = on;
       if (!on) for (const {tag} of webcams) tag.hidden = true;
