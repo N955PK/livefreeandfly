@@ -118,13 +118,6 @@ a{color:inherit}
 /* The screen's safe edges (the status strip, the home bar). A page shown inside another (see "hosted") is told
    nothing about them by the phone, so they go through these two and the host's are put in their place. */
 :root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
-/* Installed iPhone web apps can feather the top edge below the status bar.
-   Keep both the initial toolbar and pinned headings below that band. */
-@supports (-webkit-touch-callout:none){
-  @media (display-mode:standalone) and (max-width:720px) and (orientation:portrait){
-    :root:not(.hosted){--sat:calc(env(safe-area-inset-top,0px) + 28px)}
-  }
-}
 /* Cabin keeps its back button immediately before the region picker. */
 .hostback{display:none}
 .hosted .hostback{display:flex;grid-column:1;grid-row:1;justify-self:start;border:0;background:none;padding:6px;margin:-6px -6px -6px -3px;border-radius:999px;cursor:pointer}
@@ -1314,17 +1307,23 @@ dialog.sheet .seg,dialog.sheet .seg button{border-radius:999px}
    with its name at the top left and a round close button at the top right. A touch outside it puts it away. The
    mountain, zone and region choosers open in it too, in place of the phone's own picker. */
 dialog.sheet{box-sizing:border-box;width:calc(100vw - 8px);max-width:520px;max-height:calc(100dvh - var(--tabbar) - 28px - var(--sat));margin:auto auto calc(var(--tabbar) + 14px);padding:0;border:0;border-radius:26px;overflow:hidden;
-  background:var(--surface);box-shadow:0 8px 32px rgba(15,23,32,.18),0 2px 6px rgba(15,23,32,.08);color:var(--mark);flex-direction:column;--offset:9px}
-dialog.sheet[open]{display:flex}
+  color:var(--mark);flex-direction:column}
 dialog.sheet > form{display:flex;flex-direction:column;min-height:0}
-/* Let the phone remove the shade with the dialog. Keep the persistent
-   desktop shade below its fixed toolbar. */
+@media not all and (min-width:900px){
+dialog.sheet{background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 2px 14px rgba(15,23,32,.24);color:var(--mark)}
+dialog.sheet[open]{display:flex;flex-direction:column;animation:sheetup .22s ease}
 dialog.sheet::backdrop{background:rgba(15,23,32,.28)}
+@keyframes sheetup{from{transform:translateY(24px);opacity:0}}
+dialog.sheet.top[open]{animation-name:sheetdown}
+@keyframes sheetdown{from{transform:translateY(-24px);opacity:0}}
+@media (prefers-reduced-motion:reduce){dialog.sheet[open]{animation:none}}
+}
 @media(min-width:900px){
+dialog.sheet{background:var(--surface);box-shadow:0 8px 32px rgba(15,23,32,.18),0 2px 6px rgba(15,23,32,.08);color:var(--mark);flex-direction:column;--offset:9px}
+dialog.sheet[open]{display:flex}
   dialog.sheet::backdrop{background:transparent}
   body::after{content:"";position:fixed;inset:var(--toolbar,0px) 0 0;z-index:500000;pointer-events:none;background:rgba(15,23,32,.28);opacity:0}
   body:has(dialog.sheet[open])::after{opacity:1}
-}
 @media(prefers-reduced-motion:reduce){body::after,dialog.sheet{transition:none!important}}
 @media(prefers-reduced-motion:no-preference){
   body::after{transition:opacity .16s ease}
@@ -1337,6 +1336,7 @@ dialog.sheet::backdrop{background:rgba(15,23,32,.28)}
   @supports (overlay:auto) and (transition-behavior:allow-discrete){
     dialog.sheet:not([open]){pointer-events:none;transition:opacity .14s ease,transform .14s ease,display .14s allow-discrete,overlay .14s allow-discrete}
   }
+}
 }
 /* Settings and every chooser drop from under the header, as far below it (14px) as the roads card stands above the
    tab bar, and stop the same distance short of the tab bar. --headb is where the header ends, measured on the page,
@@ -2163,7 +2163,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "313";
+const BUILD = "314";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -4881,7 +4881,7 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("pointermove", (e) => { if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) letGo(); }, {passive: true});
 for (const kind of ["pointerup", "pointercancel", "blur"]) window.addEventListener(kind, letGo, {passive: true});
 // A sideways swipe on anything that does not itself move goes to the next tab (swipe left) or the one before (swipe
-// right). The map and forecast tables also accept quick flicks, but keep slower drags.
+// right). On mobile, maps and tables keep their own gestures. Desktop also accepts quick flicks.
 const takesDrag = (el) => {
   if (el.closest("#map3d, .mapbar, #seasonChart, dialog, input, select, .roadsheet, #heat")) return true;
   for (let node = el; node && node !== document.body; node = node.parentElement) {
@@ -4897,11 +4897,11 @@ document.addEventListener("touchstart", (e) => {
   // A touch while a page is still sliding finishes the slide at once, so the next swipe is never refused.
   if (pager) { clearTimeout(pager.timer); pagerClose(pager.busy ? pager.go : false); }
   // A start at the very edge is the phone's own back gesture, and two fingers are a pinch.
-  const shared = e.target.closest(flickSurface);
+  const shared = desktopToolbar.matches && e.target.closest(flickSurface);
   drag = tabbed() && !pager && e.touches.length === 1 && t.clientX > 16 && t.clientX < window.innerWidth - 16 && (shared || !takesDrag(e.target))
     ? {shared, x: t.clientX, y: t.clientY, on: false, t0: e.timeStamp, h: [[t.clientX, e.timeStamp]]} : null;
 }, {passive: true});
-document.addEventListener("touchmove", (e) => {
+function moveTabDrag(e) {
   if (!drag) return;
   const t = e.touches[0], dx = t.clientX - drag.x, dy = t.clientY - drag.y;
   // Decide before the map or table moves. Once a slow drag wins, it owns the entire gesture.
@@ -4937,7 +4937,13 @@ document.addEventListener("touchmove", (e) => {
   // With no pane on that side the page gives a little and no more.
   if (pager) pagerMove(move, true);
   else { const pane = PANES[TAB_ORDER[here]](); pane.style.transition = "none"; pane.style.transform = `translate3d(${move * 0.22}px,0,0)`; drag.give = pane; }
-}, {capture: true, passive: false});
+}
+function bindTabDrag() {
+  document.removeEventListener("touchmove", moveTabDrag, !desktopToolbar.matches);
+  document.addEventListener("touchmove", moveTabDrag, {capture:desktopToolbar.matches, passive:false});
+}
+bindTabDrag();
+desktopToolbar.addEventListener("change", bindTabDrag);
 const dragSpeed = (h) => { const a = h[0], z = h[h.length - 1]; return z[1] > a[1] ? (z[0] - a[0]) / (z[1] - a[1]) : 0; };
 const dragEnd = (e) => {
   if (!drag || !drag.on) { drag = null; if (pager && !pager.busy) pagerSettle(false); return; }   // never leave a half-open pane behind
@@ -4950,7 +4956,7 @@ const dragEnd = (e) => {
   if (!pager) return;
   // Far enough across, or flicked that way, and the new pane takes over; otherwise the old one comes back.
   const toward = -pager.sign, far = move * toward > pager.w * 0.28, flick = speed * toward > 0.22 && move * toward > 14;
-  pagerSettle(e.type !== "touchcancel" && (far || flick));
+  pagerSettle((!desktopToolbar.matches || e.type !== "touchcancel") && (far || flick));
 };
 document.addEventListener("touchend", dragEnd, {passive: true});
 document.addEventListener("touchcancel", dragEnd, {passive: true});
