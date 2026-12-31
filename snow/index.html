@@ -1686,6 +1686,7 @@ footer{margin-top:22px;font-size:0.75rem;color:var(--muted);text-align:center;li
 }
 @media (min-width:900px){
   /* The same controls stay accessible above the page and clear of the map timeline. */
+  html.tabs,html.tabs body{overscroll-behavior-x:none}
   html.tabs{--tabbar:0px;--toolbar:calc(80px + var(--sat));--nav-width:min(46vw,480px)}
   html.tabs main{max-width:1240px;padding:0 24px 32px}
   html.tabs .brand{position:sticky;top:0;z-index:19;background:var(--page);height:var(--toolbar);padding:var(--sat) 6px 0;box-sizing:border-box;flex:none;grid-template-columns:32px minmax(0,1fr) 100px;gap:12px}
@@ -2149,7 +2150,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "308";
+const BUILD = "309";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -4808,11 +4809,11 @@ function pagerClose(go) {
 }
 // A tab chosen from the bar simply opens: the capsule slides to it and the pane changes, with no slide of the page
 // (that is kept for a finger dragging it). The pane follows two frames later, once the capsule is under way.
-function switchTab(view) {
+function switchTab(view, onShown) {
   if (pager || view === document.documentElement.dataset.view) return;
   for (const b of document.querySelectorAll("#tabbar button")) { if (b.dataset.view === view) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   placeTabInd();
-  requestAnimationFrame(() => requestAnimationFrame(() => showView(view)));
+  requestAnimationFrame(() => requestAnimationFrame(() => { showView(view); onShown?.(); }));
 }
 window.addEventListener("resize", () => placeTabInd(true));
 function showView(view) {
@@ -4867,28 +4868,46 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("pointermove", (e) => { if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) letGo(); }, {passive: true});
 for (const kind of ["pointerup", "pointercancel", "blur"]) window.addEventListener(kind, letGo, {passive: true});
 // A sideways swipe on anything that does not itself move goes to the next tab (swipe left) or the one before (swipe
-// right). Things that take a sideways drag for themselves are left alone: the map, a slider, a card, and anything
-// that scrolls sideways (the summary table, the hourly chart and its days, the season chart's readout).
+// right). The map and forecast tables also accept quick flicks, but keep slower drags.
 const takesDrag = (el) => {
-  // The Region table slides sideways with the page itself, so a sideways drag on it is the table's, not a change of tab.
   if (el.closest("#map3d, .mapbar, #seasonChart, dialog, input, select, .roadsheet, #heat")) return true;
   for (let node = el; node && node !== document.body; node = node.parentElement) {
     if (node.scrollWidth > node.clientWidth + 1 && /auto|scroll|hidden/.test(getComputedStyle(node).overflowX)) return true;
   }
   return false;
 };
+const adjacentTab = direction => TAB_ORDER[TAB_ORDER.indexOf(document.documentElement.dataset.view) + direction];
+const flickSurface = "#heat, #map3d canvas, #map3d .map-label, .tl-scroll, .hchips";
 let drag = null;
 document.addEventListener("touchstart", (e) => {
   const t = e.touches[0];
   // A touch while a page is still sliding finishes the slide at once, so the next swipe is never refused.
   if (pager) { clearTimeout(pager.timer); pagerClose(pager.busy ? pager.go : false); }
   // A start at the very edge is the phone's own back gesture, and two fingers are a pinch.
-  drag = tabbed() && !pager && e.touches.length === 1 && t.clientX > 16 && t.clientX < window.innerWidth - 16 && !takesDrag(e.target)
-    ? {x: t.clientX, y: t.clientY, on: false, t0: e.timeStamp, h: [[t.clientX, e.timeStamp]]} : null;
+  const shared = e.target.closest(flickSurface);
+  drag = tabbed() && !pager && e.touches.length === 1 && t.clientX > 16 && t.clientX < window.innerWidth - 16 && (shared || !takesDrag(e.target))
+    ? {shared, x: t.clientX, y: t.clientY, on: false, t0: e.timeStamp, h: [[t.clientX, e.timeStamp]]} : null;
 }, {passive: true});
 document.addEventListener("touchmove", (e) => {
   if (!drag) return;
   const t = e.touches[0], dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+  // Decide before the map or table moves. Once a slow drag wins, it owns the entire gesture.
+  if (drag.shared) {
+    if (!drag.on) {
+      const x = Math.abs(dx), y = Math.abs(dy), ms = e.timeStamp - drag.t0;
+      if (!e.cancelable || hold?.lifted || ms > 110 || y > Math.max(8,x/2) || (x > 6 && !adjacentTab(dx < 0 ? 1 : -1))) {
+        drag = null; return;
+      }
+      if (x < 24) {
+        if (drag.shared.matches(".tl-scroll, .hchips") || ms > 38) { drag = null; return; }
+        e.stopPropagation();
+        return;
+      }
+      if (x < ms) { drag = null; return; }
+      dropHold();
+    }
+    e.stopPropagation();
+  }
   if (!drag.on) {
     // Up-and-down is the page scrolling, and is left to it; a clearly sideways start takes the page with it.
     if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx) * 1.2) { drag = null; return; }
@@ -4905,7 +4924,7 @@ document.addEventListener("touchmove", (e) => {
   // With no pane on that side the page gives a little and no more.
   if (pager) pagerMove(move, true);
   else { const pane = PANES[TAB_ORDER[here]](); pane.style.transition = "none"; pane.style.transform = `translate3d(${move * 0.22}px,0,0)`; drag.give = pane; }
-}, {passive: false});
+}, {capture: true, passive: false});
 const dragSpeed = (h) => { const a = h[0], z = h[h.length - 1]; return z[1] > a[1] ? (z[0] - a[0]) / (z[1] - a[1]) : 0; };
 const dragEnd = (e) => {
   if (!drag || !drag.on) { drag = null; if (pager && !pager.busy) pagerSettle(false); return; }   // never leave a half-open pane behind
@@ -4918,10 +4937,38 @@ const dragEnd = (e) => {
   if (!pager) return;
   // Far enough across, or flicked that way, and the new pane takes over; otherwise the old one comes back.
   const toward = -pager.sign, far = move * toward > pager.w * 0.28, flick = speed * toward > 0.22 && move * toward > 14;
-  pagerSettle(far || flick);
+  pagerSettle(e.type !== "touchcancel" && (far || flick));
 };
 document.addEventListener("touchend", dragEnd, {passive: true});
 document.addEventListener("touchcancel", dragEnd, {passive: true});
+// A trackpad keeps sending wheel deltas well after the fingers lift. Allow one
+// page per burst, and keep vertical scroll, pinch zoom, and slow chart pans native.
+let wheelSwipe;
+document.addEventListener("wheel", e => {
+  if (!desktopToolbar.matches || !tabbed() || e.deltaMode !== 0 || e.ctrlKey || e.metaKey || e.shiftKey ||
+      e.target.closest("dialog, input, select, .mapbar, .roadsheet, .jump") || document.querySelector("dialog[open]")) return;
+  const x = Math.abs(e.deltaX), y = Math.abs(e.deltaY), now = e.timeStamp;
+  if (!wheelSwipe || (!wheelSwipe.pending && now - wheelSwipe.last > (wheelSwipe.done ? 400 : 190))) {
+    wheelSwipe = {start:now, dx:0, local:!!e.target.closest(".tl-scroll, .hchips, .gridwrap:not(.fits)")};
+  }
+  const swipe = wheelSwipe;
+  swipe.last = Math.max(swipe.last || 0, now);
+  if (swipe.ignore) return;
+  if (!swipe.done && y > x/2) { swipe.ignore = true; return; }
+  if (!x || y > x) return;
+  if (swipe.local && !swipe.done && (now - swipe.start > 110 || x < 8)) { swipe.ignore = true; return; }
+  if (e.cancelable) e.preventDefault();
+  e.stopPropagation();
+  if (swipe.done) return;
+  swipe.dx += e.deltaX;
+  if (Math.abs(swipe.dx) < 72) return;
+  swipe.done = true;
+  const to = adjacentTab(Math.sign(swipe.dx));
+  if (to && !drag && !pager) {
+    swipe.pending = true;
+    switchTab(to, () => { swipe.pending = false; swipe.last = performance.now(); });
+  }
+}, {capture:true, passive:false});
 applyLayout("forecast");
 function showPrefs() {
   for (const b of document.querySelectorAll("[data-pref]")) b.setAttribute("aria-pressed", prefs[b.dataset.pref] === b.dataset.value);
