@@ -2163,7 +2163,7 @@ const MODEL_NAMES = {gfs_seamless: "GFS/HRRR", ecmwf_ifs025: "ECMWF", icon_seaml
 const BAR_FULL_IN = 24;
 const BINS = [[0.5, 0, "under ½"], [2, 1, "½–2"], [4, 2, "2–4"], [8, 3, "4–8"], [12, 4, "8–12"], [18, 5, "12–18"], [Infinity, 6, "18+"]];
 // Bumped whenever map3d.js changes, so browsers fetch the new copy.
-const BUILD = "314";
+const BUILD = "315";
 // The map's code is asked for now, alongside the forecast, so it is in hand by the time the map is built.
 for (const href of [`./map3d.js?v=${BUILD}`, "./vendor/three/build/three.module.min.js", "./vendor/three/examples/jsm/controls/OrbitControls.js"]) {
   document.head.appendChild(Object.assign(document.createElement("link"), {rel: "modulepreload", href}));
@@ -4881,7 +4881,7 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("pointermove", (e) => { if (held && Math.hypot(e.clientX - held.x, e.clientY - held.y) > 10) letGo(); }, {passive: true});
 for (const kind of ["pointerup", "pointercancel", "blur"]) window.addEventListener(kind, letGo, {passive: true});
 // A sideways swipe on anything that does not itself move goes to the next tab (swipe left) or the one before (swipe
-// right). On mobile, maps and tables keep their own gestures. Desktop also accepts quick flicks.
+// right). Maps and forecast tables share quick flicks with the pager.
 const takesDrag = (el) => {
   if (el.closest("#map3d, .mapbar, #seasonChart, dialog, input, select, .roadsheet, #heat")) return true;
   for (let node = el; node && node !== document.body; node = node.parentElement) {
@@ -4897,7 +4897,7 @@ document.addEventListener("touchstart", (e) => {
   // A touch while a page is still sliding finishes the slide at once, so the next swipe is never refused.
   if (pager) { clearTimeout(pager.timer); pagerClose(pager.busy ? pager.go : false); }
   // A start at the very edge is the phone's own back gesture, and two fingers are a pinch.
-  const shared = desktopToolbar.matches && e.target.closest(flickSurface);
+  const shared = e.target.closest(flickSurface);
   drag = tabbed() && !pager && e.touches.length === 1 && t.clientX > 16 && t.clientX < window.innerWidth - 16 && (shared || !takesDrag(e.target))
     ? {shared, x: t.clientX, y: t.clientY, on: false, t0: e.timeStamp, h: [[t.clientX, e.timeStamp]]} : null;
 }, {passive: true});
@@ -4908,15 +4908,22 @@ function moveTabDrag(e) {
   if (drag.shared) {
     if (!drag.on) {
       const x = Math.abs(dx), y = Math.abs(dy), ms = e.timeStamp - drag.t0;
-      if (!e.cancelable || hold?.lifted || ms > 110 || y > Math.max(8,x/2) || (x > 6 && !adjacentTab(dx < 0 ? 1 : -1))) {
+      if (!e.cancelable || hold?.lifted || ms > 110 || (x > 6 && !adjacentTab(dx < 0 ? 1 : -1))) {
         drag = null; return;
       }
-      if (x < 24) {
-        if (drag.shared.matches(".tl-scroll, .hchips") || ms > 38) { drag = null; return; }
-        e.stopPropagation();
-        return;
+      if (!desktopToolbar.matches) {
+        // Slate chartTouch: ignore jitter, then give the page a clear horizontal
+        // flick of at least 28 CSS pixels at 550 px/s. A local drag stays local.
+        if (y > 8 && y >= x) { drag = null; return; }
+        if (x < 28 && ms < 55) { e.stopPropagation(); return; }
+        if (x < 28 || x < 1.5*y || x < .55*ms) { drag = null; return; }
+      } else {
+        if (y > Math.max(8,x/2) || x < 24 && (drag.shared.matches(".tl-scroll, .hchips") || ms > 38)) {
+          drag = null; return;
+        }
+        if (x < 24) { e.stopPropagation(); return; }
+        if (x < ms) { drag = null; return; }
       }
-      if (x < ms) { drag = null; return; }
       dropHold();
     }
     e.stopPropagation();
@@ -4925,7 +4932,8 @@ function moveTabDrag(e) {
     // Up-and-down is the page scrolling, and is left to it; a clearly sideways start takes the page with it.
     if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx) * 1.2) { drag = null; return; }
     if (Math.abs(dx) < 6 || Math.abs(dx) < 1.1 * Math.abs(dy)) return;
-    drag.on = true; drag.x = t.clientX - Math.sign(dx) * Math.min(Math.abs(dx), 6);
+    drag.on = true;
+    if (!drag.shared || desktopToolbar.matches) drag.x = t.clientX - Math.sign(dx) * Math.min(Math.abs(dx), 6);
   }
   if (e.cancelable) e.preventDefault();
   const move = t.clientX - drag.x, here = TAB_ORDER.indexOf(document.documentElement.dataset.view), want = move ? TAB_ORDER[here + (move < 0 ? 1 : -1)] : null;
@@ -4938,12 +4946,7 @@ function moveTabDrag(e) {
   if (pager) pagerMove(move, true);
   else { const pane = PANES[TAB_ORDER[here]](); pane.style.transition = "none"; pane.style.transform = `translate3d(${move * 0.22}px,0,0)`; drag.give = pane; }
 }
-function bindTabDrag() {
-  document.removeEventListener("touchmove", moveTabDrag, !desktopToolbar.matches);
-  document.addEventListener("touchmove", moveTabDrag, {capture:desktopToolbar.matches, passive:false});
-}
-bindTabDrag();
-desktopToolbar.addEventListener("change", bindTabDrag);
+document.addEventListener("touchmove", moveTabDrag, {capture:true, passive:false});
 const dragSpeed = (h) => { const a = h[0], z = h[h.length - 1]; return z[1] > a[1] ? (z[0] - a[0]) / (z[1] - a[1]) : 0; };
 const dragEnd = (e) => {
   if (!drag || !drag.on) { drag = null; if (pager && !pager.busy) pagerSettle(false); return; }   // never leave a half-open pane behind
@@ -4956,7 +4959,7 @@ const dragEnd = (e) => {
   if (!pager) return;
   // Far enough across, or flicked that way, and the new pane takes over; otherwise the old one comes back.
   const toward = -pager.sign, far = move * toward > pager.w * 0.28, flick = speed * toward > 0.22 && move * toward > 14;
-  pagerSettle((!desktopToolbar.matches || e.type !== "touchcancel") && (far || flick));
+  pagerSettle(e.type !== "touchcancel" && (far || flick));
 };
 document.addEventListener("touchend", dragEnd, {passive: true});
 document.addEventListener("touchcancel", dragEnd, {passive: true});
