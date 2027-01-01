@@ -60,7 +60,7 @@ The CI workflow `.github/workflows/slate-ios.yml` builds this on a Mac runner fo
 
 ## Dive computers (Bluetooth)
 
-More > Data > Dive computer downloads new dives over Bluetooth LE. `ios/App/App/SlateBLE.swift` only moves bytes and knows no
+On iPhone, tap **+ → From a dive computer** to download dives over Bluetooth LE. `ios/App/App/SlateBLE.swift` only moves bytes and knows no
 brand; the protocols and log formats are in the web app:
 
 - `app/teric.js`: Shearwater (Teric, Perdix, Perdix AI, Perdix 2, Petrel 2, Petrel 3, Peregrine, Tern, NERD 2).
