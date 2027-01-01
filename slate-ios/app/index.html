@@ -49,7 +49,6 @@
 .mapctl.layers{top:10px;bottom:auto}
 #map-satellite{border-radius:50%}
 #map-satellite:disabled{color:var(--muted);background:var(--surface);opacity:.65;cursor:default}
-#mapcredit{top:68px}}
 #mapcredit{position:absolute;top:5px;left:6px;padding:3px 5px;border-radius:6px;font-size:10px;color:var(--ink2);background:var(--surface);opacity:.92;z-index:2}
 .mapctl.left{left:10px;right:auto;flex-direction:column-reverse}
 .mapctl button{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 84%,transparent);color:var(--ink);font-size:1.125rem;line-height:1;padding:0;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 1px 5px rgba(15,23,32,.2)}
@@ -2336,6 +2335,7 @@ html:has(#app .stack.buddies){overscroll-behavior-y:none}
 <input type="file" id="phin" accept="image/*" multiple hidden>
 
 <script src="sites.js"></script>
+<script src="atlas.js"></script>
 <script>
 'use strict';
 /* ============ helpers ============ */
@@ -6254,6 +6254,8 @@ function mapLegend(){
     ${marker('pin spot','Your own site',mpin(1.25,'pp'))}
     ${marker('dest','Destination you haven’t dived','<circle class="ring" cy="-9" r="7"/>')}
     <p><b>Circles</b> mark your dives on the globe. Larger circles show the dive count.</p>
+    <p><b>Depth</b> increases with stronger shading. Lines show estimated depths in ${imp()?'feet':'meters'}. They fade out when you zoom beyond the available detail.</p>
+    <p>NOAA’s ETOPO grid shows broad features. Coastal models add detail around Catalina and parts of Monterey, Maui, and Hawaiʻi Island. Depths can differ from actual conditions. Don’t use this map for navigation or dive planning.</p>
     <p><b>Trail</b> connects your trips in order. Tap <b>Play</b> to replay them.</p>
     <p><b>Link</b> lights up when Slate finds possible site matches.</p>
     <p><b>Arrow</b> centers the map on you. <b>Home</b> zooms out to the destination or globe.</p>
@@ -7101,7 +7103,11 @@ function mapGlobe(v){
   c.fillStyle=fill;c.fill(fillP);for(const P of odd)c.fill(P,'evenodd');
   c.strokeStyle=coast;c.lineWidth=.9;c.lineJoin='round';
   if(clipStroke){c.save();c.clip(clipStroke);c.stroke(lineP);c.restore()}else c.stroke(lineP)};
-  const tiled=v.s<=FINE.at&&FINE.tiles&&p0>-.87;   // the finer coast covers the whole world but the far south, so where it is in view the plain land is not needed
+  const atlas=SlateAtlas.coast(v);
+  v.atlas=!!atlas;
+  v.depths=SlateAtlas.contours(v);
+  v.depths?.paint(c,accent);
+  const tiled=atlas||(v.s<=FINE.at&&FINE.tiles&&p0>-.87);   // the finer coast covers the whole world but the far south, so where it is in view the plain land is not needed
   if(!tiled)pass(mapRings(v.s<1?2:v.s<4?1:0));
   /* Close in, the coast is the finer one: first the whole world cut into 5 degree tiles, then, round the destinations of the site catalog,
      the surveyed shore. Each is laid over the coarser land inside its own outline on the ball (sea first, so no coarse land shows through). */
@@ -7113,7 +7119,7 @@ function mapGlobe(v){
    const near=(lon,lat,r)=>{const p=lat*K,l=lon*K;return Math.acos(Math.min(1,Math.max(-1,Math.cos(p)*Math.cos(l)*cvx+Math.cos(p)*Math.sin(l)*cvy+Math.sin(p)*cvz)))<=rho+r};
    /* sea: the piece clears what is under it first, a half pixel short of its edge and the land lapping a half pixel over it, so neither edge leaves a seam */
    const piece=(lon0,lat0,lon1,lat1,rings,inset,sea)=>{
-     if(sea){c.save();c.clip(quad(lon0+e,lat0-e,lon1-e,lat1+e));c.fillStyle=sgr;c.fillRect(0,0,v.pw,v.ph);c.restore()}
+     if(sea){c.save();c.clip(quad(lon0+e,lat0-e,lon1-e,lat1+e));c.fillStyle=sgr;c.fillRect(0,0,v.pw,v.ph);v.depths?.paint(c,accent);c.restore()}
      if(rings.length){c.save();c.clip(quad(lon0-e,lat0+e,lon1+e,lat1-e));fine(rings,inset?quad(lon0+inset,lat0-inset,lon1-inset,lat1+inset):null);c.restore()}};
    const redo=t=>{if(t&&$('#mapgl'))mapPaint()};
    /* The finer coast: nothing here is near the edge of the ball, so a point is placed by its unit vector alone. A run of points that lies
@@ -7128,9 +7134,12 @@ function mapGlobe(v){
          if(h.vx*cvx+h.vy*cvy+h.vz*cvz<Math.cos(Math.min(PI,rho*2.5+h.reach))){put(h.s);put(h.e-1)}
          else for(let i=h.s;i<h.e;i++)put(i)}
        P.closePath()}
-     c.fillStyle=fill;c.fill(P);c.strokeStyle=coast;c.lineWidth=.9;c.lineJoin='round';
+     c.fillStyle=fill;c.fill(P);if(clipStroke===false)return;c.strokeStyle=coast;c.lineWidth=.9;c.lineJoin='round';
      if(clipStroke){c.save();c.clip(clipStroke);c.stroke(P);c.restore()}else c.stroke(P)};
-   if(v.s<=FINE.at){
+   if(atlas){
+     // Fill all adjacent tiles in a single path. Clipped edges are not coastlines.
+     fine(atlas.flat(),false)
+   }else if(v.s<=FINE.at){
      if(!FINE.tiles)fineFetch().then(redo);
      else for(let tx=0;tx<72;tx++)for(let ty=0;ty<29;ty++){const lon0=tx*5-180,lat0=84-ty*5;if(!near(lon0+2.5,lat0-2.5,.07))continue;
        const key=tx+','+ty;piece(lon0,lat0,lon0+5,lat0-5,FINE.tiles.has(key)?fineRings(key):[],0,false)}}
@@ -7457,8 +7466,9 @@ function mapPaint(){
   let locationPin='';
   if(currentFix()){const [X,Y,f]=mapXY(HERE.at.lon,HERE.at.lat,v);if(f>0)locationPin=`<g class="mme" transform="translate(${X.toFixed(1)} ${Y.toFixed(1)})"><circle class="ring" r="5.25" style="animation-delay:-${(performance.now()%2600/1000).toFixed(2)}s"/><circle class="dot" r="6"/></g>`}   // where you are, pulsing as on the conditions map; the pulse carries on through a repaint
   const ctx=$('#mapgl').getContext('2d'),sat=satelliteDraw(v,ctx);
-  const credit=$('#mapcredit'),details=!sat&&islandDraw(v,ctx,boxes.concat(lbx),hit);
-  const mode=sat?'apple':details?'osm':'';
+  const credit=$('#mapcredit'),occupied=boxes.concat(lbx),details=!sat&&islandDraw(v,ctx,occupied,hit);
+  if(!sat)SlateAtlas.label(ctx,v,occupied,hit);
+  const mode=sat?'apple':details||v.atlas?'osm':'';
   if(credit.dataset.mode!==mode){
     credit.dataset.mode=mode;credit.hidden=!mode;
     credit.textContent=sat?'Apple Maps · Legal':'© OpenStreetMap contributors';
@@ -7901,16 +7911,20 @@ function fineFetch(){
    each with its own middle and reach, so that a run well off the screen can be passed over in two points instead of drawn in full.
    x and y are read as the numbers of the path (the first pair where the ring starts, the rest each a step from the one before); conv turns them into degrees. */
 function coastRings(d,conv){
-  const K=Math.PI/180,out=[],CH=48;
+  const K=Math.PI/180,out=[];
   for(const t of d.split('z')){const n=t.match(/-?\d+/g);if(!n||n.length<6)continue;
     const N=n.length/2,a=new Float64Array(N*3);let x=0,y=0;
     for(let i=0;i<N;i++){x+=+n[2*i];y+=+n[2*i+1];const [lo,la]=conv(x,y),l=lo*K,p=la*K,cp=Math.cos(p);a[3*i]=cp*Math.cos(l);a[3*i+1]=cp*Math.sin(l);a[3*i+2]=Math.sin(p)}
     if(N<4)continue;
+    out.push(coastRing(a))}
+  return out;
+}
+function coastRing(a){
+    const N=a.length/3,CH=48;
     const mid=(s,e)=>{let ux=0,uy=0,uz=0;for(let i=s;i<e;i++){ux+=a[3*i];uy+=a[3*i+1];uz+=a[3*i+2]}const q=Math.hypot(ux,uy,uz)||1;ux/=q;uy/=q;uz/=q;let far=1;
       for(let i=s;i<e;i++)far=Math.min(far,a[3*i]*ux+a[3*i+1]*uy+a[3*i+2]*uz);return{s,e,vx:ux,vy:uy,vz:uz,reach:Math.acos(Math.max(-1,far))}};
     const whole=mid(0,N),runs=[];for(let s0=0;s0<N;s0+=CH)runs.push(mid(s0,Math.min(N,s0+CH)));
-    out.push({a,N,vx:whole.vx,vy:whole.vy,vz:whole.vz,reach:whole.reach,runs})}
-  return out;
+    return {a,N,vx:whole.vx,vy:whole.vy,vz:whole.vz,reach:whole.reach,runs}
 }
 const fineRings=key=>{let r=FINE.rings.get(key);if(!r){r=coastRings(FINE.tiles.get(key),(x,y)=>[x/1000-180,84-y/1000]);FINE.rings.set(key,r)}return r};   // path numbers are thousandths of a degree from (-180, 84)
 const shoreRings=r=>r.rings||(r.rings=coastRings(r.d,(x,y)=>[r.x0/20-180+x/40000,84-r.y0/20-y/40000]));   // and here 1/2000 of a chart unit from the piece's corner

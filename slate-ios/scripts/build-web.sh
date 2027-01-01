@@ -7,6 +7,8 @@ SRC=app
 rm -rf www && mkdir -p www/vendor
 cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$SRC/sites.js" "$SRC/sites.json" "$SRC/site-guides.json" "$SRC/shore.txt" "$SRC/land.txt" "$SRC/coast.txt" "$SRC/lakes.json" "$SRC/logo.png" www/
 cp -R "$SRC/maps" www/maps
+cp "$SRC/atlas.js" www/
+cp -R "$SRC/atlas" www/atlas
 cp "$SRC"/icon-*.png "$SRC"/favicon*.png "$SRC"/teric.js www/
 mkdir -p www/dc && cp "$SRC"/dc/*.js www/dc/   # the readers for each brand of dive computer
 cp "$SRC"/vendor/sql-wasm.js "$SRC"/vendor/sql-wasm.wasm www/vendor/
