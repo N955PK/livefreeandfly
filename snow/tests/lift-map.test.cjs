@@ -17,3 +17,14 @@ test("The same gondola uses each side's own report", () => {
     assert.equal(match(key,routes[key],["Base to Base Gondola to "+destination])[i],0);
   }
 });
+
+test("the summit projects above the base regardless of route order or compass bearing", () => {
+  for (const [x,y] of [[0,1],[1,0],[0,-1],[-1,0],[3,4],[-3,4]]) {
+    for (const points of [[0,0,x,y],[x,y,0,0]]) {
+      const angle = match.uphillAngle([{points}], (a,b)=>a*x+b*y);
+      assert.ok(Math.abs(x*Math.cos(angle)-y*Math.sin(angle)) < 1e-9);
+      assert.ok(x*Math.sin(angle)+y*Math.cos(angle) < 0);
+    }
+  }
+  assert.equal(match.uphillAngle([{points:[0,0,3,4]}], ()=>10), 0);
+});

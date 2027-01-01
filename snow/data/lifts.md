@@ -6,4 +6,8 @@ Each resort key holds a list of routes. Each route contains the lift name, refer
 
 To rebuild, download the GeoJSON and run `python tools/build_lift_maps.py /path/to/lifts.geojson` from `snow/`. The mapping in `tools/lift_areas.json` links resort keys to OpenSkiMap ski areas. Check it when ski areas change names or boundaries. The shared Base to Base Gondola appears on both the Alpine Meadows and Palisades maps.
 
-Map shading comes from the same regional Terrain Tiles elevation grids used in the main map. Contours show relative relief only. Status comes from each resort's lift report. A dotted line means there is no matched status. The report can include lifts missing from the route data.
+Run `python tools/build_lift_terrain.py` after rebuilding the routes. It uses curl, NumPy, Pillow, and SciPy to sample [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) ([source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)). The binary file contains a JSON header followed by a newline and one 96 × 96 byte grid per resort. The header gives the grid size and each resort’s byte offset, east and south center offsets, radius, minimum elevation, and maximum elevation in meters.
+
+The opening view points from a weighted cluster of low lift terminals toward the highest terminals. On mountains with several faces this estimates the general uphill direction. Terrain relief is exaggerated for readability. Drag horizontally to rotate, tap the compass to reset, or zoom in and drag to pan. The scale shows horizontal distance.
+
+Status comes from each resort's lift report. A dotted line means there is no matched status. The report can include lifts missing from the route data.
