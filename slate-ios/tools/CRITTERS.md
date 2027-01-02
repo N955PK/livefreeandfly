@@ -152,3 +152,9 @@ date, build, changes requested, and outcome for each group below.
 The short labels and illustrations are editorial. The paragraph verifier
 checks quotations, not clinical suitability, completeness, or the accuracy
 of a species assignment.
+
+## Curaçao sharks
+
+The Curaçao guide supplements the observation threshold with regional presence flags (`true` in `r`). These flags indicate documented occurrence, including offshore species. They do not add to observation totals or predict sightings at an individual site.
+
+[Local fisheries research](https://doi.org/10.1002/aqc.70159) lists the survey species in Table 1 and reports observations across both periods for all shark groups except blue shark. This supports Caribbean reef, common blacktip, oceanic whitetip, bull, tiger, lemon, whale, and shortfin mako sharks in addition to nurse sharks. Table 1 note b documents scalloped hammerhead separately from the pooled hammerhead observations. The [Convention on Migratory Species](https://sharks.cms.int/country/cura%C3%A7ao-netherlands) lists great hammerhead for Curaçao.

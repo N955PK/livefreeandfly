@@ -775,6 +775,9 @@ def row_of(tid, by, t, g):
     common = NAMES.get(tid) or (t.get('preferred_common_name') or '').strip()
     row = {'id': tid, 's': t['name'], 'c': common[:1].upper() + common[1:] if common else '', 'g': g,
            'r': {r: n for r, n in sorted(by.items()) if n >= MIN_REGION}, 'n': sum(by.values())}
+    # Literature-only presence is a flag, not an iNaturalist count. See CRITTERS.md.
+    if tid in (188767, 55529, 96760, 84996, 52299, 106650, 52188, 69677, 56764, 56766):
+        row['r'].setdefault('curacao', True)
     if ok:
         row['by'] = credit(p.get('attribution'))
         row['lic'] = p['license_code']
