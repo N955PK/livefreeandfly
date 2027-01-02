@@ -1,7 +1,7 @@
 // Offline geometry only. Tile coordinates stay inside the app.
 const SlateAtlas=(()=>{
   const blocks=new Map(),tiles=new Map(),K=Math.PI/180;
-  let depths,reefs,frame,layer,last;
+  let depths,reefs,frame,layer,last,tint,soft;
   function repaint(){
     if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(document.getElementById('mapgl'))mapPaint()})
   }
@@ -79,6 +79,33 @@ const SlateAtlas=(()=>{
     }))
   }
   // Keep the survey scale distinct from the two ETOPO overview scales.
+  // Feather the satellite tint independently of the contour lines.
+  // Two small canvases keep the blur off the full-resolution phone surface
+  // and work on WebKit versions without canvas filters.
+  function reefTint(c,v,bands,color,alpha,cell){
+    const step=Math.max(2,Math.min(16,cell*1.05));
+    const w=Math.ceil(v.pw/step)+4,h=Math.ceil(v.ph/step)+4;
+    tint??=document.createElement('canvas');
+    soft??=document.createElement('canvas');
+    for(const canvas of [tint,soft]){
+      if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+    }
+    const t=tint.getContext('2d'),s=soft.getContext('2d');
+    t.clearRect(0,0,w,h);s.clearRect(0,0,w,h);
+    t.save();t.translate(2,2);t.scale(1/step,1/step);
+    t.fillStyle=color;t.globalCompositeOperation='lighter';
+    for(const [level,{fill}] of bands){
+      t.globalAlpha=.02+level*.012;t.fill(fill)
+    }
+    t.restore();
+    s.save();s.globalCompositeOperation='lighter';
+    for(let x=-1;x<=1;x++)for(let y=-1;y<=1;y++){
+      s.globalAlpha=(x?1:2)*(y?1:2)/16;s.drawImage(tint,x,y)
+    }
+    s.restore();
+    c.globalAlpha=alpha;c.imageSmoothingEnabled=true;
+    c.drawImage(soft,-2*step,-2*step,w*step,h*step)
+  }
   // A regional grid fades out before its cells would look like individual reefs.
   function contours(v){
     if(v.s>.28){last=null;return null}
@@ -97,6 +124,7 @@ const SlateAtlas=(()=>{
     const alpha=reefView?Math.min(1,(.005-v.s)/.002,v.s/.00022):
       Math.min(1,(.28-v.s)/.09,kind===2?v.s/.00022:kind===1?(v.s-.005)/.005:(v.s-.022)/.022);
     if(alpha<=0)return null;
+    const cell=v.R*10/6371000; // screen pixels per 10 m reef sample
     const bands=new Map(),labels=[],edges=[];
     const north=lat+r,south=lat-r,west=lon-dx,east=lon+dx;
     // Fade the outer perimeter only. Adjacent surveyed tiles share a continuous fill.
@@ -151,9 +179,19 @@ const SlateAtlas=(()=>{
             // Tile boundaries close the fill but are never depth contours.
             if(!j||(edge&border))line.moveTo(px,py);
             else {
-              line.lineTo(px,py);
-              if(px>35&&py>65&&px<v.pw-55&&py<v.ph-130&&Math.hypot(px-a,py-b)>2){
-                labels.push({x:px,y:py,level})
+              // Round within half a source cell. Preserve line ends, including
+              // shared tile crossings, and keep labels on the rounded path.
+              let lx=px,ly=py;
+              if(onlyLine){
+                const f=Math.min(.5,cell*.5/Math.hypot(px-a,py-b));
+                const dx=(px-a)*f,dy=(py-b)*f;
+                line.quadraticCurveTo(a,b,a+dx,b+dy);
+                line.lineTo(px-dx,py-dy);
+                if(j===count-1)line.lineTo(px,py);
+                lx=(px+a)/2;ly=(py+b)/2
+              }else line.lineTo(px,py);
+              if(lx>35&&ly>65&&lx<v.pw-55&&ly<v.ph-130&&Math.hypot(px-a,py-b)>2){
+                labels.push({x:lx,y:ly,level})
               }
             }
             a=px;b=py;edge=border
@@ -177,8 +215,12 @@ const SlateAtlas=(()=>{
       c.drawImage(layer,0,0,v.pw,v.ph)
     },draw(c,color){
       c.save();c.fillStyle=c.strokeStyle=color;c.lineWidth=.85;c.lineJoin='round';
-      for(const [level,{fill,line}] of bands){
-        c.globalAlpha=alpha*(reefView ? level*.012 : kind===2 ? .043 : .035);c.fill(fill);
+      if(reefView){
+        reefTint(c,v,bands,color,alpha,cell);
+        c.lineCap='round'
+      }
+      for(const {fill,line} of bands.values()){
+        if(!reefView){c.globalAlpha=alpha*(kind===2 ? .043 : .035);c.fill(fill)}
         c.globalAlpha=alpha*(reefView ? .54 : kind===2 ? .36 : .26);c.stroke(line)
       }
       c.globalAlpha=1;c.globalCompositeOperation='destination-out';
