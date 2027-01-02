@@ -666,6 +666,9 @@ svg.phase{display:block;width:100%;height:16px;border-radius:8px;background:var(
 .spc-facts svg{color:var(--accent)}
 .stack.spc>.spc-size{margin-top:18px;border-radius:17px;padding:14px 8px 6px;text-align:center;background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
 .spc-size .eyebrow{font-size:.7rem;letter-spacing:.075em;color:var(--ink2);font-weight:600}
+.spc-stats{display:flex;align-items:center;justify-content:center}
+.spc-stats>div{flex:1;padding-inline:4px}
+.spc-stats>div+div{border-left:1px solid var(--line)}
 .spc-size b{display:block;margin-top:4px;font-size:1rem}
 .spc-size svg{display:block;width:100%;max-width:460px;margin:4px auto 0}
 .spc-copy,.spc-conservation{margin:0 4px}
@@ -9599,7 +9602,8 @@ const LIFE_ICONS={
 function lifeLength(cm){
   if(!imp())return +(cm/100).toFixed(2)+' m';
   const inches=Math.round(cm/2.54);
-  return Math.floor(inches/12)+' ft'+(inches%12?' '+inches%12+' in':'')
+  if(inches<12)return inches+'″';
+  return Math.floor(inches/12)+'′'+(inches%12?' '+inches%12+'″':'')
 }
 function lifeScale(x){
   const size=LIFE.sizes?.[x.id];if(!size)return '';
@@ -9613,7 +9617,9 @@ function lifeScale(x){
   const left=(340-person/3-gap-width)/2,center=left+person/3+gap+width/2;
   const height=Math.max(112,person+20,size.height*side/1024+20);
   const alt=lifeName(x)+' at '+lifeLength(high)+' beside a six-foot person';
-  return `<div class="spc-size"><div class="eyebrow">${esc(label)}</div><b>${length}</b>
+  const stat=(title,value)=>`<div><div class="eyebrow">${esc(title)}</div><b>${value}</b></div>`;
+  const weight=size.kg?.map(kg=>Math.round(kg*(imp()?LB:1))).join(' to ');
+  return `<div class="spc-size"><div class="spc-stats">${stat(label,length)}${weight?stat('Adult weight',weight+(imp()?' lb':' kg')):''}</div>
   <svg role="img" aria-label="${esc(alt)}" viewBox="0 0 340 ${height}">
     <g fill="var(--ink2)" transform="translate(${left+person/6} ${(height-person)/2}) scale(${person/120})">
  <ellipse cy="8" rx="6.2" ry="8"/><path d="M-3 13v4L-12 20Q-16 21-16 29L-20 58Q-19 65-16 62L-10 33L-9 49Q-13 58-10 74L-7 111L-11 117Q-12 120-5 120H-2L0 64L2 120H6Q13 120 10 116L7 111L10 74Q13 58 9 49L10 33L16 62Q19 65 20 58L16 29Q16 21 12 20L3 17V13Z"/></g>
@@ -9984,7 +9990,7 @@ function viewSpecies(id){
 ${lifeNotes(x)}
 ${has||chips?`<section class="gsec"><h2 class="gh eyebrow">Range</h2>${has?`<canvas class="spc-rng" data-id="${x.id}" role="img" aria-label="Range map"></canvas>`:chips}</section>`:''}
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Seen on ${ds.length} dive${ds.length===1?'':'s'}</h2><div class="spc-dives">${diveRowsOf(ds)}</div></section>`:''}
-${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${x.photoId?`<a href="https://creativecommons.org/licenses/${x.lic==='cc-by-sa'?'by-sa':'by'}/4.0/" target="_blank" rel="noopener noreferrer">${LIC[x.lic]}</a> · <a href="https://www.inaturalist.org/photos/${x.photoId}" target="_blank" rel="noopener noreferrer">iNaturalist</a> · Resized`:`${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`}`:'',has?'Range: GBIF.org':'',LIFE.sizes?.[x.id]?`Length: <a href="${esc(LIFE.sizes[x.id].url)}" target="_blank" rel="noopener noreferrer">${esc(LIFE.sizes[x.id].source)}</a>`:'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted. Oxford commas added where needed.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
+${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${x.photoId?`<a href="https://creativecommons.org/licenses/${x.lic==='cc-by-sa'?'by-sa':'by'}/4.0/" target="_blank" rel="noopener noreferrer">${LIC[x.lic]}</a> · <a href="https://www.inaturalist.org/photos/${x.photoId}" target="_blank" rel="noopener noreferrer">iNaturalist</a> · Resized`:`${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`}`:'',has?'Range: GBIF.org':'',LIFE.sizes?.[x.id]?`${LIFE.sizes[x.id].kg?'Length and weight':'Length'}: <a href="${esc(LIFE.sizes[x.id].url)}" target="_blank" rel="noopener noreferrer">${esc(LIFE.sizes[x.id].source)}</a>`:'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted. Oxford commas added where needed.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
 }
 /* Where a species is seen: GBIF's records of it, gathered into cells of a half, one or two degrees (tools/life.py).
    The map closes in on them, shades each cell by how often it is seen there, lays the land over the shading so it keeps to

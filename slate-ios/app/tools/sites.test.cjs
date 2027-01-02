@@ -768,11 +768,16 @@ test('critter comparisons have matching artwork, scale geometry, and sources',()
   const dir=__dirname+'/../life/scale/';
   assert.deepEqual(fs.readdirSync(dir).filter(f=>f.endsWith('.webp')).sort(),
     Object.keys(sizes).map(id=>id+'.webp').sort());
-  for(const [id,{cm:[low,high],label,span,cy,height,url,source}] of Object.entries(sizes)){
+  const artwork=new Map();
+  for(const [id,{cm:[low,high],kg,label,span,cy,height,url,source}] of Object.entries(sizes)){
     assert.ok(ids.has(id)&&high>0&&(low===null||low>0&&low<high),id);
     assert.ok(label&&source&&new URL(url).protocol==='https:');
     assert.ok(span>0&&height>0&&cy>=height/2&&cy+height/2<=1024);
+    if(kg)assert.ok(kg.length===2&&kg.every(Number.isFinite)&&kg[0]>0&&kg[1]>kg[0],id);
     const file=fs.readFileSync(dir+id+'.webp');
+    const digest=require('node:crypto').createHash('sha256').update(file).digest('hex');
+    assert.ok(!artwork.has(digest),id+' repeats artwork for '+artwork.get(digest));
+    artwork.set(digest,id);
     assert.equal(file.toString('ascii',8,12),'WEBP');
     assert.equal(file.readUInt32LE(4)+8,file.length);
   }
