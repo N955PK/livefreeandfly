@@ -761,3 +761,19 @@ test('local slopes reject a depth outlier while preserving real motion at varyin
   assert.equal(ascentWarnings([0,2,4,6],[null,-12,-12,-12],[20,19.8,19.7,19.5]).level,0);
   assert.deepEqual(rates([0,2,4,6],[20,19,17,14]),[null,-60,-60,-60]);
 });
+
+test('critter comparisons have matching artwork, scale geometry, and sources',()=>{
+  const sizes=require('../life/scale/index.json');
+  const ids=new Set(require('../life/species.json').species.map(x=>String(x.id)));
+  const dir=__dirname+'/../life/scale/';
+  assert.deepEqual(fs.readdirSync(dir).filter(f=>f.endsWith('.webp')).sort(),
+    Object.keys(sizes).map(id=>id+'.webp').sort());
+  for(const [id,{cm:[low,high],label,span,cy,height,url,source}] of Object.entries(sizes)){
+    assert.ok(ids.has(id)&&high>0&&(low===null||low>0&&low<high),id);
+    assert.ok(label&&source&&new URL(url).protocol==='https:');
+    assert.ok(span>0&&height>0&&cy>=height/2&&cy+height/2<=1024);
+    const file=fs.readFileSync(dir+id+'.webp');
+    assert.equal(file.toString('ascii',8,12),'WEBP');
+    assert.equal(file.readUInt32LE(4)+8,file.length);
+  }
+});

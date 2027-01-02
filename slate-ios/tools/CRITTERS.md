@@ -158,3 +158,9 @@ of a species assignment.
 The Curaçao guide supplements the observation threshold with regional presence flags (`true` in `r`). These flags indicate documented occurrence, including offshore species. They do not add to observation totals or predict sightings at an individual site.
 
 [Local fisheries research](https://doi.org/10.1002/aqc.70159) lists the survey species in Table 1 and reports observations across both periods for all shark groups except blue shark. This supports Caribbean reef, common blacktip, oceanic whitetip, bull, tiger, lemon, whale, and shortfin mako sharks in addition to nurse sharks. Table 1 note b documents scalloped hammerhead separately from the pooled hammerhead observations. The [Convention on Migratory Species](https://sharks.cms.int/country/cura%C3%A7ao-netherlands) lists great hammerhead for Curaçao.
+
+## Size comparisons
+
+Batch 069 includes nine owner-supplied shark illustrations. Each 1024 px square PNG was converted to WebP at quality 91 with transparency. The supplied records contained IDs but no measurements. Each entry in `app/life/scale/index.json` includes a separate published length source and a label reflecting what the source reports. An absent low value means a single reference length, never a range starting at zero. No weight ranges were provided or verified.
+
+The artwork uses the upper stated length beside a 182.88 cm person. The comparison is approximate. The `span` field measures the drawn length in pixels without transparent padding, with a diagonal snout to tail measurement for the Pacific angelshark. The `height` and `cy` fields describe the visible drawing's height and vertical center. Measure these again if an image changes.
