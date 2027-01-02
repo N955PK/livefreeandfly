@@ -62,7 +62,7 @@ test('depth index covers the directory and all bands have complete rings',()=>{
 test('reef tiles separate depth lines from coverage edges on both islands',()=>{
   const b=read('reefs'),end=b.indexOf(10);
   const rows=JSON.parse(b.subarray(0,end).toString());
-  const sites=[[-69.05108,12.28634],[-68.3218,12.2101]];
+  const sites=[[-69.05108,12.28634],[-68.3218,12.2101],[-69.1519,12.318],[-68.2834,12.0828]];
   const nearby=sites.map(()=>new Set());
   let i=end+1;
   for(const [start,size,kind,w,s,e,n,unit] of rows){
@@ -72,7 +72,7 @@ test('reef tiles separate depth lines from coverage edges on both islands',()=>{
     while(i<tileEnd){
       const tag=b.readUInt32LE(i),stop=i+8+b.readUInt32LE(i+4);
       const line=tag>>>31,level=tag&0x7fffffff;
-      assert.ok([5,10,15].includes(level)&&stop<=tileEnd);
+      assert.ok(([5,10,15].includes(level)||(line&&[20,30,40,60,100].includes(level)))&&stop<=tileEnd);
       i+=8;
       while(i<stop){
         const count=b.readUInt32LE(i);i+=4;
@@ -91,5 +91,8 @@ test('reef tiles separate depth lines from coverage edges on both islands',()=>{
     assert.equal(i,tileEnd);
   }
   assert.equal(i,b.length);
-  for(const levels of nearby)assert.ok(levels.size>=2);
+  for(const levels of nearby)assert.ok([...levels].filter(n=>n<=15).length>=2);
+  // The Navy grid stops offshore at Boca Patrick. Never bridge this gap.
+  assert.ok([...nearby[0]].every(n=>n<=15));
+  for(const levels of nearby.slice(1))assert.ok(levels.has(30)&&levels.has(60));
 });

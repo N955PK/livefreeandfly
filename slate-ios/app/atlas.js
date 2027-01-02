@@ -1,6 +1,7 @@
 // Offline geometry only. Tile coordinates stay inside the app.
 const SlateAtlas=(()=>{
   const blocks=new Map(),tiles=new Map(),K=Math.PI/180;
+  const reefOrder=[10,30,5,60,15,100,20,40];
   let depths,reefs,frame,layer,last,tint,soft;
   function repaint(){
     if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(document.getElementById('mapgl'))mapPaint()})
@@ -95,6 +96,7 @@ const SlateAtlas=(()=>{
     t.save();t.translate(2,2);t.scale(1/step,1/step);
     t.fillStyle=color;t.globalCompositeOperation='lighter';
     for(const [level,{fill}] of bands){
+      if(level>15)continue; // Navy contours are lines only
       t.globalAlpha=.02+level*.012;t.fill(fill)
     }
     t.restore();
@@ -201,6 +203,9 @@ const SlateAtlas=(()=>{
       }
     }
     if(!bands.size)return null;
+    // Alternate sources so a steep drop-off can have a deep label even
+    // when the three shallow contours would otherwise take all the slots.
+    if(reefView)labels.sort((a,b)=>reefOrder.indexOf(a.level)-reefOrder.indexOf(b.level));
     return last={key,kind,labels,alpha,paint(c,color){
       if(!this.ready){
         layer??=document.createElement('canvas');
@@ -219,9 +224,9 @@ const SlateAtlas=(()=>{
         reefTint(c,v,bands,color,alpha,cell);
         c.lineCap='round'
       }
-      for(const {fill,line} of bands.values()){
+      for(const [level,{fill,line}] of bands){
         if(!reefView){c.globalAlpha=alpha*(kind===2 ? .043 : .035);c.fill(fill)}
-        c.globalAlpha=alpha*(reefView ? .54 : kind===2 ? .36 : .26);c.stroke(line)
+        c.globalAlpha=alpha*(reefView ? (level>15 ? .38 : .54) : kind===2 ? .36 : .26);c.stroke(line)
       }
       c.globalAlpha=1;c.globalCompositeOperation='destination-out';
       for(const [x,y,X,Y,horiz,vert] of edges){

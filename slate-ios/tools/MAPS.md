@@ -46,10 +46,23 @@ The GeoJSON files in `reef-areas/` are rectangular selections from the public di
 Slate includes generalized contours for Curaçao and Bonaire adapted from [Allen Coral Atlas (2020)](https://doi.org/10.5281/zenodo.3833242), © 2020 Allen Coral Atlas Partnership and Vulcan, Inc., licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Rebuild from both composite bathymetry exports with Python, NumPy, Rasterio, SciPy, contourpy, and Shapely 2.
 
 ```sh
-python3 tools/build_reefs.py /path/to/Bonaire.zip /path/to/Curacao.zip
+python3 tools/build_reefs.py /path/to/Bonaire.zip /path/to/Bonaire.tif /path/to/Curacao.zip /path/to/Curacao.tif
 node --test app/tools/atlas.test.cjs
 ```
 
 The 10 m satellite grid stores depths in centimeters, with zero for missing data. Apparent shallows extend into deep water offshore. The converter starts at depths up to 5 m near substantial gaps used as a shoreline proxy. It limits growth through progressively deeper water, smooths the retained estimates, and simplifies the geometry. This heuristic can omit real reefs or retain errors. Blank areas have no implied depth. These estimates are unsuitable for navigation or dive planning.
 
 The separate reefs.bin uses the depth format with detail level 3. Bands end at 5, 10, and 15 m. Records with the high bit set on the depth contain contour lines that may be open. Only these lines are stroked and labeled so coverage boundaries never become depth readings.
+
+
+### Dutch Caribbean survey contours
+
+The Royal Netherlands Navy Hydrographic Service publishes [Bathymetry Caribbean South](https://data.overheid.nl/en/dataset/81523-bathymetry-caribbean-south) under the Public Domain Mark. Download the two 20 m UTM zone 19N subsets before rebuilding. The source may change between releases.
+
+```sh
+base='https://inspire.bathy.online/geoserver/Carib_S/wcs?service=WCS&version=1.0.0&request=GetCoverage&coverage=Carib_S%3ACaribbean%20South&crs=EPSG:32619&format=GeoTIFF'
+curl -fLsS "$base&bbox=560880,1324400,589280,1364280&width=1420&height=1994" -o Bonaire.tif
+curl -fLsS "$base&bbox=478220,1321020,541380,1371920&width=3158&height=2545" -o Curacao.tif
+```
+
+The builder projects negative sea floor elevations onto the satellite grid for alignment. The survey retains its original 20 m resolution. Only lines at 20, 30, 40, 60, and 100 m are added. Shallow shading takes precedence where the two sources disagree. The builder leaves gaps at missing data and never uses the survey boundary as a contour. Source dates and vertical reference levels may differ. These contours are for visual context only.
