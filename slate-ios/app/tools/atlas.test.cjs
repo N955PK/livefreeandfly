@@ -58,3 +58,38 @@ test('depth index covers the directory and all bands have complete rings',()=>{
   for(const [x,y] of [[-121.94,36.52],[-118.32,33.35],[-156.68,20.88],[-156,19.6]])assert.ok(covers(x,y,2));
   assert.ok(!covers(-68.32,12.21,2));
 });
+
+test('reef tiles separate depth lines from coverage edges on both islands',()=>{
+  const b=read('reefs'),end=b.indexOf(10);
+  const rows=JSON.parse(b.subarray(0,end).toString());
+  const sites=[[-69.05108,12.28634],[-68.3218,12.2101]];
+  const nearby=sites.map(()=>new Set());
+  let i=end+1;
+  for(const [start,size,kind,w,s,e,n,unit] of rows){
+    assert.equal(i,start+end+1);
+    assert.equal(kind,3);
+    const tileEnd=i+size;
+    while(i<tileEnd){
+      const tag=b.readUInt32LE(i),stop=i+8+b.readUInt32LE(i+4);
+      const line=tag>>>31,level=tag&0x7fffffff;
+      assert.ok([5,10,15].includes(level)&&stop<=tileEnd);
+      i+=8;
+      while(i<stop){
+        const count=b.readUInt32LE(i);i+=4;
+        assert.ok(count>=(line?2:4));
+        if(!line)assert.equal(b.readUInt32LE(i),b.readUInt32LE(i+4*(count-1)));
+        for(let j=0;j<count;j++,i+=4){
+          const x=w+unit*b.readUInt16LE(i),y=s+unit*b.readUInt16LE(i+2);
+          assert.ok(x<=e+unit&&y<=n+unit);
+          if(line)sites.forEach(([lon,lat],k)=>{
+            if(Math.hypot(x-lon,y-lat)<.005)nearby[k].add(level);
+          });
+        }
+      }
+      assert.equal(i,stop);
+    }
+    assert.equal(i,tileEnd);
+  }
+  assert.equal(i,b.length);
+  for(const levels of nearby)assert.ok(levels.size>=2);
+});

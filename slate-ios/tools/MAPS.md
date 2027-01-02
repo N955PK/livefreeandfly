@@ -41,4 +41,15 @@ Map contours are generalized model estimates. Grid intervals are about 1,850 m g
 
 ## Additional reef coverage
 
-The GeoJSON files in `reef-areas/` are rectangular selections from the public directory map bounds. Upload one at a time under My Areas in the [Allen Coral Atlas](https://allencoralatlas.org/) and request Bathymetry. The satellite method depends on visible bottom. Check actual availability, nodata, units, and the license with each returned raster before adding any data. No Allen Coral Atlas data is included in this build.
+The GeoJSON files in `reef-areas/` are rectangular selections from the public directory map bounds. Upload one at a time under My Areas in the [Allen Coral Atlas](https://allencoralatlas.org/) and request Bathymetry. The satellite method depends on visible bottom. Check actual availability, nodata, units, and the license with each returned raster before adding any data.
+
+Slate includes generalized contours for Curaçao and Bonaire adapted from [Allen Coral Atlas (2020)](https://doi.org/10.5281/zenodo.3833242), © 2020 Allen Coral Atlas Partnership and Vulcan, Inc., licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Rebuild from both composite bathymetry exports with Python, NumPy, Rasterio, SciPy, contourpy, and Shapely 2.
+
+```sh
+python3 tools/build_reefs.py /path/to/Bonaire.zip /path/to/Curacao.zip
+node --test app/tools/atlas.test.cjs
+```
+
+The 10 m satellite grid stores depths in centimeters, with zero for missing data. Apparent shallows extend into deep water offshore. The converter starts at depths up to 5 m near substantial gaps used as a shoreline proxy. It limits growth through progressively deeper water, smooths the retained estimates, and simplifies the geometry. This heuristic can omit real reefs or retain errors. Blank areas have no implied depth. These estimates are unsuitable for navigation or dive planning.
+
+The separate reefs.bin uses the depth format with detail level 3. Bands end at 5, 10, and 15 m. Records with the high bit set on the depth contain contour lines that may be open. Only these lines are stroked and labeled so coverage boundaries never become depth readings.

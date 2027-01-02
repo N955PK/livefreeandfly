@@ -1,7 +1,7 @@
 // Offline geometry only. Tile coordinates stay inside the app.
 const SlateAtlas=(()=>{
   const blocks=new Map(),tiles=new Map(),K=Math.PI/180;
-  let depths,frame,layer,last;
+  let depths,reefs,frame,layer,last;
   function repaint(){
     if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(document.getElementById('mapgl'))mapPaint()})
   }
@@ -82,23 +82,25 @@ const SlateAtlas=(()=>{
   // A regional grid fades out before its cells would look like individual reefs.
   function contours(v){
     if(v.s>.28){last=null;return null}
-    depths??=read('depths',unpack);
-    if(!depths.data)return null;
+    const lat=v.p0/K,lon=v.l0/K,r=(Math.hypot(v.pw,v.ph)/2+60)/v.R/K*1.03;
+    const reefView=v.s<=.005&&lat+r>11.85&&lat-r<12.52&&lon+r*1.1>-69.23&&lon-r*1.1<-68.06;
+    const source=reefView?(reefs??=read('reefs',unpack)):(depths??=read('depths',unpack));
+    if(!source.data)return null;
     const key=[v.p0,v.l0,v.s,v.pw,v.ph,devicePixelRatio,MAPV.cols[4]].join('/');
     if(last?.key===key)return last;
     last=null;
-    const lat=v.p0/K,lon=v.l0/K,r=(Math.hypot(v.pw,v.ph)/2+60)/v.R/K*1.03;
     const dx=Math.abs(lat)+r>=90?180:r/Math.cos((Math.abs(lat)+r)*K);
-    const visible=depths.data.filter(t=>t.s<=lat+r&&t.n>=lat-r&&
+    const visible=source.data.filter(t=>t.s<=lat+r&&t.n>=lat-r&&
       Math.abs(((t.e+t.w)/2-lon+540)%360-180)<=dx+(t.e-t.w)/2);
-    const kind=visible.some(t=>t.kind===2)&&v.s<=.009?2:
+    const kind=reefView?3:visible.some(t=>t.kind===2)&&v.s<=.009?2:
       visible.some(t=>t.kind===1&&lon>=t.w&&lon<=t.e&&lat>=t.s&&lat<=t.n)&&v.s<=.045?1:0;
-    const alpha=Math.min(1,(.28-v.s)/.09,kind===2?v.s/.00022:kind===1?(v.s-.005)/.005:(v.s-.022)/.022);
+    const alpha=reefView?Math.min(1,(.005-v.s)/.002,v.s/.00022):
+      Math.min(1,(.28-v.s)/.09,kind===2?v.s/.00022:kind===1?(v.s-.005)/.005:(v.s-.022)/.022);
     if(alpha<=0)return null;
     const bands=new Map(),labels=[],edges=[];
     const north=lat+r,south=lat-r,west=lon-dx,east=lon+dx;
     // Fade the outer perimeter only. Adjacent surveyed tiles share a continuous fill.
-    if(kind){
+    if(kind&&!reefView){
       const grid=visible.filter(t=>t.kind===kind);
       for(const {w,s,e,n} of grid){
         const nw=mapXY(w,n,v),se=mapXY(e,s,v);
@@ -118,7 +120,9 @@ const SlateAtlas=(()=>{
       const chunks=tile.chunks??=new Map();
       const get=i=>data.getUint32(i,true);
       for(let i=0;i<data.byteLength;){
-        const level=get(i),end=i+8+get(i+4);i+=8;
+        // Reef bands end at the coverage mask. Stroke only the separate
+        // open isolines, never the edge of missing satellite observations.
+        const tag=get(i),level=tag&0x7fffffff,onlyLine=tag>>>31,end=i+8+get(i+4);i+=8;
         if(!bands.has(level))bands.set(level,{fill:new Path2D(),line:new Path2D()});
         const {fill,line}=bands.get(level);
         while(i<end){
@@ -140,7 +144,10 @@ const SlateAtlas=(()=>{
             const u=data.getUint16(i,true),t=data.getUint16(i+2,true);
             const x=w+u*unit,y=s+t*unit,[px,py]=mapXY(x,y,v);
             const border=(u===0?1:0)|(t===0?2:0)|(e-x<unit/2?4:0)|(n-y<unit/2?8:0);
-            if(!j)fill.moveTo(px,py);else fill.lineTo(px,py);
+            if(!onlyLine){
+              if(!j)fill.moveTo(px,py);else fill.lineTo(px,py);
+              if(reefView)continue
+            }
             // Tile boundaries close the fill but are never depth contours.
             if(!j||(edge&border))line.moveTo(px,py);
             else {
@@ -151,7 +158,7 @@ const SlateAtlas=(()=>{
             }
             a=px;b=py;edge=border
           }
-          fill.closePath()
+          if(!onlyLine)fill.closePath()
         }
       }
     }
@@ -170,9 +177,9 @@ const SlateAtlas=(()=>{
       c.drawImage(layer,0,0,v.pw,v.ph)
     },draw(c,color){
       c.save();c.fillStyle=c.strokeStyle=color;c.lineWidth=.85;c.lineJoin='round';
-      for(const {fill,line} of bands.values()){
-        c.globalAlpha=alpha*(kind===2 ? .043 : .035);c.fill(fill);
-        c.globalAlpha=alpha*(kind===2 ? .36 : .26);c.stroke(line)
+      for(const [level,{fill,line}] of bands){
+        c.globalAlpha=alpha*(reefView ? level*.012 : kind===2 ? .043 : .035);c.fill(fill);
+        c.globalAlpha=alpha*(reefView ? .54 : kind===2 ? .36 : .26);c.stroke(line)
       }
       c.globalAlpha=1;c.globalCompositeOperation='destination-out';
       for(const [x,y,X,Y,horiz,vert] of edges){
