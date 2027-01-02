@@ -3,6 +3,8 @@
 The web app in `app/` (the design you know) inside a native iPhone shell, using Capacitor. The web app stays
 the one source of truth: there is no second copy of the design to keep in step.
 
+See the [iPhone, iPad, and Mac plan](app/docs/platform-plan.md) for proposed interface changes, platform support, and release checks.
+
 ## Open it in Xcode (on a Mac)
 
 ```
