@@ -769,10 +769,12 @@ test('critter comparisons have matching artwork, scale geometry, and sources',()
   assert.deepEqual(fs.readdirSync(dir).filter(f=>f.endsWith('.webp')).sort(),
     Object.keys(sizes).map(id=>id+'.webp').sort());
   const artwork=new Map();
-  for(const [id,{cm:[low,high],kg,label,span,cy,height,url,source}] of Object.entries(sizes)){
+  for(const [id,{cm:[low,high],kg,label,span,cy,height,url,source,axis,measurePx}] of Object.entries(sizes)){
     assert.ok(ids.has(id)&&high>0&&(low===null||low>0&&low<high),id);
     assert.ok(label&&source&&new URL(url).protocol==='https:');
     assert.ok(span>0&&height>0&&cy>=height/2&&cy+height/2<=1024);
+    if(axis)assert.ok(['width','height'].includes(axis),id);
+    if(measurePx)assert.ok(measurePx>0&&measurePx<=(axis==='height'?height:span),id);
     if(kg)assert.ok(kg.length===2&&kg.every(Number.isFinite)&&kg[0]>0&&kg[1]>kg[0],id);
     const file=fs.readFileSync(dir+id+'.webp');
     const digest=require('node:crypto').createHash('sha256').update(file).digest('hex');
@@ -781,4 +783,12 @@ test('critter comparisons have matching artwork, scale geometry, and sources',()
     assert.equal(file.toString('ascii',8,12),'WEBP');
     assert.equal(file.readUInt32LE(4)+8,file.length);
   }
+});
+
+test('critter lengths preserve small polyp sizes and whole feet',()=>{
+  const src=fs.readFileSync(require.resolve('../index.html'),'utf8');
+  const format=new Function('imp',src.slice(src.indexOf('function lifeLength('),src.indexOf('function lifeScale('))+';return lifeLength');
+  const metric=format(()=>false),imperial=format(()=>true);
+  assert.deepEqual([0.7,1,30,180].map(metric),['7 mm','1 cm','30 cm','1.8 m']);
+  assert.deepEqual([0.7,1,15.24,182.88,190.5].map(imperial),['0.3″','0.4″','6″','6′','6′ 3″']);
 });

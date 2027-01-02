@@ -166,3 +166,7 @@ Batch 069 includes nine owner-supplied shark illustrations. Each 1024 px square 
 The artwork uses the upper stated length beside a 182.88 cm person. The comparison is approximate. The `span` field measures the drawn length in pixels without transparent padding, with a diagonal snout to tail measurement for the Pacific angelshark. The `height` and `cy` fields describe the visible drawing's height and vertical center. Measure these again if an image changes.
 
 Batch 068 adds ten distinct PNG illustrations using the same conversion. Nine files repeated images from 069 under other species IDs, and one was a contact sheet. Those ten are excluded. The optional `kg` field holds a published adult weight range from the same reference as the length. Never use maximum weights in this field. The nurse shark, tiger shark, and shortfin mako include weight ranges. The school shark range spans both sexes. Single typical lengths are labeled separately from ranges and maxima.
+
+Batch 002 adds 20 owner-supplied corals and anemones. The measurement label identifies the part measured. For a comparison, `axis` selects the drawing's width or height. The NOAA colony diameters are attainable examples, not upper limits.
+
+For measurements up to 45 cm the reference is an 18 cm hand from wrist to middle fingertip. Larger subjects use the person. The optional `measurePx` overrides the full span for the diameter of one central Bergia polyp (240 px) or the extended Alicia column without tentacles (660 px). These measurements are approximate.

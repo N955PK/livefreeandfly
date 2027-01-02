@@ -9600,7 +9600,8 @@ const LIFE_ICONS={
   Tunicates:'<path d="M4 23Q0 11 9 9L10 3H16V10Q21 13 15 23ZM18 24Q19 14 24 14V9H30L28 15Q32 20 27 24Z"/>'
 };
 function lifeLength(cm){
-  if(!imp())return +(cm/100).toFixed(2)+' m';
+  if(!imp())return cm<1?+(cm*10).toFixed(1)+' mm':cm<100?+cm.toFixed(1)+' cm':+(cm/100).toFixed(2)+' m';
+  if(cm<30.48)return +(cm/2.54).toFixed(1)+'″';
   const inches=Math.round(cm/2.54);
   if(inches<12)return inches+'″';
   return Math.floor(inches/12)+'′'+(inches%12?' '+inches%12+'″':'')
@@ -9609,20 +9610,24 @@ function lifeScale(x){
   const size=LIFE.sizes?.[x.id];if(!size)return '';
   const {cm:[low,high],span,cy,label}=size;
   const length=(low?lifeLength(low)+' to ':'')+lifeLength(high);
-  // Use the upper stated length and a six-foot person at the same scale.
-  // span is the animal's measured length in the source image, excluding padding.
-  const ratio=high/182.88,person=Math.min(120,288/(ratio+1/3));
-  const width=person*ratio,side=width*1024/span;
-  const gap=Math.min(56,320-person/3-width);
-  const left=(340-person/3-gap-width)/2,center=left+person/3+gap+width/2;
-  const height=Math.max(112,person+20,size.height*side/1024+20);
-  const alt=lifeName(x)+' at '+lifeLength(high)+' beside a six-foot person';
   const stat=(title,value)=>`<div><div class="eyebrow">${esc(title)}</div><b>${value}</b></div>`;
+  // An 18 cm hand for small species, a six-foot person for larger ones.
+  // measurePx isolates a single polyp or a column within a larger drawing.
+  const measured=size.measurePx||(size.axis==='height'?size.height:span);
+  const hand=high<=45,ref=hand?18:182.88,aspect=hand?0.7:1/3;
+  const unit=high/(ref*measured);
+  const h=Math.min(120,288/(span*unit+aspect),hand?132/(size.height*unit):Infinity);
+  const side=h*unit*1024,width=span*h*unit,refWidth=h*aspect;
+  const gap=Math.min(56,320-refWidth-width);
+  const left=(340-refWidth-gap-width)/2,center=left+refWidth+gap+width/2;
+  const height=Math.max(112,h+20,size.height*side/1024+20);
+  const alt=lifeName(x)+' at '+lifeLength(high)+' beside '+(hand?'an 18 cm hand':'a six-foot person');
+  const figure=hand?`<path d="M-10 120C-10 111-13 109-21 100C-29 91-32 80-41 70C-44 66-40 62-35 64C-27 66-24 73-20 77Q-16 80-17 71L-24 18C-25 8-15 7-13 16L-6 55Q-5 58-4 55L-6 7C-6 -2 5 -3 6 6L9 54Q10 57 11 54L14 14C15 5 25 6 25 15L23 60Q24 63 25 60L32 36C35 28 43 31 42 39L36 73C35 94 24 103 25 120Z"/>`
+    :`<ellipse cy="8" rx="6.2" ry="8"/><path d="M-3 13v4L-12 20Q-16 21-16 29L-20 58Q-19 65-16 62L-10 33L-9 49Q-13 58-10 74L-7 111L-11 117Q-12 120-5 120H-2L0 64L2 120H6Q13 120 10 116L7 111L10 74Q13 58 9 49L10 33L16 62Q19 65 20 58L16 29Q16 21 12 20L3 17V13Z"/>`;
   const weight=size.kg?.map(kg=>Math.round(kg*(imp()?LB:1))).join(' to ');
   return `<div class="spc-size"><div class="spc-stats">${stat(label,length)}${weight?stat('Adult weight',weight+(imp()?' lb':' kg')):''}</div>
   <svg role="img" aria-label="${esc(alt)}" viewBox="0 0 340 ${height}">
-    <g fill="var(--ink2)" transform="translate(${left+person/6} ${(height-person)/2}) scale(${person/120})">
- <ellipse cy="8" rx="6.2" ry="8"/><path d="M-3 13v4L-12 20Q-16 21-16 29L-20 58Q-19 65-16 62L-10 33L-9 49Q-13 58-10 74L-7 111L-11 117Q-12 120-5 120H-2L0 64L2 120H6Q13 120 10 116L7 111L10 74Q13 58 9 49L10 33L16 62Q19 65 20 58L16 29Q16 21 12 20L3 17V13Z"/></g>
+    <g fill="var(--ink2)" transform="translate(${left+refWidth/2} ${(height-h)/2}) scale(${h/120})">${figure}</g>
     <image href="life/scale/${x.id}.webp" x="${center-side/2}" y="${height/2-cy*side/1024}" width="${side}" height="${side}"/>
   </svg></div>`
 }
@@ -9990,7 +9995,7 @@ function viewSpecies(id){
 ${lifeNotes(x)}
 ${has||chips?`<section class="gsec"><h2 class="gh eyebrow">Range</h2>${has?`<canvas class="spc-rng" data-id="${x.id}" role="img" aria-label="Range map"></canvas>`:chips}</section>`:''}
 ${ds.length?`<section class="gsec"><h2 class="gh eyebrow">Seen on ${ds.length} dive${ds.length===1?'':'s'}</h2><div class="spc-dives">${diveRowsOf(ds)}</div></section>`:''}
-${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${x.photoId?`<a href="https://creativecommons.org/licenses/${x.lic==='cc-by-sa'?'by-sa':'by'}/4.0/" target="_blank" rel="noopener noreferrer">${LIC[x.lic]}</a> · <a href="https://www.inaturalist.org/photos/${x.photoId}" target="_blank" rel="noopener noreferrer">iNaturalist</a> · Resized`:`${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`}`:'',has?'Range: GBIF.org':'',LIFE.sizes?.[x.id]?`${LIFE.sizes[x.id].kg?'Length and weight':'Length'}: <a href="${esc(LIFE.sizes[x.id].url)}" target="_blank" rel="noopener noreferrer">${esc(LIFE.sizes[x.id].source)}</a>`:'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted. Oxford commas added where needed.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
+${x.by||has||LIFE.guide[x.s]?`<p class="muted small sitecred">${[x.by?`Photo: ${esc(x.by)}, ${x.photoId?`<a href="https://creativecommons.org/licenses/${x.lic==='cc-by-sa'?'by-sa':'by'}/4.0/" target="_blank" rel="noopener noreferrer">${LIC[x.lic]}</a> · <a href="https://www.inaturalist.org/photos/${x.photoId}" target="_blank" rel="noopener noreferrer">iNaturalist</a> · Resized`:`${LIC[x.lic]||esc(x.lic)} · ${esc(x.src||'iNaturalist')}`}`:'',has?'Range: GBIF.org':'',LIFE.sizes?.[x.id]?`${LIFE.sizes[x.id].kg?'Length and weight':LIFE.sizes[x.id].axis?'Size':'Length'}: <a href="${esc(LIFE.sizes[x.id].url)}" target="_blank" rel="noopener noreferrer">${esc(LIFE.sizes[x.id].source)}</a>`:'',LIFE.guide[x.s]?.rev?'Excerpts from Wikipedia contributors under <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer" style="color:inherit;white-space:nowrap">CC BY-SA 4.0</a>. Formatting and citation markers omitted. Oxford commas added where needed.':'',LIFE.guide[x.s]?.hazard||LIFE.guide[x.s]?.noaa?'No claim to original U.S. Government works.':''].filter(Boolean).join('<br>')}</p>`:''}</div>`
 }
 /* Where a species is seen: GBIF's records of it, gathered into cells of a half, one or two degrees (tools/life.py).
    The map closes in on them, shades each cell by how often it is seen there, lays the land over the shading so it keeps to
